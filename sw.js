@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ma-priere-v11-0';
+const CACHE_NAME = 'ma-priere-v11-1';
 
 // App Shell ultra-léger au démarrage (0 octet du corpus CEC/Thomas/Missel bloquant au boot)
 const PRECACHE_URLS = [
@@ -31,7 +31,9 @@ const PRECACHE_URLS = [
   './icons/favicon-64.png',
   './icons/icon-180.png',
   './icons/icon-192.png',
-  './icons/icon-512.png'
+  './icons/icon-512.png',
+  './icons/icon-192-maskable.png',
+  './icons/icon-512-maskable.png'
 ];
 
 // Ressources lourdes (lecteur PDF + 66 textes + 10 guides) précachées silencieusement après load/idle

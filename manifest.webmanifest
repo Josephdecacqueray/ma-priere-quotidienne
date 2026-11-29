@@ -1,26 +1,73 @@
 {
+  "id": "./",
   "name": "Ma prière quotidienne",
   "short_name": "Ma prière",
-  "description": "Carnet de prières hors connexion (notes, PDF, photos), Missel 1962, mystères du chapelet, intentions et neuvaines.",
+  "description": "Carnet de prières hors connexion (notes, PDF, photos), Missel 1962, Trésor des prières de saints, chapelet, intentions et neuvaines.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
   "orientation": "portrait",
-  "background_color": "#050A04",
-  "theme_color": "#050A04",
+  "background_color": "#0B1128",
+  "theme_color": "#0B1128",
   "lang": "fr",
+  "dir": "ltr",
+  "categories": ["lifestyle", "books"],
+  "prefer_related_applications": false,
   "icons": [
     {
-      "src": "./icons/icon-192.png?v=2",
+      "src": "./icons/icon-192.png?v=3",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "./icons/icon-512.png?v=2",
+      "src": "./icons/icon-512.png?v=3",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-192-maskable.png?v=3",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "./icons/icon-512-maskable.png?v=3",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Lectures du jour (1962)",
+      "short_name": "Missel 1962",
+      "description": "Ouvrir les lectures du Missel romain 1962",
+      "url": "./?open=missal",
+      "icons": [{ "src": "./icons/icon-192.png?v=3", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Trésor des prières",
+      "short_name": "Prières",
+      "description": "Ouvrir les 35 prières de saints et de la Tradition",
+      "url": "./?open=treasury",
+      "icons": [{ "src": "./icons/icon-192.png?v=3", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Mystères du chapelet",
+      "short_name": "Chapelet",
+      "description": "Méditer les mystères du jour",
+      "url": "./?open=rosary",
+      "icons": [{ "src": "./icons/icon-192.png?v=3", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Mes neuvaines",
+      "short_name": "Neuvaines",
+      "description": "Suivre mes neuvaines en cours",
+      "url": "./?open=novenas",
+      "icons": [{ "src": "./icons/icon-192.png?v=3", "sizes": "192x192", "type": "image/png" }]
     }
   ]
 }

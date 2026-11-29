@@ -166,7 +166,7 @@ function syncMetaThemeColor() {
   if (!metaTheme) return;
   const onHomeHero = !$('view-list')?.classList.contains('hidden') && state.activeTab === 'home';
   if (onHomeHero) {
-    metaTheme.setAttribute('content', '#050A04');
+    metaTheme.setAttribute('content', '#0B1128');
   } else {
     metaTheme.setAttribute('content', resolved === 'dark' ? '#07090D' : '#F3EDE1');
   }
@@ -396,11 +396,114 @@ function isMobileShareContext() {
   return /iPhone|iPad|iPod|Android/i.test(ua) || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
 }
 
+/* =========================================================
+   INSTALLATION APPLICATION (ANDROID / CHROME / EDGE / PWA)
+   ========================================================= */
+let deferredInstallPrompt = null;
+
+function isStandaloneInstalled() {
+  if (typeof window === 'undefined') return false;
+  return (
+    (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+    (window.matchMedia && window.matchMedia('(display-mode: minimal-ui)').matches) ||
+    window.navigator?.standalone === true
+  );
+}
+
+function updateInstallPwaUi() {
+  const homeBtn = $('btn-install-app-home');
+  const infoBtn = $('btn-info-install-app');
+  const statusEl = $('info-install-status');
+  const installed = isStandaloneInstalled();
+
+  if (installed) {
+    homeBtn?.classList.add('hidden');
+    infoBtn?.classList.add('hidden');
+    if (statusEl) {
+      statusEl.textContent = 'Application déjà installée sur votre appareil ✓';
+      statusEl.classList.remove('hidden');
+    }
+    return;
+  }
+
+  const canPrompt = Boolean(deferredInstallPrompt);
+  homeBtn?.classList.toggle('hidden', !canPrompt);
+  infoBtn?.classList.toggle('hidden', !canPrompt);
+  if (statusEl) {
+    if (canPrompt) {
+      statusEl.textContent = 'Cet appareil prend en charge l’installation directe en un clic.';
+      statusEl.classList.remove('hidden');
+    } else {
+      statusEl.classList.add('hidden');
+    }
+  }
+}
+
+async function promptInstallApplication() {
+  if (isStandaloneInstalled()) {
+    showToast('L’application est déjà installée sur cet appareil ✓');
+    updateInstallPwaUi();
+    return;
+  }
+  if (!deferredInstallPrompt) {
+    showToast('Menu ⋮ de Chrome → « Installer l’application » (ou Partager sur iPhone).');
+    return;
+  }
+  const promptEvt = deferredInstallPrompt;
+  deferredInstallPrompt = null;
+  try {
+    await promptEvt.prompt();
+    const choice = await promptEvt.userChoice;
+    if (choice?.outcome === 'accepted') {
+      showToast('Installation de l’application en cours…');
+    }
+  } catch {
+    // Prompt annulé ou indisponible
+  } finally {
+    updateInstallPwaUi();
+  }
+}
+
+function initPwaInstallPrompt() {
+  window.addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault();
+    deferredInstallPrompt = event;
+    updateInstallPwaUi();
+  });
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    updateInstallPwaUi();
+    showToast('Application installée sur votre écran d’accueil ✓');
+  });
+  updateInstallPwaUi();
+}
+
+function handleLaunchShortcutQuery() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const target = (params.get('open') || '').trim().toLowerCase();
+    if (!target) return;
+    const cleanUrl = `${window.location.pathname}${window.location.hash || ''}`;
+    window.history.replaceState({}, '', cleanUrl);
+    if (target === 'missal') {
+      openMissalPage();
+    } else if (target === 'treasury') {
+      openClassicLibraryModal();
+    } else if (target === 'rosary') {
+      switchMainTab('rosary');
+    } else if (target === 'novenas') {
+      switchMainTab('novenas');
+    }
+  } catch {
+    // Ignoré
+  }
+}
+
 async function shareApplication() {
-  const url = window.location.href.split('#')[0];
+  const url = 'https://ma-priere-quotidienne.pages.dev/';
   const shareData = {
     title: 'Ma prière quotidienne',
-    text: 'Carnet de prières hors-ligne, Missel 1962, mystères du chapelet, neuvaines, Catéchisme & saint Thomas d’Aquin.',
+    text: 'Carnet de prières hors connexion, Missel 1962, 35 prières de saints, mystères du chapelet et neuvaines. Gratuit sur iPhone et Android.',
     url
   };
   if (isMobileShareContext() && navigator.share) {
@@ -2714,6 +2817,8 @@ function bindEvents() {
 
   $('sync-status-btn').addEventListener('click', openAccountModal);
 
+  $('btn-install-app-home')?.addEventListener('click', promptInstallApplication);
+  $('btn-info-install-app')?.addEventListener('click', promptInstallApplication);
   $('btn-open-feedback')?.addEventListener('click', openFeedbackModal);
   $('btn-share-app')?.addEventListener('click', shareApplication);
   $('btn-info-share-app')?.addEventListener('click', shareApplication);
@@ -2744,6 +2849,7 @@ function bindEvents() {
 
   $('btn-toggle-theme').addEventListener('click', cycleTheme);
   $('btn-open-info').addEventListener('click', async () => {
+    updateInstallPwaUi();
     await Promise.all([refreshPushUi(), refreshBackupWitness()]);
     openSheet('sheet-info');
   });
@@ -3102,6 +3208,7 @@ async function boot() {
   applyLiturgicalSeason();
   applyPrayerFontSize();
   updateWakeLockButtons();
+  initPwaInstallPrompt();
   bindEvents();
   await initDbAndSeed();
   await initAuth();
@@ -3112,6 +3219,7 @@ async function boot() {
   setSyncStatus(!navigator.onLine ? 'offline' : (isSignedIn() ? 'idle' : 'local'));
 
   await refreshFromDbOnly();
+  handleLaunchShortcutQuery();
   await registerServiceWorker();
 
   // Renseigne discrètement le titre de la fête 1962 du jour sur le raccourci Accueil (après le boot)

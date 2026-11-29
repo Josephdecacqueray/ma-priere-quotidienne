@@ -4707,6 +4707,16 @@ body.is-home-screen #panel-home .home-footer-btn {
   box-shadow: 0 0 0 0.5px rgba(239, 229, 210, 0.22);
 }
 
+body.is-home-screen #panel-home .home-footer-btn.home-install-btn {
+  background: linear-gradient(155deg, rgba(214, 178, 107, 0.28) 0%, rgba(182, 142, 76, 0.20) 100%);
+  color: #FAF3E3;
+  box-shadow: 0 0 0 0.75px rgba(214, 178, 107, 0.55), 0 6px 18px rgba(4, 8, 22, 0.28);
+}
+
+body.is-home-screen #panel-home .home-footer-btn.home-install-btn svg {
+  color: #E8C780;
+}
+
 body.is-home-screen #panel-home .home-backup-witness {
   color: rgba(239, 229, 210, 0.72);
 }
