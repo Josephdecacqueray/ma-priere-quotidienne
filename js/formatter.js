@@ -49,12 +49,24 @@ export function renderPrayerContentToNode(containerEl, rawText) {
   let paraLines = [];
   let blockCount = 0;
 
+  const appendTextWithRubrics = (p, line) => {
+    const trimmedStart = line.trimStart();
+    if (trimmedStart.startsWith('℣.') || trimmedStart.startsWith('℟.')) {
+      const sig = document.createElement('span');
+      sig.className = 'missal-rubric-sig';
+      sig.textContent = `${trimmedStart.slice(0, 2)} `;
+      p.append(sig, document.createTextNode(trimmedStart.slice(2).trimStart()));
+    } else {
+      p.appendChild(document.createTextNode(line));
+    }
+  };
+
   const flushParagraph = () => {
     if (paraLines.length === 0) return;
     const p = document.createElement('p');
     paraLines.forEach((line, idx) => {
       if (idx > 0) p.appendChild(document.createElement('br'));
-      p.appendChild(document.createTextNode(line));
+      appendTextWithRubrics(p, line);
     });
     frag.appendChild(p);
     blockCount += 1;

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ma-priere-v10-0';
+const CACHE_NAME = 'ma-priere-v11-0';
 
 // App Shell ultra-léger au démarrage (0 octet du corpus CEC/Thomas/Missel bloquant au boot)
 const PRECACHE_URLS = [

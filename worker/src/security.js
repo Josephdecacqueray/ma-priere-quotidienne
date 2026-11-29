@@ -48,8 +48,14 @@ export function getAllowedOrigin(request, env) {
   const origin = request.headers.get('Origin');
   if (!origin) return null;
 
-  const prodOrigin = (env.APP_ORIGIN || 'https://josephdecacqueray.github.io').replace(/\/$/, '');
-  if (origin === prodOrigin) return origin;
+  const allowedList = String(
+    env.APP_ORIGIN || 'https://ma-priere-quotidienne.pages.dev,https://josephdecacqueray.github.io'
+  )
+    .split(',')
+    .map((s) => s.trim().replace(/\/$/, ''))
+    .filter(Boolean);
+
+  if (allowedList.includes(origin)) return origin;
 
   // Origines locales autorisées UNIQUEMENT en mode développement local
   if (env.ENVIRONMENT === 'development') {

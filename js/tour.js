@@ -9,17 +9,17 @@ const TOUR_SEEN_KEY = 'mpq_tour_seen_v1';
 const STEPS = [
   {
     kicker: 'Bienvenue',
-    title: 'Votre carnet de prière, libre et hors connexion',
-    body: 'Votre carnet, vos intentions et vos neuvaines démarrent entièrement vierges. Touchez le bouton « + » pour écrire une prière, importer un PDF, prendre une photo ou piocher dans la bibliothèque classique.',
-    tip: 'Tout fonctionne même en mode avion, sur téléphone comme sur ordinateur.',
+    title: 'Votre carnet de prière, sobre et hors connexion',
+    body: 'Votre carnet, vos intentions et vos neuvaines démarrent entièrement vierges. Touchez le bouton « + » pour rédiger une prière, importer un PDF ou explorer le Trésor des 35 prières sourcées des saints.',
+    tip: 'Tout fonctionne même en mode avion, sur mobile comme sur ordinateur.',
     portrait: './img/vierge-en-priere.webp',
     accent: 'gold'
   },
   {
-    kicker: 'Messe, Chapelet & Formation',
+    kicker: 'Liturgie & Oraison',
     title: 'Missel 1962, Chapelet, Catéchisme & saint Thomas',
-    body: 'Retrouvez chaque jour les lectures complètes du calendrier extraordinaire (de l’Introït à la Postcommunion, en français et latin), les 20 mystères du Chapelet et 66 textes + 10 guides sur la prière.',
-    tip: 'La loupe en haut recherche à la fois dans votre carnet, vos intentions, le chapelet et les textes du CEC.',
+    body: 'Retrouvez chaque jour le propre complet du Missel romain 1962 (de l’Introït à la Postcommunion, français et latin), les mystères du Chapelet et 66 textes + 10 plans d’oraison.',
+    tip: 'Dans chaque plan de prière, vous pouvez dérouler les lectures du jour sur place et garder l’écran allumé.',
     iconShapes: [
       ['path', { d: 'M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z' }],
       ['path', { d: 'M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z' }]
@@ -27,10 +27,10 @@ const STEPS = [
     accent: 'green'
   },
   {
-    kicker: 'Compte & Sérénité',
-    title: 'Retrouvez vos prières sur tous vos appareils',
-    body: 'Utilisez l’application immédiatement sans compte, ou créez un compte gratuit en 10 secondes (pilule en haut à gauche) : votre session reste ouverte 180 jours sans reconnexion.',
-    tip: 'Vous pouvez revoir cette visite à tout moment depuis le bouton (i) en haut à droite.',
+    kicker: 'Compte & Continuité',
+    title: 'Retrouvez votre carnet sur tous vos appareils',
+    body: 'Utilisez l’icône de profil en haut à gauche pour vous connecter, changer de compte ou synchroniser vos prières, intentions et neuvaines sur tous vos appareils.',
+    tip: 'Vous pouvez revoir cette présentation à tout moment depuis le bouton (i) en haut à droite.',
     iconShapes: [
       ['path', { d: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2' }],
       ['circle', { cx: '12', cy: '7', r: '4' }]

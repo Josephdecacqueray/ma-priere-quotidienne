@@ -611,8 +611,31 @@ async function renderSignedInView(body, authState) {
   }
 
   const profileCard = el('div', 'info-block');
-  profileCard.appendChild(el('h3', '', 'Mon compte'));
-  profileCard.appendChild(el('p', 'account-email-line', authState.user?.email || 'Compte connecté'));
+  const profileHead = el('div', 'account-profile-head');
+  const avatarWrap = el('span', 'account-avatar-badge');
+  avatarWrap.setAttribute('aria-hidden', 'true');
+  const avatarSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  avatarSvg.setAttribute('width', '22');
+  avatarSvg.setAttribute('height', '22');
+  avatarSvg.setAttribute('viewBox', '0 0 24 24');
+  avatarSvg.setAttribute('fill', 'none');
+  avatarSvg.setAttribute('stroke', 'currentColor');
+  avatarSvg.setAttribute('stroke-width', '1.9');
+  avatarSvg.setAttribute('stroke-linecap', 'round');
+  avatarSvg.setAttribute('stroke-linejoin', 'round');
+  const pPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  pPath.setAttribute('d', 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2');
+  const pCirc = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+  pCirc.setAttribute('cx', '12');
+  pCirc.setAttribute('cy', '7');
+  pCirc.setAttribute('r', '4');
+  avatarSvg.append(pPath, pCirc);
+  avatarWrap.appendChild(avatarSvg);
+  const profileMeta = el('div', 'account-profile-meta');
+  profileMeta.appendChild(el('h3', '', 'Mon compte'));
+  profileMeta.appendChild(el('p', 'account-email-line', authState.user?.email || 'Compte connecté'));
+  profileHead.append(avatarWrap, profileMeta);
+  profileCard.appendChild(profileHead);
   profileCard.appendChild(
     el(
       'p',
@@ -641,26 +664,53 @@ async function renderSignedInView(body, authState) {
     await renderAccountSheet();
   });
 
+  const performCleanSignOut = async ({ switchAccount = false } = {}) => {
+    const online = navigator.onLine;
+    const ok = await uiConfirm({
+      title: switchAccount ? 'Changer de compte ?' : 'Se déconnecter ?',
+      message: online
+        ? 'Vos données sont synchronisées dans votre compte en ligne et resteront intactes. L’appareil sera préparé pour une nouvelle connexion sans mélanger les carnets.'
+        : 'Vous êtes actuellement hors connexion. La déconnexion fermera votre session sur cet appareil tout en conservant vos prières locales jusqu’à la prochaine connexion.',
+      confirmLabel: switchAccount ? 'Changer de compte' : 'Se déconnecter',
+      danger: !switchAccount
+    });
+    if (!ok) return;
+
+    if (online) {
+      try {
+        await hostCallbacks.onSynced({ force: true });
+      } catch {
+        // On continue la déconnexion proprement même si le réseau échoue
+      }
+    }
+    disconnectGoogleDrive();
+    pendingRecoveryKey = '';
+    activeMode = 'login';
+    await logoutAccount({ clearLocal: online });
+    hostCallbacks.onStatusChange('local');
+    if (hostCallbacks.onLoggedOut) {
+      await hostCallbacks.onLoggedOut();
+    }
+    hostCallbacks.showToast(
+      switchAccount ? 'Prêt pour la connexion à un autre compte' : 'Déconnecté proprement'
+    );
+    await renderAccountSheet();
+    if (switchAccount) {
+      requestAnimationFrame(() => $('acc-email-input')?.focus());
+    }
+  };
+
+  const switchBtn = el('button', 'btn-secondary-ios', 'Changer de compte');
+  switchBtn.id = 'btn-account-switch';
+  switchBtn.type = 'button';
+  switchBtn.addEventListener('click', () => performCleanSignOut({ switchAccount: true }));
+
   const logoutBtn = el('button', 'btn-outline-ios btn-danger-outline', 'Se déconnecter de cet appareil');
   logoutBtn.id = 'btn-account-logout';
   logoutBtn.type = 'button';
-  logoutBtn.addEventListener('click', async () => {
-    const ok = await uiConfirm({
-      title: 'Se déconnecter ?',
-      message: 'Vos prières déjà enregistrées restent accessibles localement sur cet appareil.',
-      confirmLabel: 'Déconnecter',
-      danger: true
-    });
-    if (!ok) return;
-    pendingRecoveryKey = '';
-    activeMode = 'login';
-    await logoutAccount();
-    hostCallbacks.onStatusChange('local');
-    hostCallbacks.showToast('Déconnecté');
-    await renderAccountSheet();
-  });
+  logoutBtn.addEventListener('click', () => performCleanSignOut({ switchAccount: false }));
 
-  btnStack.append(syncNowBtn, logoutBtn);
+  btnStack.append(syncNowBtn, switchBtn, logoutBtn);
   profileCard.appendChild(btnStack);
   body.appendChild(profileCard);
 

@@ -29,9 +29,15 @@
     <section id="view-list" class="view view-active" aria-label="Espace principal">
       <header id="main-list-header" class="ios-header ios-header-large is-home-hero">
         <div class="header-top-row">
-          <button id="sync-status-btn" class="status-pill" type="button" title="Compte et synchronisation">
+          <button id="sync-status-btn" class="status-pill profile-status-pill" type="button" title="Mon profil, connexion et gestion de compte" aria-label="Profil et gestion de compte">
+            <span class="profile-icon-wrap" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                <circle cx="12" cy="7" r="4"></circle>
+              </svg>
+            </span>
             <span class="status-dot" aria-hidden="true"></span>
-            <span id="offline-label">Hors connexion prêt</span>
+            <span id="offline-label">Compte</span>
           </button>
 
           <div class="header-right-actions">
@@ -136,6 +142,29 @@
               </div>
             </button>
 
+            <button id="btn-open-treasury" class="shortcut-row-btn" type="button">
+              <div class="intentions-home-left">
+                <span class="shortcut-icon-pill shortcut-icon-gold" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 3v18"></path>
+                    <path d="M7 8h10"></path>
+                  </svg>
+                </span>
+                <div class="intentions-home-text">
+                  <span class="intentions-home-title">Trésor des prières</span>
+                  <span class="intentions-home-sub">Saints, Messe, Communion, Matin &amp; Soir</span>
+                </div>
+              </div>
+              <div class="intentions-home-right">
+                <span class="missal-badge-pill">35</span>
+                <span class="chevron" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="9 18 15 12 9 6"></polyline>
+                  </svg>
+                </span>
+              </div>
+            </button>
+
             <button id="btn-open-intentions" class="shortcut-row-btn" type="button">
               <div class="intentions-home-left">
                 <span class="shortcut-icon-pill shortcut-icon-red" aria-hidden="true">
@@ -199,7 +228,7 @@
             <p class="home-welcome-sub">Cet espace démarre entièrement vierge pour accueillir vos prières (notes, PDF, photos), vos intentions et vos neuvaines.</p>
             <div class="home-welcome-actions">
               <button id="btn-welcome-add-prayer" class="btn-primary-ios" type="button">+ Ajouter ma première prière</button>
-              <button id="btn-welcome-classics" class="btn-outline-ios" type="button">Bibliothèque de prières classiques</button>
+              <button id="btn-welcome-classics" class="btn-outline-ios" type="button">Explorer le Trésor des prières (35)</button>
             </div>
           </section>
 
@@ -605,6 +634,7 @@
 
         <div class="nav-actions">
           <div id="lp-nav-right-group" class="nav-glass-group">
+            <button id="btn-lp-wake-lock" class="nav-group-btn hidden" type="button" title="Empêcher la mise en veille de l’écran pendant la prière guidée">Écran allumé</button>
             <button id="btn-lp-timer" class="nav-group-icon" type="button" aria-label="Minuteur d’oraison silencieuse" title="Minuteur d’oraison">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="12" cy="13" r="8"></circle>
@@ -691,7 +721,7 @@
             <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
             <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
           </svg>
-          <span>Bibliothèque de prières classiques</span>
+          <span>Trésor des prières (35 prières de saints)</span>
         </button>
         <button id="act-new-pdf-prayer" class="action-sheet-btn" type="button">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

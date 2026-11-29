@@ -14,8 +14,15 @@ let initialized = false;
 let hostCallbacks = {
   onExit: () => {},
   adjustFontSize: () => {},
+  enableWakeLock: () => {},
+  releaseWakeLock: () => {},
   showToast: () => {}
 };
+let missalModPromise = null;
+function loadMissalMod() {
+  if (!missalModPromise) missalModPromise = import('./missal.js');
+  return missalModPromise;
+}
 
 // Pile de navigation interne pour retours fluides (y compris Guide -> Référence -> Guide)
 let navStack = [{ screen: 'home' }];
@@ -99,6 +106,7 @@ function pushScreen(entry) {
 
 function popScreen() {
   if (navStack.length <= 1) {
+    hostCallbacks.releaseWakeLock?.();
     hostCallbacks.onExit();
     return;
   }
@@ -140,7 +148,10 @@ function updateNavChrome(entry, idxData) {
   }
 
   const isReading = entry.screen === 'text' || entry.screen === 'guide';
+  const isGuide = entry.screen === 'guide';
   const showGuidesShortcut = entry.screen !== 'guides' && entry.screen !== 'guide' && !entry.fromGuideTitle;
+  const wakeBtn = $('btn-lp-wake-lock');
+  if (wakeBtn) wakeBtn.classList.toggle('hidden', !isGuide);
   if (fontControls) fontControls.classList.toggle('hidden', !isReading);
   if (guidesShortcut) guidesShortcut.classList.toggle('hidden', !showGuidesShortcut);
   const rightGroup = $('lp-nav-right-group');
@@ -498,7 +509,7 @@ async function renderGuidesCatalog(container, idxData) {
     el(
       'p',
       'lp-intro-subtitle',
-      'Des repères concrets et un cadre souple, puisés dans le CEC et saint Thomas d’Aquin, pour prier de façon plus recueillie — jamais une liste mécanique.'
+      'Des méthodes éprouvées, fondées sur le Catéchisme et saint Thomas d’Aquin, pour ordonner la vie d’oraison avec fidélité.'
     )
   );
   container.appendChild(head);
@@ -538,8 +549,8 @@ async function renderGuidesCatalog(container, idxData) {
     container.appendChild(wrap);
   };
 
-  renderGroup('Plans par durée', 'Choisir selon le temps disponible', byDuration, 'lp-guide-duration');
-  renderGroup('Formes et méthodes de prière', 'Selon la grâce et le moment', byMethod, 'lp-guide-method');
+  renderGroup('Plans par durée', 'Selon le temps consacré à l’oraison', byDuration, 'lp-guide-duration');
+  renderGroup('Formes et méthodes de prière', 'Selon la tradition spirituelle', byMethod, 'lp-guide-method');
 }
 
 /* =========================================================
@@ -567,6 +578,17 @@ async function renderGuideDetail(container, idxData, entry) {
 
     sheet.appendChild(el('h1', 'prayer-cover-title lp-reader-title', guide.title));
     sheet.appendChild(el('p', 'lp-guide-lead', guide.subtitle));
+
+    // Accès discret et repliable aux Lectures du jour (Missel 1962) sans quitter le plan de prière
+    const inlineMissalSlot = el('div', 'lp-inline-missal-slot');
+    sheet.appendChild(inlineMissalSlot);
+    loadMissalMod()
+      .then((mod) => {
+        if (inlineMissalSlot.isConnected && typeof mod.createInlineMissalPanel === 'function') {
+          inlineMissalSlot.replaceChildren(mod.createInlineMissalPanel());
+        }
+      })
+      .catch(() => {});
 
     // But et esprit
     const purposeSec = el('section', 'lp-guide-section');
@@ -608,7 +630,7 @@ async function renderGuideDetail(container, idxData, entry) {
       card.appendChild(gBody);
 
       if (st.tip) {
-        const tip = el('p', 'lp-step-tip', `Repère concret : ${st.tip}`);
+        const tip = el('p', 'lp-step-tip', `Remarque pratique : ${st.tip}`);
         card.appendChild(tip);
       }
       stepsWrap.appendChild(card);
@@ -704,6 +726,12 @@ async function renderCurrentScreen({ restoreScroll = false } = {}) {
     const idxData = await loadIndex();
     updateNavChrome(entry, idxData);
     renderBreadcrumbs(entry, idxData);
+
+    if (entry.screen === 'guide') {
+      hostCallbacks.enableWakeLock?.();
+    } else {
+      hostCallbacks.releaseWakeLock?.();
+    }
 
     if (entry.screen === 'home') {
       renderLevel1(container, idxData);

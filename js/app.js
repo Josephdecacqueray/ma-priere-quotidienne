@@ -116,6 +116,7 @@ const state = {
 
 let currentImageObjectUrl = null;
 let wakeLockSentinel = null;
+let wakeLockDesired = false;
 
 const $ = (id) => document.getElementById(id);
 
@@ -224,7 +225,7 @@ function applyLiturgicalSeason() {
 function updateWakeLockButtons() {
   const active = Boolean(wakeLockSentinel);
   const label = 'Écran allumé';
-  for (const id of ['btn-wake-lock', 'btn-rosary-wake-lock']) {
+  for (const id of ['btn-wake-lock', 'btn-rosary-wake-lock', 'btn-lp-wake-lock']) {
     const btn = $(id);
     if (!btn) continue;
     btn.textContent = label;
@@ -235,6 +236,7 @@ function updateWakeLockButtons() {
 }
 
 async function enableWakeLockQuietly() {
+  wakeLockDesired = true;
   if (wakeLockSentinel || !('wakeLock' in navigator)) return;
   try {
     wakeLockSentinel = await navigator.wakeLock.request('screen');
@@ -259,6 +261,7 @@ async function toggleWakeLock() {
     return;
   }
   try {
+    wakeLockDesired = true;
     wakeLockSentinel = await navigator.wakeLock.request('screen');
     wakeLockSentinel.addEventListener('release', () => {
       wakeLockSentinel = null;
@@ -267,11 +270,13 @@ async function toggleWakeLock() {
     updateWakeLockButtons();
     showToast("L'écran restera allumé pendant la prière");
   } catch {
+    wakeLockDesired = false;
     showToast("Impossible de maintenir l'écran allumé.");
   }
 }
 
 async function releaseWakeLock() {
+  wakeLockDesired = false;
   if (wakeLockSentinel) {
     try {
       await wakeLockSentinel.release();
@@ -282,6 +287,12 @@ async function releaseWakeLock() {
   }
   updateWakeLockButtons();
 }
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && wakeLockDesired && !wakeLockSentinel) {
+    enableWakeLockQuietly();
+  }
+});
 
 /* =========================================================
    SYNCHRO, COMPTE, CONTACT, PARTAGE & POLICES
@@ -311,7 +322,7 @@ function setSyncStatus(status) {
     label.textContent = 'Synchronisé ✓';
   } else if (!isSignedIn() || status === 'local') {
     pill.classList.add('is-local');
-    label.textContent = 'Mode local · Compte';
+    label.textContent = 'Compte';
   } else {
     label.textContent = 'Synchronisé ✓';
   }
@@ -349,6 +360,9 @@ async function openAccountModal() {
         await refreshPushUi();
       },
       onStatusChange: (s) => setSyncStatus(s),
+      onLoggedOut: async () => {
+        await refreshFromDbOnly();
+      },
       showToast,
       closeSheet: closeAllSheets
     });
@@ -449,10 +463,13 @@ async function openLaPriereView(opts = '') {
       initialTextId,
       initialGuideId,
       onExit: () => {
+        releaseWakeLock();
         showView('list');
         renderList();
       },
       adjustFontSize: adjustPrayerFontSize,
+      enableWakeLock: enableWakeLockQuietly,
+      releaseWakeLock,
       showToast
     });
   } catch (err) {
@@ -603,6 +620,7 @@ function showView(name) {
   const isRootView = name === 'list' || name === 'rosary';
   const activeNav = name === 'rosary' ? 'rosary' : (state.activeTab === 'rosary' ? 'home' : state.activeTab);
   syncBottomTabBar(activeNav, isRootView);
+  document.body.classList.toggle('is-home-screen', name === 'list' && state.activeTab === 'home');
   syncMetaThemeColor();
   window.scrollTo({ top: 0, behavior: 'instant' });
 }
@@ -1073,6 +1091,7 @@ function renderList() {
   const isHomeHero = tab === 'home';
   $('main-list-header')?.classList.toggle('is-home-hero', isHomeHero);
   $('home-sanctuary-hero')?.classList.toggle('hidden', !isHomeHero);
+  document.body.classList.toggle('is-home-screen', isHomeHero && !$('view-list')?.classList.contains('hidden'));
 
   const brandTitle = $('main-brand-title');
   if (brandTitle) {
@@ -1614,7 +1633,9 @@ async function renderCurrentPrayer() {
     img.src = currentImageObjectUrl;
     img.alt = prayer.title || 'Prière en photo';
     img.className = 'prayer-photo-full';
-    img.style.width = `${Math.round(state.imageScale * 100)}%`;
+    const baseImgW = Math.max(260, Math.min(container.clientWidth || window.innerWidth || 360, window.innerWidth || 720) - 24);
+    img.style.width = `${Math.round(baseImgW * state.imageScale)}px`;
+    img.style.height = 'auto';
     container.appendChild(img);
 
     $('btn-image-open-native').onclick = async () => {
@@ -2788,8 +2809,10 @@ function bindEvents() {
     }
   });
 
-  // Mystères du chapelet
+  // Mystères du chapelet & Trésor des prières
+  $('btn-open-treasury')?.addEventListener('click', openClassicLibraryModal);
   $('btn-open-la-priere').addEventListener('click', () => openLaPriereView());
+  $('btn-lp-wake-lock')?.addEventListener('click', toggleWakeLock);
   $('btn-rosary-back').addEventListener('click', () => {
     switchMainTab('home');
   });

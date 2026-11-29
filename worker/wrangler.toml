@@ -15,8 +15,8 @@ migrations_dir = "migrations"
 
 [vars]
 ENVIRONMENT = "production"
-APP_ORIGIN = "https://josephdecacqueray.github.io"
-APP_URL = "https://josephdecacqueray.github.io/ma-priere-quotidienne/"
+APP_ORIGIN = "https://ma-priere-quotidienne.pages.dev,https://josephdecacqueray.github.io"
+APP_URL = "https://ma-priere-quotidienne.pages.dev/"
 MAX_USERS = "1000"
 MAX_USER_TEXT_BYTES = "2097152"
 MAX_PUSH_PER_CRON = "40"

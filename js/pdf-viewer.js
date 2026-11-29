@@ -66,11 +66,21 @@ export function releasePdfResources(containerEl) {
       }
     }
     containerEl.replaceChildren();
+    delete containerEl.dataset.pdfBaseWidth;
   }
 }
 
 export async function renderPdfIntoContainer(pdfBlob, containerEl, { scale = 1, onPageCount } = {}) {
+  // Mémoriser la largeur utile de base (viewport du conteneur) avant tout débordement lié au zoom
+  const measuredBase = Math.max(
+    260,
+    Math.min(containerEl.clientWidth || window.innerWidth || 360, window.innerWidth || 720) - 24
+  );
+  const existingBase = Number(containerEl.dataset.pdfBaseWidth) || 0;
+  const availWidth = existingBase > 0 && Math.abs(existingBase - measuredBase) < 120 ? existingBase : measuredBase;
+
   releasePdfResources(containerEl);
+  containerEl.dataset.pdfBaseWidth = String(availWidth);
   const myToken = activeRenderToken;
 
   const loadingP = document.createElement('p');
@@ -99,8 +109,8 @@ export async function renderPdfIntoContainer(pdfBlob, containerEl, { scale = 1, 
   }
 
   containerEl.replaceChildren();
-  const availWidth = Math.max(280, (containerEl.clientWidth || window.innerWidth) - 24);
-  const dpr = Math.min(window.devicePixelRatio || 1, 2.2);
+  const safeScale = Math.max(0.5, Math.min(3, Number(scale) || 1));
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
 
   for (let pageNum = 1; pageNum <= pdf.numPages; pageNum += 1) {
     if (myToken !== activeRenderToken) return;
@@ -110,15 +120,22 @@ export async function renderPdfIntoContainer(pdfBlob, containerEl, { scale = 1, 
 
     const unscaledViewport = page.getViewport({ scale: 1 });
     const baseScale = availWidth / unscaledViewport.width;
-    const targetScale = baseScale * scale;
+    const targetScale = baseScale * safeScale;
     const viewport = page.getViewport({ scale: targetScale });
+
+    const cssWidth = Math.round(viewport.width);
+    const cssHeight = Math.round(viewport.height);
 
     const canvas = document.createElement('canvas');
     canvas.className = 'pdf-page-canvas';
-    canvas.width = Math.floor(viewport.width * dpr);
-    canvas.height = Math.floor(viewport.height * dpr);
-    canvas.style.width = `${Math.floor(viewport.width)}px`;
-    canvas.style.height = `${Math.floor(viewport.height)}px`;
+    canvas.width = Math.round(viewport.width * dpr);
+    canvas.height = Math.round(viewport.height * dpr);
+    // Ratio d'aspect strictement préservé à tous les niveaux de zoom (aucun max-width limitant)
+    canvas.style.width = `${cssWidth}px`;
+    canvas.style.height = `${cssHeight}px`;
+    canvas.style.minWidth = `${cssWidth}px`;
+    canvas.style.aspectRatio = `${unscaledViewport.width} / ${unscaledViewport.height}`;
+    canvas.dataset.expectedRatio = (unscaledViewport.width / unscaledViewport.height).toFixed(4);
 
     const ctx = canvas.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

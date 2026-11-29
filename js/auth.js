@@ -427,13 +427,22 @@ export async function revokeSession(sessionId) {
   return { ok: true };
 }
 
-export async function logoutAccount() {
+export async function logoutAccount({ clearLocal = false } = {}) {
   const base = getApiBaseUrl();
   const token = currentSession?.accessToken;
   const refreshToken = currentSession?.refreshToken;
 
-  // On efface immédiatement en local, et on révoque côté serveur si en ligne
+  // On efface immédiatement la session locale, et on révoque côté serveur si en ligne
   await persistSession(null);
+
+  if (clearLocal) {
+    try {
+      await clearUserStoresLocal();
+      await setMeta(LAST_OWNER_KEY, '');
+    } catch {
+      // Ignoré
+    }
+  }
 
   if (base && navigator.onLine && (token || refreshToken)) {
     try {
