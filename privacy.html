@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Politique de confidentialité — Ma prière quotidienne</title>
+  <meta name="description" content="Politique de confidentialité de l’application Ma prière quotidienne : respect absolu de la vie privée, aucune publicité, accès Google Drive strictement limité au dossier privé de l’application.">
+  <meta name="theme-color" content="#0B1128">
+  <link rel="icon" type="image/png" sizes="64x64" href="./icons/favicon-64.png?v=3">
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #0B1128;
+      --card: #F8F4EC;
+      --ink: #1C1F2A;
+      --muted: #52586A;
+      --gold: #9A7532;
+      --border: rgba(28, 31, 42, 0.12);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 28px 16px 48px;
+      background: linear-gradient(180deg, #070B1A 0%, #0B1128 45%, #111B3B 100%);
+      color: var(--ink);
+      font-family: "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+      line-height: 1.65;
+      min-height: 100vh;
+    }
+    main {
+      max-width: 760px;
+      margin: 0 auto;
+      background: var(--card);
+      border-radius: 22px;
+      padding: 32px 28px;
+      box-shadow: 0 24px 60px rgba(3, 6, 18, 0.45);
+      border: 1px solid rgba(214, 178, 107, 0.35);
+    }
+    .back-link {
+      display: inline-block;
+      margin-bottom: 18px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 14px;
+      font-weight: 600;
+      color: #1F367A;
+      text-decoration: none;
+    }
+    .back-link:hover { text-decoration: underline; }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 28px;
+      color: #0F1733;
+      font-weight: 700;
+    }
+    .meta {
+      margin: 0 0 24px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    h2 {
+      margin: 26px 0 10px;
+      font-size: 19px;
+      color: #14224D;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 6px;
+    }
+    p, li {
+      font-size: 16px;
+      color: var(--ink);
+    }
+    ul { padding-left: 20px; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 14px;
+      background: rgba(15, 23, 51, 0.07);
+      padding: 2px 6px;
+      border-radius: 6px;
+    }
+    footer {
+      margin-top: 32px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 13px;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      justify-content: space-between;
+    }
+    footer a { color: #1F367A; text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <main>
+    <a class="back-link" href="./">← Retour à Ma prière quotidienne</a>
+    <h1>Politique de confidentialité</h1>
+    <p class="meta">Application <strong>Ma prière quotidienne</strong> — Dernière mise à jour : novembre 2026</p>
+
+    <h2>1. Principe fondamental</h2>
+    <p>
+      <strong>Ma prière quotidienne</strong> est une application gratuite de prière personnelle, conçue pour fonctionner d’abord hors connexion sur votre appareil. Elle ne contient <strong>aucune publicité</strong>, <strong>aucun traceur marketing</strong> et ne procède à <strong>aucune vente ou partage commercial</strong> de vos données.
+    </p>
+
+    <h2>2. Données enregistrées</h2>
+    <ul>
+      <li><strong>Stockage local (par défaut) :</strong> vos prières, intentions, neuvaines, fichiers PDF et photos sont enregistrés localement dans le navigateur de votre appareil (IndexedDB / localStorage) sans création de compte obligatoire.</li>
+      <li><strong>Compte facultatif de synchronisation :</strong> si vous choisissez de créer un compte (adresse e-mail et mot de passe chiffré par hachage PBKDF2), seuls votre carnet texte, vos intentions, vos neuvaines et vos préférences sont synchronisés dans votre espace isolé afin de les retrouver sur vos autres appareils.</li>
+      <li><strong>Réinitialisation de mot de passe :</strong> en cas d’oubli, un code temporaire à usage unique est envoyé à l’adresse e-mail associée à votre compte.</li>
+    </ul>
+
+    <h2>3. Utilisation de Google Drive (facultative)</h2>
+    <p>
+      Si vous activez volontairement la sauvegarde de vos fichiers PDF et photos sur Google Drive, l’application demande exclusivement l’autorisation non sensible <code>https://www.googleapis.com/auth/drive.appdata</code>.
+    </p>
+    <ul>
+      <li>L’application accède <strong>uniquement</strong> à son propre dossier caché et isolé dans votre Google Drive ; elle ne peut lire, modifier ni supprimer aucun autre fichier de votre Drive.</li>
+      <li>Les jetons d’accès Google restent strictement sur votre appareil, directement entre votre navigateur et les serveurs de Google. Aucun serveur tiers n’a accès à votre Google Drive.</li>
+      <li>Vous pouvez déconnecter Google Drive à tout moment depuis le menu <strong>Compte</strong> de l’application ou depuis les autorisations de votre compte Google.</li>
+      <li>L’utilisation des données reçues des API Google est conforme aux <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener noreferrer" target="_blank">règles relatives aux données utilisateur des services d’API Google</a>, y compris les exigences d’utilisation limitée.</li>
+    </ul>
+
+    <h2>4. Conservation, export et suppression</h2>
+    <p>
+      Vous restez pleinement maître de vos données : vous pouvez exporter à tout moment l’intégralité de votre carnet au format <code>.json</code> depuis le menu <strong>(i)</strong>, ou supprimer définitivement votre compte et l’ensemble des données synchronisées depuis le menu <strong>Compte</strong>.
+    </p>
+
+    <h2>5. Contact</h2>
+    <p>
+      Pour toute question relative à vos données personnelles, vous pouvez nous écrire directement via le formulaire <strong>« Signaler un bug ou suggérer une amélioration »</strong> situé en bas de l’écran d’accueil de l’application.
+    </p>
+
+    <footer>
+      <span>Ma prière quotidienne</span>
+      <span>
+        <a href="./">Accueil</a> · <a href="./terms.html">Conditions d’utilisation</a>
+      </span>
+    </footer>
+  </main>
+</body>
+</html>
