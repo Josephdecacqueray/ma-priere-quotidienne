@@ -1,9 +1,8 @@
-const CACHE_NAME = 'ma-priere-v11-2';
+const CACHE_NAME = 'ma-priere-v11-3';
 
-// App Shell léger au démarrage (les icônes 512 px sont mises en cache à la demande pour économiser 556 Ko au 1er chargement)
+// App Shell léger au démarrage ('./' sert l'HTML racine sans redirection 308 sur Cloudflare Pages ni GitHub Pages)
 const PRECACHE_URLS = [
   './',
-  './index.html',
   './manifest.webmanifest',
   './img/vierge-en-priere.webp',
   './css/styles.css',
@@ -179,6 +178,15 @@ self.addEventListener('message', (event) => {
   }
 });
 
+function cleanRedirectedResponse(resp) {
+  if (!resp || !resp.redirected) return resp;
+  return new Response(resp.body, {
+    status: resp.status,
+    statusText: resp.statusText,
+    headers: new Headers(resp.headers)
+  });
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
@@ -192,34 +200,38 @@ self.addEventListener('fetch', (event) => {
     const isRootShell =
       url.pathname === scopePath ||
       url.pathname === scopePath.replace(/\/$/, '') ||
-      url.pathname === `${scopePath}index.html`;
+      url.pathname === `${scopePath}index.html` ||
+      url.pathname === `${scopePath}index`;
 
-    // Pages autonomes (privacy.html, terms.html, 404.html) : réseau d'abord et cache dédié sans jamais toucher ./index.html
+    // Pages autonomes (privacy.html / privacy, terms.html / terms, 404.html) : réseau normal (suit les 308 proprement) + cache hors-ligne dédié
     if (!isRootShell) {
       event.respondWith(
-        fetch(req)
-          .then((resp) => {
+        fetch(req.url, { redirect: 'follow' })
+          .then((rawResp) => {
+            const resp = cleanRedirectedResponse(rawResp);
             if (resp && resp.ok && (resp.headers.get('Content-Type') || '').includes('text/html')) {
               const copy = resp.clone();
-              caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+              caches.open(CACHE_NAME).then((cache) => cache.put(req.url, copy));
             }
             return resp;
           })
-          .catch(() => caches.match(req))
+          .catch(() => caches.match(req.url))
       );
       return;
     }
 
     event.respondWith(
-      caches.match('./index.html').then((cached) => {
-        const networkFetch = fetch(req).then((resp) => {
+      caches.match('./').then((cached) => {
+        const safeCached = cleanRedirectedResponse(cached);
+        const networkFetch = fetch(req.url, { redirect: 'follow' }).then((rawResp) => {
+          const resp = cleanRedirectedResponse(rawResp);
           if (resp && resp.ok && (resp.headers.get('Content-Type') || '').includes('text/html')) {
             const copy = resp.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy));
+            caches.open(CACHE_NAME).then((cache) => cache.put('./', copy));
           }
           return resp;
-        }).catch(() => cached || caches.match('./index.html'));
-        return cached || networkFetch;
+        }).catch(() => safeCached || caches.match('./'));
+        return safeCached || networkFetch;
       })
     );
     return;
