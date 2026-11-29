@@ -1,6 +1,6 @@
-const CACHE_NAME = 'ma-priere-v11-1';
+const CACHE_NAME = 'ma-priere-v11-2';
 
-// App Shell ultra-léger au démarrage (0 octet du corpus CEC/Thomas/Missel bloquant au boot)
+// App Shell léger au démarrage (les icônes 512 px sont mises en cache à la demande pour économiser 556 Ko au 1er chargement)
 const PRECACHE_URLS = [
   './',
   './index.html',
@@ -31,9 +31,7 @@ const PRECACHE_URLS = [
   './icons/favicon-64.png',
   './icons/icon-180.png',
   './icons/icon-192.png',
-  './icons/icon-512.png',
-  './icons/icon-192-maskable.png',
-  './icons/icon-512-maskable.png'
+  './icons/icon-192-maskable.png'
 ];
 
 // Ressources lourdes (lecteur PDF + 66 textes + 10 guides) précachées silencieusement après load/idle
@@ -50,7 +48,6 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
       .then((cache) => cache.addAll(PRECACHE_URLS))
-      .then(() => self.skipWaiting())
   );
 });
 
@@ -191,10 +188,32 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   if (req.mode === 'navigate') {
+    const scopePath = new URL(self.registration.scope).pathname;
+    const isRootShell =
+      url.pathname === scopePath ||
+      url.pathname === scopePath.replace(/\/$/, '') ||
+      url.pathname === `${scopePath}index.html`;
+
+    // Pages autonomes (privacy.html, terms.html, 404.html) : réseau d'abord et cache dédié sans jamais toucher ./index.html
+    if (!isRootShell) {
+      event.respondWith(
+        fetch(req)
+          .then((resp) => {
+            if (resp && resp.ok && (resp.headers.get('Content-Type') || '').includes('text/html')) {
+              const copy = resp.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+            }
+            return resp;
+          })
+          .catch(() => caches.match(req))
+      );
+      return;
+    }
+
     event.respondWith(
       caches.match('./index.html').then((cached) => {
         const networkFetch = fetch(req).then((resp) => {
-          if (resp && resp.ok) {
+          if (resp && resp.ok && (resp.headers.get('Content-Type') || '').includes('text/html')) {
             const copy = resp.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy));
           }
@@ -211,8 +230,13 @@ self.addEventListener('fetch', (event) => {
       if (cached) return cached;
       return fetch(req).then((resp) => {
         if (resp && resp.ok) {
-          const copy = resp.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+          const ctype = (resp.headers.get('Content-Type') || '').toLowerCase();
+          const expectsJson = url.pathname.endsWith('.json') || url.pathname.endsWith('.webmanifest');
+          // Empêche la mise en cache d'un fallback HTML SPA sous une clé .json/.ico
+          if (!expectsJson || ctype.includes('json')) {
+            const copy = resp.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+          }
         }
         return resp;
       });
@@ -237,8 +261,8 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title, {
       body: payload.body,
-      icon: './icons/icon-192.png?v=2',
-      badge: './icons/favicon-64.png?v=2',
+      icon: './icons/icon-192.png?v=3',
+      badge: './icons/favicon-64.png?v=3',
       tag: payload.tag || 'ma-priere-push',
       data: { url: payload.url || './' }
     })

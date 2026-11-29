@@ -29,6 +29,7 @@ import {
   disconnectGoogleDrive,
   syncAllMediaWithDrive
 } from './drive-sync.js';
+import { getPushSubscription, unsubscribeFromPush } from './push.js';
 
 let activeMode = 'login'; // 'login' | 'register' | 'forgot'
 let forgotMethod = 'email'; // 'email' | 'key'
@@ -215,6 +216,8 @@ async function renderGuestView(body) {
     ].forEach((t) => {
       const b = el('button', `segment-btn${activeMode === t.id ? ' active' : ''}`, t.label);
       b.type = 'button';
+      b.setAttribute('role', 'tab');
+      b.setAttribute('aria-selected', String(activeMode === t.id));
       b.dataset.accountTab = t.id;
       b.addEventListener('click', () => {
         activeMode = t.id;
@@ -244,12 +247,15 @@ async function renderGuestView(body) {
     card.appendChild(el('h3', '', 'Mot de passe oublié'));
     if (emailResetReady) {
       const mTabs = el('div', 'segmented-control account-tabs-two');
+      mTabs.setAttribute('role', 'tablist');
       [
         { id: 'email', label: 'Par e-mail' },
         { id: 'key', label: 'Par clé' }
       ].forEach((opt) => {
         const mb = el('button', `segment-btn${forgotMethod === opt.id ? ' active' : ''}`, opt.label);
         mb.type = 'button';
+        mb.setAttribute('role', 'tab');
+        mb.setAttribute('aria-selected', String(forgotMethod === opt.id));
         mb.addEventListener('click', () => {
           forgotMethod = opt.id;
           forgotEmailSentTo = '';
@@ -540,10 +546,13 @@ async function appendStorageAndDriveCard(body) {
         await connectGoogleDrive({ prompt: driveEnabled ? '' : 'consent' });
         const res = await syncAllMediaWithDrive();
         await hostCallbacks.onSynced();
+        const parts = [];
+        if (res.uploaded > 0) parts.push(`${res.uploaded} envoyé${res.uploaded > 1 ? 's' : ''}`);
+        if (res.downloaded > 0) parts.push(`${res.downloaded} récupéré${res.downloaded > 1 ? 's' : ''}`);
         hostCallbacks.showToast(
-          res.uploaded > 0
-            ? `${res.uploaded} fichier${res.uploaded > 1 ? 's' : ''} envoyé${res.uploaded > 1 ? 's' : ''} sur votre Google Drive ✓`
-            : 'Google Drive personnel prêt ✓'
+          parts.length > 0
+            ? `Google Drive : ${parts.join(', ')} ✓`
+            : 'Google Drive personnel synchronisé ✓'
         );
         await renderAccountSheet();
       } catch (err) {
@@ -683,10 +692,18 @@ async function renderSignedInView(body, authState) {
         // On continue la déconnexion proprement même si le réseau échoue
       }
     }
+    let pushEndpoint = '';
+    try {
+      const sub = await getPushSubscription();
+      pushEndpoint = sub?.endpoint || '';
+      if (sub) await unsubscribeFromPush();
+    } catch {
+      // Ignoré
+    }
     disconnectGoogleDrive();
     pendingRecoveryKey = '';
     activeMode = 'login';
-    await logoutAccount({ clearLocal: online });
+    await logoutAccount({ clearLocal: online, pushEndpoint });
     hostCallbacks.onStatusChange('local');
     if (hostCallbacks.onLoggedOut) {
       await hostCallbacks.onLoggedOut();
@@ -795,11 +812,13 @@ async function renderSignedInView(body, authState) {
     if (!confirmed) return;
     delSubmit.disabled = true;
     try {
+      try { await unsubscribeFromPush(); } catch { /* ignoré */ }
+      disconnectGoogleDrive();
       await deleteAccount({ password: delPw.value });
       pendingRecoveryKey = '';
       activeMode = 'login';
       hostCallbacks.onStatusChange('local');
-      await hostCallbacks.onSynced({ force: true });
+      if (hostCallbacks.onLoggedOut) await hostCallbacks.onLoggedOut();
       hostCallbacks.showToast('Compte et données supprimés ✓');
       await renderAccountSheet();
     } catch (err) {

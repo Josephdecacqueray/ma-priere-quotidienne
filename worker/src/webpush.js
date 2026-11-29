@@ -5,7 +5,7 @@
    ========================================================= */
 
 import { b64uEncode, b64uDecode, randomBytes, sha256Hex } from './crypto.js';
-import { readJsonBounded, jsonResponse, sanitizeString } from './security.js';
+import { readJsonBounded, jsonResponse, sanitizeString, checkRateLimit } from './security.js';
 
 const encoder = new TextEncoder();
 
@@ -146,30 +146,42 @@ export async function sendEncryptedPush(sub, payloadObj, env, fetchImpl = fetch)
   return { ok: resp.ok, status: resp.status };
 }
 
-function isValidPushEndpoint(endpoint) {
+const ALLOWED_PUSH_HOST_SUFFIXES = [
+  '.push.services.mozilla.com',
+  'fcm.googleapis.com',
+  'android.googleapis.com',
+  '.mtalk.google.com',
+  '.notify.windows.com',
+  '.push.apple.com'
+];
+
+function isValidPushEndpoint(endpoint, env = {}) {
   try {
     const u = new URL(String(endpoint || ''));
-    if (u.protocol !== 'https:') return false;
+    if (u.protocol !== 'https:' || u.username || u.password) return false;
+    if (u.href.length > 2000) return false;
     const host = u.hostname.toLowerCase();
-    // Anti-SSRF : bloque localhost et plages privées
-    if (
-      host === 'localhost' ||
-      host.endsWith('.local') ||
-      /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|0\.|169\.254\.)/.test(host) ||
-      host === '::1'
-    ) {
-      return false;
+    // En développement/tests unitaires locaux uniquement, autoriser le domaine simulé *.example / *.invalid
+    if (env?.ENVIRONMENT === 'development' && (host.endsWith('.example') || host.endsWith('.example.com') || host.endsWith('.invalid'))) {
+      return true;
     }
-    return u.href.length <= 2000;
+    return ALLOWED_PUSH_HOST_SUFFIXES.some((sfx) =>
+      sfx.startsWith('.') ? host.endsWith(sfx) : host === sfx
+    );
   } catch {
     return false;
   }
 }
 
 export async function handlePushSubscribe(request, env, origin, auth) {
+  const rl = await checkRateLimit(env.DB, `psub:${auth.userId}`, 20, 3600);
+  if (!rl.allowed) {
+    return jsonResponse({ error: 'Trop de requêtes Push. Réessayez plus tard.' }, 429, origin, { 'Retry-After': rl.retryAfterSec });
+  }
+
   const body = await readJsonBounded(request, 16384);
   const sub = body.subscription;
-  if (!sub || !isValidPushEndpoint(sub.endpoint) || !sub.keys?.p256dh || !sub.keys?.auth) {
+  if (!sub || !isValidPushEndpoint(sub.endpoint, env) || !sub.keys?.p256dh || !sub.keys?.auth) {
     return jsonResponse({ error: 'Abonnement Push invalide.' }, 400, origin);
   }
 
@@ -216,6 +228,10 @@ export async function handlePushUnsubscribe(request, env, origin, auth) {
 }
 
 export async function handlePushTest(request, env, origin, auth, fetchImpl = fetch) {
+  const rl = await checkRateLimit(env.DB, `ptest:${auth.userId}`, 5, 3600);
+  if (!rl.allowed) {
+    return jsonResponse({ error: 'Trop de tests Push récents. Réessayez dans une heure.' }, 429, origin, { 'Retry-After': rl.retryAfterSec });
+  }
   if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY) {
     return jsonResponse(
       { ok: false, error: 'Les clés VAPID ne sont pas encore configurées sur le serveur.' },
@@ -259,7 +275,32 @@ export async function handlePushTest(request, env, origin, auth, fetchImpl = fet
   return jsonResponse({ ok: true, sent, removed }, 200, origin);
 }
 
-function getLocalDateAndMinutes(utcMs, tzOffsetMinutes) {
+function getLocalDateAndMinutes(utcMs, timezone, tzOffsetMinutes) {
+  if (timezone && typeof timezone === 'string') {
+    try {
+      const fmt = new Intl.DateTimeFormat('en-CA', {
+        timeZone: timezone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23'
+      });
+      const parts = {};
+      for (const p of fmt.formatToParts(new Date(utcMs))) {
+        parts[p.type] = p.value;
+      }
+      if (parts.year && parts.month && parts.day && parts.hour !== undefined && parts.minute !== undefined) {
+        return {
+          localDate: `${parts.year}-${parts.month}-${parts.day}`,
+          localMinutes: (Number(parts.hour) % 24) * 60 + Number(parts.minute)
+        };
+      }
+    } catch {
+      // Repli sur tzOffsetMinutes si le nom de fuseau est inconnu
+    }
+  }
   const localMs = utcMs - (Number(tzOffsetMinutes) || 0) * 60000;
   const d = new Date(localMs);
   const y = d.getUTCFullYear();
@@ -283,11 +324,14 @@ export async function runDueRemindersCron(env, { nowUtc = Date.now(), fetchImpl 
   const maxBatch = Math.max(1, Math.min(40, Number(env.MAX_PUSH_PER_CRON) || 40));
   const nowSec = Math.floor(nowUtc / 1000);
 
-  // Nettoyage léger des compteurs rate_limit expirés et vieux logs push (> 7 jours)
+  // Nettoyage léger des compteurs rate_limit expirés, sessions/codes expirés et vieux logs push (> 7 jours)
   const sevenDaysAgo = new Date(nowUtc - 7 * 86400000).toISOString().slice(0, 10);
+  const thirtyDaysAgoMs = nowUtc - 30 * 86400000;
   await env.DB.batch([
     env.DB.prepare('DELETE FROM rate_limits WHERE expires_at <= ?').bind(nowSec),
-    env.DB.prepare('DELETE FROM push_sent_log WHERE local_date < ?').bind(sevenDaysAgo)
+    env.DB.prepare('DELETE FROM push_sent_log WHERE local_date < ?').bind(sevenDaysAgo),
+    env.DB.prepare('DELETE FROM password_reset_codes WHERE expires_at <= ?').bind(nowUtc),
+    env.DB.prepare('DELETE FROM sessions WHERE expires_at <= ? OR (revoked_at IS NOT NULL AND revoked_at < ?)').bind(nowUtc, thirtyDaysAgoMs)
   ]);
 
   if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY) {
@@ -299,7 +343,7 @@ export async function runDueRemindersCron(env, { nowUtc = Date.now(), fetchImpl 
     .prepare(
       'SELECT n.id AS novena_id, n.user_id, n.title AS novena_title, n.intention, n.total_days, n.start_date, ' +
       'n.completed_days_json, n.reminder_time, p.title AS prayer_title, ' +
-      's.id AS sub_id, s.endpoint, s.p256dh, s.auth, s.tz_offset_minutes ' +
+      's.id AS sub_id, s.endpoint, s.p256dh, s.auth, s.timezone, s.tz_offset_minutes ' +
       'FROM novenas n ' +
       'INNER JOIN push_subscriptions s ON s.user_id = n.user_id ' +
       'LEFT JOIN prayers p ON p.user_id = n.user_id AND p.id = n.prayer_id AND p.deleted_at = 0 ' +
@@ -309,7 +353,7 @@ export async function runDueRemindersCron(env, { nowUtc = Date.now(), fetchImpl 
 
   const due = [];
   for (const row of candidates.results || []) {
-    const { localDate, localMinutes } = getLocalDateAndMinutes(nowUtc, row.tz_offset_minutes);
+    const { localDate, localMinutes } = getLocalDateAndMinutes(nowUtc, row.timezone, row.tz_offset_minutes);
     const totalDays = Math.max(1, Number(row.total_days) || 9);
     const dayIdx = computeDayIndex(row.start_date, localDate);
     if (dayIdx < 1 || dayIdx > totalDays) continue;

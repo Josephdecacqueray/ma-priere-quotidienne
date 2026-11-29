@@ -877,11 +877,15 @@ export function openClassicPrayersLibrary({ existingTitles = new Set(), onAddPra
         `${sec.label} (${count})`
       );
       pill.type = 'button';
+      pill.setAttribute('role', 'tab');
+      pill.setAttribute('aria-selected', String(activeSection === sec.id));
       pill.dataset.classicSection = sec.id;
       pill.addEventListener('click', () => {
         activeSection = sec.id;
         tabsWrap.querySelectorAll('.classic-sec-pill').forEach((b) => {
-          b.classList.toggle('active', b.dataset.classicSection === activeSection);
+          const isAct = b.dataset.classicSection === activeSection;
+          b.classList.toggle('active', isAct);
+          b.setAttribute('aria-selected', String(isAct));
         });
         renderRows();
       });

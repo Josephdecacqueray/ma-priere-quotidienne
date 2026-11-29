@@ -232,16 +232,29 @@ export async function handlePostSync(request, env, origin, auth) {
   const body = await readJsonBounded(request, MAX_SYNC_PAYLOAD_BYTES);
   const userId = auth.userId;
 
-  // Lire les horodatages existants pour ne mettre à jour que les éléments plus récents (LWW)
+  // Lire les horodatages et tailles existants pour LWW, fusion des neuvaines et quota cumulé réel
   const [exP, exN, exI] = await Promise.all([
-    env.DB.prepare('SELECT id, updated_at, deleted_at FROM prayers WHERE user_id = ?').bind(userId).all(),
-    env.DB.prepare('SELECT id, updated_at, deleted_at FROM novenas WHERE user_id = ?').bind(userId).all(),
-    env.DB.prepare('SELECT id, updated_at, deleted_at FROM intentions WHERE user_id = ?').bind(userId).all()
+    env.DB.prepare('SELECT id, updated_at, deleted_at, LENGTH(title) + LENGTH(content) + 120 AS approx_bytes FROM prayers WHERE user_id = ?').bind(userId).all(),
+    env.DB.prepare('SELECT id, updated_at, deleted_at, completed_days_json, LENGTH(title) + LENGTH(intention) + 120 AS approx_bytes FROM novenas WHERE user_id = ?').bind(userId).all(),
+    env.DB.prepare('SELECT id, updated_at, deleted_at, LENGTH(text) + 60 AS approx_bytes FROM intentions WHERE user_id = ?').bind(userId).all()
   ]);
 
   const mapP = new Map((exP.results || []).map((r) => [r.id, r]));
   const mapN = new Map((exN.results || []).map((r) => [r.id, r]));
   const mapI = new Map((exI.results || []).map((r) => [r.id, r]));
+
+  const sizeMapP = new Map();
+  for (const r of exP.results || []) {
+    if (!(r.deleted_at > 0 && r.deleted_at >= r.updated_at)) sizeMapP.set(r.id, Number(r.approx_bytes) || 0);
+  }
+  const sizeMapN = new Map();
+  for (const r of exN.results || []) {
+    if (!(r.deleted_at > 0 && r.deleted_at >= r.updated_at)) sizeMapN.set(r.id, Number(r.approx_bytes) || 0);
+  }
+  const sizeMapI = new Map();
+  for (const r of exI.results || []) {
+    if (!(r.deleted_at > 0 && r.deleted_at >= r.updated_at)) sizeMapI.set(r.id, Number(r.approx_bytes) || 0);
+  }
 
   const statements = [];
 
@@ -253,6 +266,7 @@ export async function handlePostSync(request, env, origin, auth) {
     const prev = mapP.get(p.id);
     const prevMax = prev ? Math.max(prev.updated_at || 0, prev.deleted_at || 0) : 0;
     if (!prev || p.updatedAt >= prevMax) {
+      sizeMapP.set(p.id, p.title.length + p.content.length + 120);
       statements.push(
         env.DB
           .prepare(
@@ -280,6 +294,7 @@ export async function handlePostSync(request, env, origin, auth) {
     if (!SAFE_ID_RE.test(id) || ts <= 0) continue;
     const prev = mapP.get(id);
     if (!prev || ts >= Math.max(prev.updated_at || 0, prev.deleted_at || 0)) {
+      sizeMapP.delete(id);
       statements.push(
         env.DB
           .prepare(
@@ -292,29 +307,56 @@ export async function handlePostSync(request, env, origin, auth) {
     }
   }
 
-  // Neuvaines entrantes
+  // Neuvaines entrantes (avec union intelligente des jours cochés hors connexion entre appareils)
   const incomingNovenas = Array.isArray(body.novenas) ? body.novenas.slice(0, MAX_NOVENAS) : [];
   for (const raw of incomingNovenas) {
     const n = validateNovenaInput(raw);
     if (!n) continue;
     const prev = mapN.get(n.id);
     const prevMax = prev ? Math.max(prev.updated_at || 0, prev.deleted_at || 0) : 0;
-    if (!prev || n.updatedAt >= prevMax) {
+
+    let mergedCompletedJson = n.completedDaysJson;
+    if (prev && !(prev.deleted_at > 0 && prev.deleted_at >= prev.updated_at)) {
+      let prevDays = [];
+      let incDays = [];
+      try { prevDays = JSON.parse(prev.completed_days_json || '[]'); } catch { prevDays = []; }
+      try { incDays = JSON.parse(n.completedDaysJson || '[]'); } catch { incDays = []; }
+      // Union des jours accomplis sauf remise à zéro explicite plus récente
+      const isExplicitReset = incDays.length === 0 && prevDays.length > 0 && n.updatedAt > (prev.updated_at || 0);
+      if (!isExplicitReset && prevDays.length > 0) {
+        const union = [...new Set([...prevDays, ...incDays])]
+          .filter((d) => Number.isInteger(d) && d >= 1 && d <= n.totalDays)
+          .sort((a, b) => a - b);
+        mergedCompletedJson = JSON.stringify(union);
+      }
+    }
+
+    if (!prev || n.updatedAt >= prevMax || mergedCompletedJson !== prev.completed_days_json) {
+      sizeMapN.set(n.id, n.title.length + n.intention.length + 120);
+      const effectiveUpdatedAt = Math.max(n.updatedAt, prev?.updated_at || 0);
       statements.push(
         env.DB
           .prepare(
             'INSERT INTO novenas (user_id, id, title, prayer_id, intention, total_days, start_date, completed_days_json, reminder_enabled, reminder_time, reminder_channel, reminder_phone, reminder_email, created_at, updated_at, deleted_at) ' +
             'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0) ' +
             'ON CONFLICT(user_id, id) DO UPDATE SET ' +
-            'title=excluded.title, prayer_id=excluded.prayer_id, intention=excluded.intention, total_days=excluded.total_days, ' +
-            'start_date=excluded.start_date, completed_days_json=excluded.completed_days_json, reminder_enabled=excluded.reminder_enabled, ' +
-            'reminder_time=excluded.reminder_time, reminder_channel=excluded.reminder_channel, reminder_phone=excluded.reminder_phone, ' +
-            'reminder_email=excluded.reminder_email, updated_at=excluded.updated_at, deleted_at=0'
+            'title=CASE WHEN excluded.updated_at >= novenas.updated_at THEN excluded.title ELSE novenas.title END, ' +
+            'prayer_id=CASE WHEN excluded.updated_at >= novenas.updated_at THEN excluded.prayer_id ELSE novenas.prayer_id END, ' +
+            'intention=CASE WHEN excluded.updated_at >= novenas.updated_at THEN excluded.intention ELSE novenas.intention END, ' +
+            'total_days=CASE WHEN excluded.updated_at >= novenas.updated_at THEN excluded.total_days ELSE novenas.total_days END, ' +
+            'start_date=CASE WHEN excluded.updated_at >= novenas.updated_at THEN excluded.start_date ELSE novenas.start_date END, ' +
+            'completed_days_json=excluded.completed_days_json, ' +
+            'reminder_enabled=CASE WHEN excluded.updated_at >= novenas.updated_at THEN excluded.reminder_enabled ELSE novenas.reminder_enabled END, ' +
+            'reminder_time=CASE WHEN excluded.updated_at >= novenas.updated_at THEN excluded.reminder_time ELSE novenas.reminder_time END, ' +
+            'reminder_channel=CASE WHEN excluded.updated_at >= novenas.updated_at THEN excluded.reminder_channel ELSE novenas.reminder_channel END, ' +
+            'reminder_phone=CASE WHEN excluded.updated_at >= novenas.updated_at THEN excluded.reminder_phone ELSE novenas.reminder_phone END, ' +
+            'reminder_email=CASE WHEN excluded.updated_at >= novenas.updated_at THEN excluded.reminder_email ELSE novenas.reminder_email END, ' +
+            'updated_at=excluded.updated_at, deleted_at=0'
           )
           .bind(
             userId, n.id, n.title, n.prayerId, n.intention, n.totalDays, n.startDate,
-            n.completedDaysJson, n.reminderEnabled, n.reminderTime, n.reminderChannel,
-            n.reminderPhone, n.reminderEmail, n.createdAt, n.updatedAt
+            mergedCompletedJson, n.reminderEnabled, n.reminderTime, n.reminderChannel,
+            n.reminderPhone, n.reminderEmail, n.createdAt, effectiveUpdatedAt
           )
       );
     }
@@ -327,6 +369,7 @@ export async function handlePostSync(request, env, origin, auth) {
     if (!SAFE_ID_RE.test(id) || ts <= 0) continue;
     const prev = mapN.get(id);
     if (!prev || ts >= Math.max(prev.updated_at || 0, prev.deleted_at || 0)) {
+      sizeMapN.delete(id);
       statements.push(
         env.DB
           .prepare(
@@ -347,6 +390,7 @@ export async function handlePostSync(request, env, origin, auth) {
     const prev = mapI.get(item.id);
     const prevMax = prev ? Math.max(prev.updated_at || 0, prev.deleted_at || 0) : 0;
     if (!prev || item.updatedAt >= prevMax) {
+      sizeMapI.set(item.id, item.text.length + 60);
       statements.push(
         env.DB
           .prepare(
@@ -366,6 +410,7 @@ export async function handlePostSync(request, env, origin, auth) {
     if (!SAFE_ID_RE.test(id) || ts <= 0) continue;
     const prev = mapI.get(id);
     if (!prev || ts >= Math.max(prev.updated_at || 0, prev.deleted_at || 0)) {
+      sizeMapI.delete(id);
       statements.push(
         env.DB
           .prepare(
@@ -414,12 +459,17 @@ export async function handlePostSync(request, env, origin, auth) {
     );
   }
 
-  // Vérification quota texte par utilisateur avant écriture (2 Mo max -> 2 Go max pour 1 000 comptes sur 5 Go D1)
+  // Vérification stricte du quota texte CUMULÉ du compte (empêche tout contournement en plusieurs requêtes)
   const maxTextBytes = Number(env.MAX_USER_TEXT_BYTES) || 2097152;
+  let projectedBytes = 0;
+  for (const v of sizeMapP.values()) projectedBytes += v;
+  for (const v of sizeMapN.values()) projectedBytes += v;
+  for (const v of sizeMapI.values()) projectedBytes += v;
   const approxIncomingBytes = new TextEncoder().encode(JSON.stringify(incomingPrayers)).byteLength
     + new TextEncoder().encode(JSON.stringify(incomingNovenas)).byteLength
     + new TextEncoder().encode(JSON.stringify(incomingIntentions)).byteLength;
-  if (approxIncomingBytes > maxTextBytes) {
+  const isAddingOrUpdating = incomingPrayers.length > 0 || incomingNovenas.length > 0 || incomingIntentions.length > 0;
+  if (isAddingOrUpdating && Math.max(projectedBytes, approxIncomingBytes) > maxTextBytes) {
     return jsonResponse(
       {
         code: 'TEXT_QUOTA_EXCEEDED',

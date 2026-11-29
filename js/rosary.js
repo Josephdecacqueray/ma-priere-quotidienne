@@ -1,3 +1,5 @@
+import { ROSARY_CYCLE_STORAGE_KEY, getRosaryCycleMode } from './liturgy.js';
+
 export const ROSARY_GROUPS = [
   {
     key: 'joyeux',
@@ -177,21 +179,46 @@ export const ROSARY_GROUPS = [
   }
 ];
 
-export function getTodayRosaryGroup(date = new Date()) {
+export function setRosaryCycleMode(mode) {
+  const next = mode === '20' ? '20' : 'trad';
+  try {
+    localStorage.setItem(ROSARY_CYCLE_STORAGE_KEY, next);
+  } catch {
+    // Ignoré
+  }
+  return next;
+}
+
+export function getRosaryGroupsForCycle(mode = getRosaryCycleMode()) {
+  if (mode === 'trad') {
+    const tradMeta = {
+      joyeux: { roman: 'I.', daysLabel: 'Lundi et Jeudi', days: [1, 4] },
+      douloureux: { roman: 'II.', daysLabel: 'Mardi et Vendredi', days: [2, 5] },
+      glorieux: { roman: 'III.', daysLabel: 'Mercredi, Samedi et Dimanche', days: [3, 6, 0] }
+    };
+    return ROSARY_GROUPS
+      .filter((g) => g.key !== 'lumineux')
+      .map((g) => ({ ...g, ...tradMeta[g.key] }));
+  }
+  return ROSARY_GROUPS;
+}
+
+export function getTodayRosaryGroup(date = new Date(), mode = getRosaryCycleMode()) {
   const day = date.getDay();
-  return ROSARY_GROUPS.find((g) => g.days.includes(day)) || ROSARY_GROUPS[0];
+  const activeGroups = getRosaryGroupsForCycle(mode);
+  return activeGroups.find((g) => g.days.includes(day)) || activeGroups[0];
 }
 
 export const ROSARY_PRAYERS = [
   {
     title: 'Signe de la Croix',
-    text: 'Au nom du Père, et du Fils, et du Saint-Esprit. Amen.'
+    text: 'Au nom du Père, et du Fils, et du Saint-Esprit. Ainsi soit-il.'
   },
   {
     title: 'Je crois en Dieu (Symbole des Apôtres)',
-    text: `Je crois en Dieu, le Père tout-puissant, Créateur du ciel et de la terre.
-Et en Jésus-Christ, son Fils unique, notre Seigneur, qui a été conçu du Saint-Esprit, est né de la Vierge Marie, a souffert sous Ponce Pilate, a été crucifié, est mort et a été enseveli, est descendu aux enfers ; le troisième jour est ressuscité des morts, est monté aux cieux, est assis à la droite de Dieu le Père tout-puissant, d'où il viendra juger les vivants et les morts.
-Je crois en l'Esprit Saint, à la sainte Église catholique, à la communion des saints, à la rémission des péchés, à la résurrection de la chair, à la vie éternelle. Amen.`
+    text: `Je crois en Dieu, le Père tout-puissant, Créateur du ciel et de la terre ;
+et en Jésus-Christ, son Fils unique, notre Seigneur, qui a été conçu du Saint-Esprit, est né de la Vierge Marie, a souffert sous Ponce Pilate, a été crucifié, est mort et a été enseveli, est descendu aux enfers ; le troisième jour est ressuscité d'entre les morts, est monté aux cieux, est assis à la droite de Dieu le Père tout-puissant, d'où il viendra juger les vivants et les morts.
+Je crois au Saint-Esprit, à la sainte Église catholique, à la communion des saints, à la rémission des péchés, à la résurrection de la chair, à la vie éternelle. Ainsi soit-il.`
   },
   {
     title: 'Notre Père',
@@ -199,27 +226,27 @@ Je crois en l'Esprit Saint, à la sainte Église catholique, à la communion des
 que votre nom soit sanctifié,
 que votre règne arrive,
 que votre volonté soit faite sur la terre comme au ciel.
-Donnez-nous aujourd'hui notre pain de ce jour.
-Pardonnez-nous nos offenses,
-comme nous pardonnons à ceux qui nous ont offensés.
-Et ne nous laissez pas succomber à la tentation,
-mais délivrez-nous du Mal. Amen.`
+Donnez-nous aujourd'hui notre pain quotidien ;
+pardonnez-nous nos offenses,
+comme nous pardonnons à ceux qui nous ont offensés ;
+et ne nous laissez pas succomber à la tentation,
+mais délivrez-nous du mal. Ainsi soit-il.`
   },
   {
     title: 'Je vous salue Marie',
-    text: `Je vous salue, Marie pleine de grâce ;
-le Seigneur est avec vous.
-Vous êtes bénie entre toutes les femmes
+    text: `Je vous salue, Marie, pleine de grâce ;
+le Seigneur est avec vous ;
+vous êtes bénie entre toutes les femmes,
 et Jésus, le fruit de vos entrailles, est béni.
 Sainte Marie, Mère de Dieu,
-priez pour nous pauvres pécheurs,
-maintenant et à l'heure de notre mort. Amen.`
+priez pour nous, pauvres pécheurs,
+maintenant et à l'heure de notre mort. Ainsi soit-il.`
   },
   {
     title: 'Gloire au Père',
     text: `Gloire au Père, et au Fils, et au Saint-Esprit,
 comme il était au commencement, maintenant et toujours,
-et dans les siècles des siècles. Amen.`
+et dans tous les siècles des siècles. Ainsi soit-il.`
   },
   {
     title: 'Prière de Fatima',
@@ -228,10 +255,12 @@ et dans les siècles des siècles. Amen.`
   {
     title: 'Salve Regina',
     text: `Salut, ô Reine, Mère de miséricorde, notre vie, notre douceur et notre espérance, salut !
-Vers vous nous élevons nos cris, pauvres enfants d'Ève exilés.
-Vers vous nous soupirons, gémissant et pleurant dans cette vallée de larmes.
-Ô vous, notre avocate, tournez donc vers nous vos regards miséricordieux.
-Et après cet exil, montrez-nous Jésus, le fruit béni de vos entrailles.
-Ô clémente, ô pieuse, ô douce Vierge Marie !`
+Enfants d'Ève, malheureux exilés, nous élevons nos cris vers vous ;
+nous soupirons vers vous, gémissant et pleurant dans cette vallée de larmes.
+Ô notre Avocate, tournez donc vers nous vos regards miséricordieux ;
+et après cet exil, montrez-nous Jésus, le fruit béni de vos entrailles.
+Ô clémente, ô miséricordieuse, ô douce Vierge Marie !
+℣. Priez pour nous, sainte Mère de Dieu,
+℟. Afin que nous devenions dignes des promesses du Christ.`
   }
 ];

@@ -21,7 +21,7 @@ import {
 } from './db.js';
 import { syncWithServer, flushFeedbackQueue } from './sync.js';
 import { initAuth, isSignedIn, onAuthChange } from './auth.js';
-import { getLiturgicalSeason, getTodayRosarySummary } from './liturgy.js';
+import { getLiturgicalSeason, getTodayRosarySummary, getRosaryCycleMode } from './liturgy.js';
 import { uiConfirm, uiPrompt, showUndoToast, bindGlobalEscapeHandler } from './dialogs.js';
 
 let formatterModPromise = null;
@@ -741,7 +741,42 @@ async function switchMainTab(tab, { focusSearch = false } = {}) {
   }
 }
 
+let lastFocusedBeforeSheet = null;
+let currentPhotoPreviewUrl = null;
+const SHEET_BG_IDS = [
+  'view-list',
+  'view-prayer',
+  'view-novena',
+  'view-intentions',
+  'view-rosary',
+  'view-la-priere',
+  'view-missal',
+  'bottom-tab-bar'
+];
+
+function setBackgroundInert(inert) {
+  for (const id of SHEET_BG_IDS) {
+    const node = $(id);
+    if (!node) continue;
+    if (inert) {
+      node.setAttribute('inert', '');
+      node.setAttribute('aria-hidden', 'true');
+    } else {
+      node.removeAttribute('inert');
+      node.removeAttribute('aria-hidden');
+    }
+  }
+}
+
+function revokePhotoPreviewUrl() {
+  if (currentPhotoPreviewUrl) {
+    try { URL.revokeObjectURL(currentPhotoPreviewUrl); } catch { /* ignoré */ }
+    currentPhotoPreviewUrl = null;
+  }
+}
+
 function closeAllSheets() {
+  const hadOpenSheet = !$('modal-backdrop')?.classList.contains('hidden');
   $('modal-backdrop').classList.add('hidden');
   $('sheet-add').classList.add('hidden');
   $('sheet-pdf').classList.add('hidden');
@@ -751,13 +786,32 @@ function closeAllSheets() {
   $('sheet-info').classList.add('hidden');
   $('sheet-account').classList.add('hidden');
   $('sheet-feedback').classList.add('hidden');
+  revokePhotoPreviewUrl();
+  setBackgroundInert(false);
+  if (hadOpenSheet && lastFocusedBeforeSheet && typeof lastFocusedBeforeSheet.focus === 'function') {
+    const toFocus = lastFocusedBeforeSheet;
+    lastFocusedBeforeSheet = null;
+    requestAnimationFrame(() => {
+      try { toFocus.focus({ preventScroll: true }); } catch { /* ignoré */ }
+    });
+  }
 }
 
 function openSheet(sheetId) {
+  const prevActive = document.activeElement;
   closeAllSheets();
+  if (prevActive && prevActive !== document.body) {
+    lastFocusedBeforeSheet = prevActive;
+  }
   $('toast').classList.add('hidden');
   $('modal-backdrop').classList.remove('hidden');
-  $(sheetId).classList.remove('hidden');
+  const sheet = $(sheetId);
+  sheet.classList.remove('hidden');
+  setBackgroundInert(true);
+  requestAnimationFrame(() => {
+    const firstFocusable = sheet.querySelector('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href]');
+    firstFocusable?.focus?.({ preventScroll: true });
+  });
 }
 
 /* =========================================================
@@ -2032,8 +2086,9 @@ async function handlePhotoSelected(file) {
   try {
     const compressed = await compressImageFile(file);
     state.pendingPhotoBlob = compressed;
-    const previewUrl = URL.createObjectURL(compressed);
-    $('photo-preview-img').src = previewUrl;
+    revokePhotoPreviewUrl();
+    currentPhotoPreviewUrl = URL.createObjectURL(compressed);
+    $('photo-preview-img').src = currentPhotoPreviewUrl;
     $('photo-preview-wrap').classList.remove('hidden');
     if (!$('photo-title-input').value.trim()) {
       $('photo-title-input').value = file.name.replace(/\.[^.]+$/, '') || 'Prière en photo';
@@ -2603,19 +2658,35 @@ async function openRosaryView(filterKey = 'all') {
 }
 
 async function renderRosaryView() {
-  const { ROSARY_GROUPS, ROSARY_PRAYERS, getTodayRosaryGroup } = await loadRosary();
-  const todayGroup = getTodayRosaryGroup();
+  const { ROSARY_PRAYERS, getRosaryGroupsForCycle, getTodayRosaryGroup } = await loadRosary();
+  const cycleMode = getRosaryCycleMode();
+  const activeGroups = getRosaryGroupsForCycle(cycleMode);
+  const todayGroup = getTodayRosaryGroup(new Date(), cycleMode);
+  if (cycleMode === 'trad' && state.rosaryFilter === 'lumineux') {
+    state.rosaryFilter = 'all';
+  }
   $('rosary-today-banner').textContent = `Aujourd'hui (${todayGroup.daysLabel}) : ${todayGroup.title}`;
+
+  document.querySelectorAll('[data-rosary-cycle]').forEach((btn) => {
+    const isAct = btn.dataset.rosaryCycle === cycleMode;
+    btn.classList.toggle('active', isAct);
+    btn.setAttribute('aria-selected', String(isAct));
+  });
 
   document.querySelectorAll('.rosary-pill').forEach((btn) => {
     const k = btn.dataset.rosaryFilter;
-    btn.classList.toggle('active', k === state.rosaryFilter);
+    if (k === 'lumineux') {
+      btn.classList.toggle('hidden', cycleMode === 'trad');
+    }
+    const isAct = k === state.rosaryFilter;
+    btn.classList.toggle('active', isAct);
+    btn.setAttribute('aria-selected', String(isAct));
     btn.classList.toggle('is-today-pill', k === todayGroup.key);
   });
 
   const groupsToShow = state.rosaryFilter === 'all'
-    ? ROSARY_GROUPS
-    : ROSARY_GROUPS.filter((g) => g.key === state.rosaryFilter);
+    ? activeGroups
+    : activeGroups.filter((g) => g.key === state.rosaryFilter);
 
   const container = $('rosary-groups-container');
   container.replaceChildren();
@@ -2935,6 +3006,14 @@ function bindEvents() {
       renderRosaryView();
     });
   });
+  document.querySelectorAll('[data-rosary-cycle]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const mod = await loadRosary();
+      mod.setRosaryCycleMode(btn.dataset.rosaryCycle);
+      renderList();
+      await renderRosaryView();
+    });
+  });
 
   // Action Sheet ajout
   $('btn-add-menu').addEventListener('click', () => openSheet('sheet-add'));
@@ -3134,6 +3213,9 @@ async function triggerOfflineCorpusPrecache({ notify = false } = {}) {
 async function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
   try {
+    const hadControllerAtBoot = Boolean(navigator.serviceWorker.controller);
+    let userRequestedSwReload = false;
+
     navigator.serviceWorker.addEventListener('message', (event) => {
       if (event.data?.type === 'OFFLINE_CORPUS_STATUS') {
         updateOfflineCorpusUi(event.data);
@@ -3142,7 +3224,7 @@ async function registerServiceWorker() {
 
     const reg = await navigator.serviceWorker.register('./sw.js', { scope: './' });
 
-    // Bandeau discret de mise à jour PWA lorsqu'une nouvelle version est prête
+    // Bandeau discret de mise à jour PWA lorsqu'une nouvelle version est prête (zéro rechargement forcé en pleine prière)
     const showUpdateBanner = (waitingWorker) => {
       const banner = $('pwa-update-banner');
       const btn = $('btn-pwa-reload');
@@ -3150,6 +3232,7 @@ async function registerServiceWorker() {
       banner.classList.remove('hidden');
       btn.onclick = () => {
         btn.disabled = true;
+        userRequestedSwReload = true;
         waitingWorker.postMessage({ type: 'SKIP_WAITING' });
       };
     };
@@ -3167,7 +3250,7 @@ async function registerServiceWorker() {
     });
     let reloadingForSw = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (reloadingForSw) return;
+      if (!hadControllerAtBoot || !userRequestedSwReload || reloadingForSw) return;
       reloadingForSw = true;
       window.location.reload();
     });

@@ -101,7 +101,7 @@ export async function requireAuth(request, env) {
   const session = await env.DB
     .prepare(
       'SELECT id, user_id, family_id FROM sessions ' +
-      'WHERE id = ? AND user_id = ? AND revoked_at IS NULL AND expires_at > ?'
+      'WHERE id = ? AND user_id = ? AND revoked_at IS NULL AND rotated_at IS NULL AND expires_at > ?'
     )
     .bind(payload.sid, payload.sub, now)
     .first();
@@ -341,9 +341,15 @@ export async function handleRefresh(request, env, origin) {
 
   const now = Date.now();
 
-  // DÉTECTION DE REJEU / VOL DE REFRESH TOKEN :
-  // Si un jeton déjà tourné ou révoqué est représenté, on révoque TOUTE la famille de session immédiatement.
+  // DÉTECTION DE REJEU / VOL DE REFRESH TOKEN (avec fenêtre de grâce réseau/multi-onglets de 15 s) :
   if (session.rotated_at || session.revoked_at) {
+    if (session.rotated_at && !session.revoked_at && now - session.rotated_at <= 15000) {
+      return jsonResponse(
+        { code: 'REFRESH_RACE', error: 'Renouvellement déjà en cours.' },
+        409,
+        origin
+      );
+    }
     await env.DB
       .prepare('UPDATE sessions SET revoked_at = ? WHERE family_id = ? AND revoked_at IS NULL')
       .bind(now, session.family_id)
@@ -366,10 +372,10 @@ export async function handleRefresh(request, env, origin) {
     return jsonResponse({ code: 'TOKEN_REVOKED', error: 'Session expirée.' }, 401, origin);
   }
 
-  // Rotation atomique : l'ancien jeton est consommé (gardé en trace pour détecter tout rejeu)
+  // Rotation atomique : rotated_at est posé sans revoked_at pendant 15 s pour tolérer une coupure réseau mobile
   await env.DB
-    .prepare('UPDATE sessions SET rotated_at = ?, revoked_at = ?, last_seen_at = ? WHERE id = ?')
-    .bind(now, now, now, session.id)
+    .prepare('UPDATE sessions SET rotated_at = ?, last_seen_at = ? WHERE id = ?')
+    .bind(now, now, session.id)
     .run();
 
   const tokens = await createSessionPair(
@@ -467,6 +473,10 @@ export async function handleRecover(request, env, origin) {
 }
 
 export async function handleChangePassword(request, env, origin, auth) {
+  const rl = await checkRateLimit(env.DB, `cpw:${auth.userId}`, 8, 3600);
+  if (!rl.allowed) {
+    return jsonResponse({ error: 'Trop de tentatives. Réessayez plus tard.' }, 429, origin, { 'Retry-After': rl.retryAfterSec });
+  }
   const body = await readJsonBounded(request, 8192);
   const currentPassword = String(body.currentPassword || '');
   const newPassword = String(body.newPassword || '');
@@ -509,7 +519,7 @@ export async function handleListSessions(request, env, origin, auth) {
   const rows = await env.DB
     .prepare(
       'SELECT id, device_label, created_at, last_seen_at, expires_at FROM sessions ' +
-      'WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ? ORDER BY last_seen_at DESC'
+      'WHERE user_id = ? AND revoked_at IS NULL AND rotated_at IS NULL AND expires_at > ? ORDER BY last_seen_at DESC'
     )
     .bind(auth.userId, now)
     .all();
@@ -570,28 +580,53 @@ export async function handleRevokeSession(request, env, origin, auth, targetSess
 
 export async function handleLogout(request, env, origin) {
   const now = Date.now();
+  let body = {};
+  try {
+    body = await readJsonBounded(request, 4096);
+  } catch {
+    body = {};
+  }
+  const pushEndpoint = typeof body.pushEndpoint === 'string' ? body.pushEndpoint.trim() : '';
+
   const auth = await requireAuth(request, env);
   if (auth) {
-    await env.DB
-      .prepare('UPDATE sessions SET revoked_at = ? WHERE family_id = ? AND user_id = ? AND revoked_at IS NULL')
-      .bind(now, auth.familyId, auth.userId)
-      .run();
+    const batch = [
+      env.DB
+        .prepare('UPDATE sessions SET revoked_at = ? WHERE family_id = ? AND user_id = ? AND revoked_at IS NULL')
+        .bind(now, auth.familyId, auth.userId)
+    ];
+    if (pushEndpoint) {
+      batch.push(
+        env.DB
+          .prepare('DELETE FROM push_subscriptions WHERE endpoint = ? AND user_id = ?')
+          .bind(pushEndpoint, auth.userId)
+      );
+    }
+    await env.DB.batch(batch);
     return jsonResponse({ ok: true }, 200, origin);
   }
 
   try {
-    const body = await readJsonBounded(request, 4096);
     if (body.refreshToken) {
       const h = await sha256Hex(String(body.refreshToken));
       const row = await env.DB
-        .prepare('SELECT family_id FROM sessions WHERE refresh_token_hash = ?')
+        .prepare('SELECT family_id, user_id FROM sessions WHERE refresh_token_hash = ?')
         .bind(h)
         .first();
       if (row) {
-        await env.DB
-          .prepare('UPDATE sessions SET revoked_at = ? WHERE family_id = ? AND revoked_at IS NULL')
-          .bind(now, row.family_id)
-          .run();
+        const batch = [
+          env.DB
+            .prepare('UPDATE sessions SET revoked_at = ? WHERE family_id = ? AND revoked_at IS NULL')
+            .bind(now, row.family_id)
+        ];
+        if (pushEndpoint && row.user_id) {
+          batch.push(
+            env.DB
+              .prepare('DELETE FROM push_subscriptions WHERE endpoint = ? AND user_id = ?')
+              .bind(pushEndpoint, row.user_id)
+          );
+        }
+        await env.DB.batch(batch);
       }
     }
   } catch {
@@ -605,6 +640,10 @@ export async function handleLogout(request, env, origin) {
  * Exige authentification + vérification du mot de passe actuel.
  */
 export async function handleDeleteAccount(request, env, origin, auth) {
+  const rl = await checkRateLimit(env.DB, `del:${auth.userId}`, 5, 3600);
+  if (!rl.allowed) {
+    return jsonResponse({ error: 'Trop de tentatives. Réessayez plus tard.' }, 429, origin, { 'Retry-After': rl.retryAfterSec });
+  }
   const body = await readJsonBounded(request, 4096);
   const password = String(body.password || '');
   if (!password) {
@@ -627,6 +666,7 @@ export async function handleDeleteAccount(request, env, origin, auth) {
   // Nettoyage explicite de toutes les tables liées (en plus des FK ON DELETE CASCADE)
   await env.DB.batch([
     env.DB.prepare('DELETE FROM push_subscriptions WHERE user_id = ?').bind(auth.userId),
+    env.DB.prepare('DELETE FROM password_reset_codes WHERE user_id = ?').bind(auth.userId),
     env.DB.prepare('DELETE FROM prayers WHERE user_id = ?').bind(auth.userId),
     env.DB.prepare('DELETE FROM novenas WHERE user_id = ?').bind(auth.userId),
     env.DB.prepare('DELETE FROM intentions WHERE user_id = ?').bind(auth.userId),
@@ -642,7 +682,10 @@ export async function handleDeleteAccount(request, env, origin, auth) {
 
 function generateSixDigitCode() {
   const arr = new Uint32Array(1);
-  crypto.getRandomValues(arr);
+  // Échantillonnage par rejet sans biais modulo (4 294 000 000 est un multiple exact de 1 000 000)
+  do {
+    crypto.getRandomValues(arr);
+  } while (arr[0] >= 4294000000);
   return String(arr[0] % 1000000).padStart(6, '0');
 }
 
@@ -755,7 +798,10 @@ export async function handleForgotEmail(request, env, origin, fetchImpl = fetch)
       .bind(makeId('rst'), user.id, codeHash, expiresAt, now)
   ]);
 
-  await sendResetEmailViaRelay(env, user.email_normalized, code, fetchImpl).catch(() => false);
+  const sent = await sendResetEmailViaRelay(env, user.email_normalized, code, fetchImpl).catch(() => false);
+  if (!sent) {
+    console.error('Password reset email relay failed (check quota or provider key)');
+  }
   return jsonResponse(genericOk, 200, origin);
 }
 

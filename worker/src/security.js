@@ -68,6 +68,7 @@ export function getAllowedOrigin(request, env) {
 
 export function buildSecurityHeaders(allowedOrigin) {
   const headers = new Headers({
+    'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'DENY',
     'Referrer-Policy': 'no-referrer',
@@ -155,47 +156,40 @@ export function getClientIp(request) {
 
 export async function hashClientIp(request, env) {
   const ip = getClientIp(request);
-  const dayBucket = new Date().toISOString().slice(0, 10);
   const pepper = env.JWT_SIGNING_KEY || 'local-dev-pepper';
-  const digest = await sha256Hex(`${ip}|${dayBucket}|${pepper}`);
+  const digest = await sha256Hex(`${ip}|mpq-ip-v11|${pepper}`);
   return digest.slice(0, 32);
 }
 
 export async function checkRateLimit(db, bucketKey, maxCount, windowSec) {
   const now = Math.floor(Date.now() / 1000);
+  const nextExpires = now + windowSec;
+
   const row = await db
-    .prepare('SELECT count, window_start, expires_at FROM rate_limits WHERE bucket_key = ?')
-    .bind(bucketKey)
+    .prepare(
+      'INSERT INTO rate_limits (bucket_key, count, window_start, expires_at) VALUES (?, 1, ?, ?) ' +
+      'ON CONFLICT(bucket_key) DO UPDATE SET ' +
+      'count = CASE WHEN rate_limits.expires_at <= excluded.window_start THEN 1 ELSE rate_limits.count + 1 END, ' +
+      'window_start = CASE WHEN rate_limits.expires_at <= excluded.window_start THEN excluded.window_start ELSE rate_limits.window_start END, ' +
+      'expires_at = CASE WHEN rate_limits.expires_at <= excluded.window_start THEN excluded.expires_at ELSE rate_limits.expires_at END ' +
+      'RETURNING count, expires_at'
+    )
+    .bind(bucketKey, now, nextExpires)
     .first();
 
-  if (!row || row.expires_at <= now) {
-    const expiresAt = now + windowSec;
-    await db
-      .prepare(
-        'INSERT INTO rate_limits (bucket_key, count, window_start, expires_at) VALUES (?, 1, ?, ?) ' +
-        'ON CONFLICT(bucket_key) DO UPDATE SET count = 1, window_start = excluded.window_start, expires_at = excluded.expires_at'
-      )
-      .bind(bucketKey, now, expiresAt)
-      .run();
-    return { allowed: true, remaining: Math.max(0, maxCount - 1), retryAfterSec: 0 };
-  }
-
-  if (row.count >= maxCount) {
+  const count = Number(row?.count) || 1;
+  const expiresAt = Number(row?.expires_at) || nextExpires;
+  if (count > maxCount) {
     return {
       allowed: false,
       remaining: 0,
-      retryAfterSec: Math.max(1, row.expires_at - now)
+      retryAfterSec: Math.max(1, expiresAt - now)
     };
   }
 
-  await db
-    .prepare('UPDATE rate_limits SET count = count + 1 WHERE bucket_key = ?')
-    .bind(bucketKey)
-    .run();
-
   return {
     allowed: true,
-    remaining: Math.max(0, maxCount - (row.count + 1)),
+    remaining: Math.max(0, maxCount - count),
     retryAfterSec: 0
   };
 }
@@ -203,12 +197,10 @@ export async function checkRateLimit(db, bucketKey, maxCount, windowSec) {
 export async function verifyTurnstile(token, ip, env, fetchImpl = fetch) {
   const secret = String(env.TURNSTILE_SECRET_KEY || '').trim();
   if (!secret) {
-    // En développement local sans clé secrète : autorisé sauf token de test explicitement invalide
     if (env.ENVIRONMENT === 'development') {
       return token !== 'FORCE_TURNSTILE_FAIL';
     }
-    // En production sans clé secrète encore configurée : on laisse fonctionner jusqu'à configuration de la clé
-    return true;
+    return false;
   }
 
   if (!token || typeof token !== 'string' || token.length > 2048) {

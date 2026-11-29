@@ -35,16 +35,14 @@ function getAdventStart(year) {
   return addDays(nov30, offset);
 }
 
-function getBaptismOfTheLord(year) {
-  // Dimanche suivant le 6 janvier (Épiphanie)
-  const jan6 = new Date(year, 0, 6);
-  const dow = jan6.getDay();
-  const add = dow === 0 ? 7 : 7 - dow;
-  return addDays(jan6, add);
+function getLastSundayOfOctober(year) {
+  // Fête du Christ-Roi dans le Missel de 1962 : dernier dimanche d'octobre
+  const oct31 = new Date(year, 9, 31);
+  return addDays(oct31, -oct31.getDay());
 }
 
 /**
- * Retourne le temps liturgique et sa couleur associée pour une date donnée.
+ * Retourne le temps liturgique et sa couleur associée selon le calendrier romain de 1962 (Forme extraordinaire).
  */
 export function getLiturgicalSeason(date = new Date()) {
   const y = date.getFullYear();
@@ -52,11 +50,26 @@ export function getLiturgicalSeason(date = new Date()) {
 
   const christmas = dayNum(new Date(y, 11, 25));
   const advent = dayNum(getAdventStart(y));
-  const prevChristmas = dayNum(new Date(y - 1, 11, 25));
-  const baptism = dayNum(getBaptismOfTheLord(y));
+  const gaudete = dayNum(addDays(getAdventStart(y), 14)); // 3e dimanche de l'Avent (Rose)
+  const jan1 = dayNum(new Date(y, 0, 1));
+  const epiphany = dayNum(new Date(y, 0, 6));
+  const baptism1962 = dayNum(new Date(y, 0, 13)); // 13 janvier : Baptême de N.-S. (clôture du Temps de Noël)
+  const purification = dayNum(new Date(y, 1, 2)); // 2 février : Purification de la B.V.M.
+  const stJoseph = dayNum(new Date(y, 2, 19));
+  const stsPeterPaul = dayNum(new Date(y, 5, 29));
+  const assumption = dayNum(new Date(y, 7, 15));
+  const christKing = dayNum(getLastSundayOfOctober(y));
+  const allSaints = dayNum(new Date(y, 10, 1));
+  // Commémoration des fidèles défunts : 2 nov., transférée au 3 nov. si le 2 nov. tombe un dimanche
+  const nov2Date = new Date(y, 10, 2);
+  const allSouls = dayNum(nov2Date.getDay() === 0 ? new Date(y, 10, 3) : nov2Date);
+  const immaculate = dayNum(new Date(y, 11, 8));
 
   const easterDate = getEasterDate(y);
+  const septuagesima = dayNum(addDays(easterDate, -63));
   const ashWednesday = dayNum(addDays(easterDate, -46));
+  const laetare = dayNum(addDays(easterDate, -21)); // 4e dimanche de Carême (Rose)
+  const passionSunday = dayNum(addDays(easterDate, -14)); // 1er dimanche de la Passion
   const palmSunday = dayNum(addDays(easterDate, -7));
   const holyThursday = dayNum(addDays(easterDate, -3));
   const goodFriday = dayNum(addDays(easterDate, -2));
@@ -64,27 +77,38 @@ export function getLiturgicalSeason(date = new Date()) {
   const easter = dayNum(easterDate);
   const ascension = dayNum(addDays(easterDate, 39));
   const pentecost = dayNum(addDays(easterDate, 49));
-  const epiphany = dayNum(new Date(y, 0, 6));
-  const assumption = dayNum(new Date(y, 7, 15));
-  const allSaints = dayNum(new Date(y, 10, 1));
-  const immaculate = dayNum(new Date(y, 11, 8));
+  const trinitySunday = dayNum(addDays(easterDate, 56));
+  const corpusChristi = dayNum(addDays(easterDate, 60));
+  const sacredHeart = dayNum(addDays(easterDate, 68));
 
-  // Grandes solennités majeures (palette picturale harmonisée à Sassoferrato)
+  // Fêtes de 1re classe majeures (couleurs selon les rubriques de 1962)
   if (cur === christmas) return { key: 'christmas', name: 'Nativité du Seigneur', colorLabel: 'Or & Blanc', rgb: '154, 120, 68', accentHex: '#9A7844' };
+  if (cur === jan1) return { key: 'christmas', name: 'Octave de la Nativité', colorLabel: 'Or & Blanc', rgb: '154, 120, 68', accentHex: '#9A7844' };
   if (cur === epiphany) return { key: 'christmas', name: 'Épiphanie du Seigneur', colorLabel: 'Or & Blanc', rgb: '154, 120, 68', accentHex: '#9A7844' };
+  if (cur === purification && cur < septuagesima) return { key: 'christmas', name: 'Purification de la Sainte Vierge', colorLabel: 'Blanc', rgb: '154, 120, 68', accentHex: '#9A7844' };
   if (cur === ashWednesday) return { key: 'lent', name: 'Mercredi des Cendres', colorLabel: 'Violet', rgb: '103, 74, 138', accentHex: '#674A8A' };
-  if (cur === palmSunday) return { key: 'holy_week', name: 'Dimanche des Rameaux', colorLabel: 'Rouge', rgb: '164, 69, 48', accentHex: '#A44530' };
+  if (cur === laetare) return { key: 'lent', name: 'Dimanche de Lætare', colorLabel: 'Rose', rgb: '176, 98, 122', accentHex: '#B0627A' };
+  if (cur === palmSunday) return { key: 'holy_week', name: 'Dimanche des Rameaux', colorLabel: 'Rouge & Violet', rgb: '164, 69, 48', accentHex: '#A44530' };
   if (cur === holyThursday) return { key: 'holy_week', name: 'Jeudi Saint', colorLabel: 'Or & Blanc', rgb: '154, 120, 68', accentHex: '#9A7844' };
-  if (cur === goodFriday) return { key: 'holy_week', name: 'Vendredi Saint', colorLabel: 'Rouge', rgb: '164, 69, 48', accentHex: '#A44530' };
-  if (cur === holySaturday) return { key: 'holy_week', name: 'Samedi Saint', colorLabel: 'Violet', rgb: '103, 74, 138', accentHex: '#674A8A' };
+  if (cur === goodFriday) return { key: 'holy_week', name: 'Vendredi Saint', colorLabel: 'Noir', rgb: '62, 66, 82', accentHex: '#3E4252' };
+  if (cur === holySaturday) return { key: 'holy_week', name: 'Samedi Saint', colorLabel: 'Violet & Blanc', rgb: '103, 74, 138', accentHex: '#674A8A' };
   if (cur === easter) return { key: 'easter', name: 'Dimanche de Pâques', colorLabel: 'Or & Blanc', rgb: '154, 120, 68', accentHex: '#9A7844' };
   if (cur === ascension) return { key: 'easter', name: 'Ascension du Seigneur', colorLabel: 'Or & Blanc', rgb: '154, 120, 68', accentHex: '#9A7844' };
-  if (cur === pentecost) return { key: 'pentecost', name: 'Pentecôte', colorLabel: 'Rouge', rgb: '164, 69, 48', accentHex: '#A44530' };
-  if (cur === assumption) return { key: 'solemnity', name: 'Assomption de Marie', colorLabel: 'Bleu marial & Blanc', rgb: '46, 62, 130', accentHex: '#2E3E82' };
+  if (cur === pentecost) return { key: 'pentecost', name: 'Dimanche de la Pentecôte', colorLabel: 'Rouge', rgb: '164, 69, 48', accentHex: '#A44530' };
+  if (cur === trinitySunday) return { key: 'solemnity', name: 'Très Sainte Trinité', colorLabel: 'Or & Blanc', rgb: '154, 120, 68', accentHex: '#9A7844' };
+  if (cur === corpusChristi) return { key: 'solemnity', name: 'Fête-Dieu (Saint-Sacrement)', colorLabel: 'Or & Blanc', rgb: '154, 120, 68', accentHex: '#9A7844' };
+  if (cur === sacredHeart) return { key: 'solemnity', name: 'Sacré-Cœur de Jésus', colorLabel: 'Or & Blanc', rgb: '154, 120, 68', accentHex: '#9A7844' };
+  if (cur === stJoseph && cur < palmSunday) return { key: 'solemnity', name: 'Saint Joseph', colorLabel: 'Or & Blanc', rgb: '154, 120, 68', accentHex: '#9A7844' };
+  if (cur === stsPeterPaul) return { key: 'pentecost', name: 'Saints Pierre et Paul', colorLabel: 'Rouge', rgb: '164, 69, 48', accentHex: '#A44530' };
+  if (cur === assumption) return { key: 'solemnity', name: 'Assomption de la Sainte Vierge', colorLabel: 'Bleu marial & Blanc', rgb: '46, 62, 130', accentHex: '#2E3E82' };
+  if (cur === christKing) return { key: 'solemnity', name: 'Fête du Christ-Roi', colorLabel: 'Or & Blanc', rgb: '154, 120, 68', accentHex: '#9A7844' };
   if (cur === allSaints) return { key: 'solemnity', name: 'Toussaint', colorLabel: 'Or & Blanc', rgb: '154, 120, 68', accentHex: '#9A7844' };
+  if (cur === allSouls) return { key: 'all_souls', name: 'Commémoration des fidèles défunts', colorLabel: 'Noir', rgb: '62, 66, 82', accentHex: '#3E4252' };
   if (cur === immaculate) return { key: 'solemnity', name: 'Immaculée Conception', colorLabel: 'Bleu marial & Blanc', rgb: '46, 62, 130', accentHex: '#2E3E82' };
+  if (cur === gaudete) return { key: 'advent', name: 'Dimanche de Gaudete', colorLabel: 'Rose', rgb: '176, 98, 122', accentHex: '#B0627A' };
 
-  if ((cur >= prevChristmas && cur <= baptism) || cur >= christmas) {
+  // Temps de Noël (25 déc. -> 13 janvier inclus dans le rite de 1962)
+  if (cur <= baptism1962 || cur >= christmas) {
     return {
       key: 'christmas',
       name: 'Temps de Noël',
@@ -94,6 +118,7 @@ export function getLiturgicalSeason(date = new Date()) {
     };
   }
 
+  // Temps de l'Avent
   if (cur >= advent && cur < christmas) {
     return {
       key: 'advent',
@@ -104,36 +129,73 @@ export function getLiturgicalSeason(date = new Date()) {
     };
   }
 
-  if (cur >= ashWednesday && cur < palmSunday) {
+  // Temps après l'Épiphanie (14 janvier -> veille de la Septuagésime)
+  if (cur > baptism1962 && cur < septuagesima) {
     return {
-      key: 'lent',
-      name: 'Carême',
+      key: 'after_epiphany',
+      name: "Temps après l'Épiphanie",
+      colorLabel: 'Vert',
+      rgb: '47, 104, 74',
+      accentHex: '#2F684A'
+    };
+  }
+
+  // Temps de la Septuagésime (Septuagésime, Sexagésime, Quinquagésime — Violet)
+  if (cur >= septuagesima && cur < ashWednesday) {
+    return {
+      key: 'septuagesima',
+      name: 'Temps de la Septuagésime',
       colorLabel: 'Violet',
       rgb: '103, 74, 138',
       accentHex: '#674A8A'
     };
   }
 
-  if (cur >= palmSunday && cur < easter) {
+  // Temps du Carême (Mercredi des Cendres -> veille du Dimanche de la Passion)
+  if (cur >= ashWednesday && cur < passionSunday) {
+    return {
+      key: 'lent',
+      name: 'Temps du Carême',
+      colorLabel: 'Violet',
+      rgb: '103, 74, 138',
+      accentHex: '#674A8A'
+    };
+  }
+
+  // Temps de la Passion (1er Dimanche de la Passion -> veille des Rameaux)
+  if (cur >= passionSunday && cur < palmSunday) {
+    return {
+      key: 'passiontide',
+      name: 'Temps de la Passion',
+      colorLabel: 'Violet',
+      rgb: '103, 74, 138',
+      accentHex: '#674A8A'
+    };
+  }
+
+  // Semaine Sainte (Lundi–Mercredi Saints : Violet)
+  if (cur > palmSunday && cur < easter) {
     return {
       key: 'holy_week',
       name: 'Semaine Sainte',
-      colorLabel: 'Rouge',
-      rgb: '164, 69, 48',
-      accentHex: '#A44530'
+      colorLabel: 'Violet',
+      rgb: '103, 74, 138',
+      accentHex: '#674A8A'
     };
   }
 
-  if (cur === pentecost) {
+  // Octave de la Pentecôte (Rouge jusqu'au samedi des Quatre-Temps de Pentecôte)
+  if (cur > pentecost && cur < trinitySunday) {
     return {
       key: 'pentecost',
-      name: 'Pentecôte',
+      name: 'Octave de la Pentecôte',
       colorLabel: 'Rouge',
       rgb: '164, 69, 48',
       accentHex: '#A44530'
     };
   }
 
+  // Temps Pascal (Pâques -> veille de la Pentecôte)
   if (cur >= easter && cur < pentecost) {
     return {
       key: 'easter',
@@ -144,20 +206,39 @@ export function getLiturgicalSeason(date = new Date()) {
     };
   }
 
+  // Temps après la Pentecôte (Vert)
   return {
-    key: 'ordinary',
-    name: 'Temps ordinaire',
+    key: 'after_pentecost',
+    name: 'Temps après la Pentecôte',
     colorLabel: 'Vert',
     rgb: '47, 104, 74',
     accentHex: '#2F684A'
   };
 }
 
+export const ROSARY_CYCLE_STORAGE_KEY = 'mpq_rosary_cycle_mode';
+
+export function getRosaryCycleMode() {
+  try {
+    const v = localStorage.getItem(ROSARY_CYCLE_STORAGE_KEY);
+    if (v === '20' || v === 'trad') return v;
+  } catch {
+    // Ignoré
+  }
+  return 'trad';
+}
+
 /**
- * Résumé léger du mystère du chapelet du jour (évite de charger rosary.js au boot).
+ * Résumé léger du mystère du chapelet du jour (respecte le cycle traditionnel à 15 mystères ou le cycle à 20 mystères).
  */
 export function getTodayRosarySummary(date = new Date()) {
   const dow = date.getDay();
+  const mode = getRosaryCycleMode();
+  if (mode === 'trad') {
+    if (dow === 1 || dow === 4) return { key: 'joyeux', title: 'Mystères joyeux', daysLabel: 'Lundi et Jeudi' };
+    if (dow === 2 || dow === 5) return { key: 'douloureux', title: 'Mystères douloureux', daysLabel: 'Mardi et Vendredi' };
+    return { key: 'glorieux', title: 'Mystères glorieux', daysLabel: 'Mercredi, Samedi et Dimanche' };
+  }
   if (dow === 1 || dow === 6) return { key: 'joyeux', title: 'Mystères joyeux', daysLabel: 'Lundi et Samedi' };
   if (dow === 4) return { key: 'lumineux', title: 'Mystères lumineux', daysLabel: 'Jeudi' };
   if (dow === 2 || dow === 5) return { key: 'douloureux', title: 'Mystères douloureux', daysLabel: 'Mardi et Vendredi' };

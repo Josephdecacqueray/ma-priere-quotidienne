@@ -314,15 +314,15 @@ async function renderMissalScreen() {
       h2.appendChild(el('span', '', sec.label));
       secBox.appendChild(h2);
 
-      if (langMode === 'bi') {
+      if (langMode === 'bi' && sec.fr && sec.la && sec.fr !== sec.la) {
         const grid = el('div', 'missal-bilingual-grid');
         const colFr = el('div', 'missal-lang-col');
         colFr.appendChild(el('span', 'missal-col-tag', 'Français'));
-        renderFormattedLiturgicalText(colFr, sec.fr || sec.la);
+        renderFormattedLiturgicalText(colFr, sec.fr);
 
         const colLa = el('div', 'missal-lang-col missal-col-latin');
         colLa.appendChild(el('span', 'missal-col-tag', 'Latin'));
-        renderFormattedLiturgicalText(colLa, sec.la || sec.fr);
+        renderFormattedLiturgicalText(colLa, sec.la);
 
         grid.append(colFr, colLa);
         secBox.appendChild(grid);
@@ -588,14 +588,14 @@ export function createInlineMissalPanel({ dateIso = '' } = {}) {
         h4.appendChild(el('span', '', sec.label));
         secBox.appendChild(h4);
 
-        if (localLang === 'bi') {
+        if (localLang === 'bi' && sec.fr && sec.la && sec.fr !== sec.la) {
           const grid = el('div', 'missal-bilingual-grid');
           const colFr = el('div', 'missal-lang-col');
           colFr.appendChild(el('span', 'missal-col-tag', 'Français'));
-          renderFormattedLiturgicalText(colFr, sec.fr || sec.la);
+          renderFormattedLiturgicalText(colFr, sec.fr);
           const colLa = el('div', 'missal-lang-col missal-col-latin');
           colLa.appendChild(el('span', 'missal-col-tag', 'Latin'));
-          renderFormattedLiturgicalText(colLa, sec.la || sec.fr);
+          renderFormattedLiturgicalText(colLa, sec.la);
           grid.append(colFr, colLa);
           secBox.appendChild(grid);
         } else if (localLang === 'la') {

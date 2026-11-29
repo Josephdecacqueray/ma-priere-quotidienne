@@ -103,9 +103,19 @@ export async function clearUserStoresLocal() {
     mStore.delete('lastSyncedFingerprint');
     mStore.delete('syncDirty');
     mStore.delete('lastSyncAt');
+    mStore.delete('lastDriveSyncAt');
+    mStore.delete('lastTextBytesUsed');
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
+  try {
+    localStorage.removeItem('mpq_rosary_counter');
+    localStorage.removeItem('mpq_rosary_updated_at');
+    localStorage.removeItem('mpq_drive_sync_enabled');
+    localStorage.removeItem('mpq_settings_updated_at');
+  } catch {
+    // Ignoré
+  }
 }
 
 export async function computeBlobSha256(blob) {
@@ -403,18 +413,114 @@ export async function computePayloadFingerprint(payload) {
   return `${str.length}:${str.slice(0, 40)}`;
 }
 
-export async function replaceAllFromMergedState(mergedState) {
+export async function replaceAllFromMergedState(mergedState, { syncStartedAt = 0 } = {}) {
   const db = await openDb();
-  const existingPrayers = await getAllPrayers();
-  const localById = new Map();
+  const [existingPrayers, existingNovenas, existingIntentions, localDeletedIds] = await Promise.all([
+    getAllPrayers(),
+    getAllNovenas(),
+    getAllIntentions(),
+    getDeletedIds()
+  ]);
+
+  const localPrayerById = new Map();
   for (const p of existingPrayers) {
-    localById.set(p.id, {
-      pdfBlob: p.pdfBlob,
-      mediaBlob: p.mediaBlob,
-      pdfSynced: Boolean(p.pdfSynced),
-      fileSha256: p.fileSha256 || '',
-      driveFileId: p.driveFileId || ''
+    localPrayerById.set(p.id, p);
+  }
+  const localNovenaById = new Map();
+  for (const n of existingNovenas) {
+    localNovenaById.set(n.id, n);
+  }
+  const localIntentionById = new Map();
+  for (const it of existingIntentions) {
+    localIntentionById.set(it.id, it);
+  }
+
+  let preservedLocalEdits = false;
+  const mergedDeleted = {
+    prayers: { ...(mergedState.deletedIds?.prayers || {}) },
+    novenas: { ...(mergedState.deletedIds?.novenas || {}) },
+    intentions: { ...(mergedState.deletedIds?.intentions || {}) }
+  };
+  for (const kind of ['prayers', 'novenas', 'intentions']) {
+    for (const [id, ts] of Object.entries(localDeletedIds[kind] || {})) {
+      if (syncStartedAt > 0 && ts > syncStartedAt && ts > (mergedDeleted[kind][id] || 0)) {
+        mergedDeleted[kind][id] = ts;
+        preservedLocalEdits = true;
+      }
+    }
+  }
+
+  // Fusion sans perte : toute modification locale survenue PENDANT l'appel réseau (> syncStartedAt) prime
+  const finalPrayersMap = new Map();
+  for (const p of mergedState.prayers || []) {
+    if ((mergedDeleted.prayers[p.id] || 0) >= (p.updatedAt || 0)) continue;
+    const local = localPrayerById.get(p.id);
+    if (local && syncStartedAt > 0 && (local.updatedAt || 0) > syncStartedAt && (local.updatedAt || 0) > (p.updatedAt || 0)) {
+      finalPrayersMap.set(p.id, local);
+      preservedLocalEdits = true;
+      continue;
+    }
+    const driveFileId = p.driveFileId || local?.driveFileId || '';
+    const fileSha256 = p.fileSha256 || local?.fileSha256 || '';
+    finalPrayersMap.set(p.id, {
+      ...p,
+      ...(fileSha256 ? { fileSha256 } : {}),
+      ...(driveFileId ? { driveFileId } : {}),
+      ...(local?.pdfBlob ? { pdfBlob: local.pdfBlob } : {}),
+      ...(local?.mediaBlob ? { mediaBlob: local.mediaBlob } : {}),
+      pdfSynced: Boolean(driveFileId || local?.pdfSynced)
     });
+  }
+  if (syncStartedAt > 0) {
+    for (const [id, local] of localPrayerById.entries()) {
+      if (!finalPrayersMap.has(id) && (local.updatedAt || 0) > syncStartedAt && (local.updatedAt || 0) > (mergedDeleted.prayers[id] || 0)) {
+        finalPrayersMap.set(id, local);
+        preservedLocalEdits = true;
+      }
+    }
+  }
+
+  const finalNovenasMap = new Map();
+  for (const n of mergedState.novenas || []) {
+    if ((mergedDeleted.novenas[n.id] || 0) >= (n.updatedAt || 0)) continue;
+    const local = localNovenaById.get(n.id);
+    if (local && syncStartedAt > 0 && (local.updatedAt || 0) > syncStartedAt && (local.updatedAt || 0) > (n.updatedAt || 0)) {
+      finalNovenasMap.set(n.id, local);
+      preservedLocalEdits = true;
+    } else {
+      finalNovenasMap.set(n.id, n);
+    }
+  }
+  if (syncStartedAt > 0) {
+    for (const [id, local] of localNovenaById.entries()) {
+      if (!finalNovenasMap.has(id) && (local.updatedAt || 0) > syncStartedAt && (local.updatedAt || 0) > (mergedDeleted.novenas[id] || 0)) {
+        finalNovenasMap.set(id, local);
+        preservedLocalEdits = true;
+      }
+    }
+  }
+
+  const finalIntentionsMap = new Map();
+  for (const item of mergedState.intentions || []) {
+    if ((mergedDeleted.intentions[item.id] || 0) >= (item.updatedAt || 0)) continue;
+    const local = localIntentionById.get(item.id);
+    if (local && syncStartedAt > 0 && (local.updatedAt || 0) > syncStartedAt && (local.updatedAt || 0) > (item.updatedAt || 0)) {
+      finalIntentionsMap.set(item.id, local);
+      preservedLocalEdits = true;
+    } else {
+      finalIntentionsMap.set(item.id, {
+        ...item,
+        done: Boolean(item.done ?? item.answered)
+      });
+    }
+  }
+  if (syncStartedAt > 0) {
+    for (const [id, local] of localIntentionById.entries()) {
+      if (!finalIntentionsMap.has(id) && (local.updatedAt || 0) > syncStartedAt && (local.updatedAt || 0) > (mergedDeleted.intentions[id] || 0)) {
+        finalIntentionsMap.set(id, local);
+        preservedLocalEdits = true;
+      }
+    }
   }
 
   await new Promise((resolve, reject) => {
@@ -425,36 +531,21 @@ export async function replaceAllFromMergedState(mergedState) {
     const mStore = tx.objectStore('meta');
 
     pStore.clear();
-    for (const p of mergedState.prayers || []) {
-      const local = localById.get(p.id);
-      const driveFileId = p.driveFileId || local?.driveFileId || '';
-      const fileSha256 = p.fileSha256 || local?.fileSha256 || '';
-      pStore.put({
-        ...p,
-        ...(fileSha256 ? { fileSha256 } : {}),
-        ...(driveFileId ? { driveFileId } : {}),
-        ...(local?.pdfBlob ? { pdfBlob: local.pdfBlob } : {}),
-        ...(local?.mediaBlob ? { mediaBlob: local.mediaBlob } : {}),
-        pdfSynced: Boolean(driveFileId || local?.pdfSynced)
-      });
+    for (const p of finalPrayersMap.values()) {
+      pStore.put(p);
     }
 
     nStore.clear();
-    for (const n of mergedState.novenas || []) {
+    for (const n of finalNovenasMap.values()) {
       nStore.put(n);
     }
 
     iStore.clear();
-    for (const item of mergedState.intentions || []) {
-      iStore.put({
-        ...item,
-        done: Boolean(item.done ?? item.answered)
-      });
+    for (const item of finalIntentionsMap.values()) {
+      iStore.put(item);
     }
 
-    if (mergedState.deletedIds) {
-      mStore.put({ key: 'deletedIds', value: mergedState.deletedIds });
-    }
+    mStore.put({ key: 'deletedIds', value: mergedDeleted });
     mStore.put({ key: 'lastSyncAt', value: Date.now() });
 
     tx.oncomplete = () => resolve();
@@ -486,6 +577,8 @@ export async function replaceAllFromMergedState(mergedState) {
   } catch {
     // Ignoré
   }
+
+  return { preservedLocalEdits };
 }
 
 function blobToDataUrl(blob) {
@@ -547,45 +640,99 @@ export async function exportBackupData() {
   };
 }
 
+const SAFE_BACKUP_ID_RE = /^[a-zA-Z0-9_-]{1,80}$/;
+
+function sanitizeBackupId(rawId, prefix) {
+  const s = String(rawId || '').trim();
+  if (SAFE_BACKUP_ID_RE.test(s)) return s;
+  const cleaned = s.replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 72);
+  return cleaned || generateId(prefix);
+}
+
 export async function importBackupData(backup) {
-  if (!backup || typeof backup !== 'object') {
+  if (!backup || typeof backup !== 'object' || Array.isArray(backup)) {
     throw new Error('Sauvegarde invalide');
   }
   const now = Date.now();
-  let importedCount = 0;
+  const preparedPrayers = [];
+  const preparedNovenas = [];
+  const preparedIntentions = [];
 
-  for (const p of backup.prayers || []) {
-    if (!p?.id) continue;
+  // Phase 1 : validation complète en mémoire AVANT toute écriture IndexedDB (atomicité)
+  for (const p of Array.isArray(backup.prayers) ? backup.prayers : []) {
+    if (!p || typeof p !== 'object' || !p.id) continue;
     const { embeddedDataUrl, ...rest } = p;
-    const item = { ...rest, updatedAt: Number(p.updatedAt) || now };
-    if (embeddedDataUrl) {
-      const blob = dataUrlToBlob(embeddedDataUrl);
-      if (item.type === 'image') item.mediaBlob = blob;
-      else item.pdfBlob = blob;
-      item.fileSize = blob.size;
-      item.pdfSynced = false;
+    const type = ['text', 'pdf', 'image'].includes(p.type) ? p.type : 'text';
+    const item = {
+      ...rest,
+      id: sanitizeBackupId(p.id, 'prayer'),
+      type,
+      title: String(p.title || 'Prière sans titre').slice(0, 200),
+      content: type === 'text' ? String(p.content || '').slice(0, 100000) : '',
+      folder: String(p.folder || '').slice(0, 60),
+      pinned: Boolean(p.pinned),
+      createdAt: Number(p.createdAt) || now,
+      updatedAt: Number(p.updatedAt) || now
+    };
+    if (embeddedDataUrl && typeof embeddedDataUrl === 'string' && embeddedDataUrl.startsWith('data:')) {
+      try {
+        const blob = dataUrlToBlob(embeddedDataUrl);
+        if (type === 'image') item.mediaBlob = blob;
+        else item.pdfBlob = blob;
+        item.fileSize = blob.size;
+        item.fileSha256 = await computeBlobSha256(blob);
+        item.pdfSynced = false;
+      } catch {
+        throw new Error(`Fichier intégré corrompu dans la prière « ${item.title} ».`);
+      }
     }
-    await savePrayer(item);
-    importedCount += 1;
+    preparedPrayers.push(item);
   }
 
-  for (const n of backup.novenas || []) {
-    if (!n?.id) continue;
-    await saveNovena({ ...n, updatedAt: Number(n.updatedAt) || now });
-    importedCount += 1;
+  for (const n of Array.isArray(backup.novenas) ? backup.novenas : []) {
+    if (!n || typeof n !== 'object' || !n.id) continue;
+    preparedNovenas.push({
+      ...n,
+      id: sanitizeBackupId(n.id, 'novena'),
+      title: String(n.title || 'Neuvaine').slice(0, 200),
+      prayerId: n.prayerId ? sanitizeBackupId(n.prayerId, 'prayer') : '',
+      intention: String(n.intention || '').slice(0, 1500),
+      totalDays: Math.max(1, Math.min(365, Math.floor(Number(n.totalDays) || 9))),
+      createdAt: Number(n.createdAt) || now,
+      updatedAt: Number(n.updatedAt) || now
+    });
   }
 
-  for (const i of backup.intentions || []) {
-    if (!i?.id) continue;
-    await saveIntention({
+  for (const i of Array.isArray(backup.intentions) ? backup.intentions : []) {
+    if (!i || typeof i !== 'object' || !i.id) continue;
+    const text = String(i.text || '').trim().slice(0, 2000);
+    if (!text) continue;
+    preparedIntentions.push({
       ...i,
+      id: sanitizeBackupId(i.id, 'int'),
+      text,
       done: Boolean(i.done ?? i.answered),
+      createdAt: Number(i.createdAt) || now,
       updatedAt: Number(i.updatedAt) || now
     });
-    importedCount += 1;
   }
 
-  return importedCount;
+  // Phase 2 : écriture atomique en une seule transaction IndexedDB
+  const db = await openDb();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(['prayers', 'novenas', 'intentions', 'meta'], 'readwrite');
+    const pStore = tx.objectStore('prayers');
+    const nStore = tx.objectStore('novenas');
+    const iStore = tx.objectStore('intentions');
+    for (const p of preparedPrayers) pStore.put(p);
+    for (const n of preparedNovenas) nStore.put(n);
+    for (const it of preparedIntentions) iStore.put(it);
+    tx.objectStore('meta').put({ key: 'syncDirty', value: true });
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+
+  return preparedPrayers.length + preparedNovenas.length + preparedIntentions.length;
 }
 
 export function generateId(prefix = 'item') {

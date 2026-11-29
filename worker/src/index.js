@@ -50,7 +50,7 @@ export default {
     try {
       // Santé & configuration publique non sensible
       if (method === 'GET' && pathname === '/health') {
-        return jsonResponse({ ok: true, version: '9.0.0' }, 200, allowedOrigin);
+        return jsonResponse({ ok: true, version: '11.2.0' }, 200, allowedOrigin);
       }
 
       if (method === 'GET' && pathname === '/api/config') {
@@ -58,7 +58,7 @@ export default {
         return jsonResponse(
           {
             ok: true,
-            version: '9.0.0',
+            version: '11.2.0',
             maxUsers: Number(env.MAX_USERS) || 1000,
             maxTextBytes: Number(env.MAX_USER_TEXT_BYTES) || 2097152,
             vapidPublicKey: env.VAPID_PUBLIC_KEY || '',
@@ -103,6 +103,25 @@ export default {
         return jsonResponse({ publicKey: env.VAPID_PUBLIC_KEY || '' }, 200, allowedOrigin);
       }
 
+      // Route de déclenchement manuel du Cron uniquement en développement local pour les tests automatisés
+      if (env.ENVIRONMENT === 'development' && method === 'POST' && pathname === '/api/dev/run-cron') {
+        const result = await runDueRemindersCron(env);
+        return jsonResponse(result, 200, allowedOrigin);
+      }
+
+      const sesMatch = pathname.match(/^\/api\/auth\/sessions\/([a-zA-Z0-9_-]{4,80})$/);
+      const isProtectedRoute =
+        (method === 'GET' && pathname === '/api/auth/sessions') ||
+        (method === 'POST' && pathname === '/api/auth/change-password') ||
+        (method === 'DELETE' && pathname === '/api/auth/account') ||
+        (method === 'DELETE' && Boolean(sesMatch)) ||
+        ((method === 'GET' || method === 'POST') && pathname === '/api/sync') ||
+        (method === 'POST' && (pathname === '/api/push/subscribe' || pathname === '/api/push/unsubscribe' || pathname === '/api/push/test'));
+
+      if (!isProtectedRoute) {
+        return jsonResponse({ error: 'Route introuvable.' }, 404, allowedOrigin);
+      }
+
       // Routes protégées : exigent un JWT HS256 valide + session active non révoquée
       const auth = await requireAuth(request, env);
       if (!auth) {
@@ -118,7 +137,6 @@ export default {
       if (method === 'DELETE' && pathname === '/api/auth/account') {
         return await handleDeleteAccount(request, env, allowedOrigin, auth);
       }
-      const sesMatch = pathname.match(/^\/api\/auth\/sessions\/([a-zA-Z0-9_-]{4,80})$/);
       if (method === 'DELETE' && sesMatch) {
         return await handleRevokeSession(request, env, allowedOrigin, auth, sesMatch[1]);
       }
@@ -140,12 +158,6 @@ export default {
       }
       if (method === 'POST' && pathname === '/api/push/test') {
         return await handlePushTest(request, env, allowedOrigin, auth);
-      }
-
-      // Route de déclenchement manuel du Cron uniquement en développement local pour les tests automatisés
-      if (env.ENVIRONMENT === 'development' && method === 'POST' && pathname === '/api/dev/run-cron') {
-        const result = await runDueRemindersCron(env);
-        return jsonResponse(result, 200, allowedOrigin);
       }
 
       return jsonResponse({ error: 'Route introuvable.' }, 404, allowedOrigin);

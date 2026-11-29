@@ -89,6 +89,7 @@ async function runSync({ keepalive = false, force = false, pullOnly = false, onS
     return { ok: false, backedOff: true };
   }
 
+  const syncStartedAt = Date.now();
   const payload = await exportSyncPayload();
   const localFp = await computePayloadFingerprint(payload);
   const lastFp = await getMeta('lastSyncedFingerprint');
@@ -115,10 +116,14 @@ async function runSync({ keepalive = false, force = false, pullOnly = false, onS
       });
       if (resp.ok) {
         const data = await resp.json();
-        if (data?.state) await replaceAllFromMergedState(data.state);
+        let preserved = false;
+        if (data?.state) {
+          const r = await replaceAllFromMergedState(data.state, { syncStartedAt });
+          preserved = Boolean(r?.preservedLocalEdits);
+        }
         const postFp = await computePayloadFingerprint(await exportSyncPayload());
         await setMeta('lastSyncedFingerprint', postFp);
-        await markSyncDirty(false);
+        await markSyncDirty(preserved);
         resetBackoff();
         onStatus?.('synced');
         return { ok: true };
@@ -163,8 +168,10 @@ async function runSync({ keepalive = false, force = false, pullOnly = false, onS
 
     const data = await resp.json();
     const mergedState = data?.state;
+    let preserved = false;
     if (mergedState) {
-      await replaceAllFromMergedState(mergedState);
+      const r = await replaceAllFromMergedState(mergedState, { syncStartedAt });
+      preserved = Boolean(r?.preservedLocalEdits);
     }
 
     const postFp = await computePayloadFingerprint(await exportSyncPayload());
@@ -172,10 +179,10 @@ async function runSync({ keepalive = false, force = false, pullOnly = false, onS
     if (typeof data?.textBytesUsed === 'number') {
       await setMeta('lastTextBytesUsed', data.textBytesUsed);
     }
-    await markSyncDirty(false);
+    await markSyncDirty(preserved);
     resetBackoff();
     onStatus?.('synced');
-    return { ok: true, state: mergedState, textBytesUsed: data?.textBytesUsed };
+    return { ok: true, state: mergedState, textBytesUsed: data?.textBytesUsed, preservedLocalEdits: preserved };
   } catch (err) {
     if (err?.code === 'TOKEN_REVOKED') {
       onStatus?.('revoked');

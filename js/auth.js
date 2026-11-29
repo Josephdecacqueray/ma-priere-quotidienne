@@ -174,7 +174,22 @@ export async function refreshAccessToken() {
 
   if (activeRefreshPromise) return activeRefreshPromise;
 
-  activeRefreshPromise = (async () => {
+  const runRefreshCore = async () => {
+    // Re-lire la session au cas où un autre onglet vient tout juste de la rafraîchir via Web Locks
+    try {
+      const latest = normalizeStoredSession(await getMeta(AUTH_META_KEY));
+      if (latest && latest.accessToken && latest.accessExpiresAt - Date.now() >= ACCESS_REFRESH_MARGIN_MS) {
+        currentSession = latest;
+        notifyListeners();
+        return { ok: true };
+      }
+      if (latest?.refreshToken) {
+        currentSession = latest;
+      }
+    } catch {
+      // Ignoré
+    }
+
     try {
       const resp = await fetch(`${base}/api/auth/refresh`, {
         method: 'POST',
@@ -205,13 +220,19 @@ export async function refreshAccessToken() {
         }
       }
 
-      // 429, 5xx ou autre : on ne déconnecte JAMAIS l'utilisateur
+      // 409 (fenêtre de grâce multi-onglets), 429, 5xx ou autre : on ne déconnecte JAMAIS l'utilisateur
       return { ok: false, transient: true, status: resp.status };
     } catch {
       // Coupure réseau / avion : on conserve la session
       return { ok: false, offline: true };
     }
-  })().finally(() => {
+  };
+
+  activeRefreshPromise = (
+    typeof navigator !== 'undefined' && navigator.locks?.request
+      ? navigator.locks.request('mpq_auth_refresh_v11', runRefreshCore)
+      : runRefreshCore()
+  ).finally(() => {
     activeRefreshPromise = null;
   });
 
@@ -272,6 +293,12 @@ async function isolateIfDifferentAccount(nextUserId) {
   try {
     const prevOwner = await getMeta(LAST_OWNER_KEY);
     if (prevOwner && prevOwner !== nextUserId) {
+      try {
+        const driveMod = await import('./drive-sync.js');
+        driveMod.disconnectGoogleDrive();
+      } catch {
+        // Ignoré
+      }
       await clearUserStoresLocal();
     }
     await setMeta(LAST_OWNER_KEY, nextUserId);
@@ -427,12 +454,12 @@ export async function revokeSession(sessionId) {
   return { ok: true };
 }
 
-export async function logoutAccount({ clearLocal = false } = {}) {
+export async function logoutAccount({ clearLocal = false, pushEndpoint = '' } = {}) {
   const base = getApiBaseUrl();
   const token = currentSession?.accessToken;
   const refreshToken = currentSession?.refreshToken;
 
-  // On efface immédiatement la session locale, et on révoque côté serveur si en ligne
+  // On efface immédiatement la session locale, et on révoque côté serveur + abonnement Push si en ligne
   await persistSession(null);
 
   if (clearLocal) {
@@ -452,7 +479,10 @@ export async function logoutAccount({ clearLocal = false } = {}) {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {})
         },
-        body: JSON.stringify({ refreshToken })
+        body: JSON.stringify({
+          refreshToken,
+          ...(pushEndpoint ? { pushEndpoint } : {})
+        })
       });
     } catch {
       // Ignoré si hors-ligne

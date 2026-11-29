@@ -249,23 +249,35 @@ export async function deleteDriveFile(driveFileId) {
 
 export async function syncAllMediaWithDrive({ onProgress } = {}) {
   if (!navigator.onLine) {
-    return { ok: false, offline: true, uploaded: 0, skipped: 0, failed: 0 };
+    return { ok: false, offline: true, uploaded: 0, downloaded: 0, skipped: 0, failed: 0 };
   }
   await ensureDriveToken();
   const prayers = await getAllPrayers();
-  const mediaPrayers = prayers.filter((p) => (p.type === 'pdf' || p.type === 'image') && getPrayerBinary(p));
-
-  let uploaded = 0;
+  const toUpload = [];
+  const toDownload = [];
   let skipped = 0;
+
+  for (const p of prayers) {
+    if (p.type !== 'pdf' && p.type !== 'image') continue;
+    const hasLocalBin = Boolean(getPrayerBinary(p));
+    if (hasLocalBin && !p.driveFileId) {
+      toUpload.push(p);
+    } else if (!hasLocalBin && p.driveFileId) {
+      toDownload.push(p);
+    } else {
+      skipped += 1;
+    }
+  }
+
+  const totalOps = toUpload.length + toDownload.length;
+  let step = 0;
+  let uploaded = 0;
+  let downloaded = 0;
   let failed = 0;
 
-  for (let i = 0; i < mediaPrayers.length; i += 1) {
-    const p = mediaPrayers[i];
-    if (p.driveFileId) {
-      skipped += 1;
-      continue;
-    }
-    onProgress?.(i + 1, mediaPrayers.length, p.title || p.fileName || 'Fichier');
+  for (const p of toUpload) {
+    step += 1;
+    onProgress?.(step, totalOps, p.title || p.fileName || 'Envoi fichier');
     try {
       await uploadPrayerMediaToDrive(p);
       uploaded += 1;
@@ -274,5 +286,20 @@ export async function syncAllMediaWithDrive({ onProgress } = {}) {
     }
   }
 
-  return { ok: failed === 0, uploaded, skipped, failed };
+  for (const p of toDownload) {
+    step += 1;
+    onProgress?.(step, totalOps, p.title || p.fileName || 'Récupération fichier');
+    try {
+      await downloadPrayerMediaFromDrive(p);
+      downloaded += 1;
+    } catch {
+      failed += 1;
+    }
+  }
+
+  if (uploaded > 0 || downloaded > 0) {
+    await setMeta('lastDriveSyncAt', Date.now());
+  }
+
+  return { ok: failed === 0, uploaded, downloaded, skipped, failed };
 }

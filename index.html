@@ -47,7 +47,7 @@
     <!-- =========================================================
          VUE 1 : ACCUEIL, CARNET & NEUVAINES (LIQUID GLASS)
          ========================================================= -->
-    <section id="view-list" class="view view-active" aria-label="Espace principal">
+    <div id="view-list" class="view view-active">
       <header id="main-list-header" class="ios-header ios-header-large is-home-hero">
         <div class="header-top-row">
           <button id="sync-status-btn" class="status-pill profile-status-pill" type="button" title="Mon profil, connexion et gestion de compte" aria-label="Profil et gestion de compte">
@@ -83,7 +83,7 @@
           </div>
         </div>
 
-        <h1 id="main-brand-title" class="app-brand-title">Ma prière quotidienne</h1>
+        <p id="main-brand-title" class="app-brand-title">Ma prière quotidienne</p>
 
         <div id="carnet-search-wrap" class="search-wrap hidden">
           <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -130,7 +130,7 @@
             </div>
             <div id="today-summary-links" class="today-summary-links"></div>
             <div id="today-pinned-chips" class="today-pinned-chips hidden"></div>
-            <button id="today-quote-btn" class="today-quote-btn" type="button" aria-label="Lire la parole du jour dans La prière">
+            <button id="today-quote-btn" class="today-quote-btn" type="button" title="Ouvrir cette citation dans La prière">
               <span id="today-quote-text" class="today-quote-text"></span>
               <span id="today-quote-ref" class="today-quote-ref"></span>
             </button>
@@ -314,7 +314,7 @@
           </div>
         </div>
       </main>
-    </section>
+    </div>
 
     <!-- =========================================================
          VUE 2 : LECTURE / ÉDITION D'UNE PRIÈRE (TEXTE, PDF OU PHOTO)
@@ -393,7 +393,7 @@
               <button id="btn-font-larger" type="button" aria-label="Agrandir la taille du texte">A+</button>
             </div>
           </div>
-          <h1 id="prayer-cover-title" class="prayer-cover-title"></h1>
+          <h2 id="prayer-cover-title" class="prayer-cover-title"></h2>
           <div id="prayer-rendered-body" class="prayer-body"></div>
 
           <div class="prayer-quick-intentions-wrap">
@@ -497,7 +497,7 @@
 
       <div class="novena-scroll-area">
         <div class="prayer-sheet novena-header-card">
-          <h1 id="novena-detail-title" class="prayer-cover-title"></h1>
+          <h2 id="novena-detail-title" class="prayer-cover-title"></h2>
           <p id="novena-detail-intention" class="novena-intention-text"></p>
           <div class="novena-meta-row">
             <span id="novena-detail-dates"></span>
@@ -580,7 +580,7 @@
 
       <div class="prayer-scroll-area intentions-scroll-area">
         <article class="prayer-sheet">
-          <h1 class="prayer-cover-title">Mes intentions</h1>
+          <h2 class="prayer-cover-title">Mes intentions</h2>
           <p class="intentions-intro">Toutes vos intentions sont conservées hors connexion sur votre appareil et synchronisées automatiquement dès qu’une connexion est disponible.</p>
 
           <form id="intention-add-form" class="intentions-add-form">
@@ -626,16 +626,20 @@
 
       <div class="prayer-scroll-area rosary-scroll-area">
         <div class="rosary-header-block">
-          <h1 class="prayer-cover-title">Mystères du chapelet</h1>
+          <h2 class="prayer-cover-title">Mystères du chapelet</h2>
           <p id="rosary-today-banner" class="rosary-today-subtitle"></p>
+          <div id="rosary-cycle-switch" class="segmented-control rosary-cycle-switch" role="tablist" aria-label="Cycle des mystères du Rosaire">
+            <button type="button" class="segment-btn active" role="tab" aria-selected="true" data-rosary-cycle="trad">Rosaire traditionnel (15)</button>
+            <button type="button" class="segment-btn" role="tab" aria-selected="false" data-rosary-cycle="20">Cycle à 20 mystères</button>
+          </div>
         </div>
 
         <div class="rosary-filter-scroll" role="tablist" aria-label="Filtrer les mystères">
-          <button class="pill-btn rosary-pill active" type="button" data-rosary-filter="all">Tous</button>
-          <button class="pill-btn rosary-pill" type="button" data-rosary-filter="joyeux">Joyeux</button>
-          <button class="pill-btn rosary-pill" type="button" data-rosary-filter="lumineux">Lumineux</button>
-          <button class="pill-btn rosary-pill" type="button" data-rosary-filter="douloureux">Douloureux</button>
-          <button class="pill-btn rosary-pill" type="button" data-rosary-filter="glorieux">Glorieux</button>
+          <button class="pill-btn rosary-pill active" role="tab" aria-selected="true" type="button" data-rosary-filter="all">Tous</button>
+          <button class="pill-btn rosary-pill" role="tab" aria-selected="false" type="button" data-rosary-filter="joyeux">Joyeux</button>
+          <button class="pill-btn rosary-pill hidden" role="tab" aria-selected="false" type="button" data-rosary-filter="lumineux">Lumineux</button>
+          <button class="pill-btn rosary-pill" role="tab" aria-selected="false" type="button" data-rosary-filter="douloureux">Douloureux</button>
+          <button class="pill-btn rosary-pill" role="tab" aria-selected="false" type="button" data-rosary-filter="glorieux">Glorieux</button>
         </div>
 
         <div id="rosary-groups-container" class="rosary-groups-container"></div>
