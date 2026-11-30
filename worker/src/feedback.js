@@ -6,7 +6,7 @@
    - Anti-spam : honeypot + temps minimal + Turnstile + rate-limit 3/heure
    ========================================================= */
 
-import { randomToken } from './crypto.js';
+import { randomToken, sha256Hex } from './crypto.js';
 import {
   readJsonBounded,
   jsonResponse,
@@ -148,7 +148,9 @@ export async function forwardFeedbackEmail(env, record, fetchImpl = fetch) {
 
 export async function handleFeedback(request, env, origin, fetchImpl = fetch) {
   const ipHash = await hashClientIp(request, env);
-  // Anti-spam strict : 3 messages max par heure par IP
+  const auth = await requireAuth(request, env);
+
+  // Anti-spam strict : 3 messages max par heure par IP (et par compte si connecté)
   const rl = await checkRateLimit(env.DB, `fb:${ipHash}`, 3, 3600);
   if (!rl.allowed) {
     return jsonResponse(
@@ -157,6 +159,17 @@ export async function handleFeedback(request, env, origin, fetchImpl = fetch) {
       origin,
       { 'Retry-After': rl.retryAfterSec }
     );
+  }
+  if (auth?.userId) {
+    const rlUser = await checkRateLimit(env.DB, `fbu:${auth.userId}`, 3, 3600);
+    if (!rlUser.allowed) {
+      return jsonResponse(
+        { error: 'Vous avez déjà envoyé plusieurs messages récemment. Merci de réessayer dans une heure.' },
+        429,
+        origin,
+        { 'Retry-After': rlUser.retryAfterSec }
+      );
+    }
   }
 
   const body = await readJsonBounded(request, 16384);
@@ -172,10 +185,13 @@ export async function handleFeedback(request, env, origin, fetchImpl = fetch) {
     return jsonResponse({ error: 'Merci de prendre un instant pour rédiger votre message avant l’envoi.' }, 400, origin);
   }
 
-  // 3. Vérification Turnstile
-  const tsOk = await verifyTurnstile(body.turnstileToken, getClientIp(request), env, fetchImpl);
-  if (!tsOk) {
-    return jsonResponse({ error: 'Vérification anti-spam échouée. Réessayez.' }, 403, origin);
+  // 3. Vérification Turnstile (obligatoire et fail-closed pour les visiteurs anonymes ;
+  //    les utilisateurs authentifiés par session JWT active peuvent vider leur file hors-ligne)
+  if (!auth?.userId) {
+    const tsOk = await verifyTurnstile(body.turnstileToken, getClientIp(request), env, fetchImpl);
+    if (!tsOk) {
+      return jsonResponse({ error: 'Vérification anti-spam échouée. Réessayez.' }, 403, origin);
+    }
   }
 
   // 4. Validation stricte des champs
@@ -191,9 +207,11 @@ export async function handleFeedback(request, env, origin, fetchImpl = fetch) {
 
   const replyContact = sanitizeString(body.replyContact || '', 180).trim();
   const appContext = body.includeContext ? sanitizeContext(body.appContext) : '';
-  const auth = await requireAuth(request, env);
   const id = `fb_${randomToken(10)}`;
   const now = Date.now();
+  // Sel journalier RGPD : évite tout identifiant IP corrélable sur le long terme dans feedback_messages
+  const dayBucket = new Date(now).toISOString().slice(0, 10);
+  const dailyIpHash = (await sha256Hex(`${ipHash}|fb-day|${dayBucket}`)).slice(0, 32);
 
   // 5. Archive de secours dans D1 AVANT la redirection e-mail (zéro perte)
   await env.DB
@@ -201,7 +219,7 @@ export async function handleFeedback(request, env, origin, fetchImpl = fetch) {
       'INSERT INTO feedback_messages (id, user_id, category, message, reply_contact, app_context, ip_hash, status, created_at) ' +
       'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
     )
-    .bind(id, auth?.userId || null, category, message, replyContact, appContext, ipHash, 'received', now)
+    .bind(id, auth?.userId || null, category, message, replyContact, appContext, dailyIpHash, 'received', now)
     .run();
 
   // 6. Redirection e-mail vers env.CONTACT_TARGET_EMAIL (jamais exposée au client)

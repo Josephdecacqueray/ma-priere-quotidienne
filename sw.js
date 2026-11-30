@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ma-priere-v11-3';
+const CACHE_NAME = 'ma-priere-v11-4';
 
 // App Shell léger au démarrage ('./' sert l'HTML racine sans redirection 308 sur Cloudflare Pages ni GitHub Pages)
 const PRECACHE_URLS = [

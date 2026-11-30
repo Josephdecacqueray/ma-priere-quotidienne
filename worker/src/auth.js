@@ -673,7 +673,7 @@ export async function handleDeleteAccount(request, env, origin, auth) {
     env.DB.prepare('DELETE FROM rosary_state WHERE user_id = ?').bind(auth.userId),
     env.DB.prepare('DELETE FROM settings WHERE user_id = ?').bind(auth.userId),
     env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(auth.userId),
-    env.DB.prepare('UPDATE feedback_messages SET user_id = NULL WHERE user_id = ?').bind(auth.userId),
+    env.DB.prepare("UPDATE feedback_messages SET user_id = NULL, reply_contact = '' WHERE user_id = ?").bind(auth.userId),
     env.DB.prepare('DELETE FROM users WHERE id = ?').bind(auth.userId)
   ]);
 

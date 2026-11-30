@@ -283,7 +283,8 @@ function renderLevel1(container, idxData) {
 
   // Grille des 6 thèmes (boutons Liquid Glass)
   const grid = el('div', 'lp-themes-grid');
-  grid.setAttribute('role', 'list');
+  grid.setAttribute('role', 'group');
+  grid.setAttribute('aria-label', 'Thématiques de la prière');
 
   idxData.themes.forEach((theme) => {
     const btn = el('button', 'lp-theme-btn');
@@ -351,8 +352,11 @@ function renderLevel2Theme(container, idxData, entry) {
       { key: 'cec', label: `CEC (${theme.cecCount})` },
       { key: 'thomas', label: `Saint Thomas (${theme.thomasCount})` }
     ].forEach((opt) => {
-      const pBtn = el('button', `pill-btn${filter === opt.key ? ' active' : ''}`, opt.label);
+      const isSelected = filter === opt.key;
+      const pBtn = el('button', `pill-btn${isSelected ? ' active' : ''}`, opt.label);
       pBtn.type = 'button';
+      pBtn.setAttribute('role', 'tab');
+      pBtn.setAttribute('aria-selected', isSelected ? 'true' : 'false');
       pBtn.dataset.sourceFilter = opt.key;
       pBtn.addEventListener('click', () => {
         entry.sourceFilter = opt.key;

@@ -324,14 +324,26 @@ export async function runDueRemindersCron(env, { nowUtc = Date.now(), fetchImpl 
   const maxBatch = Math.max(1, Math.min(40, Number(env.MAX_PUSH_PER_CRON) || 40));
   const nowSec = Math.floor(nowUtc / 1000);
 
-  // Nettoyage léger des compteurs rate_limit expirés, sessions/codes expirés et vieux logs push (> 7 jours)
+  // Nettoyage léger des compteurs rate_limit expirés, sessions/codes expirés, tombstones > 180 j et messages > 365 j
   const sevenDaysAgo = new Date(nowUtc - 7 * 86400000).toISOString().slice(0, 10);
   const thirtyDaysAgoMs = nowUtc - 30 * 86400000;
+  const oneDayAgoMs = nowUtc - 86400000;
+  const oneEightyDaysAgoMs = nowUtc - 180 * 86400000;
+  const oneYearAgoMs = nowUtc - 365 * 86400000;
   await env.DB.batch([
     env.DB.prepare('DELETE FROM rate_limits WHERE expires_at <= ?').bind(nowSec),
     env.DB.prepare('DELETE FROM push_sent_log WHERE local_date < ?').bind(sevenDaysAgo),
     env.DB.prepare('DELETE FROM password_reset_codes WHERE expires_at <= ?').bind(nowUtc),
-    env.DB.prepare('DELETE FROM sessions WHERE expires_at <= ? OR (revoked_at IS NOT NULL AND revoked_at < ?)').bind(nowUtc, thirtyDaysAgoMs)
+    // Les jetons déjà tournés (1 ligne créée toutes les ~27 min par appareil) sont conservés 24 h pour la détection de rejeu, puis purgés
+    env.DB.prepare(
+      'DELETE FROM sessions WHERE expires_at <= ? OR (revoked_at IS NOT NULL AND revoked_at < ?) OR (rotated_at IS NOT NULL AND rotated_at < ?)'
+    ).bind(nowUtc, thirtyDaysAgoMs, oneDayAgoMs),
+    // Purge des suppressions logiques (tombstones) plus anciennes que la durée maximale de session (180 jours)
+    env.DB.prepare('DELETE FROM prayers WHERE deleted_at > 0 AND deleted_at < ?').bind(oneEightyDaysAgoMs),
+    env.DB.prepare('DELETE FROM novenas WHERE deleted_at > 0 AND deleted_at < ?').bind(oneEightyDaysAgoMs),
+    env.DB.prepare('DELETE FROM intentions WHERE deleted_at > 0 AND deleted_at < ?').bind(oneEightyDaysAgoMs),
+    // Minimisation RGPD : conservation maximale de 12 mois pour l'archive de secours des messages de contact
+    env.DB.prepare('DELETE FROM feedback_messages WHERE created_at < ?').bind(oneYearAgoMs)
   ]);
 
   if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY) {

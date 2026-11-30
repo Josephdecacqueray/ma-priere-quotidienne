@@ -2003,10 +2003,18 @@ async function maybeUploadMediaToDrive(prayerId) {
   }
 }
 
+const MAX_PDF_IMPORT_BYTES = 30 * 1024 * 1024; // 30 Mo max
+const MAX_PHOTO_IMPORT_BYTES = 25 * 1024 * 1024; // 25 Mo max avant compression
+
 async function handleSavePdf() {
   const file = $('pdf-file-input').files?.[0];
   if (!file) {
     showToast('Veuillez choisir un fichier PDF.');
+    return;
+  }
+  if (file.size > MAX_PDF_IMPORT_BYTES) {
+    showToast('Ce PDF dépasse la limite de 30 Mo pour le carnet mobile.');
+    $('pdf-file-meta').textContent = `Fichier trop volumineux (${formatBytes(file.size)} — maximum 30 Mo).`;
     return;
   }
   const title = $('pdf-title-input').value.trim() || file.name.replace(/\.pdf$/i, '') || 'Prière PDF';
@@ -2083,6 +2091,13 @@ function compressImageFile(file, maxDim = 1600, quality = 0.85) {
 
 async function handlePhotoSelected(file) {
   if (!file) return;
+  if (file.size > MAX_PHOTO_IMPORT_BYTES) {
+    $('photo-file-input').value = '';
+    state.pendingPhotoBlob = null;
+    showToast('Cette image dépasse la limite de 25 Mo.');
+    $('photo-file-meta').textContent = `Image trop volumineuse (${formatBytes(file.size)} — maximum 25 Mo).`;
+    return;
+  }
   try {
     const compressed = await compressImageFile(file);
     state.pendingPhotoBlob = compressed;
@@ -3037,6 +3052,12 @@ function bindEvents() {
   $('pdf-file-input').addEventListener('change', (e) => {
     const file = e.target.files?.[0];
     if (file) {
+      if (file.size > MAX_PDF_IMPORT_BYTES) {
+        e.target.value = '';
+        showToast('Ce PDF dépasse la limite de 30 Mo.');
+        $('pdf-file-meta').textContent = `Fichier trop volumineux (${formatBytes(file.size)} — maximum 30 Mo).`;
+        return;
+      }
       if (!$('pdf-title-input').value.trim()) {
         $('pdf-title-input').value = file.name.replace(/\.pdf$/i, '');
       }

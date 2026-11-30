@@ -8,6 +8,7 @@
 
 import { APP_VERSION, getApiBaseUrl, fetchServerConfig } from './config.js';
 import { enqueueFeedback, generateId } from './db.js';
+import { isSignedIn, authFetch } from './auth.js';
 
 let initialized = false;
 let openedAtMs = 0;
@@ -225,9 +226,17 @@ function bindOnce() {
       };
 
       const base = getApiBaseUrl();
+      const signedIn = isSignedIn();
 
-      // Mode hors connexion ou serveur non encore relié -> file locale IndexedDB
+      // Mode hors connexion ou serveur non encore relié
       if (!navigator.onLine || !base) {
+        if (navigator.onLine === false && base && !signedIn) {
+          showFeedbackStatus(
+            'Vous êtes hors connexion : reconnectez-vous à Internet (ou à votre compte) pour valider l’envoi anti-spam. Votre texte est conservé ici.',
+            true
+          );
+          return;
+        }
         await enqueueFeedback({
           id: generateId('fbq'),
           createdAt: Date.now(),
@@ -237,14 +246,14 @@ function bindOnce() {
         if (replyEl) replyEl.value = '';
         updateCharCounter();
         const msg = !navigator.onLine
-          ? 'Hors connexion : votre message est enregistré et partira automatiquement dès le retour d’Internet.'
+          ? 'Hors connexion : votre message est enregistré et partira automatiquement via votre session dès le retour d’Internet.'
           : 'Message enregistré localement. Il sera transmis dès que le serveur Cloudflare sera relié.';
         showFeedbackStatus(msg, false);
         hostCallbacks.showToast('Message mis en file d’envoi ✓');
         return;
       }
 
-      if (navigator.onLine && base && turnstileRequired && !turnstileToken) {
+      if (navigator.onLine && base && !signedIn && turnstileRequired && !turnstileToken) {
         showFeedbackStatus('Patientez une seconde ou validez la vérification anti-spam ci-dessus, puis réessayez.', true);
         return;
       }
@@ -255,7 +264,8 @@ function bindOnce() {
       }
 
       try {
-        const resp = await fetch(`${base}/api/feedback`, {
+        const doFetch = signedIn ? authFetch : fetch;
+        const resp = await doFetch(`${base}/api/feedback`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
@@ -279,7 +289,14 @@ function bindOnce() {
           hostCallbacks.closeSheet();
         }, 1200);
       } catch {
-        // Coupure réseau pendant l'envoi -> sauvegarde sans perte en file locale
+        if (!signedIn) {
+          showFeedbackStatus(
+            'Connexion interrompue pendant l’envoi. Vérifiez votre accès Internet puis réessayez (votre message reste affiché ci-dessus).',
+            true
+          );
+          return;
+        }
+        // Utilisateur connecté : sauvegarde sans perte en file locale et envoi authentifié au retour réseau
         await enqueueFeedback({
           id: generateId('fbq'),
           createdAt: Date.now(),

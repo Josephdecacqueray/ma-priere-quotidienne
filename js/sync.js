@@ -48,12 +48,14 @@ export async function flushFeedbackQueue() {
   let flushed = 0;
   for (const item of queued) {
     try {
-      const resp = await fetch(`${base}/api/feedback`, {
+      const doFetch = isSignedIn() ? authFetch : fetch;
+      const resp = await doFetch(`${base}/api/feedback`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(item.payload)
       });
-      if (resp.ok || resp.status === 400) {
+      // Supprime l'élément s'il est accepté (2xx) ou définitivement non rejouable (400 / 403 anonyme sans jeton Turnstile)
+      if (resp.ok || resp.status === 400 || resp.status === 403) {
         await removeFeedbackQueueItem(item.id);
         if (resp.ok) flushed += 1;
       } else if (resp.status === 429) {

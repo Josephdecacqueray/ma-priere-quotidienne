@@ -43,6 +43,7 @@
 </head>
 <body>
   <div id="app" class="app-shell">
+    <main id="app-main" class="app-main">
 
     <!-- =========================================================
          VUE 1 : ACCUEIL, CARNET & NEUVAINES (LIQUID GLASS)
@@ -83,7 +84,7 @@
           </div>
         </div>
 
-        <p id="main-brand-title" class="app-brand-title">Ma prière quotidienne</p>
+        <h1 id="main-brand-title" class="app-brand-title">Ma prière quotidienne</h1>
 
         <div id="carnet-search-wrap" class="search-wrap hidden">
           <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -116,7 +117,7 @@
         </div>
       </section>
 
-      <main class="list-content">
+      <div class="list-content">
         <!-- ONGLET 1 : ACCUEIL AÉRÉ -->
         <div id="panel-home">
           <!-- Bloc « Aujourd'hui » + Temps liturgique -->
@@ -313,7 +314,7 @@
             <button id="btn-empty-new-novena" class="btn-primary-soft" type="button">+ Créer une neuvaine</button>
           </div>
         </div>
-      </main>
+      </div>
     </div>
 
     <!-- =========================================================
@@ -393,7 +394,7 @@
               <button id="btn-font-larger" type="button" aria-label="Agrandir la taille du texte">A+</button>
             </div>
           </div>
-          <h2 id="prayer-cover-title" class="prayer-cover-title"></h2>
+          <h1 id="prayer-cover-title" class="prayer-cover-title"></h1>
           <div id="prayer-rendered-body" class="prayer-body"></div>
 
           <div class="prayer-quick-intentions-wrap">
@@ -497,7 +498,7 @@
 
       <div class="novena-scroll-area">
         <div class="prayer-sheet novena-header-card">
-          <h2 id="novena-detail-title" class="prayer-cover-title"></h2>
+          <h1 id="novena-detail-title" class="prayer-cover-title"></h1>
           <p id="novena-detail-intention" class="novena-intention-text"></p>
           <div class="novena-meta-row">
             <span id="novena-detail-dates"></span>
@@ -580,7 +581,7 @@
 
       <div class="prayer-scroll-area intentions-scroll-area">
         <article class="prayer-sheet">
-          <h2 class="prayer-cover-title">Mes intentions</h2>
+          <h1 class="prayer-cover-title">Mes intentions</h1>
           <p class="intentions-intro">Toutes vos intentions sont conservées hors connexion sur votre appareil et synchronisées automatiquement dès qu’une connexion est disponible.</p>
 
           <form id="intention-add-form" class="intentions-add-form">
@@ -626,7 +627,7 @@
 
       <div class="prayer-scroll-area rosary-scroll-area">
         <div class="rosary-header-block">
-          <h2 class="prayer-cover-title">Mystères du chapelet</h2>
+          <h1 class="prayer-cover-title">Mystères du chapelet</h1>
           <p id="rosary-today-banner" class="rosary-today-subtitle"></p>
           <div id="rosary-cycle-switch" class="segmented-control rosary-cycle-switch" role="tablist" aria-label="Cycle des mystères du Rosaire">
             <button type="button" class="segment-btn active" role="tab" aria-selected="true" data-rosary-cycle="trad">Rosaire traditionnel (15)</button>
@@ -732,6 +733,7 @@
 
       <div id="missal-content" class="prayer-scroll-area missal-scroll-area"></div>
     </section>
+    </main>
 
     <!-- =========================================================
          MODALES & SHEETS STYLE iOS

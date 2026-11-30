@@ -2,47 +2,65 @@ let workerConfigured = false;
 let pdfLibPromise = null;
 let activePdfDoc = null;
 let activeRenderToken = 0;
+let activePageObserver = null;
 
-function loadPdfJsScript() {
+export const MAX_PDF_BYTES = 30 * 1024 * 1024; // 30 Mo max pour préserver la RAM mobile (iOS Safari / Android)
+const EAGER_PAGES_COUNT = 3;
+
+function loadPdfJsModule() {
   if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
   if (pdfLibPromise) return pdfLibPromise;
 
-  pdfLibPromise = new Promise((resolve, reject) => {
-    const script = document.createElement('script');
-    script.src = './vendor/pdf.min.js';
-    script.async = true;
-    script.onload = () => {
-      if (window.pdfjsLib) {
-        resolve(window.pdfjsLib);
-      } else {
+  pdfLibPromise = import('../vendor/pdf.min.js')
+    .then((mod) => {
+      const lib = mod?.default?.getDocument ? mod.default : mod;
+      if (!lib || typeof lib.getDocument !== 'function') {
         pdfLibPromise = null;
-        reject(new Error('Le lecteur PDF ne s’est pas initialisé correctement.'));
+        throw new Error('Le lecteur PDF ne s’est pas initialisé correctement.');
       }
-    };
-    script.onerror = () => {
+      return lib;
+    })
+    .catch((err) => {
       pdfLibPromise = null;
-      reject(new Error('Impossible de charger le module PDF hors-ligne.'));
-    };
-    document.head.appendChild(script);
-  });
+      throw new Error(err?.message || 'Impossible de charger le module PDF hors-ligne.');
+    });
 
   return pdfLibPromise;
 }
 
 async function ensurePdfJs() {
-  const lib = await loadPdfJsScript();
+  const lib = await loadPdfJsModule();
   if (!workerConfigured) {
-    lib.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.js';
+    lib.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdf.worker.min.js', import.meta.url).toString();
     workerConfigured = true;
   }
   return lib;
 }
 
+function zeroOutCanvas(canvas) {
+  if (!canvas) return;
+  try {
+    canvas.width = 0;
+    canvas.height = 0;
+  } catch {
+    // Ignoré
+  }
+}
+
 /**
- * Libère proprement la mémoire Safari iPhone (destruction PDFDocumentProxy + remise à 0 des canvas).
+ * Libère proprement la mémoire Safari iPhone / Android (observateur, PDFDocumentProxy et bitmaps canvas).
  */
 export function releasePdfResources(containerEl) {
   activeRenderToken += 1;
+
+  if (activePageObserver) {
+    try {
+      activePageObserver.disconnect();
+    } catch {
+      // Ignoré
+    }
+    activePageObserver = null;
+  }
 
   if (activePdfDoc) {
     const doc = activePdfDoc;
@@ -58,16 +76,52 @@ export function releasePdfResources(containerEl) {
   if (containerEl) {
     const canvases = containerEl.querySelectorAll('canvas');
     for (const c of canvases) {
-      try {
-        c.width = 0;
-        c.height = 0;
-      } catch {
-        // Ignoré
-      }
+      zeroOutCanvas(c);
     }
     containerEl.replaceChildren();
     delete containerEl.dataset.pdfBaseWidth;
   }
+}
+
+async function paintPageCanvas(pdf, pageNum, availWidth, safeScale, dpr, myToken) {
+  const page = await pdf.getPage(pageNum);
+  if (myToken !== activeRenderToken) {
+    page.cleanup?.();
+    return null;
+  }
+
+  const unscaledViewport = page.getViewport({ scale: 1 });
+  const baseScale = availWidth / unscaledViewport.width;
+  const targetScale = baseScale * safeScale;
+  const viewport = page.getViewport({ scale: targetScale });
+
+  const cssWidth = Math.round(viewport.width);
+  const cssHeight = Math.round(viewport.height);
+
+  const canvas = document.createElement('canvas');
+  canvas.className = 'pdf-page-canvas';
+  canvas.width = Math.round(viewport.width * dpr);
+  canvas.height = Math.round(viewport.height * dpr);
+  // Ratio d'aspect strictement préservé à tous les niveaux de zoom (aucun max-width limitant)
+  canvas.style.width = `${cssWidth}px`;
+  canvas.style.height = `${cssHeight}px`;
+  canvas.style.minWidth = `${cssWidth}px`;
+  canvas.style.aspectRatio = `${unscaledViewport.width} / ${unscaledViewport.height}`;
+  canvas.dataset.expectedRatio = (unscaledViewport.width / unscaledViewport.height).toFixed(4);
+  canvas.dataset.pageNum = String(pageNum);
+
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  await page.render({ canvasContext: ctx, viewport }).promise;
+  page.cleanup?.();
+
+  if (myToken !== activeRenderToken) {
+    zeroOutCanvas(canvas);
+    return null;
+  }
+
+  return { canvas, cssWidth, cssHeight, ratio: unscaledViewport.width / unscaledViewport.height };
 }
 
 export async function renderPdfIntoContainer(pdfBlob, containerEl, { scale = 1, onPageCount } = {}) {
@@ -83,6 +137,14 @@ export async function renderPdfIntoContainer(pdfBlob, containerEl, { scale = 1, 
   containerEl.dataset.pdfBaseWidth = String(availWidth);
   const myToken = activeRenderToken;
 
+  if (pdfBlob && pdfBlob.size > MAX_PDF_BYTES * 1.2) {
+    const warnP = document.createElement('p');
+    warnP.className = 'empty-sub pdf-status-msg';
+    warnP.textContent = 'Ce fichier PDF est très volumineux pour un affichage direct en mémoire mobile. Utilisez le bouton « Plein écran » pour l’ouvrir dans le lecteur système.';
+    containerEl.replaceChildren(warnP);
+    return;
+  }
+
   const loadingP = document.createElement('p');
   loadingP.className = 'empty-sub pdf-status-msg';
   loadingP.textContent = 'Ouverture du document PDF…';
@@ -94,7 +156,12 @@ export async function renderPdfIntoContainer(pdfBlob, containerEl, { scale = 1, 
   const data = await pdfBlob.arrayBuffer();
   if (myToken !== activeRenderToken) return;
 
-  const loadingTask = lib.getDocument({ data });
+  // PDF.js 4.10.38 + défense en profondeur : désactive toute évaluation JS et formulaires XFA
+  const loadingTask = lib.getDocument({
+    data,
+    isEvalSupported: false,
+    enableXfa: false
+  });
   const pdf = await loadingTask.promise;
 
   if (myToken !== activeRenderToken) {
@@ -112,47 +179,106 @@ export async function renderPdfIntoContainer(pdfBlob, containerEl, { scale = 1, 
   const safeScale = Math.max(0.5, Math.min(3, Number(scale) || 1));
   const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
 
-  for (let pageNum = 1; pageNum <= pdf.numPages; pageNum += 1) {
+  const eagerMax = Math.min(pdf.numPages, EAGER_PAGES_COUNT);
+  let fallbackWidth = Math.round(availWidth * safeScale);
+  let fallbackHeight = Math.round(fallbackWidth * 1.4142);
+
+  for (let pageNum = 1; pageNum <= eagerMax; pageNum += 1) {
     if (myToken !== activeRenderToken) return;
+    const painted = await paintPageCanvas(pdf, pageNum, availWidth, safeScale, dpr, myToken);
+    if (!painted || myToken !== activeRenderToken) return;
+    if (pageNum === 1) {
+      fallbackWidth = painted.cssWidth;
+      fallbackHeight = painted.cssHeight;
+    }
+    containerEl.appendChild(painted.canvas);
+  }
 
-    const page = await pdf.getPage(pageNum);
+  if (pdf.numPages <= eagerMax) {
+    return;
+  }
+
+  // Au-delà de 3 pages : rendu paresseux via IntersectionObserver pour éviter tout crash RAM sur gros missels/livrets
+  const slotStates = new Map();
+  const canObserve = typeof IntersectionObserver === 'function';
+
+  const renderSlot = async (slot, pageNum) => {
+    const st = slotStates.get(pageNum);
+    if (!st || st.rendering || st.rendered || myToken !== activeRenderToken) return;
+    st.rendering = true;
+    try {
+      const painted = await paintPageCanvas(pdf, pageNum, availWidth, safeScale, dpr, myToken);
+      if (!painted || myToken !== activeRenderToken || !slot.isConnected) return;
+      slot.style.width = `${painted.cssWidth}px`;
+      slot.style.height = `${painted.cssHeight}px`;
+      slot.style.minWidth = `${painted.cssWidth}px`;
+      slot.replaceChildren(painted.canvas);
+      st.rendered = true;
+
+      // Si le document dépasse 12 pages, libérer les pages très éloignées pour plafonner la mémoire GPU
+      if (pdf.numPages > 12) {
+        for (const [otherPage, otherSt] of slotStates.entries()) {
+          if (otherSt.rendered && Math.abs(otherPage - pageNum) > 6) {
+            const oldCanvas = otherSt.slot.querySelector('canvas');
+            if (oldCanvas) zeroOutCanvas(oldCanvas);
+            otherSt.slot.replaceChildren();
+            otherSt.rendered = false;
+          }
+        }
+      }
+    } finally {
+      st.rendering = false;
+    }
+  };
+
+  if (canObserve) {
+    activePageObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const pageNum = Number(entry.target.dataset.pageNum);
+          if (pageNum > 0) {
+            renderSlot(entry.target, pageNum).catch(() => {});
+          }
+        }
+      },
+      { root: null, rootMargin: '900px 0px' }
+    );
+  }
+
+  for (let pageNum = eagerMax + 1; pageNum <= pdf.numPages; pageNum += 1) {
     if (myToken !== activeRenderToken) return;
+    const slot = document.createElement('div');
+    slot.className = 'pdf-page-slot';
+    slot.dataset.pageNum = String(pageNum);
+    slot.style.width = `${fallbackWidth}px`;
+    slot.style.height = `${fallbackHeight}px`;
+    slot.style.minWidth = `${fallbackWidth}px`;
+    slot.style.margin = '0 auto';
+    slot.style.flexShrink = '0';
+    containerEl.appendChild(slot);
+    slotStates.set(pageNum, { slot, rendered: false, rendering: false });
 
-    const unscaledViewport = page.getViewport({ scale: 1 });
-    const baseScale = availWidth / unscaledViewport.width;
-    const targetScale = baseScale * safeScale;
-    const viewport = page.getViewport({ scale: targetScale });
-
-    const cssWidth = Math.round(viewport.width);
-    const cssHeight = Math.round(viewport.height);
-
-    const canvas = document.createElement('canvas');
-    canvas.className = 'pdf-page-canvas';
-    canvas.width = Math.round(viewport.width * dpr);
-    canvas.height = Math.round(viewport.height * dpr);
-    // Ratio d'aspect strictement préservé à tous les niveaux de zoom (aucun max-width limitant)
-    canvas.style.width = `${cssWidth}px`;
-    canvas.style.height = `${cssHeight}px`;
-    canvas.style.minWidth = `${cssWidth}px`;
-    canvas.style.aspectRatio = `${unscaledViewport.width} / ${unscaledViewport.height}`;
-    canvas.dataset.expectedRatio = (unscaledViewport.width / unscaledViewport.height).toFixed(4);
-
-    const ctx = canvas.getContext('2d');
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    containerEl.appendChild(canvas);
-
-    await page.render({ canvasContext: ctx, viewport }).promise;
-    page.cleanup?.();
+    if (activePageObserver) {
+      activePageObserver.observe(slot);
+    } else {
+      await renderSlot(slot, pageNum);
+    }
   }
 }
 
 export function openPdfNatively(pdfBlob, fileName = 'priere.pdf') {
+  const safeFileName =
+    String(fileName || 'priere.pdf')
+      .replace(/[\u0000-\u001F\u007F/\\:*?"<>|]+/g, '_')
+      .trim()
+      .slice(0, 120) || 'priere.pdf';
   const url = URL.createObjectURL(pdfBlob);
   const win = window.open(url, '_blank', 'noopener,noreferrer');
   if (!win) {
     const a = document.createElement('a');
     a.href = url;
-    a.download = fileName;
+    a.download = safeFileName.toLowerCase().endsWith('.pdf') ? safeFileName : `${safeFileName}.pdf`;
     document.body.appendChild(a);
     a.click();
     a.remove();

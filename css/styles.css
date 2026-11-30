@@ -1,18 +1,16 @@
 /* =========================================================
-   POLICES : Shelley Volante Script (prioritaire si déposée dans ./fonts/)
-   + Fallback local libre Great Vibes + Georgia pour le corps
-   ========================================================= */
+   POLICES : Shelley Volante Script (prioritaire dans --font-script si installée
+   sur l'appareil ou déposée dans ./fonts/) + Great Vibes (WOFF2 local) + Georgia
+   Pour embarquer le fichier Shelley Volante, décommentez le bloc ci-dessous :
 @font-face {
   font-family: 'Shelley Volante Script';
-  /* Décommentez les 2 lignes suivantes dès que vous déposez le fichier dans ./fonts/ :
   src: url('../fonts/ShelleyVolanteScript.otf') format('opentype'),
        url('../fonts/ShelleyVolanteScript.ttf') format('truetype');
-  */
-  src: local('Shelley Volante Script');
   font-weight: normal;
   font-style: normal;
   font-display: swap;
 }
+   ========================================================= */
 
 @font-face {
   font-family: 'Great Vibes';
@@ -2796,7 +2794,7 @@ html[data-theme="dark"] .lp-methods-hero-btn {
 .lp-section-meta {
   font-size: 12px;
   font-weight: 600;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 /* Grille Niveau 1 : Thématiques */

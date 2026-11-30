@@ -184,7 +184,61 @@ export function showUndoToast({ message, undoLabel = 'Annuler', onUndo, duration
   undoTimer = setTimeout(close, durationMs);
 }
 
+let overlayObserverBound = false;
+let lastFocusedBeforeOverlay = null;
+let hadActiveOverlay = false;
+
+function syncOverlayInertState() {
+  const appEl = document.getElementById('app');
+  if (!appEl) return;
+  const activeOverlays = document.querySelectorAll('body > .tour-overlay');
+  const hasOverlay = activeOverlays.length > 0;
+
+  if (hasOverlay && !hadActiveOverlay) {
+    const cur = document.activeElement;
+    if (cur && cur !== document.body && appEl.contains(cur)) {
+      lastFocusedBeforeOverlay = cur;
+    }
+    appEl.inert = true;
+    appEl.setAttribute('inert', '');
+    appEl.setAttribute('aria-hidden', 'true');
+    hadActiveOverlay = true;
+  } else if (!hasOverlay && hadActiveOverlay) {
+    appEl.inert = false;
+    appEl.removeAttribute('inert');
+    appEl.removeAttribute('aria-hidden');
+    hadActiveOverlay = false;
+    const backdropOpen = !document.getElementById('modal-backdrop')?.classList.contains('hidden');
+    if (!backdropOpen && lastFocusedBeforeOverlay && typeof lastFocusedBeforeOverlay.focus === 'function') {
+      const target = lastFocusedBeforeOverlay;
+      lastFocusedBeforeOverlay = null;
+      requestAnimationFrame(() => {
+        try { target.focus({ preventScroll: true }); } catch { /* ignoré */ }
+      });
+    }
+  }
+
+  if (hasOverlay) {
+    const topOverlay = activeOverlays[activeOverlays.length - 1];
+    requestAnimationFrame(() => {
+      if (!topOverlay.isConnected) return;
+      if (topOverlay.contains(document.activeElement)) return;
+      const firstFocusable = topOverlay.querySelector(
+        'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href]'
+      );
+      firstFocusable?.focus?.({ preventScroll: true });
+    });
+  }
+}
+
 export function bindGlobalEscapeHandler(closeSheetsFn) {
+  if (!overlayObserverBound && typeof MutationObserver === 'function' && document.body) {
+    overlayObserverBound = true;
+    const obs = new MutationObserver(() => syncOverlayInertState());
+    obs.observe(document.body, { childList: true });
+    syncOverlayInertState();
+  }
+
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
     // Priorité aux modales / overlays au-dessus des sheets
