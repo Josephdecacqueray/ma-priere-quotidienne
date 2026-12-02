@@ -66,9 +66,27 @@ function stripFormattingForPreview(rawText) {
 const FONT_SIZE_KEY = 'mpq_font_size_px';
 const THEME_MODE_KEY = 'mpq_theme_mode';
 const SETTINGS_UPDATED_KEY = 'mpq_settings_updated_at';
+const PDF_NIGHT_KEY = 'mpq_pdf_night';
 const STANDARD_FOLDERS = ['Matin', 'Soir', 'Saints', 'Litanies', 'Messe', 'Psaumes'];
 const NEW_FOLDER_SENTINEL = '__new__';
 const TOUR_SEEN_KEY = 'mpq_tour_seen_v1';
+
+let missalSearchCalCache = null;
+let missalSearchCalPromise = null;
+let classicSearchListCache = null;
+let classicSearchPromise = null;
+let missalModuleRef = null;
+let laPriereModuleRef = null;
+
+function ensureMissalModule() {
+  if (!missalModulePromise) {
+    missalModulePromise = import('./missal.js').then((m) => {
+      missalModuleRef = m;
+      return m;
+    });
+  }
+  return missalModulePromise;
+}
 
 // 12 paroles brèves authentiques liées aux 66 textes vérifiés (CEC & saint Thomas)
 const DAILY_QUOTES = [
@@ -117,8 +135,93 @@ const state = {
 let currentImageObjectUrl = null;
 let wakeLockSentinel = null;
 let wakeLockDesired = false;
+let currentViewName = 'list';
+let isHandlingPopState = false;
+let activeOverlayCloser = null;
+let currentPdfPageNum = 1;
+let currentPdfTotalPages = 1;
 
 const $ = (id) => document.getElementById(id);
+
+function getHistorySnapshot() {
+  return {
+    _mpq: 1,
+    view: currentViewName,
+    tab: state.activeTab || 'home',
+    prayerId: state.currentPrayerId || '',
+    novenaId: state.currentNovenaId || '',
+    lpDepth: laPriereModuleRef?.getLaPriereDepth?.() || 1
+  };
+}
+
+function sameHistoryRoute(a, b) {
+  if (!a || !b) return false;
+  return (
+    a.view === b.view &&
+    a.tab === b.tab &&
+    a.prayerId === b.prayerId &&
+    a.novenaId === b.novenaId &&
+    a.lpDepth === b.lpDepth &&
+    !a._mpqModal &&
+    !b._mpqModal
+  );
+}
+
+function pushAppHistory(snapshot = getHistorySnapshot()) {
+  if (isHandlingPopState) return;
+  try {
+    const cur = window.history.state;
+    if (sameHistoryRoute(cur, snapshot)) return;
+    window.history.pushState(snapshot, '');
+  } catch {
+    // Ignoré
+  }
+}
+
+function replaceAppHistory(snapshot = getHistorySnapshot()) {
+  if (isHandlingPopState) return;
+  try {
+    window.history.replaceState(snapshot, '');
+  } catch {
+    // Ignoré
+  }
+}
+
+function pushModalHistory(modalName) {
+  if (isHandlingPopState) return;
+  try {
+    const cur = window.history.state;
+    if (cur?._mpqModal === modalName) return;
+    window.history.pushState({ ...getHistorySnapshot(), _mpqModal: modalName }, '');
+  } catch {
+    // Ignoré
+  }
+}
+
+function dismissAnyTopOverlay() {
+  const dialogCancel = document.getElementById('btn-dialog-cancel');
+  if (dialogCancel) {
+    dialogCancel.click();
+    return true;
+  }
+  const hasVisibleOverlay = Boolean(document.querySelector('.tour-overlay'));
+  if (typeof activeOverlayCloser === 'function') {
+    const fn = activeOverlayCloser;
+    activeOverlayCloser = null;
+    fn();
+    if (hasVisibleOverlay) return true;
+  }
+  if (hasVisibleOverlay) {
+    document.querySelectorAll('.tour-overlay').forEach((n) => n.remove());
+    return true;
+  }
+  const hasSheetOpen = !$('modal-backdrop')?.classList.contains('hidden');
+  if (hasSheetOpen) {
+    closeAllSheets();
+    return true;
+  }
+  return false;
+}
 
 function todayIso() {
   const d = new Date();
@@ -128,12 +231,38 @@ function todayIso() {
   return `${y}-${m}-${day}`;
 }
 
-function computeCurrentDay(novena) {
-  if (!novena?.startDate) return 1;
+function getNovenaScheduleState(novena) {
+  const total = Math.max(1, Number(novena?.totalDays) || 9);
+  const doneCount = Array.isArray(novena?.completedDays) ? novena.completedDays.length : 0;
+  if (!novena?.startDate) {
+    return {
+      status: doneCount >= total ? 'finished' : 'active',
+      curDay: 1,
+      total,
+      doneCount,
+      diffDays: 0,
+      allDone: doneCount >= total,
+      expired: false,
+      daysUntil: 0
+    };
+  }
   const start = new Date(`${novena.startDate}T00:00:00`);
   const now = new Date(`${todayIso()}T00:00:00`);
-  const diffDays = Math.floor((now - start) / 86400000) + 1;
-  return Math.max(1, Math.min(novena.totalDays || 9, diffDays));
+  const diffDays = Math.floor((now - start) / 86400000);
+  if (doneCount >= total) {
+    return { status: 'finished', curDay: total, total, doneCount, diffDays, allDone: true, expired: false, daysUntil: 0 };
+  }
+  if (diffDays < 0) {
+    return { status: 'upcoming', curDay: 1, total, doneCount, diffDays, allDone: false, expired: false, daysUntil: -diffDays };
+  }
+  if (diffDays >= total) {
+    return { status: 'finished', curDay: total, total, doneCount, diffDays, allDone: false, expired: true, daysUntil: 0 };
+  }
+  return { status: 'active', curDay: diffDays + 1, total, doneCount, diffDays, allDone: false, expired: false, daysUntil: 0 };
+}
+
+function computeCurrentDay(novena) {
+  return getNovenaScheduleState(novena).curDay;
 }
 
 function formatShortDate(ts) {
@@ -203,6 +332,15 @@ function cycleTheme() {
   showToast(labels[next]);
 }
 
+const MISSAL_COLOR_TOKENS = {
+  w: { rgb: '154, 120, 68', accentHex: '#9A7844', label: 'Blanc' },
+  r: { rgb: '164, 69, 48', accentHex: '#A44530', label: 'Rouge' },
+  g: { rgb: '47, 104, 74', accentHex: '#2F684A', label: 'Vert' },
+  v: { rgb: '103, 74, 138', accentHex: '#674A8A', label: 'Violet' },
+  b: { rgb: '78, 84, 96', accentHex: '#4E5460', label: 'Noir' },
+  p: { rgb: '158, 88, 122', accentHex: '#9E587A', label: 'Rose' }
+};
+
 function applyLiturgicalSeason() {
   const season = getLiturgicalSeason(new Date());
   document.documentElement.style.setProperty('--liturgy-rgb', season.rgb);
@@ -217,6 +355,26 @@ function applyLiturgicalSeason() {
       month: 'long'
     });
   }
+
+  // Aligner discrètement l'accueil sur la fête et la couleur exactes du Missel 1962 du jour
+  ensureMissalModule()
+    .then((m) => m.getTodayMissalSummary())
+    .then((summary) => {
+      if (!summary) return;
+      const col = MISSAL_COLOR_TOKENS[summary.color];
+      if (col) {
+        document.documentElement.style.setProperty('--liturgy-rgb', col.rgb);
+        document.documentElement.style.setProperty('--liturgy-accent', col.accentHex);
+      }
+      if (summary.title) {
+        const sub = $('missal-home-sub');
+        if (sub) sub.textContent = summary.title;
+        if (nameEl) {
+          nameEl.textContent = summary.title.length <= 44 ? summary.title : `${season.name} · ${col?.label || season.colorLabel}`;
+        }
+      }
+    })
+    .catch(() => {});
 }
 
 /* =========================================================
@@ -225,7 +383,7 @@ function applyLiturgicalSeason() {
 function updateWakeLockButtons() {
   const active = Boolean(wakeLockSentinel);
   const label = 'Écran allumé';
-  for (const id of ['btn-wake-lock', 'btn-rosary-wake-lock', 'btn-lp-wake-lock']) {
+  for (const id of ['btn-wake-lock', 'btn-rosary-wake-lock', 'btn-lp-wake-lock', 'btn-missal-wake-lock']) {
     const btn = $(id);
     if (!btn) continue;
     btn.textContent = label;
@@ -478,22 +636,45 @@ function initPwaInstallPrompt() {
   updateInstallPwaUi();
 }
 
-function handleLaunchShortcutQuery() {
+async function openDeepLinkTarget({ open = '', id = '' } = {}) {
+  const target = String(open || '').trim().toLowerCase();
+  const cleanId = String(id || '').trim();
+  if (!target) return;
+  closeAllSheets();
+  if (typeof activeOverlayCloser === 'function') {
+    const fn = activeOverlayCloser;
+    activeOverlayCloser = null;
+    fn();
+  }
+  if (target === 'missal') {
+    await openMissalPage();
+  } else if (target === 'recueil' || target === 'treasury') {
+    await openClassicLibraryModal(cleanId);
+  } else if (target === 'rosary') {
+    await switchMainTab('rosary');
+  } else if (target === 'novenas') {
+    await switchMainTab('novenas');
+  } else if (target === 'novena') {
+    if (cleanId) {
+      const n = await getNovena(cleanId);
+      if (n) {
+        await openNovena(cleanId);
+        return;
+      }
+    }
+    await switchMainTab('novenas');
+  }
+}
+
+async function handleLaunchShortcutQuery() {
   try {
     const params = new URLSearchParams(window.location.search);
     const target = (params.get('open') || '').trim().toLowerCase();
+    const id = (params.get('id') || '').trim();
     if (!target) return;
     const cleanUrl = `${window.location.pathname}${window.location.hash || ''}`;
-    window.history.replaceState({}, '', cleanUrl);
-    if (target === 'missal') {
-      openMissalPage();
-    } else if (target === 'treasury') {
-      openClassicLibraryModal();
-    } else if (target === 'rosary') {
-      switchMainTab('rosary');
-    } else if (target === 'novenas') {
-      switchMainTab('novenas');
-    }
+    window.history.replaceState(getHistorySnapshot(), '', cleanUrl);
+    await openDeepLinkTarget({ open: target, id });
   } catch {
     // Ignoré
   }
@@ -556,25 +737,30 @@ function ensureLaPriereSearchIndex() {
 async function openLaPriereView(opts = '') {
   const initialTextId = typeof opts === 'string' ? opts : (opts?.initialTextId || '');
   const initialGuideId = typeof opts === 'object' && opts ? (opts.initialGuideId || '') : '';
-  showView('la-priere');
+  showView('la-priere', { skipHistory: true });
   try {
     if (!laPriereModulePromise) {
       laPriereModulePromise = import('./la-priere.js');
     }
     const mod = await laPriereModulePromise;
+    laPriereModuleRef = mod;
     await mod.openLaPriere({
       initialTextId,
       initialGuideId,
       onExit: () => {
         releaseWakeLock();
-        showView('list');
+        showView('list', { skipHistory: true });
         renderList();
+        replaceAppHistory();
       },
       adjustFontSize: adjustPrayerFontSize,
       enableWakeLock: enableWakeLockQuietly,
       releaseWakeLock,
+      onPushHistory: () => pushAppHistory(),
+      onReplaceHistory: () => replaceAppHistory(),
       showToast
     });
+    pushAppHistory();
   } catch (err) {
     console.error('Erreur ouverture section La prière:', err);
     showToast("Impossible d'ouvrir la section La prière.");
@@ -585,18 +771,21 @@ let missalModulePromise = null;
 async function openMissalPage(initialDateIso = '') {
   showView('missal');
   try {
-    if (!missalModulePromise) {
-      missalModulePromise = import('./missal.js');
-    }
-    const mod = await missalModulePromise;
+    const mod = await ensureMissalModule();
     await mod.openMissalView({
       initialDateIso: typeof initialDateIso === 'string' ? initialDateIso : '',
       onExit: () => {
-        showView('list');
+        releaseWakeLock();
+        showView('list', { skipHistory: true });
         renderList();
+        replaceAppHistory();
       },
       adjustFontSize: adjustPrayerFontSize,
       openTimer: openPrayerTimer,
+      onLangChange: () => {
+        localStorage.setItem(SETTINGS_UPDATED_KEY, String(Date.now()));
+        scheduleServerSync();
+      },
       showToast
     });
   } catch (err) {
@@ -606,7 +795,7 @@ async function openMissalPage(initialDateIso = '') {
 }
 
 let classicPrayersModulePromise = null;
-async function openClassicLibraryModal() {
+async function openClassicLibraryModal(initialKey = '') {
   closeAllSheets();
   try {
     if (!classicPrayersModulePromise) {
@@ -616,6 +805,15 @@ async function openClassicLibraryModal() {
     const existingTitles = new Set(state.prayers.map((p) => String(p.title || '').trim().toLowerCase()));
     mod.openClassicPrayersLibrary({
       existingTitles,
+      initialKey: typeof initialKey === 'string' ? initialKey : '',
+      onOpen: (closeFn) => {
+        activeOverlayCloser = closeFn;
+        pushModalHistory('classic');
+      },
+      onClose: () => {
+        activeOverlayCloser = null;
+        replaceAppHistory();
+      },
       onAddPrayer: async (item) => {
         const now = Date.now();
         await savePrayer({
@@ -646,7 +844,17 @@ async function openPrayerTimer() {
     }
     const mod = await timerModulePromise;
     enableWakeLockQuietly();
-    mod.openPrayerTimerSheet({ showToast });
+    mod.openPrayerTimerSheet({
+      showToast,
+      onOpen: (closeFn) => {
+        activeOverlayCloser = closeFn;
+        pushModalHistory('timer');
+      },
+      onClose: () => {
+        activeOverlayCloser = null;
+        replaceAppHistory();
+      }
+    });
   } catch (err) {
     console.error('Erreur ouverture minuteur:', err);
     showToast('Impossible d’ouvrir le minuteur.');
@@ -660,7 +868,16 @@ async function openGuidedTourModal() {
       tourModulePromise = import('./tour.js');
     }
     const mod = await tourModulePromise;
-    mod.openGuidedTour();
+    mod.openGuidedTour({
+      onOpen: (closeFn) => {
+        activeOverlayCloser = closeFn;
+        pushModalHistory('tour');
+      },
+      onClose: () => {
+        activeOverlayCloser = null;
+        replaceAppHistory();
+      }
+    });
   } catch (err) {
     console.error('Erreur ouverture visite guidée:', err);
   }
@@ -704,7 +921,7 @@ function syncBottomTabBar(activeKey, visible) {
   });
 }
 
-function showView(name) {
+function showView(name, { skipHistory = false } = {}) {
   if (name !== 'prayer') {
     setFocusMode(false);
     releasePrayerMediaResources();
@@ -712,6 +929,7 @@ function showView(name) {
   if (name === 'list') {
     releaseWakeLock();
   }
+  currentViewName = name;
   $('view-list').classList.toggle('hidden', name !== 'list');
   $('view-prayer').classList.toggle('hidden', name !== 'prayer');
   $('view-novena').classList.toggle('hidden', name !== 'novena');
@@ -726,15 +944,18 @@ function showView(name) {
   document.body.classList.toggle('is-home-screen', name === 'list' && state.activeTab === 'home');
   syncMetaThemeColor();
   window.scrollTo({ top: 0, behavior: 'instant' });
+  if (!skipHistory) {
+    pushAppHistory();
+  }
 }
 
-async function switchMainTab(tab, { focusSearch = false } = {}) {
+async function switchMainTab(tab, { focusSearch = false, skipHistory = false } = {}) {
   state.activeTab = tab;
   if (tab === 'rosary') {
-    await openRosaryView(state.rosaryFilter || 'all');
+    await openRosaryView(state.rosaryFilter || 'all', { skipHistory });
     return;
   }
-  showView('list');
+  showView('list', { skipHistory });
   renderList();
   if (focusSearch && tab === 'carnet') {
     requestAnimationFrame(() => $('search-input')?.focus());
@@ -795,6 +1016,9 @@ function closeAllSheets() {
       try { toFocus.focus({ preventScroll: true }); } catch { /* ignoré */ }
     });
   }
+  if (hadOpenSheet && !isHandlingPopState) {
+    replaceAppHistory();
+  }
 }
 
 function openSheet(sheetId) {
@@ -808,6 +1032,7 @@ function openSheet(sheetId) {
   const sheet = $(sheetId);
   sheet.classList.remove('hidden');
   setBackgroundInert(true);
+  pushModalHistory(sheetId);
   requestAnimationFrame(() => {
     const firstFocusable = sheet.querySelector('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href]');
     firstFocusable?.focus?.({ preventScroll: true });
@@ -853,6 +1078,20 @@ async function refreshBackupWitness() {
 }
 
 async function refreshFromDbOnly() {
+  try {
+    const syncedTheme = localStorage.getItem(THEME_MODE_KEY);
+    if (syncedTheme && ['auto', 'dark', 'light'].includes(syncedTheme) && syncedTheme !== state.themeMode) {
+      state.themeMode = syncedTheme;
+      applyTheme();
+    }
+    const syncedFont = Number(localStorage.getItem(FONT_SIZE_KEY));
+    if (syncedFont && syncedFont >= 13 && syncedFont <= 22 && syncedFont !== state.fontSizePx) {
+      state.fontSizePx = syncedFont;
+      applyPrayerFontSize();
+    }
+  } catch {
+    // Ignoré
+  }
   const [prayers, novenas, intentions] = await Promise.all([
     getAllPrayers(),
     getAllNovenas(),
@@ -865,6 +1104,9 @@ async function refreshFromDbOnly() {
   populateFolderSelects();
   renderList();
   refreshBackupWitness();
+  if (!$('view-rosary').classList.contains('hidden')) {
+    await renderRosaryView();
+  }
   if (!$('view-intentions').classList.contains('hidden')) {
     renderIntentionsView();
   }
@@ -1015,17 +1257,18 @@ function renderTodayCard() {
   linksEl.innerHTML = '';
 
   const dueNovenas = state.novenas.filter((n) => {
-    if ((n.completedDays || []).length >= n.totalDays) return false;
-    const curDay = computeCurrentDay(n);
-    return !(n.completedDays || []).includes(curDay);
+    const sched = getNovenaScheduleState(n);
+    if (sched.status !== 'active') return false;
+    return !(n.completedDays || []).includes(sched.curDay);
   });
 
   if (dueNovenas.length > 0) {
     for (const n of dueNovenas.slice(0, 2)) {
+      const sched = getNovenaScheduleState(n);
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'today-chip-btn is-novena';
-      btn.textContent = `${n.title} • J${computeCurrentDay(n)}/${n.totalDays}`;
+      btn.textContent = `${n.title} • J${sched.curDay}/${sched.total}`;
       btn.addEventListener('click', () => openNovena(n.id));
       linksEl.appendChild(btn);
     }
@@ -1090,6 +1333,50 @@ function normalizeSearch(str) {
     .toLowerCase();
 }
 
+function ensureClassicSearchList() {
+  if (classicSearchListCache) return Promise.resolve(classicSearchListCache);
+  if (!classicSearchPromise) {
+    classicSearchPromise = import('./classic-prayers.js')
+      .then((m) => {
+        classicSearchListCache = Array.isArray(m.CLASSIC_PRAYERS) ? m.CLASSIC_PRAYERS : [];
+        return classicSearchListCache;
+      })
+      .catch(() => null)
+      .finally(() => { classicSearchPromise = null; });
+  }
+  return classicSearchPromise;
+}
+
+function ensureMissalSearchCal() {
+  if (missalSearchCalCache) return Promise.resolve(missalSearchCalCache);
+  if (!missalSearchCalPromise) {
+    const year = new Date().getFullYear();
+    missalSearchCalPromise = ensureMissalModule()
+      .then((m) => m.getMissalYearCalendar(year))
+      .then((cal) => {
+        if (cal && Object.keys(cal).length > 0) {
+          missalSearchCalCache = Object.entries(cal).map(([iso, entry]) => ({ iso, entry }));
+        }
+        return missalSearchCalCache;
+      })
+      .catch(() => null)
+      .finally(() => { missalSearchCalPromise = null; });
+  }
+  return missalSearchCalPromise;
+}
+
+function formatIsoFrShort(iso) {
+  try {
+    const [y, m, d] = String(iso).split('-').map(Number);
+    return new Date(y, (m || 1) - 1, d || 1).toLocaleDateString('fr-FR', {
+      day: 'numeric',
+      month: 'short'
+    });
+  } catch {
+    return iso;
+  }
+}
+
 function renderGlobalSearchResults() {
   const q = normalizeSearch(state.searchQuery.trim());
   const box = $('global-search-results');
@@ -1121,6 +1408,8 @@ function renderGlobalSearchResults() {
 
   // Recherche globale dans les 66 textes CEC/Saint Thomas & 10 guides (chargés paresseusement)
   const matchingLaPriere = [];
+  const matchingClassics = [];
+  const matchingMissal = [];
   if (q.length >= 2) {
     if (!laPriereSearchIndex) {
       ensureLaPriereSearchIndex().then((idx) => {
@@ -1136,14 +1425,87 @@ function renderGlobalSearchResults() {
         if (hay.includes(q)) matchingLaPriere.push({ kind: 'guide', item: g });
       }
     }
+
+    if (!classicSearchListCache) {
+      ensureClassicSearchList().then((list) => {
+        if (list && state.searchQuery.trim().length >= 2) renderList();
+      });
+    } else {
+      for (const item of classicSearchListCache) {
+        const hay = normalizeSearch(`${item.title} ${item.author} ${item.source} ${item.section} ${item.subtitle} ${item.content}`);
+        if (hay.includes(q)) matchingClassics.push(item);
+      }
+    }
+
+    if (!missalSearchCalCache) {
+      ensureMissalSearchCal().then((cal) => {
+        if (cal && state.searchQuery.trim().length >= 2) renderList();
+      });
+    } else {
+      for (const { iso, entry } of missalSearchCalCache) {
+        const massTitles = (entry?.m || []).map((x) => x.t || '').join(' ');
+        const hay = normalizeSearch(`${entry?.t || ''} ${entry?.tl || ''} ${massTitles}`);
+        if (hay.includes(q)) matchingMissal.push({ iso, entry });
+      }
+    }
   }
 
-  if (matchingIntentions.length === 0 && matchingMysteries.length === 0 && matchingLaPriere.length === 0) {
+  if (
+    matchingIntentions.length === 0 &&
+    matchingMysteries.length === 0 &&
+    matchingLaPriere.length === 0 &&
+    matchingClassics.length === 0 &&
+    matchingMissal.length === 0
+  ) {
     box.classList.add('hidden');
     return 0;
   }
 
   box.classList.remove('hidden');
+
+  if (matchingClassics.length > 0) {
+    const card = document.createElement('div');
+    card.className = 'global-search-card';
+    const heading = document.createElement('h3');
+    heading.className = 'global-search-heading';
+    heading.textContent = 'Dans le Recueil de prières (35 prières)';
+    card.appendChild(heading);
+    for (const item of matchingClassics.slice(0, 5)) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'global-search-hit';
+      const strong = document.createElement('strong');
+      strong.textContent = `${item.title} · ${item.section}`;
+      const span = document.createElement('span');
+      span.textContent = `${item.author} — ${item.subtitle}`;
+      btn.append(strong, span);
+      btn.addEventListener('click', () => openClassicLibraryModal(item.key));
+      card.appendChild(btn);
+    }
+    box.appendChild(card);
+  }
+
+  if (matchingMissal.length > 0) {
+    const card = document.createElement('div');
+    card.className = 'global-search-card';
+    const heading = document.createElement('h3');
+    heading.className = 'global-search-heading';
+    heading.textContent = `Dans le Missel 1962 (${new Date().getFullYear()})`;
+    card.appendChild(heading);
+    for (const hit of matchingMissal.slice(0, 5)) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'global-search-hit';
+      const strong = document.createElement('strong');
+      strong.textContent = `${formatIsoFrShort(hit.iso)} · ${hit.entry.t || 'Messe du jour'}`;
+      const span = document.createElement('span');
+      span.textContent = hit.entry.tl || (hit.entry.m?.[0]?.t ? `${hit.entry.m[0].t}` : 'Propre 1962');
+      btn.append(strong, span);
+      btn.addEventListener('click', () => openMissalPage(hit.iso));
+      card.appendChild(btn);
+    }
+    box.appendChild(card);
+  }
 
   if (matchingLaPriere.length > 0) {
     const card = document.createElement('div');
@@ -1216,7 +1578,13 @@ function renderGlobalSearchResults() {
     box.appendChild(card);
   }
 
-  return matchingIntentions.length + matchingMysteries.length + matchingLaPriere.length;
+  return (
+    matchingIntentions.length +
+    matchingMysteries.length +
+    matchingLaPriere.length +
+    matchingClassics.length +
+    matchingMissal.length
+  );
 }
 
 function renderList() {
@@ -1496,10 +1864,12 @@ function renderHomeRecentPrayers() {
   const countLabel = $('home-carnet-count-label');
   if (!sec || !listEl) return;
 
-  const recent = state.prayers.slice(0, 3);
-  const isEmpty = recent.length === 0;
-  sec.classList.toggle('hidden', isEmpty);
-  emptyCard?.classList.toggle('hidden', !isEmpty);
+  const hasAnyPrayers = state.prayers.length > 0;
+  // Éviter la duplication visuelle sur l'accueil avec les puces épinglées de la carte Aujourd'hui
+  const topPinnedIds = new Set(state.prayers.filter((p) => p.pinned).slice(0, 4).map((p) => p.id));
+  const recent = state.prayers.filter((p) => !topPinnedIds.has(p.id)).slice(0, 3);
+  sec.classList.toggle('hidden', recent.length === 0);
+  emptyCard?.classList.toggle('hidden', hasAnyPrayers);
   if (countLabel) {
     countLabel.textContent = `Carnet (${state.prayers.length})`;
   }
@@ -1542,10 +1912,9 @@ function renderNovenasList() {
   });
 
   const dueToday = state.novenas.filter((n) => {
-    const doneCount = (n.completedDays || []).length;
-    if (doneCount >= n.totalDays) return false;
-    const curDay = computeCurrentDay(n);
-    return !(n.completedDays || []).includes(curDay);
+    const sched = getNovenaScheduleState(n);
+    if (sched.status !== 'active') return false;
+    return !(n.completedDays || []).includes(sched.curDay);
   });
 
   const banner = $('novena-reminder-banner');
@@ -1595,7 +1964,17 @@ function renderNovenasList() {
 
     const badge = document.createElement('span');
     badge.className = 'badge-novena';
-    badge.textContent = done >= total ? 'Terminée ✓' : `Jour ${computeCurrentDay(n)}/${total}`;
+    const sched = getNovenaScheduleState(n);
+    if (sched.allDone) {
+      badge.textContent = 'Terminée ✓';
+    } else if (sched.status === 'upcoming') {
+      const startLabel = new Date(`${n.startDate}T00:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+      badge.textContent = `Commence le ${startLabel}`;
+    } else if (sched.expired) {
+      badge.textContent = 'Terminée';
+    } else {
+      badge.textContent = `Jour ${sched.curDay}/${total}`;
+    }
     top.appendChild(badge);
     mainBtn.appendChild(top);
 
@@ -1691,10 +2070,16 @@ async function renderCurrentPrayer() {
   const novBar = $('prayer-novena-bar');
   if (linkedNovena) {
     novBar.classList.remove('hidden');
-    const curDay = computeCurrentDay(linkedNovena);
+    const sched = getNovenaScheduleState(linkedNovena);
+    const curDay = sched.curDay;
     const isDone = (linkedNovena.completedDays || []).includes(curDay);
     $('prayer-novena-name').textContent = linkedNovena.title;
-    $('prayer-novena-progress').textContent = `Jour ${curDay} / ${linkedNovena.totalDays}`;
+    if (sched.status === 'upcoming') {
+      const startLabel = new Date(`${linkedNovena.startDate}T00:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+      $('prayer-novena-progress').textContent = `Commence le ${startLabel} · ${sched.total} j`;
+    } else {
+      $('prayer-novena-progress').textContent = `Jour ${curDay} / ${sched.total}`;
+    }
     const btn = $('btn-prayer-novena-validate');
     btn.textContent = isDone ? `✓ Jour ${curDay} validé` : `✓ Valider le Jour ${curDay}`;
     btn.classList.toggle('is-done', isDone);
@@ -1734,23 +2119,59 @@ async function renderCurrentPrayer() {
   } else if (isPdf) {
     const bin = getPrayerBinary(prayer);
     $('pdf-zoom-label').textContent = `${Math.round(state.pdfScale * 100)}%`;
+    const container = $('pdf-pages-container');
+    let nightOn = false;
+    try {
+      nightOn = localStorage.getItem(PDF_NIGHT_KEY) === '1';
+    } catch {
+      nightOn = false;
+    }
+    container.classList.toggle('is-pdf-night', nightOn);
+    const nightBtn = $('btn-pdf-night');
+    if (nightBtn) {
+      nightBtn.classList.toggle('is-active', nightOn);
+      nightBtn.setAttribute('aria-pressed', String(nightOn));
+    }
+
     $('btn-pdf-open-native').onclick = async () => {
       if (bin) {
         const pdfMod = await loadPdfViewer();
         pdfMod.openPdfNatively(bin, prayer.fileName || 'priere.pdf');
       }
     };
-    const container = $('pdf-pages-container');
     if (!bin) {
       renderMissingMediaDriveCard(container, prayer, 'PDF');
       return;
     }
+    let savedPage = 1;
+    try {
+      savedPage = Math.max(1, Math.floor(Number(localStorage.getItem(`mpq_pdf_page_${prayer.id}`)) || 1));
+    } catch {
+      savedPage = 1;
+    }
+    currentPdfPageNum = savedPage;
+    currentPdfTotalPages = 1;
+
     try {
       const pdfMod = await loadPdfViewer();
       await pdfMod.renderPdfIntoContainer(bin, container, {
         scale: state.pdfScale,
+        initialPage: savedPage,
         onPageCount: (count) => {
-          $('pdf-page-info').textContent = `${prayer.title || 'PDF'} • ${count} page${count > 1 ? 's' : ''}`;
+          currentPdfTotalPages = Math.max(1, count);
+          if (savedPage > currentPdfTotalPages) savedPage = currentPdfTotalPages;
+          currentPdfPageNum = Math.min(currentPdfPageNum, currentPdfTotalPages);
+          $('pdf-page-info').textContent = `Page ${currentPdfPageNum}/${currentPdfTotalPages} • ${prayer.title || 'PDF'}`;
+        },
+        onCurrentPageChange: (curPage, totalPages) => {
+          currentPdfPageNum = curPage;
+          currentPdfTotalPages = Math.max(1, totalPages || currentPdfTotalPages);
+          try {
+            localStorage.setItem(`mpq_pdf_page_${prayer.id}`, String(curPage));
+          } catch {
+            // Ignoré
+          }
+          $('pdf-page-info').textContent = `Page ${curPage}/${currentPdfTotalPages} • ${prayer.title || 'PDF'}`;
         }
       });
     } catch (err) {
@@ -2343,13 +2764,17 @@ async function renderCurrentNovena() {
 
   const linkedPrayer = n.prayerId ? await getPrayer(n.prayerId) : null;
   const doneSet = new Set(n.completedDays || []);
-  const total = n.totalDays || 9;
+  const sched = getNovenaScheduleState(n);
+  const total = sched.total;
   const doneCount = doneSet.size;
-  const curDay = computeCurrentDay(n);
+  const curDay = sched.curDay;
 
   $('novena-detail-title').textContent = n.title || 'Neuvaine';
   $('novena-detail-intention').textContent = n.intention || 'Aucune intention particulière renseignée.';
-  $('novena-detail-dates').textContent = `Début : ${new Date(`${n.startDate}T00:00:00`).toLocaleDateString('fr-FR')} • ${total} jours`;
+  const startFr = new Date(`${n.startDate}T00:00:00`).toLocaleDateString('fr-FR');
+  $('novena-detail-dates').textContent = sched.status === 'upcoming'
+    ? `Commence le ${startFr} • ${total} jours`
+    : `Début : ${startFr} • ${total} jours`;
   $('novena-detail-counter').textContent = `${doneCount} / ${total} jours`;
   $('novena-detail-progress-fill').style.width = `${Math.min(100, Math.round((doneCount / total) * 100))}%`;
 
@@ -2370,14 +2795,15 @@ async function renderCurrentNovena() {
     const cell = document.createElement('button');
     cell.type = 'button';
     cell.className = 'day-cell';
-    if (d === curDay) cell.classList.add('is-today');
+    const isTodayCell = sched.status === 'active' && d === curDay;
+    if (isTodayCell) cell.classList.add('is-today');
     if (doneSet.has(d)) cell.classList.add('is-checked');
 
     const top = document.createElement('span');
     top.textContent = `J${d}`;
     const sub = document.createElement('span');
     sub.className = 'day-cell-sub';
-    sub.textContent = doneSet.has(d) ? 'Fait ✓' : (d === curDay ? 'Auj.' : 'À faire');
+    sub.textContent = doneSet.has(d) ? 'Fait ✓' : (isTodayCell ? 'Auj.' : 'À faire');
 
     cell.appendChild(top);
     cell.appendChild(sub);
@@ -2666,9 +3092,9 @@ async function exportIntentionsFile() {
 /* =========================================================
    VUE « MYSTÈRES DU CHAPELET »
    ========================================================= */
-async function openRosaryView(filterKey = 'all') {
+async function openRosaryView(filterKey = 'all', { skipHistory = false } = {}) {
   state.rosaryFilter = filterKey;
-  showView('rosary');
+  showView('rosary', { skipHistory });
   await renderRosaryView();
 }
 
@@ -2925,6 +3351,37 @@ function bindEvents() {
   $('btn-trigger-offline-precache')?.addEventListener('click', () => {
     triggerOfflineCorpusPrecache({ notify: true });
   });
+  const triggerMissalOffline = async (scope) => {
+    const monthBtn = $('btn-download-missal-month');
+    const yearBtn = $('btn-download-missal-year');
+    const statusEl = $('info-missal-offline-status');
+    if (monthBtn) monthBtn.disabled = true;
+    if (yearBtn) yearBtn.disabled = true;
+    try {
+      const m = await ensureMissalModule();
+      const res = await m.downloadMissalOffline({
+        scope,
+        dateObj: new Date(),
+        onProgress: ({ done, total }) => {
+          if (statusEl) {
+            statusEl.textContent = `Téléchargement Missel 1962 (${scope === 'year' ? 'année' : 'mois'}) : ${done} / ${total}…`;
+          }
+        }
+      });
+      if (statusEl) {
+        statusEl.textContent = `Missel 1962 prêt hors ligne ✓ (${res.total} fichiers pour ${scope === 'year' ? 'l’année' : 'le mois'}).`;
+      }
+      showToast('Missel 1962 téléchargé pour le mode avion ✓');
+    } catch {
+      if (statusEl) statusEl.textContent = 'Impossible de télécharger le Missel hors connexion pour le moment.';
+      showToast('Vérifiez votre connexion puis réessayez.');
+    } finally {
+      if (monthBtn) monthBtn.disabled = false;
+      if (yearBtn) yearBtn.disabled = false;
+    }
+  };
+  $('btn-download-missal-month')?.addEventListener('click', () => triggerMissalOffline('month'));
+  $('btn-download-missal-year')?.addEventListener('click', () => triggerMissalOffline('year'));
 
   $('btn-header-search')?.addEventListener('click', () => {
     switchMainTab('carnet', { focusSearch: true });
@@ -2977,8 +3434,9 @@ function bindEvents() {
   // Mes intentions
   $('btn-open-intentions').addEventListener('click', openIntentionsView);
   $('btn-intentions-back').addEventListener('click', () => {
-    showView('list');
+    showView('list', { skipHistory: true });
     renderList();
+    replaceAppHistory();
   });
   $('intention-add-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -3001,12 +3459,14 @@ function bindEvents() {
     }
   });
 
-  // Mystères du chapelet & Trésor des prières
-  $('btn-open-treasury')?.addEventListener('click', openClassicLibraryModal);
+  // Mystères du chapelet & Recueil de prières
+  $('btn-open-treasury')?.addEventListener('click', () => openClassicLibraryModal());
   $('btn-open-la-priere').addEventListener('click', () => openLaPriereView());
   $('btn-lp-wake-lock')?.addEventListener('click', toggleWakeLock);
+  $('btn-missal-wake-lock')?.addEventListener('click', toggleWakeLock);
   $('btn-rosary-back').addEventListener('click', () => {
-    switchMainTab('home');
+    switchMainTab('home', { skipHistory: true });
+    replaceAppHistory();
   });
   $('btn-rosary-wake-lock').addEventListener('click', toggleWakeLock);
   $('btn-rosary-today').addEventListener('click', () => {
@@ -3025,9 +3485,23 @@ function bindEvents() {
     btn.addEventListener('click', async () => {
       const mod = await loadRosary();
       mod.setRosaryCycleMode(btn.dataset.rosaryCycle);
+      try {
+        localStorage.setItem(SETTINGS_UPDATED_KEY, String(Date.now()));
+      } catch {
+        // Ignoré
+      }
       renderList();
       await renderRosaryView();
+      scheduleServerSync();
     });
+  });
+  window.addEventListener('mpq:missal-lang-changed', () => {
+    try {
+      localStorage.setItem(SETTINGS_UPDATED_KEY, String(Date.now()));
+    } catch {
+      // Ignoré
+    }
+    scheduleServerSync();
   });
 
   // Action Sheet ajout
@@ -3037,7 +3511,7 @@ function bindEvents() {
     closeAllSheets();
     createNewTextPrayer();
   });
-  $('act-classic-prayers')?.addEventListener('click', openClassicLibraryModal);
+  $('act-classic-prayers')?.addEventListener('click', () => openClassicLibraryModal());
   $('act-new-pdf-prayer').addEventListener('click', openPdfImportSheet);
   $('act-new-photo-prayer').addEventListener('click', openPhotoImportSheet);
   $('act-new-novena').addEventListener('click', () => openNovenaSheet());
@@ -3080,12 +3554,13 @@ function bindEvents() {
       state.editingPrayer = false;
     }
     if (state.returnView === 'novena' && state.currentNovenaId) {
-      showView('novena');
+      showView('novena', { skipHistory: true });
       await renderCurrentNovena();
     } else {
-      showView('list');
+      showView('list', { skipHistory: true });
       renderList();
     }
+    replaceAppHistory();
   });
 
   $('btn-prayer-pin').addEventListener('click', async () => {
@@ -3138,7 +3613,7 @@ function bindEvents() {
     btn.addEventListener('click', () => insertHeadingPrefix(btn.dataset.prefix));
   });
 
-  // Zoom PDF & Photo
+  // Confort de lecture PDF (Zoom, Mode nuit, Aller à la page N)
   $('btn-pdf-zoom-out').addEventListener('click', () => {
     state.pdfScale = Math.max(0.75, +(state.pdfScale - 0.25).toFixed(2));
     renderCurrentPrayer();
@@ -3146,6 +3621,39 @@ function bindEvents() {
   $('btn-pdf-zoom-in').addEventListener('click', () => {
     state.pdfScale = Math.min(2.5, +(state.pdfScale + 0.25).toFixed(2));
     renderCurrentPrayer();
+  });
+  $('btn-pdf-night')?.addEventListener('click', () => {
+    let nextNight = true;
+    try {
+      nextNight = localStorage.getItem(PDF_NIGHT_KEY) !== '1';
+      localStorage.setItem(PDF_NIGHT_KEY, nextNight ? '1' : '0');
+    } catch {
+      // Ignoré
+    }
+    $('pdf-pages-container')?.classList.toggle('is-pdf-night', nextNight);
+    const btn = $('btn-pdf-night');
+    if (btn) {
+      btn.classList.toggle('is-active', nextNight);
+      btn.setAttribute('aria-pressed', String(nextNight));
+    }
+    showToast(nextNight ? 'Mode nuit PDF activé' : 'Mode normal PDF rétabli');
+  });
+  $('pdf-page-info')?.addEventListener('click', async () => {
+    if (currentPdfTotalPages <= 1) return;
+    const raw = await uiPrompt({
+      title: 'Aller à la page',
+      message: `Indiquez un numéro de page entre 1 et ${currentPdfTotalPages} :`,
+      placeholder: `1–${currentPdfTotalPages}`,
+      initialValue: String(currentPdfPageNum || 1),
+      confirmLabel: 'Aller',
+      cancelLabel: 'Annuler',
+      maxLength: 8
+    });
+    if (raw === null) return;
+    const targetPage = Math.max(1, Math.min(currentPdfTotalPages, Math.floor(Number(raw))));
+    if (!Number.isFinite(targetPage) || targetPage < 1) return;
+    const pdfMod = await loadPdfViewer();
+    pdfMod.scrollToPdfPage($('pdf-pages-container'), targetPage);
   });
   $('btn-image-zoom-out').addEventListener('click', () => {
     state.imageScale = Math.max(0.75, +(state.imageScale - 0.25).toFixed(2));
@@ -3158,8 +3666,9 @@ function bindEvents() {
 
   // Navigation Vue Neuvaine
   $('btn-novena-back').addEventListener('click', () => {
-    showView('list');
+    showView('list', { skipHistory: true });
     renderList();
+    replaceAppHistory();
   });
   $('btn-novena-edit').addEventListener('click', async () => {
     const n = await getNovena(state.currentNovenaId);
@@ -3240,6 +3749,8 @@ async function registerServiceWorker() {
     navigator.serviceWorker.addEventListener('message', (event) => {
       if (event.data?.type === 'OFFLINE_CORPUS_STATUS') {
         updateOfflineCorpusUi(event.data);
+      } else if (event.data?.type === 'OPEN_DEEP_LINK') {
+        openDeepLinkTarget({ open: event.data.open, id: event.data.id });
       }
     });
 
@@ -3307,7 +3818,83 @@ async function registerServiceWorker() {
   }
 }
 
+async function handlePopStateNavigation(event) {
+  isHandlingPopState = true;
+  try {
+    const closedModal = dismissAnyTopOverlay();
+    const target = event.state && event.state._mpq ? event.state : { view: 'list', tab: 'home', lpDepth: 1 };
+    if (closedModal && sameHistoryRoute(target, getHistorySnapshot())) {
+      return;
+    }
+    if (target.view === 'la-priere') {
+      if (currentViewName === 'la-priere' && laPriereModuleRef) {
+        laPriereModuleRef.syncLaPriereDepthFromHistory(target.lpDepth || 1);
+      } else {
+        showView('la-priere', { skipHistory: true });
+        if (!laPriereModulePromise) laPriereModulePromise = import('./la-priere.js');
+        const mod = await laPriereModulePromise;
+        laPriereModuleRef = mod;
+        await mod.openLaPriere({
+          onExit: () => {
+            releaseWakeLock();
+            showView('list', { skipHistory: true });
+            renderList();
+            replaceAppHistory();
+          },
+          adjustFontSize: adjustPrayerFontSize,
+          enableWakeLock: enableWakeLockQuietly,
+          releaseWakeLock,
+          onPushHistory: () => pushAppHistory(),
+          onReplaceHistory: () => replaceAppHistory(),
+          showToast
+        });
+      }
+    } else if (target.view === 'prayer' && target.prayerId) {
+      state.currentPrayerId = target.prayerId;
+      showView('prayer', { skipHistory: true });
+      await renderCurrentPrayer();
+    } else if (target.view === 'novena' && target.novenaId) {
+      state.currentNovenaId = target.novenaId;
+      showView('novena', { skipHistory: true });
+      await renderCurrentNovena();
+    } else if (target.view === 'missal') {
+      showView('missal', { skipHistory: true });
+      const mod = await ensureMissalModule();
+      await mod.openMissalView({
+        onExit: () => {
+          releaseWakeLock();
+          showView('list', { skipHistory: true });
+          renderList();
+          replaceAppHistory();
+        },
+        adjustFontSize: adjustPrayerFontSize,
+        openTimer: openPrayerTimer,
+        onLangChange: () => {
+          localStorage.setItem(SETTINGS_UPDATED_KEY, String(Date.now()));
+          scheduleServerSync();
+        },
+        showToast
+      });
+    } else if (target.view === 'intentions') {
+      showView('intentions', { skipHistory: true });
+      renderIntentionsView();
+    } else if (target.view === 'rosary') {
+      state.activeTab = 'rosary';
+      await openRosaryView(state.rosaryFilter || 'all', { skipHistory: true });
+    } else {
+      await switchMainTab(target.tab || 'home', { skipHistory: true });
+    }
+  } finally {
+    isHandlingPopState = false;
+  }
+}
+
+window.addEventListener('popstate', (event) => {
+  handlePopStateNavigation(event);
+});
+
 async function boot() {
+  replaceAppHistory({ _mpq: 1, view: 'list', tab: 'home', prayerId: '', novenaId: '', lpDepth: 1 });
   applyTheme();
   applyLiturgicalSeason();
   applyPrayerFontSize();
@@ -3323,21 +3910,8 @@ async function boot() {
   setSyncStatus(!navigator.onLine ? 'offline' : (isSignedIn() ? 'idle' : 'local'));
 
   await refreshFromDbOnly();
-  handleLaunchShortcutQuery();
+  await handleLaunchShortcutQuery();
   await registerServiceWorker();
-
-  // Renseigne discrètement le titre de la fête 1962 du jour sur le raccourci Accueil (après le boot)
-  setTimeout(() => {
-    import('./missal.js')
-      .then((m) => m.getTodayMissalSummary())
-      .then((summary) => {
-        const sub = $('missal-home-sub');
-        if (sub && summary?.title) {
-          sub.textContent = summary.title;
-        }
-      })
-      .catch(() => {});
-  }, 900);
 
   // Visite guidée sereine lors de la toute première visite (0 impact sur le boot)
   try {

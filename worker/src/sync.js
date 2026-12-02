@@ -197,6 +197,8 @@ async function readUserState(db, userId) {
           themeMode: settingsRow.theme_mode,
           fontSizePx: settingsRow.font_size_px,
           driveSyncEnabled: Boolean(settingsRow.drive_sync_enabled),
+          rosaryCycle: settingsRow.rosary_cycle === '20' ? '20' : 'trad',
+          missalLang: ['fr', 'bi', 'la'].includes(settingsRow.missal_lang) ? settingsRow.missal_lang : 'fr',
           updatedAt: settingsRow.updated_at
         }
       : null,
@@ -233,10 +235,11 @@ export async function handlePostSync(request, env, origin, auth) {
   const userId = auth.userId;
 
   // Lire les horodatages et tailles existants pour LWW, fusion des neuvaines et quota cumulé réel
-  const [exP, exN, exI] = await Promise.all([
+  const [exP, exN, exI, exSettings] = await Promise.all([
     env.DB.prepare('SELECT id, updated_at, deleted_at, LENGTH(title) + LENGTH(content) + 120 AS approx_bytes FROM prayers WHERE user_id = ?').bind(userId).all(),
     env.DB.prepare('SELECT id, updated_at, deleted_at, completed_days_json, LENGTH(title) + LENGTH(intention) + 120 AS approx_bytes FROM novenas WHERE user_id = ?').bind(userId).all(),
-    env.DB.prepare('SELECT id, updated_at, deleted_at, LENGTH(text) + 60 AS approx_bytes FROM intentions WHERE user_id = ?').bind(userId).all()
+    env.DB.prepare('SELECT id, updated_at, deleted_at, LENGTH(text) + 60 AS approx_bytes FROM intentions WHERE user_id = ?').bind(userId).all(),
+    env.DB.prepare('SELECT rosary_cycle, missal_lang FROM settings WHERE user_id = ?').bind(userId).first()
   ]);
 
   const mapP = new Map((exP.results || []).map((r) => [r.id, r]));
@@ -442,20 +445,26 @@ export async function handlePostSync(request, env, origin, auth) {
     );
   }
 
-  // Préférences utilisateur
+  // Préférences utilisateur (y compris cycle chapelet et langue Missel 1962)
   if (body.settings && typeof body.settings === 'object') {
     const tm = ['auto', 'dark', 'light'].includes(body.settings.themeMode) ? body.settings.themeMode : 'auto';
     const fs = Math.max(13, Math.min(22, Number(body.settings.fontSizePx) || 15.5));
     const driveOn = body.settings.driveSyncEnabled ? 1 : 0;
+    const rc = ['trad', '20'].includes(body.settings.rosaryCycle)
+      ? body.settings.rosaryCycle
+      : (exSettings?.rosary_cycle === '20' ? '20' : 'trad');
+    const ml = ['fr', 'bi', 'la'].includes(body.settings.missalLang)
+      ? body.settings.missalLang
+      : (['fr', 'bi', 'la'].includes(exSettings?.missal_lang) ? exSettings.missal_lang : 'fr');
     const sTs = cleanTs(body.settings.updatedAt) || Date.now();
     statements.push(
       env.DB
         .prepare(
-          'INSERT INTO settings (user_id, theme_mode, font_size_px, drive_sync_enabled, updated_at) VALUES (?, ?, ?, ?, ?) ' +
-          'ON CONFLICT(user_id) DO UPDATE SET theme_mode=excluded.theme_mode, font_size_px=excluded.font_size_px, drive_sync_enabled=excluded.drive_sync_enabled, updated_at=excluded.updated_at ' +
+          'INSERT INTO settings (user_id, theme_mode, font_size_px, drive_sync_enabled, rosary_cycle, missal_lang, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) ' +
+          'ON CONFLICT(user_id) DO UPDATE SET theme_mode=excluded.theme_mode, font_size_px=excluded.font_size_px, drive_sync_enabled=excluded.drive_sync_enabled, rosary_cycle=excluded.rosary_cycle, missal_lang=excluded.missal_lang, updated_at=excluded.updated_at ' +
           'WHERE excluded.updated_at >= settings.updated_at'
         )
-        .bind(userId, tm, fs, driveOn, sTs)
+        .bind(userId, tm, fs, driveOn, rc, ml, sTs)
     );
   }
 

@@ -1,5 +1,5 @@
 /* =========================================================
-   TRÉSOR DES PRIÈRES CATHOLIQUES (AUTHENTIQUES & SOURCÉES)
+   RECUEIL DE PRIÈRES CATHOLIQUES (AUTHENTIQUES & SOURCÉES)
    - 35 prières classiques de saints et de la Tradition romaine
    - 100 % vouvoiement strict · aucune formulation sentimentale
    - Classées par temps de la vie chrétienne, lisibles sur place
@@ -26,7 +26,7 @@ export const CLASSIC_PRAYERS = [
     section: 'Matin',
     folder: 'Matin',
     author: 'Tradition catholique',
-    source: 'Catéchisme traditionnel & Recueil de prières usuelles',
+    source: 'Catéchisme traditionnel & Paroissien romain',
     subtitle: 'Adoration, action de grâces et offrande de la journée',
     content: `Mon Dieu, je vous adore et je vous aime de tout mon cœur.
 Je vous remercie de m’avoir créé, fait chrétien et conservé pendant cette nuit.
@@ -47,9 +47,9 @@ Que votre grâce soit toujours avec moi et avec tous ceux qui me sont chers. Ame
 ma mémoire, mon intelligence et toute ma volonté,
 tout ce que j’ai et tout ce que je possède.
 
-C’est vous qui me l’avez donné : à vous, Seigneur, je le rends.
-Tout est à vous ; disposez-en selon votre entière volonté.
-Donnez-moi seulement votre amour et votre grâce : cela me suffit. Amen.`
+C’est vous qui me l’avez donné : à vous, Seigneur, je le rends tout entier,
+et je le remets absolument à votre volonté pour qu’elle le gouverne.
+Donnez-moi seulement votre amour avec votre grâce, et je suis assez riche ; je ne demande rien de plus. Amen.`
   },
   {
     key: 'veni-creator',
@@ -66,8 +66,8 @@ emplissez de la grâce d’en haut les cœurs que vous avez créés.
 Vous qu’on nomme le Consolateur, don du Dieu Très-Haut,
 source vive, feu, charité, onction spirituelle.
 
-Vous êtes l’Esprit aux sept dons, le doigt de la main du Père,
-la promesse solennelle du Père, qui enrichissez les lèvres de votre parole.
+Vous êtes l’Esprit aux sept dons, le doigt de la droite paternelle,
+la promesse solennelle du Père, qui enrichissez nos lèvres de votre parole.
 
 Allumez en nos sens votre lumière, répandez votre amour en nos cœurs,
 affermissez de votre force éternelle la faiblesse de notre corps.
@@ -79,19 +79,19 @@ Faites-nous par vous connaître le Père, faites-nous connaître aussi le Fils,
 et que nous croyions en tout temps en vous, l’Esprit de l’un et de l’autre.
 
 Gloire soit à Dieu le Père, et au Fils ressuscité des morts,
-ainsi qu’à l’Esprit Consolateur, dans les siècles des siècles. Amen.`
+ainsi qu’au Consolateur, dans tous les siècles des siècles. Amen.`
   },
   {
     key: 'ange-gardien',
     title: 'Prière à l’Ange gardien (Angele Dei)',
     section: 'Matin',
     folder: 'Matin',
-    author: 'Tradition de l’Église',
-    source: 'Attribuée à Réginald de Cantorbéry (XIIe s.) · Enchiridion Indulgentiarum',
+    author: 'Tradition de l’Église (XIe–XIIe s.)',
+    source: 'Attribuée à Réginald de Cantorbéry · Enchiridion Indulgentiarum',
     subtitle: 'Invocation de son ange tutélaire',
     content: `Ange de Dieu, qui êtes mon gardien,
 puisque la bonté divine m’a confié à vous,
-éclairez-moi, gardez-moi, conduisez-moi et gouvernez-moi aujourd’hui. Amen.`
+éclairez-moi, gardez-moi, dirigez-moi et gouvernez-moi. Amen.`
   },
   {
     key: 'saint-thomas-etude',
@@ -102,7 +102,10 @@ puisque la bonté divine m’a confié à vous,
     source: 'Piae Preces, Oratio ante studium',
     subtitle: 'Pour la rectitude de l’intelligence et du travail',
     content: `Créateur ineffable,
-vous qui êtes la vraie source de la lumière et de la sagesse,
+vous qui, des trésors de votre sagesse, avez établi les trois hiérarchies des anges,
+les avez disposées dans un ordre admirable au-dessus du ciel empyrée
+et avez réparti avec une parfaite harmonie toutes les parties de l’univers :
+vous qui êtes nommé la vraie source de la lumière et de la sagesse,
 et le principe suprême de toutes choses,
 daignez répandre un rayon de votre clarté
 sur les ténèbres de mon intelligence,
@@ -142,46 +145,49 @@ J’implore donc l’abondance de votre immense largesse, afin que vous daigniez
 que je reçoive ainsi le Pain des anges, le Roi des rois et le Seigneur des seigneurs, avec un tel respect et une telle humilité, une telle contrition et une telle dévotion, une telle pureté et une telle foi, un tel propos et une telle intention, qu’il soit utile au salut de mon âme.
 
 Donnez-moi, je vous en supplie, de ne pas recevoir seulement le sacrement du Corps et du Sang du Seigneur, mais encore la réalité et la vertu du sacrement.
-Ô Dieu très doux, accordez-moi de recevoir si dignement le Corps de votre Fils unique, notre Seigneur Jésus-Christ, né de la Vierge Marie, que je mérite d’être incorporé à son Corps mystique et compté parmi ses membres.
+Ô Dieu très doux, accordez-moi de recevoir si dignement le Corps de votre Fils unique, notre Seigneur Jésus-Christ, qu’il a tiré de la Vierge Marie, que je mérite d’être incorporé à son Corps mystique et compté parmi ses membres.
 
-Ô Père très aimant, faites que ce Fils bien-aimé que je me propose de recevoir maintenant sous le voile de cette vie, je mérite de le contempler enfin à visage découvert pendant l’éternité : lui qui, étant Dieu, vit et règne avec vous, en l’unité du Saint-Esprit, dans tous les siècles des siècles. Amen.`
+Ô Père très aimant, accordez-moi de contempler éternellement à visage découvert votre Fils bien-aimé, que je me propose de recevoir maintenant sous le voile durant le chemin de cette vie : lui qui vit et règne avec vous, en l’unité du Saint-Esprit, Dieu, dans tous les siècles des siècles. Amen.`
   },
   {
     key: 'ambroise-avant-messe',
     title: 'Prière de saint Ambroise avant la Messe',
     section: 'Avant la Messe',
     folder: 'Messe',
-    author: 'Attribuée à saint Ambroise de Milan (IVe s.)',
-    source: 'Missale Romanum (1962), Praeparatio ad Missam (Oraison du lundi)',
-    subtitle: 'Humilité et crainte révérencielle devant l’autel',
-    content: `Ô grand Prêtre et véritable Pontife, Jésus-Christ,
-vous qui vous êtes offert à Dieu le Père comme une victime pure et sans tache sur l’autel de la Croix pour nous, misérables pécheurs,
-et qui nous avez donné votre Chair à manger et votre Sang à boire :
+    author: 'Attribuée à saint Ambroise (Jean de Fécamp, XIe s.)',
+    source: 'Missale Romanum (1962), Praeparatio ad Missam — Feria II (Lundi)',
+    subtitle: 'À la table de votre très doux festin (Oraison intégrale du lundi)',
+    content: `À la table de votre très doux festin, ô bon Seigneur Jésus-Christ, moi pécheur, ne présumant rien de mes propres mérites, mais confiant dans votre miséricorde et votre bonté, je crains et je tremble d’approcher.
+Car j’ai le cœur et le corps souillés par de nombreux péchés, l’esprit et la langue trop peu gardés.
 
-Je vous en supplie par ce même Sang très précieux, prix de notre salut, et par cette ineffable charité dont vous avez daigné nous aimer, nous qui en sommes si indignes :
-enseignez-moi, votre indigne serviteur, par votre Esprit Saint, à approcher d’un si grand mystère avec le respect et l’honneur, la dévotion et la crainte qu’il convient.
+C’est pourquoi, ô Divinité pleine de bonté, ô redoutable Majesté, moi misérable, pris dans de grandes angoisses, je recours à vous, source de miséricorde ; je me hâte vers vous pour être guéri, je me réfugie sous votre protection, et Celui que je ne puis soutenir comme Juge, je soupire après Lui comme Sauveur.
+À vous, Seigneur, je montre mes plaies ; devant vous, je découvre ma confusion. Je connais mes péchés nombreux et grands, à cause desquels je crains ; mais j’espère en vos miséricordes, qui sont sans nombre.
 
-Faites que par votre grâce je croie et comprenne toujours, sente et tienne fermement, dise et médite de ce mystère ce qui vous est agréable et utile à mon âme.
-Que votre Esprit bon entre dans mon cœur, y parle sans bruit de paroles et m’enseigne toute vérité ; car ces mystères sont profonds et couverts d’un voile sacré.
+Jetez donc sur moi un regard de pitié, Seigneur Jésus-Christ, Roi éternel, Dieu et homme, crucifié pour l’homme.
+Exaucez-moi qui espère en vous ; ayez pitié de moi, rempli de misères et de péchés, vous qui ne cesserez jamais de faire jaillir la source de votre compassion.
+Salut, Victime salutaire, offerte sur le gibet de la Croix pour moi et pour tout le genre humain.
+Salut, noble et précieux Sang, qui coulez des plaies de mon Seigneur Jésus-Christ crucifié et lavez les péchés du monde entier.
 
-Par votre grande miséricorde, accordez-moi de m’unir à ce saint Sacrifice avec un cœur pur et un esprit libre. Par vous-même, Jésus-Christ notre Seigneur. Amen.`
+Souvenez-vous, Seigneur, de votre créature que vous avez rachetée par votre Sang. Je me repens d’avoir péché, je désire réparer ce que j’ai fait.
+Ôtez donc de moi, Père très clément, toutes mes iniquités et tous mes péchés, afin que, purifié d’esprit et de corps, je mérite de goûter dignement au Saint des saints.
+Et accordez-moi que cette sainte communion à votre Corps et à votre Sang, que moi, indigne, j’ai l’intention de recevoir, soit la rémission de mes péchés, l’entière purification de mes fautes, la fuite des pensées mauvaises, le renouvellement des bons sentiments, la force salutaire d’accomplir les œuvres qui vous plaisent, et pour mon âme comme pour mon corps la plus ferme défense contre les embûches de mes ennemis. Amen.`
   },
   {
     key: 'offrande-saint-sacrifice',
     title: 'Union au Saint Sacrifice de la Messe',
     section: 'Avant la Messe',
     folder: 'Messe',
-    author: 'Tradition liturgique romaine',
-    source: 'Missel des fidèles (Forme extraordinaire, préparation à l’autel)',
+    author: 'Tradition catholique',
+    source: 'Paroissien romain (Forme extraordinaire) · Prière avant l’Introït',
     subtitle: 'Les quatre fins du Sacrifice : adoration, action de grâces, expiation, impétration',
-    content: `Père éternel, je m’unis à l’intention de Jésus-Christ, souverain Prêtre, et à celle de toute l’Église pour vous offrir ce Saint Sacrifice de la Messe :
+    content: `Ô Dieu éternel et tout-puissant, je m’unis aux intentions de Jésus-Christ votre Fils, Souverain Prêtre, et à celles de toute votre Église, pour vous offrir l’auguste Sacrifice de la Messe par les mains du prêtre :
 
-Premièrement, pour rendre à votre souveraine Majesté l’hommage suprême d’adoration qui vous est dû ;
-deuxièmement, pour vous rendre grâces de tous les bienfaits répandus sur le monde et sur moi-même ;
-troisièmement, pour obtenir le pardon de mes péchés et satisfaire à votre justice pour les vivants et les défunts ;
-quatrièmement, pour implorer de votre bonté les grâces nécessaires à l’Église, à mes proches et à ma sanctification.
+premièrement, pour reconnaître votre souverain domaine et vous rendre l’hommage d’adoration qui n’est dû qu’à vous seul ;
+deuxièmement, pour vous remercier de tous les bienfaits dont vous comblez sans cesse vos créatures ;
+troisièmement, pour satisfaire à votre justice pour mes péchés innombrables et obtenir le soulagement des âmes du Purgatoire ;
+quatrièmement, pour obtenir de votre miséricorde la conversion des pécheurs, la persévérance des justes, et toutes les grâces nécessaires à ma sanctification et au salut de mes proches.
 
-Recevez, Seigneur, mon cœur en union avec le Sacrifice de votre Fils bien-aimé. Amen.`
+Recevez donc, Père saint, ce divin Sacrifice, et daignez m’y unir tout entier avec votre Fils Jésus-Christ notre Seigneur. Amen.`
   },
 
   /* ===================== 3. APRÈS LA COMMUNION ===================== */
@@ -220,10 +226,10 @@ Passion du Christ, fortifiez-moi.
 Ô bon Jésus, exaucez-moi.
 Dans vos blessures, cachez-moi.
 Ne permettez pas que je sois séparé de vous.
-De l’ennemi défendez-moi.
+De l’ennemi malin défendez-moi.
 À l’heure de ma mort, appelez-moi.
 
-Ordonnez-moi de venir à vous,
+Et commandez-moi de venir à vous,
 pour qu’avec vos saints je vous loue
 dans les siècles des siècles. Amen.`
   },
@@ -238,7 +244,7 @@ dans les siècles des siècles. Amen.`
     content: `Je vous adore avec dévotion, ô Divinité cachée,
 qui sous ces apparences vous voilez vraiment :
 à vous mon cœur tout entier se soumet,
-car en vous contemplant il défaille tout entier.
+car en vous contemplant il défaillit tout entier.
 
 La vue, le toucher, le goût en vous se trompent,
 mais l’ouïe seule fonde une foi assurée ;
@@ -257,7 +263,7 @@ que j’espère en vous et que je vous aime.
 
 Ô mémorial de la mort du Seigneur,
 Pain vivant qui donnez la vie à l’homme,
-accordez à mon âme de vivre de vous
+accordez à mon esprit de vivre de vous
 et de goûter toujours votre douceur.
 
 Seigneur Jésus, pieux Pélican,
@@ -284,7 +290,7 @@ d’imprimer dans mon cœur de vifs sentiments de foi, d’espérance et de char
 un vrai repentir de mes péchés et une ferme volonté de m’en corriger.
 
 Je considère avec une grande affection et une grande douleur d’âme vos cinq plaies,
-et je les contemple en esprit, ayant devant les yeux ce que le prophète David disait déjà de vous, ô bon Jésus :
+et je les contemple en esprit, ayant devant les yeux ces paroles que le prophète David mettait déjà sur vos lèvres à votre sujet, ô bon Jésus :
 « Ils ont percé mes mains et mes pieds, ils ont compté tous mes os. » Amen.`
   },
   {
@@ -295,14 +301,15 @@ et je les contemple en esprit, ayant devant les yeux ce que le prophète David d
     author: 'Saint Bonaventure (1221–1274)',
     source: 'Missale Romanum (1962), Gratiarum actio post Missam',
     subtitle: 'Désir de la charité et de la persévérance finale',
-    content: `Transpercez, très doux Seigneur Jésus, les profondeurs de mon âme du trait très doux et très salutaire de votre amour,
-de cette charité véritable, sereine et toute apostolique,
-afin que mon âme languisse et se fonde toujours du seul amour et du seul désir de vous ;
-qu’elle soupire après vous, qu’elle défaille pour vos parvis, qu’elle désire être délivrée et être avec vous.
+    content: `Transpercez, très doux Seigneur Jésus, les replis secrets de mon âme du trait très doux et très salutaire de votre amour, de cette très sainte charité véritable, sereine et toute apostolique, afin que mon âme languisse et se fonde toujours du seul amour et du seul désir de vous ; qu’elle vous convoite avec ardeur, qu’elle défaille dans le désir de vos parvis, et qu’elle aspire à être déliée de ce corps pour être avec vous.
 
-Accordez que mon âme ait faim de vous, Pain des anges, nourriture des âmes saintes, notre Pain quotidien et supersubstantiel, qui renfermez toute douceur et toute suavité.
-Que mon cœur ait toujours faim de vous et se nourrisse de vous, vous que les anges désirent contempler ;
-que vous soyez toujours mon espérance, toute ma confiance, ma richesse, ma joie, mon repos, ma paix, ma lumière, ma sagesse et mon partage dans la terre des vivants. Amen.`
+Accordez que mon âme ait faim de vous, Pain des anges, réfection des âmes saintes, notre Pain quotidien et supersubstantiel, qui renfermez toute douceur, toute saveur et tout charme de suavité.
+Que mon cœur ait toujours faim de vous et se nourrisse de vous, vous que les anges désirent contempler ; et que les profondeurs de mon âme soient remplies de la douceur de votre goût.
+Qu’elle ait toujours soif de vous, source de vie, source de sagesse et de science, source de l’éternelle lumière, torrent de délices, abondance de la maison de Dieu.
+
+Qu’elle vous recherche toujours, vous désire, vous trouve, tende vers vous, parvienne jusqu’à vous, vous médite, parle de vous et opère toutes choses à la louange et à la gloire de votre nom, avec humilité et discrétion, avec amour et délectation, avec promptitude et ferveur, avec persévérance jusqu’à la fin.
+
+Soyez vous seul toujours mon espérance, toute ma confiance, ma richesse, ma délectation, ma joie, mon allégresse, mon repos et ma tranquillité, ma paix, ma suavité, mon parfum, ma douceur, ma nourriture, mon soutien, mon refuge, mon secours, ma sagesse, mon partage, mon bien, mon trésor, en qui mon esprit et mon cœur demeurent toujours fixés, affermis et immuablement enracinés. Amen.`
   },
 
   /* ===================== 4. CONFESSION ===================== */
@@ -322,22 +329,21 @@ avec le secours de votre sainte grâce,
 de ne plus vous offenser et de faire pénitence. Amen.`
   },
   {
-    key: 'liguori-avant-confession',
-    title: 'Prière avant la confession',
+    key: 'avant-confession-tradition',
+    title: 'Prière avant l’examen et la confession',
     section: 'Confession',
     folder: 'Messe',
-    author: 'Saint Alphonse-Marie de Liguori (1696–1787)',
-    source: 'Œuvres ascétiques, Préparation au sacrement de Pénitence',
-    subtitle: 'Lumière pour l’examen de conscience et contrition sincère',
-    content: `Ô Dieu de miséricorde, qui ne voulez pas la mort du pécheur mais sa conversion et sa vie,
-éclairez mon esprit par la lumière de votre Esprit Saint,
-afin que je connaisse distinctement tous les péchés que j’ai commis contre votre divine Majesté.
+    author: 'Tradition catholique',
+    source: 'Paroissien romain (Forme extraordinaire) · Préparation à la Pénitence',
+    subtitle: 'Lumière sur ses fautes, contrition vraie et aveu sincère',
+    content: `Ô Dieu éternel et tout-puissant, qui ne voulez pas la mort du pécheur, mais qu’il se convertisse et qu’il vive,
+daignez m’éclairer des lumières de votre Saint-Esprit, afin que je connaisse tous les péchés que j’ai commis en pensées, en paroles, en actions et par omission.
 
-Donnez-moi la grâce d’en concevoir une douleur véritable et surnaturelle,
-de les accuser au prêtre votre ministre avec sincérité, humilité et sans rien dissimuler,
-et de former un ferme propos de ne plus jamais retomber dans vos disgrâces.
+Touchez mon cœur d’une douleur sincère et surnaturelle de vous avoir offensé, vous qui êtes infiniment bon et souverainement aimable.
+Accordez-moi la grâce de confesser humblement et intégralement mes fautes au prêtre votre ministre, sans déguisement et sans excuse,
+et de prendre la ferme résolution de fuir désormais le péché et toutes ses occasions.
 
-Très Sainte Vierge Marie, refuge des pécheurs, obtenez-moi la grâce d’une bonne confession. Amen.`
+Sainte Vierge Marie, refuge des pécheurs, priez pour moi afin que je fasse une sainte et fructueuse confession. Par Jésus-Christ notre Seigneur. Amen.`
   },
   {
     key: 'psaume-50-miserere',
@@ -345,24 +351,44 @@ Très Sainte Vierge Marie, refuge des pécheurs, obtenez-moi la grâce d’une b
     section: 'Confession',
     folder: 'Psaumes',
     author: 'Roi David — Écriture Sainte',
-    source: 'Psaume 50 (Vulgate), vv. 3–14 · Tradition pénitentielle romaine',
+    source: 'Psaume 50 (Vulgate), vv. 3–21 (intégral) · Tradition pénitentielle romaine',
     subtitle: 'Grand psaume de pénitence et de purification du cœur',
     content: `Ayez pitié de moi, ô Dieu, selon votre grande miséricorde ;
 et selon la multitude de vos compassions, effacez mon iniquité.
 
 Lavez-moi de plus en plus de mon iniquité, et purifiez-moi de mon péché.
-Car je reconnais mon iniquité, et mon péché est sans cesse devant moi.
+Car je reconnais mon iniquité, et mon péché est toujours devant moi.
 
 Contre vous seul j’ai péché, et j’ai fait le mal devant vos yeux ;
 afin que vous soyez reconnu juste dans vos paroles, et vainqueur quand on vous juge.
 
+Voici, en effet, que j’ai été conçu dans l’iniquité,
+et que ma mère m’a conçu dans le péché.
+Mais vous avez aimé la vérité ; vous m’avez manifesté les mystères cachés de votre sagesse.
+
+Vous m’aspergerez avec l’hysope, et je serai purifié ;
+vous me laverez, et je deviendrai plus blanc que la neige.
+Vous ferez entendre à mon oreille la joie et l’allégresse,
+et les os humiliés tressailliront de joie.
+
 Détournez votre face de mes péchés, et effacez toutes mes iniquités.
-Créez en moi un cœur pur, ô Dieu, et renouvelez dans mon sein un esprit droit.
+Créez en moi un cœur pur, ô Dieu, et renouvelez dans mes entrailles un esprit droit.
 
 Ne me rejetez pas loin de votre face, et ne retirez pas de moi votre Esprit Saint.
-Rendez-moi la joie de votre salut, et affermissez-moi par un esprit généreux.
+Rendez-moi la joie de votre salut, et affermissez-moi par un esprit souverain.
 
-Seigneur, vous ouvrirez mes lèvres, et ma bouche annoncera votre louange. Amen.`
+J’enseignerai vos voies aux impies, et les pécheurs se convertiront à vous.
+Délivrez-moi du sang versé, ô Dieu, Dieu de mon salut ; et ma langue célébrera avec allégresse votre justice.
+
+Seigneur, vous ouvrirez mes lèvres, et ma bouche annoncera votre louange.
+Car si vous aviez voulu un sacrifice, je vous l’aurais certes offert ; mais vous ne prenez point plaisir aux holocaustes.
+Le sacrifice agréable à Dieu, c’est un esprit brisé ; ô Dieu, vous ne mépriserez point un cœur contrit et humilié.
+
+Traitez Sion avec bonté, Seigneur, dans votre bienveillance, afin que soient rebâtis les murs de Jérusalem.
+Alors vous agréerez les sacrifices de justice, les oblations et les holocaustes ; alors on offrira de jeunes taureaux sur votre autel.
+
+Gloire au Père, et au Fils, et au Saint-Esprit,
+comme il était au commencement, maintenant et toujours, et dans tous les siècles des siècles. Amen.`
   },
   {
     key: 'apres-confession-tradition',
@@ -372,11 +398,11 @@ Seigneur, vous ouvrirez mes lèvres, et ma bouche annoncera votre louange. Amen.
     author: 'Tradition catholique',
     source: 'Paroissien romain (Forme extraordinaire), Prières après la Pénitence',
     subtitle: 'Gratitude pour l’absolution et vigilance spirituelle',
-    content: `Ô Dieu infiniment miséricordieux, je vous rends grâces de tout mon cœur pour le pardon que vous venez de m’accorder par le ministère de votre Église.
-Bénissez et confirmez dans le ciel l’absolution que votre prêtre a prononcée sur moi sur la terre.
+    content: `Je vous rends grâces, ô Dieu infiniment bon, de la miséricorde que vous venez d’exercer envers moi en me pardonnant mes péchés par le ministère de votre prêtre.
+Daignez ratifier dans le ciel la sentence d’absolution qui vient d’être prononcée sur la terre.
 
-Suppléez, par les mérites infinis de Jésus-Christ votre Fils, à ce qui a pu manquer à la perfection de ma contrition et de ma confession.
-Affermissez ma volonté dans le bien, préservez-moi des occasions de chute, et accordez-moi la persévérance dans votre grâce jusqu’à la mort. Amen.`
+Suppléez, par les mérites infinis de la Passion de Jésus-Christ votre Fils, à tout ce qui a pu manquer à la perfection de ma douleur, à l’exactitude de mon aveu et à la fermeté de mon propos.
+Gardez mon âme pure de toute nouvelle rechute, affermissez-moi dans votre sainte grâce, et faites que je vous demeure fidèle jusqu’à la mort. Par le même Jésus-Christ notre Seigneur. Amen.`
   },
 
   /* ===================== 5. SAINTE VIERGE ===================== */
@@ -405,7 +431,7 @@ Je vous salue Marie…
 ℟. Afin que nous devenions dignes des promesses du Christ.
 
 # Oraison
-Répandez, Seigneur, votre grâce dans nos âmes, afin qu’ayant connu par la voix de l’Ange l’Incarnation de Jésus-Christ votre Fils, nous arrivions par sa Passion et par sa Croix à la gloire de sa Résurrection. Par le même Jésus-Christ notre Seigneur. Amen.`
+Répandez, Seigneur, votre grâce dans nos âmes, afin qu’ayant connu par la voix de l’Ange l’Incarnation du Christ votre Fils, nous soyons conduits par sa Passion et par sa Croix jusqu’à la gloire de sa Résurrection. Par le même Christ notre Seigneur. Amen.`
   },
   {
     key: 'regina-caeli',
@@ -424,7 +450,7 @@ Priez Dieu pour nous, alléluia.
 ℟. Parce que le Seigneur est vraiment ressuscité, alléluia.
 
 # Oraison
-Ô Dieu, qui par la Résurrection de votre Fils, notre Seigneur Jésus-Christ, avez bien voulu réjouir le monde, faites, nous vous en supplions, que par la Vierge Marie, sa Mère, nous parvenions aux joies de la vie éternelle. Par le même Christ notre Seigneur. Amen.`
+Ô Dieu, qui par la Résurrection de votre Fils, notre Seigneur Jésus-Christ, avez daigné réjouir le monde, faites, nous vous en supplions, que par la Vierge Marie sa Mère, nous recevions les joies de la vie éternelle. Par le même Christ notre Seigneur. Amen.`
   },
   {
     key: 'sub-tuum',
@@ -437,10 +463,10 @@ Priez Dieu pour nous, alléluia.
     content: `Sous l’abri de votre miséricorde,
 nous nous réfugions, sainte Mère de Dieu.
 Ne méprisez pas nos prières
-quand nous sommes dans l’épreuve,
-mais de tous les dangers
-délivrez-nous toujours,
-Vierge glorieuse et bénie. Amen.`
+dans nos nécessités,
+mais délivrez-nous toujours
+de tout danger,
+ô Vierge glorieuse et bénie. Amen.`
   },
   {
     key: 'salve-regina',
@@ -495,11 +521,17 @@ mais écoutez-les favorablement et daignez les exaucer. Amen.`
     section: 'Sainte Vierge',
     folder: 'Saints',
     author: 'Saint Louis-Marie Grignion de Montfort (1673–1716)',
-    source: 'Traité de la vraie dévotion à la Sainte Vierge, n° 225 (forme courte fidèle)',
-    subtitle: 'Renouvellement des promesses du baptême entre les mains de Marie',
-    content: `Je vous choisis aujourd’hui, ô Marie, en présence de toute la cour céleste, pour ma Mère et ma Reine.
-Je vous livre et consacre, en toute soumission et amour, mon corps et mon âme, mes biens intérieurs et extérieurs, et la valeur même de mes bonnes actions passées, présentes et futures,
-vous laissant un entier et plein droit de disposer de moi et de tout ce qui m’appartient, sans exception, selon votre bon plaisir, à la plus grande gloire de Dieu, dans le temps et l’éternité. Amen.`
+    source: 'L’Amour de la Sagesse éternelle, n° 223–227 (Traité de la vraie dévotion)',
+    subtitle: 'Consécration de soi-même à Jésus-Christ, la Sagesse incarnée, par Marie',
+    content: `Ô Sagesse éternelle et incarnée ! Ô très aimable et adorable Jésus, vrai Dieu et vrai homme, Fils unique du Père éternel et de Marie, toujours Vierge ! Je vous adore profondément dans le sein et les splendeurs de votre Père, pendant l’éternité, et dans le sein virginal de Marie, votre très digne Mère, au temps de votre Incarnation.
+
+Je vous remercie de ce que vous vous êtes anéanti vous-même, en prenant la forme d’un esclave, pour me tirer du cruel esclavage du démon. Je vous loue et glorifie de ce que vous avez bien voulu vous soumettre à Marie, votre sainte Mère, en toutes choses, afin de me rendre par elle votre fidèle esclave.
+
+Je renonce donc à Satan, à ses pompes et à ses œuvres, et je me donne tout entier à Jésus-Christ, la Sagesse incarnée, pour porter ma croix à sa suite, tous les jours de ma vie, et afin que je lui sois plus fidèle que je n’ai été jusqu’ici.
+
+Je vous choisis aujourd’hui, ô Marie, en présence de toute la cour céleste, pour ma Mère et ma Maîtresse. Je vous livre et consacre, en qualité d’esclave, mon corps et mon âme, mes biens intérieurs et extérieurs, et la valeur même de mes bonnes actions passées, présentes et futures, vous laissant un entier et plein droit de disposer de moi et de tout ce qui m’appartient, sans exception, selon votre bon plaisir, à la plus grande gloire de Dieu, dans le temps et l’éternité.
+
+Recevez, ô Vierge bénigne, cette petite offrande de mon esclavage, en l’honneur et union de la soumission que la Sagesse éternelle a bien voulu avoir à votre maternité ; en hommage de la puissance que vous avez tous deux sur ce petit vermisseau et ce misérable pécheur ; et en action de grâces des privilèges dont la Sainte Trinité vous a favorisée. Amen.`
   },
   {
     key: 'liguori-souveraine',
@@ -605,33 +637,45 @@ Et plus j’approche de ma fin, plus je vous conjure d’accroître mon amour et
     author: 'Attribuée à saint François Xavier (1506–1552)',
     source: 'O Deus, ego amo te (XVIe–XVIIe s.) · Tradition jésuite',
     subtitle: 'Aimer Dieu pour Lui-même et pour sa Passion',
-    content: `Je vous aime, ô mon Dieu,
-non pour obtenir la récompense du ciel,
-ni par la seule crainte des peines éternelles réservées à ceux qui ne vous aiment point.
+    content: `Ô Dieu, je vous aime ;
+je ne vous aime point pour que vous me sauviez,
+ni parce que vous punissez d’un feu éternel
+ceux qui ne vous aiment pas.
 
-Mais vous, mon Jésus, sur la Croix vous m’avez tout entier embrassé :
-vous avez souffert les clous, la lance, tant d’opprobres,
-d’innombrables douleurs, des sueurs, des angoisses et la mort même,
-et tout cela pour moi, misérable pécheur.
+Mais vous, ô mon Jésus, vous m’avez tout entier
+embrassé sur la Croix.
+Vous avez enduré les clous, la lance,
+tant d’ignominie, d’innombrables douleurs,
+des sueurs, des angoisses et la mort même ;
+et tout cela pour moi, et pour moi pécheur !
 
-Comment donc ne vous aimerais-je pas, ô très aimable Jésus ?
-Non dans l’espoir d’une récompense, ni par crainte du châtiment,
-mais comme vous m’avez aimé, ainsi je vous aime et je vous aimerai,
-uniquement parce que vous êtes mon Roi, uniquement parce que vous êtes mon Dieu. Amen.`
+Pourquoi donc ne vous aimerais-je pas,
+ô très aimable Jésus ?
+Non afin que vous me sauviez dans le ciel,
+ni pour que vous ne me damniez pas à jamais,
+ni dans l’espoir d’aucune récompense ;
+mais comme vous m’avez aimé,
+ainsi je vous aime et je vous aimerai :
+uniquement parce que vous êtes mon Roi,
+et uniquement parce que vous êtes mon Dieu. Amen.`
   },
   {
-    key: 'augustin-esprit-saint',
-    title: 'Prière au Saint-Esprit de saint Augustin',
+    key: 'augustin-confessions',
+    title: 'Bien tard je vous ai aimé (Confessions)',
     section: 'Saints & Vertus',
     folder: 'Saints',
     author: 'Saint Augustin d’Hippone (354–430)',
-    source: 'Tradition augustinienne (Respira in me, Sancte Spiritus)',
-    subtitle: 'Demande de rectitude des pensées, des actes et des affections',
-    content: `Respirez en moi, Saint-Esprit, afin que je pense ce qui est saint.
-Agissez en moi, Saint-Esprit, afin que je fasse ce qui est saint.
-Attirez-moi, Saint-Esprit, afin que j’aime ce qui est saint.
-Fortifiez-moi, Saint-Esprit, afin que je garde ce qui est saint.
-Gardez-moi, Saint-Esprit, afin que jamais je ne perde ce qui est saint. Amen.`
+    source: 'Confessions, Livre X, ch. 27, 38 (texte authentique)',
+    subtitle: 'Action de grâces pour la grâce qui éveille et guérit l’âme',
+    content: `Bien tard je vous ai aimé, Beauté si ancienne et si nouvelle, bien tard je vous ai aimé !
+Et voici que vous étiez au-dedans, et moi j’étais au-dehors, et c’est là que je vous cherchais ; et moi, difforme, je me précipitais sur ces beautés que vous avez créées.
+
+Vous étiez avec moi, et je n’étais pas avec vous. Elles me retenaient loin de vous, ces choses qui n’existeraient point si elles n’existaient en vous.
+Vous m’avez appelé, vous avez crié, et vous avez brisé ma surdité.
+
+Vous avez brillé, vous avez resplendi, et vous avez dissipé mon aveuglement.
+Vous avez répandu votre parfum, j’ai respiré, et maintenant je soupire après vous.
+J’ai goûté, et j’ai faim et soif. Vous m’avez touché, et je me suis enflammé pour votre paix. Amen.`
   },
   {
     key: 'de-profundis-defunts',
@@ -669,7 +713,7 @@ Et c’est lui qui rachètera Israël de toutes ses iniquités.
     subtitle: 'Protection divine avant le repos de la nuit',
     content: `Avant la fin du jour,
 nous vous en supplions, Créateur de toutes choses,
-selon votre clémence,
+selon votre bonté accoutumée,
 soyez notre gardien et notre défenseur.
 
 Que s’éloignent les songes
@@ -679,8 +723,8 @@ afin que nos corps ne soient point souillés.
 
 Accordez-nous cette grâce, Père très miséricordieux,
 et vous, Fils unique égal au Père,
-qui régnez avec l’Esprit Consolateur
-dans tous les siècles des siècles. Amen.`
+qui avec l’Esprit Consolateur
+régnez dans tous les siècles. Amen.`
   },
   {
     key: 'nunc-dimittis',
@@ -714,20 +758,22 @@ et que votre bénédiction demeure toujours sur nous.
 Par notre Seigneur Jésus-Christ votre Fils, qui, étant Dieu, vit et règne avec vous, en l’unité du Saint-Esprit, dans tous les siècles des siècles. Amen.`
   },
   {
-    key: 'augustin-soir',
-    title: 'Prière du soir (Veillez, Seigneur)',
+    key: 'priere-du-soir-tradition',
+    title: 'Prière du soir',
     section: 'Soir & Complies',
     folder: 'Soir',
-    author: 'Tradition augustinienne',
-    source: 'Prières classiques du soir attribuées à saint Augustin',
-    subtitle: 'Confier les malades, les affligés et la nuit à la Providence',
-    content: `Veillez, cher Seigneur, avec ceux qui veillent, qui travaillent ou qui pleurent cette nuit,
-et donnez à vos anges la garde de ceux qui dorment.
+    author: 'Tradition catholique',
+    source: 'Catéchisme traditionnel & Paroissien romain',
+    subtitle: 'Action de grâces, contrition et remise de l’âme à Dieu avant le sommeil',
+    content: `Mon Dieu, je vous adore et je vous aime de tout mon cœur.
+Je vous remercie de m’avoir créé, fait chrétien et conservé pendant cette journée.
 
-Prenez soin des malades, Seigneur Christ ;
-accordez le repos aux âmes fatiguées, bénissez les mourants, consolez les affligés,
-prenez en pitié ceux qui souffrent, protégez ceux qui sont dans la joie :
-nous vous en supplions pour l’amour de votre saint Nom. Amen.`
+Pardonnez-moi le mal que j’ai fait aujourd’hui ; et si j’ai fait quelque bien, daignez l’accepter.
+Veillez sur moi pendant mon sommeil, et délivrez-moi de tout danger de l’âme et du corps.
+
+Mon Dieu, je remets mon âme entre vos mains.
+Sainte Vierge Marie, mon bon ange gardien et tous les saints, priez pour moi.
+Que la grâce et la bénédiction de Notre-Seigneur Jésus-Christ soient toujours avec moi et avec tous ceux qui me sont chers. Amen.`
   }
 ];
 
@@ -745,20 +791,32 @@ function normalizeQuery(str) {
     .toLowerCase();
 }
 
-export function openClassicPrayersLibrary({ existingTitles = new Set(), onAddPrayer, initialSection = 'all' } = {}) {
+export function openClassicPrayersLibrary({
+  existingTitles = new Set(),
+  onAddPrayer,
+  initialSection = 'all',
+  initialKey = '',
+  onOpen,
+  onClose
+} = {}) {
   const prev = document.getElementById('classic-prayers-overlay');
   if (prev) prev.remove();
 
   let activeSection = initialSection || 'all';
   let searchTerm = '';
-  let previewItem = null;
+  let previewItem = initialKey ? (CLASSIC_PRAYERS.find((p) => p.key === initialKey) || null) : null;
   const addedSet = new Set(existingTitles);
 
   const overlay = el('div', 'tour-overlay');
   overlay.id = 'classic-prayers-overlay';
   overlay.setAttribute('role', 'dialog');
   overlay.setAttribute('aria-modal', 'true');
-  overlay.setAttribute('aria-label', 'Trésor des prières catholiques');
+  overlay.setAttribute('aria-label', 'Recueil de prières catholiques');
+
+  const closeOverlay = () => {
+    overlay.remove();
+    onClose?.();
+  };
 
   const card = el('div', 'tour-card classic-library-card');
 
@@ -780,7 +838,7 @@ export function openClassicPrayersLibrary({ existingTitles = new Set(), onAddPra
     const closeBtn = el('button', 'tour-skip-btn', 'Fermer');
     closeBtn.id = 'btn-classics-close';
     closeBtn.type = 'button';
-    closeBtn.addEventListener('click', () => overlay.remove());
+    closeBtn.addEventListener('click', closeOverlay);
     head.appendChild(closeBtn);
     card.appendChild(head);
 
@@ -843,7 +901,7 @@ export function openClassicPrayersLibrary({ existingTitles = new Set(), onAddPra
       return;
     }
 
-    card.appendChild(el('h2', 'tour-title', 'Trésor des prières'));
+    card.appendChild(el('h2', 'tour-title', 'Recueil de prières'));
     card.appendChild(
       el(
         'p',
@@ -956,10 +1014,11 @@ export function openClassicPrayersLibrary({ existingTitles = new Set(), onAddPra
   };
 
   overlay.addEventListener('click', (e) => {
-    if (e.target === overlay) overlay.remove();
+    if (e.target === overlay) closeOverlay();
   });
 
   renderModal();
   overlay.appendChild(card);
   document.body.appendChild(overlay);
+  onOpen?.(closeOverlay);
 }

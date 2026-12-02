@@ -34,7 +34,8 @@ let hostCallbacks = {
   onExit: () => {},
   adjustFontSize: () => {},
   openTimer: () => {},
-  showToast: () => {}
+  showToast: () => {},
+  onLangChange: () => {}
 };
 
 const $ = (id) => document.getElementById(id);
@@ -100,6 +101,16 @@ async function loadProper(slug) {
   return data;
 }
 
+export async function getMissalYearCalendar(year) {
+  const y = Number(year);
+  if (y < 2025 || y > 2035) return {};
+  try {
+    return await loadYearCalendar(y);
+  } catch {
+    return {};
+  }
+}
+
 /**
  * Retourne un léger résumé de la fête 1962 du jour (pour la carte Accueil),
  * sans bloquer le démarrage.
@@ -121,6 +132,84 @@ export async function getTodayMissalSummary(dateObj = new Date()) {
   } catch {
     return null;
   }
+}
+
+/**
+ * Précharge pour le mode avion les propres du mois en cours ou de l'année entière.
+ */
+export async function downloadMissalOffline({ scope = 'month', dateObj = new Date(), onProgress } = {}) {
+  const iso = toIsoDate(dateObj);
+  const year = Number(iso.slice(0, 4));
+  const prefix = scope === 'year' ? `${year}-` : `${iso.slice(0, 7)}-`;
+  if (year < 2025 || year > 2035) {
+    return { total: 0, downloaded: 0, alreadyCached: 0, scope };
+  }
+
+  const calUrl = `./data/missel-1962/cal/${year}.json`;
+  const cal = await loadYearCalendar(year);
+  const slugs = new Set();
+  for (const [dIso, entry] of Object.entries(cal || {})) {
+    if (!dIso.startsWith(prefix)) continue;
+    for (const m of entry?.m || []) {
+      if (m?.p) slugs.add(m.p);
+    }
+  }
+
+  const urls = [calUrl, ...Array.from(slugs, (s) => `./data/missel-1962/propers/${encodeURIComponent(s)}.json`)];
+  const total = urls.length;
+  let done = 0;
+  let downloaded = 0;
+  let alreadyCached = 0;
+  const missing = [];
+
+  for (const u of urls) {
+    let cached = null;
+    try {
+      if (typeof caches !== 'undefined') {
+        cached = await caches.match(u, { ignoreSearch: true });
+      }
+    } catch {
+      cached = null;
+    }
+    if (cached) {
+      done += 1;
+      alreadyCached += 1;
+    } else {
+      missing.push(u);
+    }
+  }
+  onProgress?.({ done, total, downloaded, alreadyCached, scope });
+
+  // Si le SW n'est pas encore contrôleur, demander aussi au SW actif de peupler CACHE_NAME
+  try {
+    const reg = await navigator.serviceWorker?.ready;
+    const worker = reg?.active || navigator.serviceWorker?.controller;
+    if (worker && !navigator.serviceWorker?.controller && missing.length > 0) {
+      worker.postMessage({ type: 'CACHE_URLS', urls: missing });
+    }
+  } catch {
+    // Ignoré
+  }
+
+  const chunkSize = 6;
+  for (let i = 0; i < missing.length; i += chunkSize) {
+    const batch = missing.slice(i, i + chunkSize);
+    await Promise.all(
+      batch.map(async (u) => {
+        try {
+          const resp = await fetch(u);
+          if (resp && resp.ok) downloaded += 1;
+        } catch {
+          // Hors-ligne
+        } finally {
+          done += 1;
+        }
+      })
+    );
+    onProgress?.({ done, total, downloaded, alreadyCached, scope });
+  }
+
+  return { total, downloaded, alreadyCached, scope };
 }
 
 function renderFormattedLiturgicalText(parent, rawText) {
@@ -179,14 +268,18 @@ function prefetchUpcomingWeek(baseIso) {
   if (!navigator.onLine) return;
   setTimeout(async () => {
     try {
+      const seenSlugs = new Set();
       for (let offset = 1; offset <= 7; offset += 1) {
         const nextIso = shiftIsoDate(baseIso, offset);
         const y = Number(nextIso.slice(0, 4));
         if (y < 2025 || y > 2035) continue;
         const cal = await loadYearCalendar(y);
         const e = cal[nextIso];
-        if (e?.m?.[0]?.p) {
-          await loadProper(e.m[0].p).catch(() => {});
+        for (const m of e?.m || []) {
+          if (m?.p && !seenSlugs.has(m.p)) {
+            seenSlugs.add(m.p);
+            await loadProper(m.p).catch(() => {});
+          }
         }
       }
     } catch {
@@ -345,6 +438,30 @@ async function renderMissalScreen() {
       'Missel romain 1962 (Forme extraordinaire · Rubriques 1960) — Textes bilingues issus de Divinum Officium & Missale Meum (licence MIT), disponibles hors connexion.'
     );
     bodySheet.appendChild(credit);
+
+    const offlineBar = el('div', 'missal-offline-bar');
+    const dlMonthBtn = el('button', 'btn-outline-ios missal-offline-btn', 'Mode avion : télécharger le mois en cours');
+    dlMonthBtn.id = 'btn-missal-view-offline-month';
+    dlMonthBtn.type = 'button';
+    const dlStatus = el('span', 'field-help missal-offline-status', '');
+    dlStatus.id = 'missal-view-offline-status';
+    dlMonthBtn.addEventListener('click', async () => {
+      dlMonthBtn.disabled = true;
+      const targetDate = parseIsoDate(currentDateIso || toIsoDate(new Date()));
+      const res = await downloadMissalOffline({
+        scope: 'month',
+        dateObj: targetDate,
+        onProgress: ({ done, total }) => {
+          dlStatus.textContent = `Téléchargement hors ligne : ${done}/${total}…`;
+        }
+      });
+      dlMonthBtn.disabled = false;
+      dlStatus.textContent = `Mois prêt pour le mode avion ✓ (${res.total} fichiers)`;
+      hostCallbacks.showToast?.('Missel du mois prêt pour le mode avion ✓');
+    });
+    offlineBar.append(dlMonthBtn, dlStatus);
+    bodySheet.appendChild(offlineBar);
+
     frag.appendChild(bodySheet);
 
     container.replaceChildren(frag);
@@ -409,6 +526,7 @@ function bindEventsOnce() {
       if (m === 'fr' || m === 'bi' || m === 'la') {
         langMode = m;
         try { localStorage.setItem(LANG_MODE_KEY, m); } catch { /* ignoré */ }
+        hostCallbacks.onLangChange?.(m);
         renderMissalScreen();
       }
     });
@@ -534,6 +652,7 @@ export function createInlineMissalPanel({ dateIso = '' } = {}) {
         b.addEventListener('click', () => {
           localLang = opt.k;
           try { localStorage.setItem(LANG_MODE_KEY, opt.k); } catch { /* ignoré */ }
+          window.dispatchEvent(new CustomEvent('mpq:missal-lang-changed', { detail: opt.k }));
           renderInlineBody();
         });
         langRow.appendChild(b);

@@ -250,7 +250,7 @@ et dans tous les siècles des siècles. Ainsi soit-il.`
   },
   {
     title: 'Prière de Fatima',
-    text: `Ô mon Jésus, pardonnez-nous nos péchés, préservez-nous du feu de l'enfer, et conduisez au Ciel toutes les âmes, surtout celles qui ont le plus besoin de votre miséricorde.`
+    text: `Ô mon Jésus, pardonnez-nous nos péchés, préservez-nous du feu de l'enfer, et conduisez au Ciel toutes les âmes, surtout celles qui ont le plus besoin de votre miséricorde. Ainsi soit-il.`
   },
   {
     title: 'Salve Regina',

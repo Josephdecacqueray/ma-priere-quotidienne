@@ -10,7 +10,7 @@ const STEPS = [
   {
     kicker: 'Bienvenue',
     title: 'Votre carnet de prière, sobre et hors connexion',
-    body: 'Votre carnet, vos intentions et vos neuvaines démarrent entièrement vierges. Touchez le bouton « + » pour rédiger une prière, importer un PDF ou explorer le Trésor des 35 prières sourcées des saints.',
+    body: 'Votre carnet, vos intentions et vos neuvaines démarrent entièrement vierges. Touchez le bouton « + » pour rédiger une prière, importer un PDF ou explorer le Recueil de 35 prières sourcées des saints.',
     tip: 'Tout fonctionne même en mode avion, sur mobile comme sur ordinateur.',
     portrait: './img/vierge-en-priere.webp',
     accent: 'gold'
@@ -161,7 +161,7 @@ function renderStep(overlay, onClose) {
   card.appendChild(actions);
 }
 
-export function openGuidedTour({ onFinish } = {}) {
+export function openGuidedTour({ onFinish, onOpen, onClose } = {}) {
   const existing = document.getElementById('guided-tour-overlay');
   if (existing) existing.remove();
 
@@ -177,6 +177,7 @@ export function openGuidedTour({ onFinish } = {}) {
 
   const close = () => {
     overlay.remove();
+    onClose?.();
     onFinish?.();
   };
 
@@ -189,4 +190,5 @@ export function openGuidedTour({ onFinish } = {}) {
 
   renderStep(overlay, close);
   document.body.appendChild(overlay);
+  onOpen?.(close);
 }

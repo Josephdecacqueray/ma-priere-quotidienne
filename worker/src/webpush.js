@@ -414,6 +414,7 @@ export async function runDueRemindersCron(env, { nowUtc = Date.now(), fetchImpl 
     if (item.prayer_title) bodyParts.push(item.prayer_title);
     if (item.intention) bodyParts.push(item.intention);
 
+    const deepLinkUrl = `${appUrl.replace(/\/$/, '')}/?open=novena&id=${encodeURIComponent(item.novena_id)}`;
     try {
       subrequests += 1;
       const res = await sendEncryptedPush(
@@ -421,7 +422,7 @@ export async function runDueRemindersCron(env, { nowUtc = Date.now(), fetchImpl 
         {
           title: `Prière : ${item.novena_title || 'Neuvaine'}`,
           body: bodyParts.join(' — ').slice(0, 220),
-          url: appUrl,
+          url: deepLinkUrl,
           tag: `novena-${item.novena_id}-${item.localDate}`
         },
         env,

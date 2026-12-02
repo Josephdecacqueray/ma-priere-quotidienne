@@ -10,6 +10,69 @@ let remainingSec = 0;
 let selectedMinutes = 15;
 let running = false;
 let audioCtx = null;
+let timerWakeLock = null;
+let visibilityBound = false;
+
+function unlockAudio() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!audioCtx) audioCtx = new AudioCtx();
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+    // Amorçage silencieux synchrone dans le geste utilisateur (indispensable sur iPhone Safari)
+    const buf = audioCtx.createBuffer(1, 1, audioCtx.sampleRate || 44100);
+    const src = audioCtx.createBufferSource();
+    const gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(0.00001, audioCtx.currentTime);
+    src.buffer = buf;
+    src.connect(gain);
+    gain.connect(audioCtx.destination);
+    src.start(0);
+  } catch {
+    // Ignoré si audio non disponible
+  }
+}
+
+async function acquireTimerWakeLock() {
+  if (!('wakeLock' in navigator) || timerWakeLock) return;
+  try {
+    timerWakeLock = await navigator.wakeLock.request('screen');
+    timerWakeLock.addEventListener('release', () => {
+      timerWakeLock = null;
+      const st = document.getElementById('prayer-timer-status');
+      if (st && !running) st.textContent = '';
+    });
+    const st = document.getElementById('prayer-timer-status');
+    if (st && running) st.textContent = 'Écran maintenu allumé · sonnerie prête';
+  } catch {
+    // Silencieux si refusé
+  }
+}
+
+async function releaseTimerWakeLock() {
+  if (timerWakeLock) {
+    try {
+      await timerWakeLock.release();
+    } catch {
+      // Ignoré
+    }
+    timerWakeLock = null;
+  }
+  const st = document.getElementById('prayer-timer-status');
+  if (st) st.textContent = '';
+}
+
+function bindVisibilityWakeLockOnce() {
+  if (visibilityBound) return;
+  visibilityBound = true;
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && running && !timerWakeLock) {
+      acquireTimerWakeLock();
+    }
+  });
+}
 
 function formatMmSs(totalSec) {
   const s = Math.max(0, Math.ceil(totalSec));
@@ -45,7 +108,8 @@ function playGentleBell() {
   }
 }
 
-export function openPrayerTimerSheet({ showToast } = {}) {
+export function openPrayerTimerSheet({ showToast, onOpen, onClose } = {}) {
+  bindVisibilityWakeLockOnce();
   let modal = document.getElementById('prayer-timer-overlay');
   if (modal) modal.remove();
 
@@ -55,6 +119,11 @@ export function openPrayerTimerSheet({ showToast } = {}) {
   overlay.setAttribute('role', 'dialog');
   overlay.setAttribute('aria-modal', 'true');
   overlay.setAttribute('aria-label', 'Minuteur d’oraison');
+
+  const closeOverlay = () => {
+    overlay.remove();
+    onClose?.();
+  };
 
   const card = document.createElement('div');
   card.className = 'tour-card timer-card';
@@ -69,7 +138,7 @@ export function openPrayerTimerSheet({ showToast } = {}) {
   closeBtn.type = 'button';
   closeBtn.className = 'tour-skip-btn';
   closeBtn.textContent = 'Fermer';
-  closeBtn.addEventListener('click', () => overlay.remove());
+  closeBtn.addEventListener('click', closeOverlay);
   head.append(title, closeBtn);
   card.appendChild(head);
 
@@ -83,6 +152,14 @@ export function openPrayerTimerSheet({ showToast } = {}) {
   display.className = 'timer-clock-display';
   display.textContent = formatMmSs(remainingSec > 0 ? remainingSec : selectedMinutes * 60);
   card.appendChild(display);
+
+  const statusLine = document.createElement('p');
+  statusLine.id = 'prayer-timer-status';
+  statusLine.className = 'field-help timer-status-line';
+  if (running) {
+    statusLine.textContent = timerWakeLock ? 'Écran maintenu allumé · sonnerie prête' : 'Minuteur en cours · sonnerie prête';
+  }
+  card.appendChild(statusLine);
 
   const presetsRow = document.createElement('div');
   presetsRow.className = 'timer-presets-row';
@@ -145,6 +222,7 @@ export function openPrayerTimerSheet({ showToast } = {}) {
     clearInterval(intervalId);
     intervalId = null;
     updateFloatingBadge();
+    releaseTimerWakeLock();
   };
 
   const syncButtons = () => {
@@ -160,9 +238,13 @@ export function openPrayerTimerSheet({ showToast } = {}) {
       syncButtons();
       return;
     }
+    unlockAudio();
     if (remainingSec <= 0) remainingSec = selectedMinutes * 60;
     endAtMs = Date.now() + remainingSec * 1000;
     running = true;
+    const st = document.getElementById('prayer-timer-status');
+    if (st) st.textContent = 'Sonnerie activée · minuteur en cours';
+    acquireTimerWakeLock();
     syncButtons();
     updateFloatingBadge();
     intervalId = setInterval(() => {
@@ -191,9 +273,10 @@ export function openPrayerTimerSheet({ showToast } = {}) {
   card.appendChild(ctrlRow);
 
   overlay.addEventListener('click', (e) => {
-    if (e.target === overlay) overlay.remove();
+    if (e.target === overlay) closeOverlay();
   });
 
   overlay.appendChild(card);
   document.body.appendChild(overlay);
+  onOpen?.(closeOverlay);
 }

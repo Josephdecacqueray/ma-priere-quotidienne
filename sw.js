@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ma-priere-v11-4';
+const CACHE_NAME = 'ma-priere-v11-5';
 
 // App Shell léger au démarrage ('./' sert l'HTML racine sans redirection 308 sur Cloudflare Pages ni GitHub Pages)
 const PRECACHE_URLS = [
@@ -164,6 +164,23 @@ self.addEventListener('message', (event) => {
     self.skipWaiting();
   } else if (data.type === 'PRECACHE_OFFLINE_CORPUS') {
     event.waitUntil(precacheOfflineCorpus());
+  } else if (data.type === 'CACHE_URLS' && Array.isArray(data.urls)) {
+    event.waitUntil(
+      (async () => {
+        const cache = await caches.open(CACHE_NAME);
+        for (const u of data.urls) {
+          try {
+            const hit = await cache.match(u);
+            if (!hit) {
+              const resp = await fetch(u);
+              if (resp && resp.ok) await cache.put(u, resp.clone());
+            }
+          } catch {
+            // Hors-ligne
+          }
+        }
+      })()
+    );
   } else if (data.type === 'GET_OFFLINE_CORPUS_STATUS') {
     event.waitUntil(
       computeCorpusStatus().then((status) => {
@@ -285,9 +302,27 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const targetUrl = event.notification.data?.url || './';
   event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientsList) => {
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (clientsList) => {
+      let parsedOpen = '';
+      let parsedId = '';
+      try {
+        const u = new URL(targetUrl, self.location.origin);
+        parsedOpen = (u.searchParams.get('open') || '').trim();
+        parsedId = (u.searchParams.get('id') || '').trim();
+      } catch {
+        // Ignoré
+      }
       for (const client of clientsList) {
-        if ('focus' in client) return client.focus();
+        if ('focus' in client) {
+          await client.focus();
+          client.postMessage({
+            type: 'OPEN_DEEP_LINK',
+            open: parsedOpen,
+            id: parsedId,
+            url: targetUrl
+          });
+          return client;
+        }
       }
       if (self.clients.openWindow) return self.clients.openWindow(targetUrl);
       return undefined;

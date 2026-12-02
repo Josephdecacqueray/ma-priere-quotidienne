@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://accounts.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://*.workers.dev https://www.googleapis.com https://accounts.google.com https://challenges.cloudflare.com http://127.0.0.1:* http://localhost:*; frame-src https://challenges.cloudflare.com https://accounts.google.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
   <title>Ma prière quotidienne</title>
-  <meta name="description" content="Carnet de prières hors connexion (notes, PDF, photos), Missel 1962, Trésor des prières de saints, chapelet, intentions et neuvaines. Gratuit sur iPhone et Android.">
+  <meta name="description" content="Carnet de prières hors connexion (notes, PDF, photos), Missel 1962, Recueil de prières de saints, chapelet, intentions et neuvaines. Gratuit sur iPhone et Android.">
   <link rel="canonical" href="https://ma-priere-quotidienne.pages.dev/">
 
   <!-- Open Graph / WhatsApp / Partage social -->
@@ -14,7 +14,7 @@
   <meta property="og:site_name" content="Ma prière quotidienne">
   <meta property="og:url" content="https://ma-priere-quotidienne.pages.dev/">
   <meta property="og:title" content="Ma prière quotidienne">
-  <meta property="og:description" content="Carnet de prières hors connexion (notes, PDF, photos), Missel 1962, 35 prières de saints, chapelet, intentions et neuvaines. Gratuit sur iPhone et Android.">
+  <meta property="og:description" content="Carnet de prières hors connexion (notes, PDF, photos), Missel 1962, Recueil de 35 prières de saints, chapelet, intentions et neuvaines. Gratuit sur iPhone et Android.">
   <meta property="og:image" content="https://ma-priere-quotidienne.pages.dev/img/og-vierge-en-priere.jpg">
   <meta property="og:image:secure_url" content="https://ma-priere-quotidienne.pages.dev/img/og-vierge-en-priere.jpg">
   <meta property="og:image:type" content="image/jpeg">
@@ -173,7 +173,7 @@
                   </svg>
                 </span>
                 <div class="intentions-home-text">
-                  <span class="intentions-home-title">Trésor des prières</span>
+                  <span class="intentions-home-title">Recueil de prières</span>
                   <span class="intentions-home-sub">Saints, Messe, Communion, Matin &amp; Soir</span>
                 </div>
               </div>
@@ -250,7 +250,7 @@
             <p class="home-welcome-sub">Cet espace démarre entièrement vierge pour accueillir vos prières (notes, PDF, photos), vos intentions et vos neuvaines.</p>
             <div class="home-welcome-actions">
               <button id="btn-welcome-add-prayer" class="btn-primary-ios" type="button">+ Ajouter ma première prière</button>
-              <button id="btn-welcome-classics" class="btn-outline-ios" type="button">Explorer le Trésor des prières (35)</button>
+              <button id="btn-welcome-classics" class="btn-outline-ios" type="button">Explorer le Recueil de prières (35)</button>
             </div>
           </section>
 
@@ -442,11 +442,12 @@
       <!-- Mode Lecteur PDF -->
       <div id="prayer-pdf-pane" class="pdf-pane hidden">
         <div class="pdf-toolbar">
-          <span id="pdf-page-info" class="pdf-info">Chargement…</span>
+          <button id="pdf-page-info" class="pdf-info pdf-info-btn" type="button" title="Aller à une page">Chargement…</button>
           <div class="pdf-zoom-controls">
             <button id="btn-pdf-zoom-out" type="button" aria-label="Dézoomer">−</button>
             <span id="pdf-zoom-label">100%</span>
             <button id="btn-pdf-zoom-in" type="button" aria-label="Zoomer">+</button>
+            <button id="btn-pdf-night" type="button" class="pdf-night-btn" aria-pressed="false" title="Mode nuit PDF">Nuit</button>
             <button id="btn-pdf-open-native" type="button" class="pdf-native-btn">Ouvrir</button>
           </div>
         </div>
@@ -704,6 +705,7 @@
 
         <div class="nav-actions">
           <div class="nav-glass-group">
+            <button id="btn-missal-wake-lock" class="nav-group-btn" type="button" title="Empêcher l’écran de s’éteindre" aria-pressed="false">Écran allumé</button>
             <button id="btn-missal-timer" class="nav-group-icon" type="button" aria-label="Minuteur d’oraison silencieuse" title="Minuteur d’oraison">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="12" cy="13" r="8"></circle>
@@ -756,7 +758,7 @@
             <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
             <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
           </svg>
-          <span>Trésor des prières (35 prières de saints)</span>
+          <span>Recueil de prières (35 prières de saints)</span>
         </button>
         <button id="act-new-pdf-prayer" class="action-sheet-btn" type="button">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -966,8 +968,11 @@
         <div class="info-block">
           <h3>Mode hors connexion complet</h3>
           <p id="info-offline-corpus-status" class="field-help">Préparation silencieuse des 66 textes (CEC &amp; saint Thomas) et des 10 guides pour une lecture 100 % en mode avion…</p>
+          <p id="info-missal-offline-status" class="field-help">Missel 1962 : la semaine à venir se précharge automatiquement à l’ouverture.</p>
           <div class="info-btn-stack">
-            <button id="btn-trigger-offline-precache" class="btn-outline-ios" type="button">Vérifier / Télécharger pour le mode avion</button>
+            <button id="btn-trigger-offline-precache" class="btn-outline-ios" type="button">Vérifier / Télécharger La prière</button>
+            <button id="btn-download-missal-month" class="btn-outline-ios" type="button">Télécharger le Missel du mois (mode avion)</button>
+            <button id="btn-download-missal-year" class="btn-outline-ios" type="button">Télécharger toute l’année du Missel 1962</button>
           </div>
         </div>
 

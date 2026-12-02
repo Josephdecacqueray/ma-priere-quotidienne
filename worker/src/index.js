@@ -50,7 +50,7 @@ export default {
     try {
       // Santé & configuration publique non sensible
       if (method === 'GET' && pathname === '/health') {
-        return jsonResponse({ ok: true, version: '11.3.0' }, 200, allowedOrigin);
+        return jsonResponse({ ok: true, version: '11.4.0' }, 200, allowedOrigin);
       }
 
       if (method === 'GET' && pathname === '/api/config') {
@@ -58,7 +58,7 @@ export default {
         return jsonResponse(
           {
             ok: true,
-            version: '11.3.0',
+            version: '11.4.0',
             maxUsers: Number(env.MAX_USERS) || 1000,
             maxTextBytes: Number(env.MAX_USER_TEXT_BYTES) || 2097152,
             vapidPublicKey: env.VAPID_PUBLIC_KEY || '',

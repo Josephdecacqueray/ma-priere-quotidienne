@@ -109,8 +109,6 @@ export async function clearUserStoresLocal() {
     tx.onerror = () => reject(tx.error);
   });
   try {
-    localStorage.removeItem('mpq_rosary_counter');
-    localStorage.removeItem('mpq_rosary_updated_at');
     localStorage.removeItem('mpq_drive_sync_enabled');
     localStorage.removeItem('mpq_settings_updated_at');
   } catch {
@@ -331,29 +329,15 @@ export async function isSyncDirty() {
   return Boolean(await getMeta('syncDirty'));
 }
 
-function readLocalRosaryState() {
-  try {
-    const raw = JSON.parse(localStorage.getItem('mpq_rosary_counter') || 'null');
-    if (raw && raw.groupKey) {
-      return {
-        groupKey: raw.groupKey,
-        decadeIndex: Math.max(0, Math.min(4, Number(raw.decadeIndex) || 0)),
-        beadIndex: Math.max(0, Math.min(10, Number(raw.beadIndex) || 0)),
-        updatedAt: Number(raw.updatedAt) || Number(localStorage.getItem('mpq_rosary_updated_at')) || 1
-      };
-    }
-  } catch {
-    // Ignoré
-  }
-  return null;
-}
-
 function readLocalSettingsState() {
   try {
+    const rawMissal = localStorage.getItem('mpq_missal_lang_mode');
     return {
       themeMode: localStorage.getItem('mpq_theme_mode') || 'auto',
       fontSizePx: Number(localStorage.getItem('mpq_font_size_px')) || 15.5,
       driveSyncEnabled: localStorage.getItem('mpq_drive_sync_enabled') === '1',
+      rosaryCycle: localStorage.getItem('mpq_rosary_cycle_mode') === '20' ? '20' : 'trad',
+      missalLang: ['fr', 'bi', 'la'].includes(rawMissal) ? rawMissal : 'fr',
       updatedAt: Number(localStorage.getItem('mpq_settings_updated_at')) || 1
     };
   } catch {
@@ -397,7 +381,6 @@ export async function exportSyncPayload() {
     prayers: serializablePrayers,
     novenas,
     intentions: normalizedIntentions,
-    rosaryState: readLocalRosaryState(),
     settings: readLocalSettingsState(),
     deletedIds
   };
@@ -552,15 +535,8 @@ export async function replaceAllFromMergedState(mergedState, { syncStartedAt = 0
     tx.onerror = () => reject(tx.error);
   });
 
-  // Appliquer l'état du chapelet et les préférences s'ils sont plus récents
+  // Appliquer les préférences utilisateur si la version distante est plus récente (LWW)
   try {
-    if (mergedState.rosaryState?.groupKey) {
-      const localTs = Number(localStorage.getItem('mpq_rosary_updated_at')) || 0;
-      if ((mergedState.rosaryState.updatedAt || 0) > localTs) {
-        localStorage.setItem('mpq_rosary_counter', JSON.stringify(mergedState.rosaryState));
-        localStorage.setItem('mpq_rosary_updated_at', String(mergedState.rosaryState.updatedAt));
-      }
-    }
     if (mergedState.settings) {
       const localTs = Number(localStorage.getItem('mpq_settings_updated_at')) || 0;
       if ((mergedState.settings.updatedAt || 0) > localTs) {
@@ -569,6 +545,12 @@ export async function replaceAllFromMergedState(mergedState, { syncStartedAt = 0
         }
         if (mergedState.settings.fontSizePx) {
           localStorage.setItem('mpq_font_size_px', String(mergedState.settings.fontSizePx));
+        }
+        if (mergedState.settings.rosaryCycle === 'trad' || mergedState.settings.rosaryCycle === '20') {
+          localStorage.setItem('mpq_rosary_cycle_mode', mergedState.settings.rosaryCycle);
+        }
+        if (['fr', 'bi', 'la'].includes(mergedState.settings.missalLang)) {
+          localStorage.setItem('mpq_missal_lang_mode', mergedState.settings.missalLang);
         }
         localStorage.setItem('mpq_drive_sync_enabled', mergedState.settings.driveSyncEnabled ? '1' : '0');
         localStorage.setItem('mpq_settings_updated_at', String(mergedState.settings.updatedAt));

@@ -16,7 +16,9 @@ let hostCallbacks = {
   adjustFontSize: () => {},
   enableWakeLock: () => {},
   releaseWakeLock: () => {},
-  showToast: () => {}
+  showToast: () => {},
+  onPushHistory: () => {},
+  onReplaceHistory: () => {}
 };
 let missalModPromise = null;
 function loadMissalMod() {
@@ -101,6 +103,7 @@ function pushScreen(entry) {
   const cur = currentEntry();
   cur.scrollY = window.scrollY || 0;
   navStack.push(entry);
+  hostCallbacks.onPushHistory?.(navStack.length);
   renderCurrentScreen();
 }
 
@@ -111,6 +114,18 @@ function popScreen() {
     return;
   }
   navStack.pop();
+  hostCallbacks.onReplaceHistory?.(navStack.length);
+  renderCurrentScreen({ restoreScroll: true });
+}
+
+export function getLaPriereDepth() {
+  return navStack.length;
+}
+
+export function syncLaPriereDepthFromHistory(targetDepth) {
+  const depth = Math.max(1, Math.floor(Number(targetDepth) || 1));
+  if (navStack.length <= depth) return;
+  navStack = navStack.slice(0, depth);
   renderCurrentScreen({ restoreScroll: true });
 }
 
@@ -121,6 +136,7 @@ function jumpToStackIndex(targetIdx) {
   }
   if (targetIdx >= navStack.length - 1) return;
   navStack = navStack.slice(0, targetIdx + 1);
+  hostCallbacks.onReplaceHistory?.(navStack.length);
   renderCurrentScreen({ restoreScroll: true });
 }
 

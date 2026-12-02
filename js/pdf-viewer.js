@@ -3,6 +3,7 @@ let pdfLibPromise = null;
 let activePdfDoc = null;
 let activeRenderToken = 0;
 let activePageObserver = null;
+let activeScrollCleanup = null;
 
 export const MAX_PDF_BYTES = 30 * 1024 * 1024; // 30 Mo max pour préserver la RAM mobile (iOS Safari / Android)
 const EAGER_PAGES_COUNT = 3;
@@ -52,6 +53,15 @@ function zeroOutCanvas(canvas) {
  */
 export function releasePdfResources(containerEl) {
   activeRenderToken += 1;
+
+  if (activeScrollCleanup) {
+    try {
+      activeScrollCleanup();
+    } catch {
+      // Ignoré
+    }
+    activeScrollCleanup = null;
+  }
 
   if (activePageObserver) {
     try {
@@ -124,7 +134,25 @@ async function paintPageCanvas(pdf, pageNum, availWidth, safeScale, dpr, myToken
   return { canvas, cssWidth, cssHeight, ratio: unscaledViewport.width / unscaledViewport.height };
 }
 
-export async function renderPdfIntoContainer(pdfBlob, containerEl, { scale = 1, onPageCount } = {}) {
+export function scrollToPdfPage(containerEl, pageNum) {
+  if (!containerEl) return false;
+  const targetNum = Math.max(1, Math.floor(Number(pageNum) || 1));
+  const target =
+    containerEl.querySelector(`.pdf-page-canvas[data-page-num="${targetNum}"]`) ||
+    containerEl.querySelector(`.pdf-page-slot[data-page-num="${targetNum}"]`);
+  if (!target) return false;
+  target.scrollIntoView({ behavior: 'auto', block: 'start' });
+  if (typeof containerEl._pdfForceRenderPage === 'function') {
+    containerEl._pdfForceRenderPage(targetNum);
+  }
+  return true;
+}
+
+export async function renderPdfIntoContainer(
+  pdfBlob,
+  containerEl,
+  { scale = 1, initialPage = 1, onPageCount, onCurrentPageChange } = {}
+) {
   // Mémoriser la largeur utile de base (viewport du conteneur) avant tout débordement lié au zoom
   const measuredBase = Math.max(
     260,
@@ -194,7 +222,60 @@ export async function renderPdfIntoContainer(pdfBlob, containerEl, { scale = 1, 
     containerEl.appendChild(painted.canvas);
   }
 
+  // Suivi discret de la page courante lors du défilement (mémorisation dernière page lue)
+  let scrollRaf = 0;
+  let lastReportedPage = 0;
+  const detectVisiblePage = () => {
+    scrollRaf = 0;
+    if (myToken !== activeRenderToken || !containerEl.isConnected) return;
+    const children = containerEl.querySelectorAll('[data-page-num]');
+    if (!children.length) return;
+    const focusY = (window.innerHeight || 720) * 0.38;
+    let bestPage = 1;
+    let bestDist = Infinity;
+    for (const child of children) {
+      const rect = child.getBoundingClientRect();
+      if (rect.top <= focusY && rect.bottom >= focusY) {
+        bestPage = Number(child.dataset.pageNum) || 1;
+        bestDist = 0;
+        break;
+      }
+      const mid = (rect.top + rect.bottom) / 2;
+      const dist = Math.abs(mid - focusY);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestPage = Number(child.dataset.pageNum) || 1;
+      }
+    }
+    if (bestPage !== lastReportedPage) {
+      lastReportedPage = bestPage;
+      onCurrentPageChange?.(bestPage, pdf.numPages);
+    }
+  };
+  const onAnyScroll = () => {
+    if (!scrollRaf) {
+      scrollRaf = requestAnimationFrame(detectVisiblePage);
+    }
+  };
+  containerEl.addEventListener('scroll', onAnyScroll, { passive: true });
+  window.addEventListener('scroll', onAnyScroll, { passive: true });
+  activeScrollCleanup = () => {
+    if (scrollRaf) cancelAnimationFrame(scrollRaf);
+    containerEl.removeEventListener('scroll', onAnyScroll);
+    window.removeEventListener('scroll', onAnyScroll);
+    delete containerEl._pdfForceRenderPage;
+  };
+
   if (pdf.numPages <= eagerMax) {
+    if (initialPage > 1 && initialPage <= pdf.numPages) {
+      requestAnimationFrame(() => {
+        if (myToken !== activeRenderToken) return;
+        scrollToPdfPage(containerEl, initialPage);
+        onCurrentPageChange?.(initialPage, pdf.numPages);
+      });
+    } else {
+      onCurrentPageChange?.(1, pdf.numPages);
+    }
     return;
   }
 
@@ -264,6 +345,25 @@ export async function renderPdfIntoContainer(pdfBlob, containerEl, { scale = 1, 
     } else {
       await renderSlot(slot, pageNum);
     }
+  }
+
+  containerEl._pdfForceRenderPage = (targetPage) => {
+    for (let p = Math.max(1, targetPage - 1); p <= Math.min(pdf.numPages, targetPage + 1); p += 1) {
+      const st = slotStates.get(p);
+      if (st && !st.rendered && !st.rendering) {
+        renderSlot(st.slot, p).catch(() => {});
+      }
+    }
+  };
+
+  if (initialPage > 1 && initialPage <= pdf.numPages) {
+    requestAnimationFrame(() => {
+      if (myToken !== activeRenderToken) return;
+      scrollToPdfPage(containerEl, initialPage);
+      onCurrentPageChange?.(initialPage, pdf.numPages);
+    });
+  } else {
+    onCurrentPageChange?.(1, pdf.numPages);
   }
 }
 
