@@ -986,6 +986,24 @@ export class ChantAudioEngine {
       try { URL.revokeObjectURL(this.currentBlobUrl); } catch {}
       this.currentBlobUrl = null;
     }
+    if (this.pitchBlobUrl) {
+      try { URL.revokeObjectURL(this.pitchBlobUrl); } catch {}
+      this.pitchBlobUrl = null;
+    }
+  }
+
+  releaseResources() {
+    this.stop();
+    if (this.pitchEl) {
+      try { this.pitchEl.pause(); this.pitchEl.removeAttribute('src'); } catch {}
+    }
+    if (this.audioEl) {
+      try { this.audioEl.removeAttribute('src'); } catch {}
+    }
+    this.revokeBlobUrl();
+    this.voiceStems.clear();
+    this.stemsRendered = false;
+    this.mixDirty = true;
   }
 
   load(tracks, totalBeats, baseTempo = 84, mediaInfo = null) {
@@ -1178,6 +1196,10 @@ export class ChantAudioEngine {
     a.loop = this.loopEnabled;
     a.playbackRate = this.tempoMultiplier;
     const resumeAtPos = () => {
+      if (!this.isPlaying) {
+        this._swappingSrc = false;
+        return;
+      }
       try {
         const dur = Number.isFinite(a.duration) && a.duration > 0 ? a.duration : resumeSec + 1;
         a.currentTime = Math.max(0, Math.min(resumeSec, Math.max(0, dur - 0.05)));
@@ -1320,6 +1342,7 @@ export class ChantAudioEngine {
 
   play() {
     if (!this.tracks.length) return;
+    if (this._prewarmTimer) { clearTimeout(this._prewarmTimer); this._prewarmTimer = null; }
     const a = this.ensureAudioElements();
     if (this.currentBeat >= this.totalBeats - 0.05) {
       this.currentBeat = this.loopEnabled ? this.loopStartBeat : 0;
@@ -1382,6 +1405,7 @@ export class ChantAudioEngine {
   }
 
   stop() {
+    if (this._prewarmTimer) { clearTimeout(this._prewarmTimer); this._prewarmTimer = null; }
     this.pause();
     this.currentBeat = 0;
     if (this.audioEl) {

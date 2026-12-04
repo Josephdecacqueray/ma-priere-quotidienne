@@ -190,18 +190,29 @@ export async function refreshAccessToken() {
       // Ignoré
     }
 
+    const usedRefreshToken = currentSession?.refreshToken || '';
+    if (!usedRefreshToken) return { ok: false, reason: 'NO_SESSION' };
+
     try {
       const resp = await fetch(`${base}/api/auth/refresh`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          refreshToken: currentSession.refreshToken,
+          refreshToken: usedRefreshToken,
           deviceLabel: detectDeviceLabel()
         })
       });
 
+      // Garde contre une déconnexion ou un changement de compte concurrent pendant le vol réseau
+      if (!currentSession || currentSession.refreshToken !== usedRefreshToken) {
+        return { ok: false, stale: true };
+      }
+
       if (resp.ok) {
         const data = await resp.json();
+        if (!currentSession || currentSession.refreshToken !== usedRefreshToken) {
+          return { ok: false, stale: true };
+        }
         const next = buildSessionFromAuthPayload(data, currentSession.user);
         if (next) {
           await persistSession(next);
@@ -213,6 +224,9 @@ export async function refreshAccessToken() {
       if (resp.status === 401) {
         let data = null;
         try { data = await resp.json(); } catch { data = null; }
+        if (!currentSession || currentSession.refreshToken !== usedRefreshToken) {
+          return { ok: false, stale: true };
+        }
         // Déconnexion UNIQUEMENT sur révocation explicite du serveur
         if (data?.code === 'TOKEN_REVOKED') {
           await persistSession(null);

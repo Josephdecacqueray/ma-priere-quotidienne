@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://accounts.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: data:; font-src 'self'; connect-src 'self' https://*.workers.dev https://www.googleapis.com https://accounts.google.com https://challenges.cloudflare.com http://127.0.0.1:* http://localhost:*; frame-src https://challenges.cloudflare.com https://accounts.google.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://accounts.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: data:; font-src 'self'; connect-src 'self' https://ma-priere-api.ma-priere-quotidienne.workers.dev https://www.googleapis.com https://accounts.google.com https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com https://accounts.google.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
   <title>Ma prière quotidienne</title>
   <meta name="description" content="Carnet de prières hors connexion (notes, PDF, photos), Missel 1962, Recueil de prières de saints, chapelet, intentions et neuvaines. Gratuit sur iPhone et Android.">
   <link rel="canonical" href="https://ma-priere-quotidienne.pages.dev/">
@@ -33,9 +33,9 @@
   <meta name="apple-mobile-web-app-title" content="Ma prière">
   <meta id="meta-theme-color" name="theme-color" content="#0B1128">
   <link rel="preload" as="image" href="./img/vierge-en-priere.webp" fetchpriority="high">
-  <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png?v=3">
-  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=3">
-  <link rel="icon" type="image/png" sizes="64x64" href="./icons/favicon-64.png?v=3">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="icon" type="image/png" sizes="64x64" href="./icons/favicon-64.png">
   <link rel="manifest" href="./manifest.webmanifest">
 
   <link rel="stylesheet" href="./css/styles.css">
@@ -90,7 +90,7 @@
             <circle cx="11" cy="11" r="8"></circle>
             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
           </svg>
-          <input id="search-input" type="search" class="search-input" placeholder="Rechercher (prière, intention, chapelet, CEC, St Thomas)…" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Rechercher par mot-clé">
+          <input id="search-input" type="search" class="search-input" placeholder="Rechercher prière, intention, CEC…" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Rechercher par mot-clé">
           <span id="search-results-count" class="search-results-count hidden"></span>
           <button id="btn-clear-search" class="search-clear hidden" type="button" aria-label="Effacer la recherche">✕</button>
         </div>
@@ -716,8 +716,8 @@
           <h1 class="prayer-cover-title">Mystères du chapelet</h1>
           <p id="rosary-today-banner" class="rosary-today-subtitle"></p>
           <div id="rosary-cycle-switch" class="segmented-control rosary-cycle-switch" role="tablist" aria-label="Cycle des mystères du Rosaire">
-            <button type="button" class="segment-btn active" role="tab" aria-selected="true" data-rosary-cycle="trad">Rosaire traditionnel (15)</button>
-            <button type="button" class="segment-btn" role="tab" aria-selected="false" data-rosary-cycle="20">Cycle à 20 mystères</button>
+            <button type="button" class="segment-btn active" role="tab" aria-selected="true" data-rosary-cycle="trad">Rosaire (15)</button>
+            <button type="button" class="segment-btn" role="tab" aria-selected="false" data-rosary-cycle="20">Cycle à 20</button>
           </div>
         </div>
 

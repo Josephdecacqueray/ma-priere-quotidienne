@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ma-priere-v12-3';
+const CACHE_NAME = 'ma-priere-v12-4';
 
 // App Shell léger au démarrage ('./' sert l'HTML racine sans redirection 308 sur Cloudflare Pages ni GitHub Pages)
 const PRECACHE_URLS = [
@@ -23,6 +23,13 @@ const PRECACHE_URLS = [
   './js/feedback.js',
   './js/la-priere.js',
   './js/modules/meditation-companion.js',
+  './js/modules/bible.js',
+  './js/modules/breviary.js',
+  './js/modules/catechism.js',
+  './js/modules/chant-audio-svg.js',
+  './js/modules/chants.js',
+  './js/modules/imitation.js',
+  './js/modules/summa.js',
   './js/missal.js',
   './js/modules.js',
   './js/classic-prayers.js',
@@ -122,9 +129,18 @@ async function precacheOfflineCorpus() {
     const missalYearUrl = (curYear >= 2025 && curYear <= 2035)
       ? [`./data/missel-1962/cal/${curYear}.json`, `./data/ordinaire/cal/${curYear}.json`]
       : [];
+    const optionalModuleIndexes = [
+      './data/bible/index.json',
+      './data/imitation/index.json',
+      './data/cec/index.json',
+      './data/summa/index.json',
+      './data/chants/gregorian/index.json',
+      './data/chants/polyphony/index.json'
+    ];
     const allUrls = [
       ...OFFLINE_EXTRA_ASSETS,
       ...missalYearUrl,
+      ...optionalModuleIndexes,
       ...(idx.texts || []).map((t) => `./data/la-priere/texts/${encodeURIComponent(t.id)}.json`)
     ];
 
@@ -236,7 +252,10 @@ self.addEventListener('fetch', (event) => {
             }
             return resp;
           })
-          .catch(() => caches.match(req.url))
+          .catch(() => caches.match(req.url).then((m) => m || new Response('Page indisponible hors connexion.', {
+            status: 503,
+            headers: { 'Content-Type': 'text/plain; charset=utf-8' }
+          })))
       );
       return;
     }
@@ -251,7 +270,10 @@ self.addEventListener('fetch', (event) => {
             caches.open(CACHE_NAME).then((cache) => cache.put('./', copy));
           }
           return resp;
-        }).catch(() => safeCached || caches.match('./'));
+        }).catch(() => safeCached || caches.match('./').then((m) => m || new Response('Application hors connexion.', {
+          status: 503,
+          headers: { 'Content-Type': 'text/plain; charset=utf-8' }
+        })));
         return safeCached || networkFetch;
       })
     );
@@ -272,7 +294,10 @@ self.addEventListener('fetch', (event) => {
           }
         }
         return resp;
-      });
+      }).catch(() => new Response('Ressource indisponible hors connexion.', {
+        status: 503,
+        headers: { 'Content-Type': 'text/plain; charset=utf-8' }
+      }));
     })
   );
 });
@@ -294,8 +319,8 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title, {
       body: payload.body,
-      icon: './icons/icon-192.png?v=3',
-      badge: './icons/favicon-64.png?v=3',
+      icon: './icons/icon-192.png',
+      badge: './icons/favicon-64.png',
       tag: payload.tag || 'ma-priere-push',
       data: { url: payload.url || './' }
     })
@@ -304,18 +329,22 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetUrl = event.notification.data?.url || './';
+  const rawTargetUrl = String(event.notification.data?.url || './');
+  let safeTargetUrl = './';
+  let parsedOpen = '';
+  let parsedId = '';
+  try {
+    const u = new URL(rawTargetUrl, self.location.origin);
+    if (u.origin === self.location.origin) {
+      safeTargetUrl = u.href;
+      parsedOpen = (u.searchParams.get('open') || '').trim();
+      parsedId = (u.searchParams.get('id') || '').trim();
+    }
+  } catch {
+    safeTargetUrl = './';
+  }
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (clientsList) => {
-      let parsedOpen = '';
-      let parsedId = '';
-      try {
-        const u = new URL(targetUrl, self.location.origin);
-        parsedOpen = (u.searchParams.get('open') || '').trim();
-        parsedId = (u.searchParams.get('id') || '').trim();
-      } catch {
-        // Ignoré
-      }
       for (const client of clientsList) {
         if ('focus' in client) {
           await client.focus();
@@ -323,12 +352,12 @@ self.addEventListener('notificationclick', (event) => {
             type: 'OPEN_DEEP_LINK',
             open: parsedOpen,
             id: parsedId,
-            url: targetUrl
+            url: safeTargetUrl
           });
           return client;
         }
       }
-      if (self.clients.openWindow) return self.clients.openWindow(targetUrl);
+      if (self.clients.openWindow) return self.clients.openWindow(safeTargetUrl);
       return undefined;
     })
   );

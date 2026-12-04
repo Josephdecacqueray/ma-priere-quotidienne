@@ -13,6 +13,7 @@ const LAST_READING_KEY = 'mpq_last_reading_v1';
 let indexCache = null;
 const bookCache = new Map();
 let initialized = false;
+let renderSeq = 0;
 let hostCallbacks = {
   onExit: () => {},
   onSaveToCarnet: async () => {},
@@ -78,7 +79,9 @@ function saveLastBibleReading(bookMeta, chapter) {
 }
 
 function parseReference(raw, books) {
-  const q = norm(raw);
+  // Si plusieurs citations sont séparées par « ; » (ex. « Ap 12, 1 ; Lc 1, 48 »), on ouvre la première
+  const firstSegment = String(raw || '').split(';')[0].trim();
+  const q = norm(firstSegment);
   if (!q || !books?.length) return null;
   const m = q.match(/^([1-3]?\s*[a-z]+(?:\s+[a-z]+)?)\s+(\d+)(?:[,:\s]+(\d+)(?:\s*[-–]\s*\d+)?)?$/);
   if (!m) {
@@ -105,26 +108,41 @@ async function downloadAllBibleOffline(books, statusEl, btn) {
   if (!books?.length) return;
   btn.disabled = true;
   let done = 0;
+  let okCount = 0;
+  let failCount = 0;
   const urls = [INDEX_URL, ...books.map((b) => `./data/bible/books/${encodeURIComponent(b.id)}.json`)];
   const total = urls.length;
-  for (let i = 0; i < urls.length; i += 5) {
-    const batch = urls.slice(i, i + 5);
-    await Promise.all(
-      batch.map(async (u) => {
-        try {
-          await fetch(u);
-        } catch {
-          // Hors-ligne
-        } finally {
-          done += 1;
-        }
-      })
-    );
-    if (statusEl) statusEl.textContent = `Téléchargement hors ligne : ${done} / ${total} livres…`;
+  try {
+    for (let i = 0; i < urls.length; i += 5) {
+      const batch = urls.slice(i, i + 5);
+      await Promise.all(
+        batch.map(async (u) => {
+          try {
+            const resp = await fetch(u);
+            if (resp && resp.ok) okCount += 1;
+            else failCount += 1;
+          } catch {
+            failCount += 1;
+          } finally {
+            done += 1;
+          }
+        })
+      );
+      if (statusEl) statusEl.textContent = `Téléchargement hors ligne : ${done} / ${total} livres…`;
+    }
+    if (failCount === 0) {
+      if (statusEl) statusEl.textContent = `Sainte Bible complète prête pour le mode avion ✓ (${books.length} livres)`;
+      hostCallbacks.showToast?.('Sainte Bible prête pour le mode avion ✓');
+    } else if (okCount > 0) {
+      if (statusEl) statusEl.textContent = `Téléchargement partiel : ${okCount}/${total} fichiers enregistrés (${failCount} indisponibles).`;
+      hostCallbacks.showToast?.('Téléchargement partiel (vérifiez votre connexion).');
+    } else {
+      if (statusEl) statusEl.textContent = 'Téléchargement impossible hors connexion.';
+      hostCallbacks.showToast?.('Connexion Internet requise pour le téléchargement.');
+    }
+  } finally {
+    btn.disabled = false;
   }
-  btn.disabled = false;
-  if (statusEl) statusEl.textContent = `Sainte Bible complète prête pour le mode avion ✓ (${books.length} livres)`;
-  hostCallbacks.showToast?.('Sainte Bible prête pour le mode avion ✓');
 }
 
 function renderBooksCatalog(container, idx) {
@@ -271,9 +289,10 @@ function renderChaptersPicker(container, idx, bookMeta) {
   container.replaceChildren(frag);
 }
 
-async function renderChapterReader(container, idx, bookMeta) {
+async function renderChapterReader(container, idx, bookMeta, seq) {
   container.replaceChildren(el('p', 'empty-sub', `Ouverture de ${bookMeta.name}, chapitre ${state.chapter}…`));
   const book = await loadBook(bookMeta.id);
+  if (seq !== renderSeq) return;
   const verses = book.chapters?.[String(state.chapter)] || [];
   saveLastBibleReading(bookMeta, state.chapter);
 
@@ -375,7 +394,13 @@ async function renderChapterReader(container, idx, bookMeta) {
       target.style.background = 'rgba(154, 120, 68, 0.16)';
       target.style.borderRadius = '8px';
       target.style.padding = '4px 6px';
-      requestAnimationFrame(() => target.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+      requestAnimationFrame(() => {
+        if (!target.isConnected) return;
+        const navH = document.querySelector('#view-bible .ios-nav-bar')?.getBoundingClientRect().height || 68;
+        const rect = target.getBoundingClientRect();
+        const targetY = Math.max(0, window.scrollY + rect.top - navH - 18);
+        window.scrollTo({ top: targetY, behavior: 'instant' });
+      });
     }
   }
 }
@@ -383,10 +408,13 @@ async function renderChapterReader(container, idx, bookMeta) {
 async function renderBible() {
   const container = $('bible-content');
   if (!container) return;
+  const seq = ++renderSeq;
   try {
     const idx = await loadIndex();
+    if (seq !== renderSeq) return;
     if (state.screen === 'books') {
       renderBooksCatalog(container, idx);
+      window.scrollTo({ top: 0, behavior: 'instant' });
       return;
     }
     const bookMeta = idx.books.find((b) => b.id === state.bookId) || idx.books[0];
@@ -396,10 +424,12 @@ async function renderBible() {
     }
     if (state.screen === 'chapters') {
       renderChaptersPicker(container, idx, bookMeta);
+      window.scrollTo({ top: 0, behavior: 'instant' });
     } else {
-      await renderChapterReader(container, idx, bookMeta);
+      await renderChapterReader(container, idx, bookMeta, seq);
     }
   } catch (err) {
+    if (seq !== renderSeq) return;
     const box = el('div', 'ios-card lp-loading-card');
     box.appendChild(el('h1', 'prayer-cover-title', 'Sainte Bible'));
     box.appendChild(el('p', 'empty-sub', err?.message || 'Contenu biblique indisponible hors connexion.'));

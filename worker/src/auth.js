@@ -187,13 +187,27 @@ export async function handleRegister(request, env, origin) {
     timingSafeEqual(String(body.ownerCode), String(env.OWNER_MIGRATION_CODE))
   );
 
-  await env.DB
-    .prepare(
-      'INSERT INTO users (id, email_normalized, password_hash, password_salt, recovery_key_hash, role, created_at, updated_at) ' +
-      'VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
-    )
-    .bind(userId, email, hash, salt, recoveryHash, isOwner ? 'owner' : 'user', now, now)
-    .run();
+  try {
+    await env.DB
+      .prepare(
+        'INSERT INTO users (id, email_normalized, password_hash, password_salt, recovery_key_hash, role, created_at, updated_at) ' +
+        'VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+      )
+      .bind(userId, email, hash, salt, recoveryHash, isOwner ? 'owner' : 'user', now, now)
+      .run();
+  } catch (err) {
+    if (String(err?.message || '').toLowerCase().includes('unique')) {
+      return jsonResponse(
+        {
+          code: 'REGISTRATION_UNAVAILABLE',
+          error: 'Impossible de créer ce compte avec ces informations. Si vous possédez déjà un compte, connectez-vous.'
+        },
+        409,
+        origin
+      );
+    }
+    throw err;
+  }
 
   const tokens = await createSessionPair(env.DB, env, userId, deviceLabel);
 
@@ -240,9 +254,30 @@ export async function handleLogin(request, env, origin) {
 
   const now = Date.now();
 
+  // Anti-énumération : exige Turnstile sur un compteur d'échecs lié à l'IP (et non à l'existence du compte)
+  const ipFailKey = `lfail:${ipHash}`;
+  if (env.TURNSTILE_SECRET_KEY) {
+    const ipFailsRow = await env.DB.prepare('SELECT count, expires_at FROM rate_limits WHERE key = ?').bind(ipFailKey).first();
+    const ipFailCount = (ipFailsRow && ipFailsRow.expires_at > Math.floor(now / 1000)) ? ipFailsRow.count : 0;
+    if (ipFailCount >= 3) {
+      const tsOk = await verifyTurnstile(body.turnstileToken, getClientIp(request), env);
+      if (!tsOk) {
+        return jsonResponse(
+          {
+            code: 'TURNSTILE_REQUIRED',
+            error: 'Vérification anti-robot requise pour continuer.'
+          },
+          403,
+          origin
+        );
+      }
+    }
+  }
+
   if (!user) {
     // Coût cryptographique homogénéisé anti-énumération
     await dummyPasswordWork();
+    await checkRateLimit(env.DB, ipFailKey, 100, 900);
     return jsonResponse({ error: 'Identifiants invalides.' }, 401, origin);
   }
 
@@ -261,33 +296,24 @@ export async function handleLogin(request, env, origin) {
     );
   }
 
-  // Turnstile exigé après 3 échecs consécutifs
-  if (user.failed_login_count >= 3 && env.TURNSTILE_SECRET_KEY) {
-    const tsOk = await verifyTurnstile(body.turnstileToken, getClientIp(request), env);
-    if (!tsOk) {
-      return jsonResponse(
-        {
-          code: 'TURNSTILE_REQUIRED',
-          error: 'Vérification anti-robot requise pour continuer.'
-        },
-        403,
-        origin
-      );
-    }
-  }
+  // Réinitialiser le compteur d'échecs une fois la période de verrouillage expirée (anti-DoS verrouillage permanent)
+  const baseFails = (user.locked_until && user.locked_until <= now) ? 0 : (user.failed_login_count || 0);
 
   const valid = await verifyPassword(password, user.password_salt, user.password_hash);
   if (!valid) {
-    const nextFails = (user.failed_login_count || 0) + 1;
+    const nextFails = baseFails + 1;
     let lockDurationMs = 0;
     if (nextFails >= 10) lockDurationMs = 60 * 60 * 1000;
     else if (nextFails >= 7) lockDurationMs = 15 * 60 * 1000;
     else if (nextFails >= 5) lockDurationMs = 2 * 60 * 1000;
 
-    await env.DB
-      .prepare('UPDATE users SET failed_login_count = ?, locked_until = ?, updated_at = ? WHERE id = ?')
-      .bind(nextFails, lockDurationMs > 0 ? now + lockDurationMs : 0, now, user.id)
-      .run();
+    await Promise.all([
+      env.DB
+        .prepare('UPDATE users SET failed_login_count = ?, locked_until = ?, updated_at = ? WHERE id = ?')
+        .bind(nextFails, lockDurationMs > 0 ? now + lockDurationMs : 0, now, user.id)
+        .run(),
+      checkRateLimit(env.DB, ipFailKey, 100, 900)
+    ]);
 
     return jsonResponse({ error: 'Identifiants invalides.' }, 401, origin);
   }
@@ -372,11 +398,36 @@ export async function handleRefresh(request, env, origin) {
     return jsonResponse({ code: 'TOKEN_REVOKED', error: 'Session expirée.' }, 401, origin);
   }
 
-  // Rotation atomique : rotated_at est posé sans revoked_at pendant 15 s pour tolérer une coupure réseau mobile
-  await env.DB
-    .prepare('UPDATE sessions SET rotated_at = ?, last_seen_at = ? WHERE id = ?')
-    .bind(now, now, session.id)
+  // Rotation strictement atomique (CAS) : garantit qu'un jeton ne peut jamais être tourné deux fois en parallèle
+  const rotRes = await env.DB
+    .prepare(
+      'UPDATE sessions SET rotated_at = ?, last_seen_at = ? ' +
+      'WHERE id = ? AND rotated_at IS NULL AND revoked_at IS NULL AND expires_at > ?'
+    )
+    .bind(now, now, session.id, now)
     .run();
+
+  if (!rotRes?.meta?.changes) {
+    const fresh = await env.DB
+      .prepare('SELECT rotated_at, revoked_at FROM sessions WHERE id = ?')
+      .bind(session.id)
+      .first();
+    if (fresh?.rotated_at && !fresh?.revoked_at && now - fresh.rotated_at <= 15000) {
+      return jsonResponse({ code: 'REFRESH_RACE', error: 'Renouvellement déjà en cours.' }, 409, origin);
+    }
+    await env.DB
+      .prepare('UPDATE sessions SET revoked_at = ? WHERE family_id = ? AND revoked_at IS NULL')
+      .bind(now, session.family_id)
+      .run();
+    return jsonResponse(
+      {
+        code: 'TOKEN_REVOKED',
+        error: 'Activité suspecte détectée (jeton déjà utilisé). La session a été fermée par sécurité.'
+      },
+      401,
+      origin
+    );
+  }
 
   const tokens = await createSessionPair(
     env.DB,
@@ -446,7 +497,7 @@ export async function handleRecover(request, env, origin) {
   const nextRecoveryHash = await sha256Hex(normalizeRecoveryKey(nextRecoveryKey));
   const now = Date.now();
 
-  // Changement de mot de passe + révocation immédiate de TOUTES les sessions existantes
+  // Changement de mot de passe + révocation immédiate de TOUTES les sessions et codes de reset existants
   await env.DB.batch([
     env.DB
       .prepare(
@@ -456,7 +507,8 @@ export async function handleRecover(request, env, origin) {
       .bind(hash, salt, nextRecoveryHash, now, user.id),
     env.DB
       .prepare('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL')
-      .bind(now, user.id)
+      .bind(now, user.id),
+    env.DB.prepare('DELETE FROM password_reset_codes WHERE user_id = ?').bind(user.id)
   ]);
 
   const tokens = await createSessionPair(env.DB, env, user.id, deviceLabel);
@@ -507,7 +559,8 @@ export async function handleChangePassword(request, env, origin, auth) {
       .bind(hash, salt, now, auth.userId),
     env.DB
       .prepare('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL')
-      .bind(now, auth.userId)
+      .bind(now, auth.userId),
+    env.DB.prepare('DELETE FROM password_reset_codes WHERE user_id = ?').bind(auth.userId)
   ]);
 
   const tokens = await createSessionPair(env.DB, env, auth.userId, body.deviceLabel || 'Cet appareil');
@@ -579,6 +632,11 @@ export async function handleRevokeSession(request, env, origin, auth, targetSess
 }
 
 export async function handleLogout(request, env, origin) {
+  const ipHash = await hashClientIp(request, env);
+  const rl = await checkRateLimit(env.DB, `logout:${ipHash}`, 30, 900);
+  if (!rl.allowed) {
+    return jsonResponse({ error: 'Trop de requêtes.' }, 429, origin, { 'Retry-After': rl.retryAfterSec });
+  }
   const now = Date.now();
   let body = {};
   try {
@@ -610,10 +668,10 @@ export async function handleLogout(request, env, origin) {
     if (body.refreshToken) {
       const h = await sha256Hex(String(body.refreshToken));
       const row = await env.DB
-        .prepare('SELECT family_id, user_id FROM sessions WHERE refresh_token_hash = ?')
+        .prepare('SELECT family_id, user_id, revoked_at, expires_at FROM sessions WHERE refresh_token_hash = ?')
         .bind(h)
         .first();
-      if (row) {
+      if (row && !row.revoked_at && row.expires_at > now) {
         const batch = [
           env.DB
             .prepare('UPDATE sessions SET revoked_at = ? WHERE family_id = ? AND revoked_at IS NULL')
@@ -786,6 +844,13 @@ export async function handleForgotEmail(request, env, origin, fetchImpl = fetch)
     return jsonResponse(genericOk, 200, origin);
   }
 
+  // Rate-limit par compte cible (anti-flood d'e-mails via plusieurs IP)
+  const emailRl = await checkRateLimit(env.DB, `fgeu:${user.id}`, 3, 3600);
+  if (!emailRl.allowed) {
+    await dummyPasswordWork();
+    return jsonResponse(genericOk, 200, origin);
+  }
+
   const code = generateSixDigitCode();
   const codeHash = await sha256Hex(`${user.id}:${code}`);
   const now = Date.now();
@@ -809,7 +874,12 @@ export async function handleResetEmail(request, env, origin) {
   const ipHash = await hashClientIp(request, env);
   const rl = await checkRateLimit(env.DB, `rse:${ipHash}`, 10, 3600);
   if (!rl.allowed) {
-    return jsonResponse({ error: 'Trop de tentatives. Patientez avant de réessayer.' }, 429, origin);
+    return jsonResponse(
+      { error: 'Trop de tentatives. Patientez avant de réessayer.' },
+      429,
+      origin,
+      { 'Retry-After': rl.retryAfterSec }
+    );
   }
 
   const body = await readJsonBounded(request, 8192);
@@ -840,15 +910,40 @@ export async function handleResetEmail(request, env, origin) {
         .first()
     : null;
 
+  const genericInvalidMsg = 'Code invalide ou expiré. Demandez un nouveau code.';
   if (!user || !row || row.used_at || row.expires_at < now || row.attempts >= 5) {
     await dummyPasswordWork();
-    return jsonResponse({ error: 'Code invalide ou expiré. Demandez un nouveau code.' }, 400, origin);
+    return jsonResponse({ error: genericInvalidMsg }, 400, origin);
+  }
+
+  // Incrément atomique anti-TOCTOU (garantit strictement <= 5 tentatives même en requêtes concurrentes)
+  const attRes = await env.DB
+    .prepare(
+      'UPDATE password_reset_codes SET attempts = attempts + 1 ' +
+      'WHERE id = ? AND used_at IS NULL AND expires_at >= ? AND attempts < 5'
+    )
+    .bind(row.id, now)
+    .run();
+  if (!attRes?.meta?.changes) {
+    await dummyPasswordWork();
+    return jsonResponse({ error: genericInvalidMsg }, 400, origin);
   }
 
   const expectedHash = await sha256Hex(`${user.id}:${code}`);
   if (!timingSafeEqual(expectedHash, row.code_hash)) {
-    await env.DB.prepare('UPDATE password_reset_codes SET attempts = attempts + 1 WHERE id = ?').bind(row.id).run();
-    return jsonResponse({ error: 'Code incorrect.' }, 400, origin);
+    // Délai et message unifiés anti-énumération (empêche de distinguer compte existant avec code actif)
+    await dummyPasswordWork();
+    return jsonResponse({ error: genericInvalidMsg }, 400, origin);
+  }
+
+  // Consommation atomique unique du code avant modification du mot de passe
+  const useRes = await env.DB
+    .prepare('UPDATE password_reset_codes SET used_at = ? WHERE id = ? AND used_at IS NULL')
+    .bind(now, row.id)
+    .run();
+  if (!useRes?.meta?.changes) {
+    await dummyPasswordWork();
+    return jsonResponse({ error: genericInvalidMsg }, 400, origin);
   }
 
   const { salt, hash } = await hashPassword(newPassword);
@@ -856,9 +951,6 @@ export async function handleResetEmail(request, env, origin) {
   const nextRecoveryHash = await sha256Hex(normalizeRecoveryKey(nextRecoveryKey));
 
   await env.DB.batch([
-    env.DB
-      .prepare('UPDATE password_reset_codes SET used_at = ? WHERE id = ?')
-      .bind(now, row.id),
     env.DB
       .prepare('UPDATE users SET password_hash = ?, password_salt = ?, recovery_key_hash = ?, failed_login_count = 0, locked_until = 0, updated_at = ? WHERE id = ?')
       .bind(hash, salt, nextRecoveryHash, now, user.id),

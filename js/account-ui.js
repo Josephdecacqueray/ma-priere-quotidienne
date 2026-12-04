@@ -667,31 +667,77 @@ async function renderSignedInView(body, authState) {
       return;
     }
     syncNowBtn.disabled = true;
-    await hostCallbacks.onSynced({ force: true });
-    syncNowBtn.disabled = false;
-    hostCallbacks.showToast('Carnet synchronisé ✓');
+    let res = null;
+    try {
+      res = await hostCallbacks.onSynced({ force: true });
+    } catch {
+      res = { ok: false };
+    } finally {
+      syncNowBtn.disabled = false;
+    }
+    if (res?.ok) {
+      hostCallbacks.showToast('Carnet synchronisé ✓');
+    } else if (res?.quotaExceeded) {
+      hostCallbacks.showToast('Plafond 2 Mo de texte atteint. Utilisez Google Drive pour vos PDF.');
+    } else if (res?.rateLimited) {
+      hostCallbacks.showToast('Trop de synchronisations rapprochées. Réessayez dans un instant.');
+    } else if (res?.offline) {
+      hostCallbacks.showToast('Hors connexion : vos modifications partiront dès le retour d’Internet.');
+    } else {
+      hostCallbacks.showToast('Synchronisation impossible pour le moment. Vos données locales restent sauves.');
+    }
     await renderAccountSheet();
   });
 
   const performCleanSignOut = async ({ switchAccount = false } = {}) => {
     const online = navigator.onLine;
+    let unsyncedMediaCount = 0;
+    try {
+      const stats = await getLocalStorageStats();
+      unsyncedMediaCount = Math.max(0, (stats.mediaCount || 0) - (stats.driveSyncedCount || 0));
+    } catch {
+      unsyncedMediaCount = 0;
+    }
+
+    const mediaWarning = unsyncedMediaCount > 0
+      ? `\n\nAttention : ${unsyncedMediaCount} document${unsyncedMediaCount > 1 ? 's' : ''} (PDF/photo) n’est pas encore sauvegardé sur Google Drive. Effacer l’appareil les supprimerait définitivement.`
+      : '';
+
     const ok = await uiConfirm({
       title: switchAccount ? 'Changer de compte ?' : 'Se déconnecter ?',
       message: online
-        ? 'Vos données sont synchronisées dans votre compte en ligne et resteront intactes. L’appareil sera préparé pour une nouvelle connexion sans mélanger les carnets.'
+        ? `Vos textes sont synchronisés dans votre compte en ligne et resteront intacts.${mediaWarning}`
         : 'Vous êtes actuellement hors connexion. La déconnexion fermera votre session sur cet appareil tout en conservant vos prières locales jusqu’à la prochaine connexion.',
       confirmLabel: switchAccount ? 'Changer de compte' : 'Se déconnecter',
-      danger: !switchAccount
+      danger: !switchAccount || unsyncedMediaCount > 0
     });
     if (!ok) return;
 
+    let syncOk = false;
     if (online) {
       try {
-        await hostCallbacks.onSynced({ force: true });
+        const syncRes = await hostCallbacks.onSynced({ force: true });
+        syncOk = Boolean(syncRes?.ok);
       } catch {
-        // On continue la déconnexion proprement même si le réseau échoue
+        syncOk = false;
       }
     }
+
+    let shouldClearLocal = online && syncOk && unsyncedMediaCount === 0;
+    if (online && (!syncOk || unsyncedMediaCount > 0)) {
+      const reason = !syncOk
+        ? 'La synchronisation finale avec le serveur a échoué : des modifications récentes ne sont peut-être pas encore enregistrées en ligne.'
+        : `${unsyncedMediaCount} PDF ou photo${unsyncedMediaCount > 1 ? 's' : ''} se trouve${unsyncedMediaCount > 1 ? 'nt' : ''} uniquement sur cet appareil (non envoyé${unsyncedMediaCount > 1 ? 's' : ''} sur Google Drive).`;
+      const wipeAnyway = await uiConfirm({
+        title: 'Effacer quand même les données locales ?',
+        message: `${reason}\n\nSouhaitez-vous tout de même vider le carnet sur cet appareil ? Choisissez « Annuler » pour vous déconnecter tout en conservant vos fichiers en sécurité sur l’appareil.`,
+        confirmLabel: 'Vider cet appareil',
+        cancelLabel: 'Conserver sur l’appareil',
+        danger: true
+      });
+      shouldClearLocal = Boolean(wipeAnyway);
+    }
+
     let pushEndpoint = '';
     try {
       const sub = await getPushSubscription();
@@ -703,13 +749,15 @@ async function renderSignedInView(body, authState) {
     disconnectGoogleDrive();
     pendingRecoveryKey = '';
     activeMode = 'login';
-    await logoutAccount({ clearLocal: online, pushEndpoint });
+    await logoutAccount({ clearLocal: shouldClearLocal, pushEndpoint });
     hostCallbacks.onStatusChange('local');
     if (hostCallbacks.onLoggedOut) {
       await hostCallbacks.onLoggedOut();
     }
     hostCallbacks.showToast(
-      switchAccount ? 'Prêt pour la connexion à un autre compte' : 'Déconnecté proprement'
+      shouldClearLocal
+        ? (switchAccount ? 'Prêt pour la connexion à un autre compte' : 'Déconnecté proprement')
+        : 'Déconnecté (données locales conservées sur l’appareil)'
     );
     await renderAccountSheet();
     if (switchAccount) {

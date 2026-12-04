@@ -158,7 +158,7 @@ const ALLOWED_PUSH_HOST_SUFFIXES = [
 function isValidPushEndpoint(endpoint, env = {}) {
   try {
     const u = new URL(String(endpoint || ''));
-    if (u.protocol !== 'https:' || u.username || u.password) return false;
+    if (u.protocol !== 'https:' || u.username || u.password || u.port !== '') return false;
     if (u.href.length > 2000) return false;
     const host = u.hostname.toLowerCase();
     // En développement/tests unitaires locaux uniquement, autoriser le domaine simulé *.example / *.invalid
@@ -197,20 +197,28 @@ export async function handlePushSubscribe(request, env, origin, auth) {
   }
 
   const subId = (await sha256Hex(`${auth.userId}|${sub.endpoint}`)).slice(0, 40);
-  const tzOffset = Math.max(-840, Math.min(840, Math.floor(Number(body.tzOffsetMinutes) || -60)));
+  const rawTz = Number(body.tzOffsetMinutes);
+  const tzOffset = Math.max(-840, Math.min(840, Math.floor(Number.isFinite(rawTz) ? rawTz : -60)));
   const timezone = sanitizeString(body.timezone || 'Europe/Paris', 64);
   const now = Date.now();
 
-  await env.DB
-    .prepare(
-      'INSERT INTO push_subscriptions (id, user_id, endpoint, p256dh, auth, timezone, tz_offset_minutes, created_at, updated_at) ' +
-      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ' +
-      'ON CONFLICT(endpoint) DO UPDATE SET ' +
-      'user_id=excluded.user_id, p256dh=excluded.p256dh, auth=excluded.auth, timezone=excluded.timezone, ' +
-      'tz_offset_minutes=excluded.tz_offset_minutes, updated_at=excluded.updated_at'
-    )
-    .bind(subId, auth.userId, sub.endpoint, sub.keys.p256dh, sub.keys.auth, timezone, tzOffset, now, now)
-    .run();
+  // Supprimer toute entrée préexistante pour cet endpoint (évite toute désync id/user_id lors d'un changement de compte)
+  // puis plafonner à 10 abonnements actifs max par utilisateur (anti-DoS Cron global)
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM push_subscriptions WHERE endpoint = ?').bind(sub.endpoint),
+    env.DB
+      .prepare(
+        'INSERT INTO push_subscriptions (id, user_id, endpoint, p256dh, auth, timezone, tz_offset_minutes, created_at, updated_at) ' +
+        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      )
+      .bind(subId, auth.userId, sub.endpoint, sub.keys.p256dh, sub.keys.auth, timezone, tzOffset, now, now),
+    env.DB
+      .prepare(
+        'DELETE FROM push_subscriptions WHERE user_id = ? AND id NOT IN (' +
+        'SELECT id FROM push_subscriptions WHERE user_id = ? ORDER BY updated_at DESC LIMIT 10)'
+      )
+      .bind(auth.userId, auth.userId)
+  ]);
 
   return jsonResponse({ ok: true, id: subId }, 200, origin);
 }
@@ -375,9 +383,12 @@ export async function runDueRemindersCron(env, { nowUtc = Date.now(), fetchImpl 
     if (completed.includes(dayIdx)) continue;
 
     const [hh, mm] = String(row.reminder_time || '08:00').split(':');
-    const remMinutes = (Number(hh) || 8) * 60 + (Number(mm) || 0);
-    // Fenêtre généreuse de 45 min pour absorber sans perte tout débordement de lot > 40 sur le Cron suivant (5 min)
-    if (localMinutes < remMinutes || localMinutes >= remMinutes + 45) continue;
+    const hhNum = /^\d{1,2}$/.test(hh || '') ? Math.max(0, Math.min(23, Number(hh))) : 8;
+    const mmNum = /^\d{1,2}$/.test(mm || '') ? Math.max(0, Math.min(59, Number(mm))) : 0;
+    const remMinutes = hhNum * 60 + mmNum;
+    // Fenêtre généreuse de 45 min (y compris passage de minuit 23:30–00:15)
+    const diffMin = (localMinutes - remMinutes + 1440) % 1440;
+    if (diffMin < 0 || diffMin >= 45) continue;
 
     due.push({ ...row, localDate, dayIdx, totalDays });
   }
@@ -400,7 +411,26 @@ export async function runDueRemindersCron(env, { nowUtc = Date.now(), fetchImpl 
   }
 
   const pending = due.filter((d) => !sentKeys.has(`${d.sub_id}|${d.novena_id}|${d.localDate}`));
-  const batchToSend = pending.slice(0, maxBatch);
+  // Équité multi-utilisateurs (round-robin par user_id, max 4 envois par compte par tick Cron)
+  const byUser = new Map();
+  for (const item of pending) {
+    if (!byUser.has(item.user_id)) byUser.set(item.user_id, []);
+    if (byUser.get(item.user_id).length < 4) byUser.get(item.user_id).push(item);
+  }
+  const fairOrder = [];
+  let round = 0;
+  let addedInRound = true;
+  while (fairOrder.length < maxBatch && addedInRound) {
+    addedInRound = false;
+    for (const list of byUser.values()) {
+      if (round < list.length && fairOrder.length < maxBatch) {
+        fairOrder.push(list[round]);
+        addedInRound = true;
+      }
+    }
+    round += 1;
+  }
+  const batchToSend = fairOrder;
   const remainingDue = Math.max(0, pending.length - batchToSend.length);
 
   const appUrl = env.APP_URL || 'https://josephdecacqueray.github.io/ma-priere-quotidienne/';
@@ -440,7 +470,8 @@ export async function runDueRemindersCron(env, { nowUtc = Date.now(), fetchImpl 
             .prepare('UPDATE push_subscriptions SET last_notified_key = ?, updated_at = ? WHERE id = ?')
             .bind(notifKey, nowUtc, item.sub_id)
         );
-      } else if (res.status === 404 || res.status === 410) {
+      } else if (res.status === 404 || res.status === 410 || res.status === 400 || res.status === 401 || res.status === 403 || res.status === 405) {
+        // Endpoint définitivement invalide / révoqué / malveillant : suppression immédiate pour protéger le budget Cron
         removed += 1;
         dbWrites.push(env.DB.prepare('DELETE FROM push_subscriptions WHERE id = ?').bind(item.sub_id));
       }

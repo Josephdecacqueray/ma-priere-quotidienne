@@ -87,19 +87,15 @@ export function generateNovenaIcs(novena, prayerTitle = '', appUrl = '') {
     : new Date().toISOString().slice(0, 10).replace(/-/g, '');
 
   const [hhStr, mmStr] = String(novena?.reminder?.time || '08:00').split(':');
-  const hhNum = Math.max(0, Math.min(23, Number(hhStr) || 8));
-  const mmNum = Math.max(0, Math.min(59, Number(mmStr) || 0));
+  const hhParsed = /^\d{1,2}$/.test(String(hhStr ?? '').trim()) ? Number(hhStr) : 8;
+  const mmParsed = /^\d{1,2}$/.test(String(mmStr ?? '').trim()) ? Number(mmStr) : 0;
+  const hhNum = Math.max(0, Math.min(23, hhParsed));
+  const mmNum = Math.max(0, Math.min(59, mmParsed));
   const hh = pad2(hhNum);
   const mm = pad2(mmNum);
 
-  const startMinutes = hhNum * 60 + mmNum;
-  const endMinutes = Math.min(23 * 60 + 55, startMinutes + 10);
-  const endHh = pad2(Math.floor(endMinutes / 60));
-  const endMm = pad2(endMinutes % 60);
-
   const totalDays = Math.max(1, Math.min(365, Number(novena?.totalDays) || 9));
   const dtStart = `${startDate}T${hh}${mm}00`;
-  const dtEnd = `${startDate}T${endHh}${endMm}00`;
   const dtStamp = formatUtcStamp(new Date());
   const safeId = sanitizeIcsToken(novena?.id, 'novena');
   const uid = `${safeId}-${startDate}@ma-priere-quotidienne`;
@@ -122,7 +118,7 @@ export function generateNovenaIcs(novena, prayerTitle = '', appUrl = '') {
     `UID:${uid}`,
     `DTSTAMP:${dtStamp}`,
     `DTSTART:${dtStart}`,
-    `DTEND:${dtEnd}`,
+    'DURATION:PT10M',
     `RRULE:FREQ=DAILY;COUNT=${totalDays}`,
     `SUMMARY:${escapeIcsText(summary)}`,
     `DESCRIPTION:${escapeIcsText(description)}`,

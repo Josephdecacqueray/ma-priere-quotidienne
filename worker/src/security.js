@@ -220,7 +220,18 @@ export async function verifyTurnstile(token, ip, env, fetchImpl = fetch) {
     });
     if (!resp.ok) return false;
     const data = await resp.json();
-    return Boolean(data?.success);
+    if (!data?.success) return false;
+    if (env.ENVIRONMENT !== 'development' && data.hostname) {
+      const host = String(data.hostname).toLowerCase();
+      const allowedHosts = new Set(['ma-priere-quotidienne.pages.dev', 'josephdecacqueray.github.io']);
+      for (const raw of String(env.APP_ORIGIN || '').split(',')) {
+        try { allowedHosts.add(new URL(raw.trim()).hostname.toLowerCase()); } catch {}
+      }
+      if (!allowedHosts.has(host) && !host.endsWith('.ma-priere-quotidienne.pages.dev')) {
+        return false;
+      }
+    }
+    return true;
   } catch {
     return false;
   }

@@ -12,6 +12,7 @@ const LAST_READING_KEY = 'mpq_last_reading_v1';
 let indexCache = null;
 const bookCache = new Map();
 let initialized = false;
+let renderSeq = 0;
 let hostCallbacks = {
   onExit: () => {},
   onSaveToCarnet: async () => {},
@@ -89,14 +90,33 @@ async function downloadAllImitationOffline(statusEl, btn) {
   btn.disabled = true;
   const urls = [INDEX_URL, './data/imitation/book-1.json', './data/imitation/book-2.json', './data/imitation/book-3.json', './data/imitation/book-4.json'];
   let done = 0;
-  for (const u of urls) {
-    try { await fetch(u); } catch {}
-    done += 1;
-    if (statusEl) statusEl.textContent = `Téléchargement hors ligne : ${done} / ${urls.length}…`;
+  let okCount = 0;
+  let failCount = 0;
+  try {
+    for (const u of urls) {
+      try {
+        const resp = await fetch(u);
+        if (resp && resp.ok) okCount += 1;
+        else failCount += 1;
+      } catch {
+        failCount += 1;
+      }
+      done += 1;
+      if (statusEl) statusEl.textContent = `Téléchargement hors ligne : ${done} / ${urls.length}…`;
+    }
+    if (failCount === 0) {
+      if (statusEl) statusEl.textContent = 'L’Imitation de Jésus-Christ prête pour le mode avion ✓ (4 Livres · ~380 Ko)';
+      hostCallbacks.showToast?.('Imitation de Jésus-Christ prête hors connexion ✓');
+    } else if (okCount > 0) {
+      if (statusEl) statusEl.textContent = `Téléchargement partiel : ${okCount}/${urls.length} fichiers enregistrés.`;
+      hostCallbacks.showToast?.('Téléchargement partiel (vérifiez votre connexion).');
+    } else {
+      if (statusEl) statusEl.textContent = 'Téléchargement impossible hors connexion.';
+      hostCallbacks.showToast?.('Connexion Internet requise pour le téléchargement.');
+    }
+  } finally {
+    btn.disabled = false;
   }
-  btn.disabled = false;
-  if (statusEl) statusEl.textContent = 'L’Imitation de Jésus-Christ prête pour le mode avion ✓ (4 Livres · ~380 Ko)';
-  hostCallbacks.showToast?.('Imitation de Jésus-Christ prête hors connexion ✓');
 }
 
 function renderCatalog(container, idx) {
@@ -217,18 +237,20 @@ function renderChaptersList(wrap, idx) {
   wrap.appendChild(grid);
 }
 
-async function renderChapterReader(container, idx) {
+async function renderChapterReader(container, idx, seq) {
   container.replaceChildren(el('p', 'empty-sub', 'Ouverture du chapitre…'));
   let bookData;
   try {
     bookData = await loadBook(state.bookNum);
   } catch (err) {
+    if (seq !== renderSeq) return;
     const box = el('div', 'info-card');
     box.appendChild(el('strong', '', 'Livre indisponible hors connexion'));
     box.appendChild(el('p', 'field-help', err?.message || 'Téléchargez les 4 Livres depuis le sommaire pour le mode avion.'));
     container.replaceChildren(box);
     return;
   }
+  if (seq !== renderSeq) return;
 
   const chaps = bookData.chapters || [];
   let cIdx = chaps.findIndex((c) => c.n === state.chapterNum);
@@ -320,20 +342,24 @@ async function renderChapterReader(container, idx) {
 
   frag.appendChild(sheet);
   container.replaceChildren(frag);
-  container.scrollTop = 0;
+  window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
 async function renderImitation() {
   const container = $('imitation-content');
   if (!container) return;
+  const seq = ++renderSeq;
   try {
     const idx = await loadIndex();
+    if (seq !== renderSeq) return;
     if (state.screen === 'reader') {
-      await renderChapterReader(container, idx);
+      await renderChapterReader(container, idx, seq);
     } else {
       renderCatalog(container, idx);
+      window.scrollTo({ top: 0, behavior: 'instant' });
     }
   } catch (err) {
+    if (seq !== renderSeq) return;
     const box = el('div', 'info-card');
     box.appendChild(el('strong', '', 'L’Imitation de Jésus-Christ indisponible'));
     box.appendChild(el('p', 'field-help', err?.message || 'Erreur de chargement.'));

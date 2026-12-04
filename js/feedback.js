@@ -264,12 +264,14 @@ function bindOnce() {
       }
 
       try {
-        const doFetch = signedIn ? authFetch : fetch;
-        const resp = await doFetch(`${base}/api/feedback`, {
+        const reqOpts = {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
-        });
+        };
+        const resp = signedIn
+          ? await authFetch('/api/feedback', reqOpts)
+          : await fetch(`${base}/api/feedback`, reqOpts);
         const data = await resp.json().catch(() => ({}));
 
         if (!resp.ok) {

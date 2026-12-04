@@ -367,18 +367,37 @@ export async function renderPdfIntoContainer(
   }
 }
 
-export function openPdfNatively(pdfBlob, fileName = 'priere.pdf') {
-  const safeFileName =
-    String(fileName || 'priere.pdf')
+const SAFE_OPEN_MIMES = new Map([
+  ['application/pdf', '.pdf'],
+  ['image/jpeg', '.jpg'],
+  ['image/png', '.png'],
+  ['image/webp', '.webp'],
+  ['image/gif', '.gif']
+]);
+
+export function openPdfNatively(blob, fileName = 'priere.pdf') {
+  if (!blob) return;
+  const rawMime = String(blob.type || '').trim().toLowerCase();
+  const safeMime = SAFE_OPEN_MIMES.has(rawMime) ? rawMime : 'application/octet-stream';
+  const expectedExt = SAFE_OPEN_MIMES.get(safeMime) || '';
+  const safeBlob = new Blob([blob], { type: safeMime });
+  const baseName =
+    String(fileName || `priere${expectedExt || '.bin'}`)
       .replace(/[\u0000-\u001F\u007F/\\:*?"<>|]+/g, '_')
       .trim()
-      .slice(0, 120) || 'priere.pdf';
-  const url = URL.createObjectURL(pdfBlob);
-  const win = window.open(url, '_blank', 'noopener,noreferrer');
+      .slice(0, 120) || `priere${expectedExt || '.bin'}`;
+  const hasKnownExt = /\.(pdf|jpe?g|png|webp|gif)$/i.test(baseName);
+  const downloadName = hasKnownExt || !expectedExt ? baseName : `${baseName}${expectedExt}`;
+
+  const url = URL.createObjectURL(safeBlob);
+  // N'ouvre dans un onglet natif que les types strictement autorisés (jamais HTML/SVG/JS)
+  const win = safeMime !== 'application/octet-stream'
+    ? window.open(url, '_blank', 'noopener,noreferrer')
+    : null;
   if (!win) {
     const a = document.createElement('a');
     a.href = url;
-    a.download = safeFileName.toLowerCase().endsWith('.pdf') ? safeFileName : `${safeFileName}.pdf`;
+    a.download = downloadName;
     document.body.appendChild(a);
     a.click();
     a.remove();

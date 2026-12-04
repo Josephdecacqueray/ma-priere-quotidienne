@@ -40,6 +40,7 @@ let ordCache = null;
 let psalterCache = null;
 const properCache = new Map();
 let initialized = false;
+let renderSeq = 0;
 let hostCallbacks = { onExit: () => {}, showToast: () => {} };
 
 let state = {
@@ -185,9 +186,17 @@ function pickPair(primary, fallback) {
   return fallback || { fr: '', la: '' };
 }
 
+function formatLiturgicalLabel(s) {
+  return String(s || '')
+    .replace(/\bEvêque/g, 'Évêque')
+    .replace(/\b([Ll])[’']Eglise\b/g, '$1’Église')
+    .replace(/\b1ère\b/g, '1re');
+}
+
 async function renderBreviary() {
   const container = $('breviary-content');
   if (!container) return;
+  const seq = ++renderSeq;
   const rite = getLiturgicalRite();
   const isOrdinary = rite === 'ordinary';
   const activeHours = isOrdinary ? HOURS_ORDINARY : HOURS_1962;
@@ -202,10 +211,12 @@ async function renderBreviary() {
       getMissalYearCalendar(year),
       isOrdinary ? getOrdinaryYearCalendar(year) : Promise.resolve({})
     ]);
+    if (seq !== renderSeq) return;
     const calEntry1962 = cal1962?.[state.dateIso] || null;
     const calEntryOrd = isOrdinary ? (calOrd?.[state.dateIso] || null) : null;
     const calEntry = isOrdinary ? (calEntryOrd || calEntry1962) : calEntry1962;
     const proper = !isOrdinary ? await loadProperBySlug(calEntry1962?.m?.[0]?.p || '') : null;
+    if (seq !== renderSeq) return;
     const dow = parseIso(state.dateIso).getDay(); // 0=Dimanche .. 6=Samedi
     const daySched = ord.days[String(dow)] || ord.days['0'];
 
@@ -279,9 +290,9 @@ async function renderBreviary() {
       ? `Liturgie des Heures (Forme ordinaire)${calEntryOrd?.w ? ` · Semaine ${calEntryOrd.w} du Psautier` : ''}`
       : 'Breviarium Romanum 1962';
     headSheet.appendChild(el('span', 'module-kicker', `${formatFrDate(state.dateIso)} · ${kickerSuffix}`));
-    headSheet.appendChild(el('h1', 'prayer-cover-title', `${hourObj.label} — ${proper?.titleFr || calEntry?.t || 'Office férial'}`));
+    headSheet.appendChild(el('h1', 'prayer-cover-title', `${hourObj.label} — ${formatLiturgicalLabel(proper?.titleFr || calEntry?.t || 'Office férial')}`));
     if (isOrdinary && calEntryOrd?.d && calEntryOrd.d !== calEntryOrd.t) {
-      headSheet.appendChild(el('p', 'missal-latin-title', calEntryOrd.d));
+      headSheet.appendChild(el('p', 'missal-latin-title', formatLiturgicalLabel(calEntryOrd.d)));
     } else if (!isOrdinary && (proper?.titleLa || calEntry?.tl)) {
       headSheet.appendChild(el('p', 'missal-latin-title', proper?.titleLa || calEntry?.tl));
     }

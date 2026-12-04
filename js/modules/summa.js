@@ -12,6 +12,7 @@ const LAST_READING_KEY = 'mpq_last_reading_v1';
 let indexCache = null;
 const questionCache = new Map();
 let initialized = false;
+let renderSeq = 0;
 let hostCallbacks = {
   onExit: () => {},
   showToast: () => {}
@@ -72,12 +73,15 @@ function saveLastSummaReading(qMeta) {
 }
 
 function normalizePartToken(raw) {
-  const s = norm(raw).replace(/[\s._-]+/g, '');
-  if (!s) return '';
-  if (s === 'ia' || s === '1a' || s === 'prima' || s === 'primapars') return 'Ia';
+  const rawNorm = norm(raw).replace(/\s+/g, '');
+  if (!rawNorm) return '';
+  if (rawNorm === 'i-ii' || rawNorm === 'ia-iiae' || rawNorm === '1-2' || rawNorm === '1a-2ae') return 'Ia-IIae';
+  if (rawNorm === 'ii-ii' || rawNorm === 'iia-iiae' || rawNorm === '2-2' || rawNorm === '2a-2ae') return 'IIa-IIae';
+  const s = rawNorm.replace(/[._-]+/g, '');
+  if (s === 'i' || s === 'ia' || s === '1a' || s === 'prima' || s === 'primapars') return 'Ia';
   if (s === 'iaiiae' || s === '1a2ae' || s === 'primasecundae') return 'Ia-IIae';
   if (s === 'iiaiiae' || s === '2a2ae' || s === 'secundasecundae') return 'IIa-IIae';
-  if (s === 'iiia' || s === '3a' || s === 'tertia' || s === 'tertiapars') return 'IIIa';
+  if (s === 'iii' || s === 'iiia' || s === '3a' || s === 'tertia' || s === 'tertiapars') return 'IIIa';
   if (s.startsWith('sup')) return 'Suppl';
   return '';
 }
@@ -86,8 +90,8 @@ function parseSummaReference(raw, questions) {
   const trimmed = String(raw || '').trim();
   if (!trimmed || !questions?.length) return null;
 
-  // Ex: "IIa-IIae q. 83", "2a2ae q 83", "Ia q. 2", "Suppl. q. 1", "q. 83"
-  const mFull = trimmed.match(/^(ia[\s-]*iiae|iia[\s-]*iiae|1a[\s-]*2ae|2a[\s-]*2ae|iiia|3a|ia|1a|suppl?(?:ement)?\.?)\s*[,]?\s*(?:q\.?|quest(?:ion)?\.?)?\s*(\d+)/i);
+  // Ex: "IIa-IIae q. 83", "II-II q. 82", "I-II q. 1", "2a2ae q 83", "Ia q. 2", "Suppl. q. 1", "q. 83"
+  const mFull = trimmed.match(/^(iia[\s-]*iiae|ia[\s-]*iiae|2a[\s-]*2ae|1a[\s-]*2ae|ii[\s-]+ii|i[\s-]+ii|2[\s-]+2|1[\s-]+2|iiia|iii|3a|ia|1a|i|suppl?(?:ement)?\.?)\s*[,]?\s*(?:q\.?|quest(?:ion)?\.?)?\s*(\d+)/i);
   if (mFull) {
     const part = normalizePartToken(mFull[1]);
     const qNum = Number(mFull[2]);
@@ -118,26 +122,41 @@ async function downloadPartOffline(questions, partLabel, statusEl, btn) {
   if (!questions?.length) return;
   btn.disabled = true;
   let done = 0;
+  let okCount = 0;
+  let failCount = 0;
   const urls = [INDEX_URL, ...questions.map((q) => `./data/summa/q/${encodeURIComponent(q.id)}.json`)];
   const total = urls.length;
-  for (let i = 0; i < urls.length; i += 6) {
-    const batch = urls.slice(i, i + 6);
-    await Promise.all(
-      batch.map(async (u) => {
-        try {
-          await fetch(u);
-        } catch {
-          // Hors ligne
-        } finally {
-          done += 1;
-        }
-      })
-    );
-    if (statusEl) statusEl.textContent = `Téléchargement ${partLabel} : ${done} / ${total} questions…`;
+  try {
+    for (let i = 0; i < urls.length; i += 6) {
+      const batch = urls.slice(i, i + 6);
+      await Promise.all(
+        batch.map(async (u) => {
+          try {
+            const resp = await fetch(u);
+            if (resp && resp.ok) okCount += 1;
+            else failCount += 1;
+          } catch {
+            failCount += 1;
+          } finally {
+            done += 1;
+          }
+        })
+      );
+      if (statusEl) statusEl.textContent = `Téléchargement ${partLabel} : ${done} / ${total} questions…`;
+    }
+    if (failCount === 0) {
+      if (statusEl) statusEl.textContent = `${partLabel} prête pour le mode avion ✓ (${questions.length} questions)`;
+      hostCallbacks.showToast?.(`Somme (${partLabel}) prête hors connexion ✓`);
+    } else if (okCount > 0) {
+      if (statusEl) statusEl.textContent = `Téléchargement partiel : ${okCount}/${total} fichiers enregistrés (${failCount} indisponibles).`;
+      hostCallbacks.showToast?.('Téléchargement partiel (vérifiez votre connexion).');
+    } else {
+      if (statusEl) statusEl.textContent = 'Téléchargement impossible hors connexion.';
+      hostCallbacks.showToast?.('Connexion Internet requise pour le téléchargement.');
+    }
+  } finally {
+    btn.disabled = false;
   }
-  btn.disabled = false;
-  if (statusEl) statusEl.textContent = `${partLabel} prête pour le mode avion ✓ (${questions.length} questions)`;
-  hostCallbacks.showToast?.(`Somme (${partLabel}) prête hors connexion ✓`);
 }
 
 function classifySummaParagraph(text) {
@@ -271,7 +290,7 @@ function renderQuestionsList(wrap, idx) {
   }
 }
 
-async function renderQuestionReader(container, idx) {
+async function renderQuestionReader(container, idx, seq) {
   const qList = idx.questions || [];
   const qIdx = qList.findIndex((x) => x.id === state.questionId);
   const qMeta = qIdx >= 0 ? qList[qIdx] : qList[0];
@@ -285,6 +304,7 @@ async function renderQuestionReader(container, idx) {
   try {
     qData = await loadQuestion(qMeta.id);
   } catch (err) {
+    if (seq !== renderSeq) return;
     const errBox = el('div', 'info-card');
     errBox.appendChild(el('strong', '', 'Question indisponible hors connexion'));
     errBox.appendChild(el('p', 'field-help', err?.message || 'Connectez-vous une fois ou utilisez le mode avion sur cette partie.'));
@@ -298,6 +318,7 @@ async function renderQuestionReader(container, idx) {
     container.replaceChildren(errBox);
     return;
   }
+  if (seq !== renderSeq) return;
 
   const frag = document.createDocumentFragment();
 
@@ -413,21 +434,25 @@ async function renderQuestionReader(container, idx) {
 
   frag.appendChild(sheet);
   container.replaceChildren(frag);
-  container.scrollTop = 0;
+  window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
 async function renderSumma() {
   const container = $('summa-content');
   if (!container) return;
+  const seq = ++renderSeq;
   try {
     const idx = await loadIndex();
+    if (seq !== renderSeq) return;
     if (state.screen === 'reader' && state.questionId) {
-      await renderQuestionReader(container, idx);
+      await renderQuestionReader(container, idx, seq);
     } else {
       state.screen = 'catalog';
       renderCatalog(container, idx);
+      window.scrollTo({ top: 0, behavior: 'instant' });
     }
   } catch (err) {
+    if (seq !== renderSeq) return;
     const box = el('div', 'info-card');
     box.appendChild(el('strong', '', 'Somme théologique indisponible'));
     box.appendChild(el('p', 'field-help', err?.message || 'Erreur de chargement.'));
@@ -460,23 +485,29 @@ export async function openSumma(opts = {}) {
   };
   bindOnce();
 
-  const idx = await loadIndex();
-  if (opts.initialQuestionId) {
-    const found = (idx.questions || []).find((q) => q.id === opts.initialQuestionId);
-    if (found) {
-      state.partFilter = found.part;
-      state.questionId = found.id;
-      state.screen = 'reader';
-    }
-  } else if (opts.initialRef) {
-    const found = parseSummaReference(opts.initialRef, idx.questions);
-    if (found) {
-      state.partFilter = found.part;
-      state.questionId = found.id;
-      state.screen = 'reader';
-    } else {
-      state.searchQuery = String(opts.initialRef);
-      state.screen = 'catalog';
+  if (opts.initialQuestionId || opts.initialRef) {
+    try {
+      const idx = await loadIndex();
+      if (opts.initialQuestionId) {
+        const found = (idx.questions || []).find((q) => q.id === opts.initialQuestionId);
+        if (found) {
+          state.partFilter = found.part;
+          state.questionId = found.id;
+          state.screen = 'reader';
+        }
+      } else if (opts.initialRef) {
+        const found = parseSummaReference(opts.initialRef, idx.questions);
+        if (found) {
+          state.partFilter = found.part;
+          state.questionId = found.id;
+          state.screen = 'reader';
+        } else {
+          state.searchQuery = String(opts.initialRef);
+          state.screen = 'catalog';
+        }
+      }
+    } catch {
+      // Le message hors connexion s'affichera proprement dans renderSumma()
     }
   }
 

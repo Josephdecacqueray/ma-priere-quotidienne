@@ -263,6 +263,8 @@ button:active:not(:disabled) {
   border: none;
   box-shadow: var(--glass-btn-shadow);
   cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .status-dot {
@@ -1474,6 +1476,10 @@ body.focus-mode .prayer-scroll-area {
 }
 
 .font-size-controls button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   border: none;
   background: var(--glass-bg);
   backdrop-filter: var(--glass-blur-soft);
@@ -1485,6 +1491,7 @@ body.focus-mode .prayer-scroll-area {
   border-radius: 999px;
   box-shadow: var(--glass-btn-shadow);
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .font-size-controls .wake-lock-btn.is-active {
@@ -4512,6 +4519,8 @@ html[data-theme="dark"] .bottom-compose-btn::before {
   font-weight: 600;
   box-shadow: var(--glass-btn-shadow);
   cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .tour-icon-orb {
@@ -4681,6 +4690,8 @@ html[data-theme="dark"] .bottom-compose-btn::before {
   box-shadow: 0 0 0 0.5px rgba(46, 62, 130, 0.28);
   padding: 3px 9px;
   border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .today-chip-btn.is-resume {
@@ -5539,6 +5550,7 @@ html[data-theme="dark"] .tour-portrait-cameo {
 
 .missal-badges-row {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
@@ -5555,6 +5567,8 @@ html[data-theme="dark"] .tour-portrait-cameo {
   background: var(--glass-bg-subtle);
   box-shadow: 0 0 0 0.5px var(--hairline-color);
   color: var(--text-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .missal-color-dot {
@@ -5988,13 +6002,27 @@ html[data-theme="dark"] .home-customize-modules-btn {
 
 .module-search-row {
   display: flex;
+  align-items: center;
   gap: 8px;
   width: 100%;
   margin-bottom: 10px;
 }
 
+.module-search-row button[type="submit"] {
+  width: auto;
+  flex: 0 0 auto;
+  min-height: 40px;
+  padding: 8px 18px;
+  white-space: nowrap;
+}
+
+.module-scroll-area .info-card {
+  margin-bottom: 12px;
+}
+
 .module-search-input {
   flex: 1;
+  min-width: 0;
   min-height: 40px;
   padding: 8px 14px;
   border-radius: 12px;

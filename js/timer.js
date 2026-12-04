@@ -36,9 +36,14 @@ function unlockAudio() {
 }
 
 async function acquireTimerWakeLock() {
-  if (!('wakeLock' in navigator) || timerWakeLock) return;
+  if (!('wakeLock' in navigator) || timerWakeLock || !running) return;
   try {
-    timerWakeLock = await navigator.wakeLock.request('screen');
+    const sentinel = await navigator.wakeLock.request('screen');
+    if (!running) {
+      try { await sentinel.release(); } catch { /* ignoré */ }
+      return;
+    }
+    timerWakeLock = sentinel;
     timerWakeLock.addEventListener('release', () => {
       timerWakeLock = null;
       const st = document.getElementById('prayer-timer-status');
@@ -81,12 +86,14 @@ function formatMmSs(totalSec) {
   return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
 }
 
-function playGentleBell() {
+async function playGentleBell() {
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
     if (!audioCtx) audioCtx = new AudioCtx();
-    if (audioCtx.state === 'suspended') audioCtx.resume();
+    if (audioCtx.state === 'suspended') {
+      await audioCtx.resume();
+    }
 
     const now = audioCtx.currentTime;
     // Accord doux de clochette (fondamentale 528 Hz + harmonique 1056 Hz)
@@ -226,7 +233,8 @@ export function openPrayerTimerSheet({ showToast, onOpen, onClose } = {}) {
   };
 
   const syncButtons = () => {
-    toggleBtn.textContent = running
+    const liveToggle = document.getElementById('btn-timer-toggle') || toggleBtn;
+    liveToggle.textContent = running
       ? 'Pause'
       : (remainingSec > 0 && remainingSec < selectedMinutes * 60 ? 'Reprendre' : 'Démarrer');
   };

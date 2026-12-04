@@ -12,6 +12,7 @@ const LAST_READING_KEY = 'mpq_last_reading_v1';
 let indexCache = null;
 const sectionCache = new Map();
 let initialized = false;
+let renderSeq = 0;
 let hostCallbacks = {
   onExit: () => {},
   showToast: () => {}
@@ -96,26 +97,41 @@ async function downloadAllCecOffline(sections, statusEl, btn) {
   if (!sections?.length) return;
   btn.disabled = true;
   let done = 0;
+  let okCount = 0;
+  let failCount = 0;
   const urls = [INDEX_URL, ...sections.map((s) => `./data/cec/sections/${encodeURIComponent(s.id)}.json`)];
   const total = urls.length;
-  for (let i = 0; i < urls.length; i += 5) {
-    const batch = urls.slice(i, i + 5);
-    await Promise.all(
-      batch.map(async (u) => {
-        try {
-          await fetch(u);
-        } catch {
-          // Hors ligne
-        } finally {
-          done += 1;
-        }
-      })
-    );
-    if (statusEl) statusEl.textContent = `Téléchargement hors ligne : ${done} / ${total} sections…`;
+  try {
+    for (let i = 0; i < urls.length; i += 5) {
+      const batch = urls.slice(i, i + 5);
+      await Promise.all(
+        batch.map(async (u) => {
+          try {
+            const resp = await fetch(u);
+            if (resp && resp.ok) okCount += 1;
+            else failCount += 1;
+          } catch {
+            failCount += 1;
+          } finally {
+            done += 1;
+          }
+        })
+      );
+      if (statusEl) statusEl.textContent = `Téléchargement hors ligne : ${done} / ${total} sections…`;
+    }
+    if (failCount === 0) {
+      if (statusEl) statusEl.textContent = `Catéchisme complet prêt pour le mode avion ✓ (${sections.length} sections · ~1,5 Mo)`;
+      hostCallbacks.showToast?.('Catéchisme complet prêt pour le mode avion ✓');
+    } else if (okCount > 0) {
+      if (statusEl) statusEl.textContent = `Téléchargement partiel : ${okCount}/${total} fichiers enregistrés (${failCount} indisponibles).`;
+      hostCallbacks.showToast?.('Téléchargement partiel (vérifiez votre connexion).');
+    } else {
+      if (statusEl) statusEl.textContent = 'Téléchargement impossible hors connexion.';
+      hostCallbacks.showToast?.('Connexion Internet requise pour le téléchargement.');
+    }
+  } finally {
+    btn.disabled = false;
   }
-  btn.disabled = false;
-  if (statusEl) statusEl.textContent = `Catéchisme complet prêt pour le mode avion ✓ (${sections.length} sections · ~1,5 Mo)`;
-  hostCallbacks.showToast?.('Catéchisme complet prêt pour le mode avion ✓');
 }
 
 function renderCatalog(container, idx) {
@@ -141,6 +157,7 @@ function renderCatalog(container, idx) {
   });
   searchForm.addEventListener('submit', (e) => {
     e.preventDefault();
+    input.blur();
     const paraNum = parseParaNumber(input.value);
     if (paraNum > 0) {
       const sec = findSectionForPara(paraNum, idx.sections);
@@ -239,7 +256,7 @@ function renderSectionsList(wrap, idx) {
   wrap.appendChild(grid);
 }
 
-async function renderSectionReader(container, idx) {
+async function renderSectionReader(container, idx, seq) {
   const sections = idx.sections || [];
   const sIdx = sections.findIndex((s) => s.id === state.sectionId);
   const secMeta = sIdx >= 0 ? sections[sIdx] : sections[0];
@@ -253,6 +270,7 @@ async function renderSectionReader(container, idx) {
   try {
     secData = await loadSection(secMeta.id);
   } catch (err) {
+    if (seq !== renderSeq) return;
     const errBox = el('div', 'info-card');
     errBox.appendChild(el('strong', '', 'Section indisponible hors connexion'));
     errBox.appendChild(el('p', 'field-help', err?.message || 'Téléchargez le CEC complet depuis le catalogue pour le mode avion.'));
@@ -266,6 +284,7 @@ async function renderSectionReader(container, idx) {
     container.replaceChildren(errBox);
     return;
   }
+  if (seq !== renderSeq) return;
 
   const frag = document.createDocumentFragment();
 
@@ -313,6 +332,7 @@ async function renderSectionReader(container, idx) {
   jumpBtn.type = 'submit';
   jumpForm.addEventListener('submit', (e) => {
     e.preventDefault();
+    jumpInput.blur();
     const n = parseParaNumber(jumpInput.value);
     if (!n) {
       hostCallbacks.showToast?.('Entrez un numéro entre 1 et 2865.');
@@ -386,24 +406,34 @@ async function renderSectionReader(container, idx) {
   frag.appendChild(sheet);
   container.replaceChildren(frag);
   if (highlightNode) {
-    requestAnimationFrame(() => highlightNode.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+    requestAnimationFrame(() => {
+      if (!highlightNode.isConnected) return;
+      const navH = document.querySelector('#view-catechism .ios-nav-bar')?.getBoundingClientRect().height || 68;
+      const rect = highlightNode.getBoundingClientRect();
+      const targetY = Math.max(0, window.scrollY + rect.top - navH - 18);
+      window.scrollTo({ top: targetY, behavior: 'instant' });
+    });
   } else {
-    container.scrollTop = 0;
+    window.scrollTo({ top: 0, behavior: 'instant' });
   }
 }
 
 async function renderCatechism() {
   const container = $('catechism-content');
   if (!container) return;
+  const seq = ++renderSeq;
   try {
     const idx = await loadIndex();
+    if (seq !== renderSeq) return;
     if (state.screen === 'reader' && state.sectionId) {
-      await renderSectionReader(container, idx);
+      await renderSectionReader(container, idx, seq);
     } else {
       state.screen = 'catalog';
       renderCatalog(container, idx);
+      window.scrollTo({ top: 0, behavior: 'instant' });
     }
   } catch (err) {
+    if (seq !== renderSeq) return;
     const box = el('div', 'info-card');
     box.appendChild(el('strong', '', 'Catéchisme indisponible'));
     box.appendChild(el('p', 'field-help', err?.message || 'Erreur de chargement.'));
@@ -436,14 +466,18 @@ export async function openCatechism(opts = {}) {
   };
   bindOnce();
 
-  const idx = await loadIndex();
   const targetPara = parseParaNumber(opts.initialPara);
   if (targetPara > 0) {
-    const sec = findSectionForPara(targetPara, idx.sections);
-    if (sec) {
-      state.sectionId = sec.id;
-      state.highlightPara = targetPara;
-      state.screen = 'reader';
+    try {
+      const idx = await loadIndex();
+      const sec = findSectionForPara(targetPara, idx.sections);
+      if (sec) {
+        state.sectionId = sec.id;
+        state.highlightPara = targetPara;
+        state.screen = 'reader';
+      }
+    } catch {
+      // L'écran affichera le message hors connexion propre dans renderCatechism()
     }
   }
 

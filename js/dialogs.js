@@ -5,6 +5,7 @@
    ========================================================= */
 
 let undoTimer = null;
+let activeDialogClose = null;
 
 function el(tag, className, text) {
   const n = document.createElement(tag);
@@ -21,6 +22,9 @@ export function uiConfirm({
   danger = false
 } = {}) {
   return new Promise((resolve) => {
+    if (typeof activeDialogClose === 'function') {
+      activeDialogClose();
+    }
     const existing = document.getElementById('mpq-dialog-overlay');
     if (existing) existing.remove();
 
@@ -43,11 +47,17 @@ export function uiConfirm({
     okBtn.id = 'btn-dialog-confirm';
     okBtn.type = 'button';
 
+    let settled = false;
     const finish = (val) => {
+      if (settled) return;
+      settled = true;
+      if (activeDialogClose === closeCancel) activeDialogClose = null;
       document.removeEventListener('keydown', onKey);
       overlay.remove();
       resolve(val);
     };
+    const closeCancel = () => finish(false);
+    activeDialogClose = closeCancel;
 
     const onKey = (e) => {
       if (e.key === 'Escape') {
@@ -82,6 +92,9 @@ export function uiPrompt({
   multiline = false
 } = {}) {
   return new Promise((resolve) => {
+    if (typeof activeDialogClose === 'function') {
+      activeDialogClose();
+    }
     const existing = document.getElementById('mpq-dialog-overlay');
     if (existing) existing.remove();
 
@@ -115,11 +128,17 @@ export function uiPrompt({
     okBtn.id = 'btn-dialog-confirm';
     okBtn.type = 'submit';
 
+    let settled = false;
     const finish = (val) => {
+      if (settled) return;
+      settled = true;
+      if (activeDialogClose === closeCancel) activeDialogClose = null;
       document.removeEventListener('keydown', onKey);
       overlay.remove();
       resolve(val);
     };
+    const closeCancel = () => finish(null);
+    activeDialogClose = closeCancel;
 
     const onKey = (e) => {
       if (e.key === 'Escape') {
@@ -247,20 +266,28 @@ export function bindGlobalEscapeHandler(closeSheetsFn) {
 
     const tour = document.getElementById('guided-tour-overlay');
     if (tour) {
-      try { localStorage.setItem('mpq_tour_seen_v1', '1'); } catch { /* ignoré */ }
-      tour.remove();
+      const btn = tour.querySelector('#btn-tour-skip, .tour-skip-btn');
+      if (btn) btn.click();
+      else {
+        try { localStorage.setItem('mpq_tour_seen_v1', '1'); } catch { /* ignoré */ }
+        tour.remove();
+      }
       return;
     }
 
     const timer = document.getElementById('prayer-timer-overlay');
     if (timer) {
-      timer.remove();
+      const btn = timer.querySelector('#btn-timer-close');
+      if (btn) btn.click();
+      else timer.remove();
       return;
     }
 
     const classics = document.getElementById('classic-prayers-overlay');
     if (classics) {
-      classics.remove();
+      const btn = classics.querySelector('#btn-classics-close, .tour-skip-btn');
+      if (btn) btn.click();
+      else classics.remove();
       return;
     }
 

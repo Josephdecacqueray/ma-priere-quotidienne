@@ -827,7 +827,7 @@ export function openClassicPrayersLibrary({
 
     const head = el('div', 'tour-top-bar');
     if (previewItem) {
-      const backBtn = el('button', 'tour-skip-btn', '← Toutes les prières');
+      const backBtn = el('button', 'tour-skip-btn', '← Recueil');
       backBtn.type = 'button';
       backBtn.addEventListener('click', () => {
         previewItem = null;

@@ -33,10 +33,15 @@ let polyIndexCache = null;
 const polyWorkCache = new Map();
 
 let initialized = false;
+let listRenderSeq = 0;
 let hostCallbacks = {
   onExit: () => {},
   showToast: () => {}
 };
+
+export function stopChantsAudio() {
+  audioEngine.releaseResources();
+}
 
 const TEMPO_STEPS = [0.75, 0.88, 1.0, 1.15];
 
@@ -206,13 +211,35 @@ async function downloadAllChantsOffline(statusEl, btn) {
       ...(polyIdx.works || []).map((w) => `./data/chants/polyphony/works/${encodeURIComponent(w.id)}.json`)
     ];
     let done = 0;
+    let okCount = 0;
+    let failCount = 0;
     for (let i = 0; i < urls.length; i += 6) {
       const batch = urls.slice(i, i + 6);
-      await Promise.all(batch.map(async (u) => { try { await fetch(u); } catch {} done += 1; }));
+      await Promise.all(batch.map(async (u) => {
+        try {
+          const resp = await fetch(u);
+          if (resp && resp.ok) okCount += 1;
+          else failCount += 1;
+        } catch {
+          failCount += 1;
+        }
+        done += 1;
+      }));
       if (statusEl) statusEl.textContent = `Téléchargement hors ligne : ${done} / ${urls.length} partitions…`;
     }
-    if (statusEl) statusEl.textContent = 'Répertoire Grégorien 1962 & Polyphonie (Bach, Mozart, Renaissance) prêt hors connexion ✓ (~7,2 Mo)';
-    hostCallbacks.showToast?.('Partitions grégoriennes & polyphoniques prêtes hors ligne ✓');
+    if (failCount === 0) {
+      if (statusEl) statusEl.textContent = 'Répertoire Grégorien 1962 & Polyphonie (Bach, Mozart, Renaissance) prêt hors connexion ✓ (~7,2 Mo)';
+      hostCallbacks.showToast?.('Partitions grégoriennes & polyphoniques prêtes hors ligne ✓');
+    } else if (okCount > 0) {
+      if (statusEl) statusEl.textContent = `Téléchargement partiel : ${okCount}/${urls.length} partitions (${failCount} indisponibles).`;
+      hostCallbacks.showToast?.('Téléchargement partiel (vérifiez votre connexion).');
+    } else {
+      if (statusEl) statusEl.textContent = 'Téléchargement impossible hors connexion.';
+      hostCallbacks.showToast?.('Connexion Internet requise pour le téléchargement.');
+    }
+  } catch {
+    if (statusEl) statusEl.textContent = 'Téléchargement impossible hors connexion.';
+    hostCallbacks.showToast?.('Connexion Internet requise pour le téléchargement.');
   } finally {
     btn.disabled = false;
   }
@@ -352,7 +379,7 @@ function renderGregorianDetail(container, chant) {
   };
 
   container.replaceChildren(frag);
-  container.scrollTop = 0;
+  window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
 /* =========================================================
@@ -664,7 +691,7 @@ function renderPolyphonyDetail(container, work) {
   };
 
   container.replaceChildren(frag);
-  container.scrollTop = 0;
+  window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
 /* =========================================================
@@ -983,25 +1010,36 @@ async function renderChants() {
     : 'Chercher une œuvre ou un compositeur (Palestrina, Victoria, Bach, Mozart)…';
   input.setAttribute('aria-label', 'Rechercher dans les chants sacrés');
   input.value = state.searchQuery;
-  input.addEventListener('input', () => { state.searchQuery = input.value; renderChants(); });
+  const bodyWrap = el('div', '');
+  const refreshBodyOnly = async () => {
+    const seq = ++listRenderSeq;
+    const temp = document.createDocumentFragment();
+    const holder = el('div', '');
+    try {
+      if (state.tab === 'gregorian') await renderGregorianTab(holder);
+      else await renderPolyphonyTab(holder);
+      if (seq !== listRenderSeq) return;
+      while (holder.firstChild) temp.appendChild(holder.firstChild);
+      bodyWrap.replaceChildren(temp);
+    } catch (err) {
+      if (seq !== listRenderSeq) return;
+      const box = el('div', 'info-card');
+      box.appendChild(el('strong', '', 'Répertoire indisponible hors connexion'));
+      box.appendChild(el('p', 'field-help', err?.message || 'Connectez-vous ou utilisez le Mode avion ci-dessous.'));
+      bodyWrap.replaceChildren(box);
+    }
+  };
+
+  input.addEventListener('input', () => {
+    state.searchQuery = input.value;
+    refreshBodyOnly();
+  });
   searchRow.appendChild(input);
   frag.appendChild(searchRow);
-
-  const bodyWrap = el('div', '');
   frag.appendChild(bodyWrap);
 
-  try {
-    if (state.tab === 'gregorian') await renderGregorianTab(bodyWrap);
-    else await renderPolyphonyTab(bodyWrap);
-  } catch (err) {
-    const box = el('div', 'info-card');
-    box.appendChild(el('strong', '', 'Répertoire indisponible hors connexion'));
-    box.appendChild(el('p', 'field-help', err?.message || 'Connectez-vous ou utilisez le Mode avion ci-dessous.'));
-    bodyWrap.replaceChildren(box);
-  }
-
   const offBar = el('div', 'missal-offline-bar');
-  const dlBtn = el('button', 'btn-outline-ios missal-offline-btn', 'Mode avion : télécharger toutes les partitions (~1,3 Mo)');
+  const dlBtn = el('button', 'btn-outline-ios missal-offline-btn', 'Mode avion : télécharger toutes les partitions (~7,2 Mo)');
   dlBtn.type = 'button';
   const dlStatus = el('span', 'field-help missal-offline-status', '');
   dlBtn.addEventListener('click', () => downloadAllChantsOffline(dlStatus, dlBtn));
@@ -1009,6 +1047,7 @@ async function renderChants() {
   frag.appendChild(offBar);
 
   container.replaceChildren(frag);
+  await refreshBodyOnly();
 }
 
 function bindOnce() {

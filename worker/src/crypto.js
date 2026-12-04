@@ -48,10 +48,10 @@ export function randomToken(byteLen = 32) {
 export function timingSafeEqual(a, b) {
   const ba = typeof a === 'string' ? encoder.encode(a) : new Uint8Array(a);
   const bb = typeof b === 'string' ? encoder.encode(b) : new Uint8Array(b);
-  if (ba.length !== bb.length) return false;
-  let diff = 0;
-  for (let i = 0; i < ba.length; i += 1) {
-    diff |= ba[i] ^ bb[i];
+  const maxLen = Math.max(ba.length, bb.length);
+  let diff = ba.length ^ bb.length;
+  for (let i = 0; i < maxLen; i += 1) {
+    diff |= (ba[i] || 0) ^ (bb[i] || 0);
   }
   return diff === 0;
 }

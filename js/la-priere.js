@@ -11,6 +11,7 @@ let guidesCache = null;
 const textCache = new Map();
 
 let initialized = false;
+let lpRenderSeq = 0;
 let hostCallbacks = {
   onExit: () => {},
   adjustFontSize: () => {},
@@ -19,7 +20,8 @@ let hostCallbacks = {
   showToast: () => {},
   onPushHistory: () => {},
   onReplaceHistory: () => {},
-  openExternalResource: null
+  openExternalResource: null,
+  rootBackLabel: 'Accueil'
 };
 let missalModPromise = null;
 function loadMissalMod() {
@@ -152,7 +154,7 @@ function updateNavChrome(entry, idxData) {
   const fontControls = $('lp-font-controls');
 
   if (navStack.length <= 1) {
-    backLabel.textContent = 'Accueil';
+    backLabel.textContent = hostCallbacks.rootBackLabel || 'Accueil';
   } else {
     const prev = navStack[navStack.length - 2];
     if (prev.screen === 'home') {
@@ -418,10 +420,11 @@ function renderLevel2Theme(container, idxData, entry) {
 /* =========================================================
    VUE LECTURE D'UN TEXTE INTÉGRAL (CEC OU SAINT THOMAS)
    ========================================================= */
-async function renderTextReader(container, idxData, entry) {
+async function renderTextReader(container, idxData, entry, seq) {
   renderLoading(container, 'Ouverture du texte…');
   try {
     const doc = await loadTextDoc(entry.textId);
+    if (seq !== lpRenderSeq) return;
     renderBreadcrumbs(entry, idxData, doc.ref);
     container.innerHTML = '';
 
@@ -499,11 +502,18 @@ async function renderTextReader(container, idxData, entry) {
     const foot = el('footer', 'lp-reader-provenance');
     foot.appendChild(el('p', 'lp-provenance-note', doc.translationNote));
     if (doc.sourceUrl) {
-      const link = el('a', 'lp-provenance-link', `Consulter la source de référence (${new URL(doc.sourceUrl).hostname})`);
-      link.href = doc.sourceUrl;
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-      foot.appendChild(link);
+      try {
+        const parsedUrl = new URL(doc.sourceUrl);
+        if (parsedUrl.protocol === 'https:' || parsedUrl.protocol === 'http:') {
+          const link = el('a', 'lp-provenance-link', `Consulter la source de référence (${parsedUrl.hostname})`);
+          link.href = parsedUrl.href;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          foot.appendChild(link);
+        }
+      } catch {
+        // URL de source invalide ignorée
+      }
     }
     sheet.appendChild(foot);
 
@@ -582,10 +592,11 @@ async function renderGuidesCatalog(container, idxData) {
 /* =========================================================
    VUE DÉTAILLÉE D'UN GUIDE DE PRIÈRE + SOURCES CLIQUABLES
    ========================================================= */
-async function renderGuideDetail(container, idxData, entry) {
+async function renderGuideDetail(container, idxData, entry, seq) {
   renderLoading(container, 'Ouverture du guide de prière…');
   try {
     const guides = await loadGuides();
+    if (seq !== lpRenderSeq) return;
     const guide = guides.find((g) => g.id === entry.guideId);
     if (!guide) {
       renderError(container, new Error('Guide introuvable.'));
@@ -777,9 +788,11 @@ function saveLastReading(item) {
 async function renderCurrentScreen({ restoreScroll = false } = {}) {
   const container = $('lp-content');
   const entry = currentEntry();
+  const seq = ++lpRenderSeq;
 
   try {
     const idxData = await loadIndex();
+    if (seq !== lpRenderSeq) return;
     updateNavChrome(entry, idxData);
     renderBreadcrumbs(entry, idxData);
 
@@ -794,14 +807,15 @@ async function renderCurrentScreen({ restoreScroll = false } = {}) {
     } else if (entry.screen === 'text') {
       const meta = idxData?.texts?.find((x) => x.id === entry.textId);
       if (meta) saveLastReading({ type: 'text', id: meta.id, title: meta.ref || meta.title, subtitle: meta.title });
-      await renderTextReader(container, idxData, entry);
+      await renderTextReader(container, idxData, entry, seq);
     } else if (entry.screen === 'guides') {
       await renderGuidesCatalog(container, idxData);
     } else if (entry.screen === 'guide') {
       const g = idxData?.guides?.find((x) => x.id === entry.guideId);
       if (g) saveLastReading({ type: 'guide', id: g.id, title: g.title, subtitle: g.durationBadge || 'Guide' });
-      await renderGuideDetail(container, idxData, entry);
+      await renderGuideDetail(container, idxData, entry, seq);
     }
+    if (seq !== lpRenderSeq) return;
 
     if (restoreScroll && typeof entry.scrollY === 'number') {
       requestAnimationFrame(() => window.scrollTo({ top: entry.scrollY, behavior: 'instant' }));
@@ -809,6 +823,7 @@ async function renderCurrentScreen({ restoreScroll = false } = {}) {
       window.scrollTo({ top: 0, behavior: 'instant' });
     }
   } catch (err) {
+    if (seq !== lpRenderSeq) return;
     updateNavChrome(entry, null);
     renderError(container, err);
   }

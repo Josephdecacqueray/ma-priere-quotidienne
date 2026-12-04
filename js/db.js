@@ -109,8 +109,32 @@ export async function clearUserStoresLocal() {
     tx.onerror = () => reject(tx.error);
   });
   try {
-    localStorage.removeItem('mpq_drive_sync_enabled');
-    localStorage.removeItem('mpq_settings_updated_at');
+    const userScopedKeys = [
+      'mpq_drive_sync_enabled',
+      'mpq_settings_updated_at',
+      'mpq_theme_mode',
+      'mpq_font_size_px',
+      'mpq_rosary_cycle_mode',
+      'mpq_missal_lang_mode',
+      'mpq_liturgical_rite',
+      'mpq_enabled_modules',
+      'mpq_auto_wake_lock',
+      'mpq_last_reading_v1',
+      'mpq_bible_lang_mode'
+    ];
+    for (const k of userScopedKeys) {
+      localStorage.removeItem(k);
+    }
+    const keysToRemove = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('mpq_pdf_page_')) {
+        keysToRemove.push(k);
+      }
+    }
+    for (const k of keysToRemove) {
+      localStorage.removeItem(k);
+    }
   } catch {
     // Ignoré
   }
@@ -587,13 +611,46 @@ function blobToDataUrl(blob) {
   });
 }
 
-function dataUrlToBlob(dataUrl) {
-  const [header, b64] = String(dataUrl).split(',');
-  const mime = (header.match(/data:([^;]+)/) || [])[1] || 'application/octet-stream';
+export const SAFE_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+
+export async function isValidPdfBlob(blob) {
+  if (!blob || typeof blob.slice !== 'function' || blob.size < 5) return false;
+  try {
+    const head = new Uint8Array(await blob.slice(0, 5).arrayBuffer());
+    return head[0] === 0x25 && head[1] === 0x50 && head[2] === 0x44 && head[3] === 0x46 && head[4] === 0x2d; // %PDF-
+  } catch {
+    return false;
+  }
+}
+
+function dataUrlToBlob(dataUrl, expectedType = 'pdf') {
+  const str = String(dataUrl || '');
+  const commaIdx = str.indexOf(',');
+  if (commaIdx === -1) throw new Error('Data URL invalide');
+  const header = str.slice(0, commaIdx);
+  const b64 = str.slice(commaIdx + 1);
+  const rawMime = ((header.match(/^data:([^;,]+)/i) || [])[1] || '').trim().toLowerCase();
+  let safeMime = '';
+  if (expectedType === 'image') {
+    if (!SAFE_IMAGE_MIMES.has(rawMime)) {
+      throw new Error('Type d’image non autorisé');
+    }
+    safeMime = rawMime;
+  } else {
+    if (rawMime !== 'application/pdf') {
+      throw new Error('Type PDF requis');
+    }
+    safeMime = 'application/pdf';
+  }
   const bin = atob(b64 || '');
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
-  return new Blob([bytes], { type: mime });
+  if (safeMime === 'application/pdf') {
+    if (bytes.length < 5 || bytes[0] !== 0x25 || bytes[1] !== 0x50 || bytes[2] !== 0x44 || bytes[3] !== 0x46 || bytes[4] !== 0x2d) {
+      throw new Error('Signature PDF invalide');
+    }
+  }
+  return new Blob([bytes], { type: safeMime });
 }
 
 export async function getBackupWitness() {
@@ -671,16 +728,17 @@ export async function importBackupData(backup) {
       createdAt: Number(p.createdAt) || now,
       updatedAt: Number(p.updatedAt) || now
     };
-    if (embeddedDataUrl && typeof embeddedDataUrl === 'string' && embeddedDataUrl.startsWith('data:')) {
+    if (embeddedDataUrl && typeof embeddedDataUrl === 'string' && embeddedDataUrl.startsWith('data:') && (type === 'pdf' || type === 'image')) {
       try {
-        const blob = dataUrlToBlob(embeddedDataUrl);
+        const blob = dataUrlToBlob(embeddedDataUrl, type);
         if (type === 'image') item.mediaBlob = blob;
         else item.pdfBlob = blob;
+        item.mimeType = blob.type;
         item.fileSize = blob.size;
         item.fileSha256 = await computeBlobSha256(blob);
         item.pdfSynced = false;
       } catch {
-        throw new Error(`Fichier intégré corrompu dans la prière « ${item.title} ».`);
+        throw new Error(`Fichier intégré invalide ou corrompu dans la prière « ${item.title} ».`);
       }
     }
     preparedPrayers.push(item);

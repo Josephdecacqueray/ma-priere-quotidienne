@@ -110,6 +110,7 @@ let initialized = false;
 let currentDateIso = '';
 let currentMassIndex = 0;
 let langMode = 'fr'; // 'fr' | 'bi' | 'la'
+let missalRenderSeq = 0;
 let hostCallbacks = {
   onExit: () => {},
   adjustFontSize: () => {},
@@ -117,6 +118,30 @@ let hostCallbacks = {
   showToast: () => {},
   onLangChange: () => {}
 };
+
+function formatLiturgicalTitle(s) {
+  return String(s || '')
+    .replace(/\bEvêque/g, 'Évêque')
+    .replace(/\b([Ll])[’']Eglise\b/g, '$1’Église')
+    .replace(/\b1ère\b/g, '1re');
+}
+
+function buildHolySaturdaySections() {
+  return [
+    {
+      id: 'samedi-saint-silence',
+      label: 'Silence auprès du tombeau',
+      fr: 'En ce Samedi Saint, l’Église demeure auprès du tombeau du Seigneur, méditant sa Passion et sa mort, sa descente aux enfers, et attendant dans la prière et le jeûne sa Résurrection.\nAucune messe n’est célébrée durant le jour ; l’autel demeure dépouillé jusqu’à la Veillée pascale, à la tombée de la nuit.',
+      la: 'Hodie Ecclesia moratur apud sepulcrum Domini, meditans passionem et mortem eius, necnon descensum ad inferos, atque in oratione et ieiunio exspectat eius resurrectionem. Missa de die non celebratur usque ad Vigiliam Paschalem.'
+    },
+    {
+      id: 'samedi-saint-oraison',
+      label: 'Oraison du Samedi Saint',
+      fr: 'Dieu éternel et tout-puissant, vous dont le Fils unique est descendu aux profondeurs de la terre et en est remonté glorieux, accordez à vos fidèles, ensevelis avec lui par le baptême, de parvenir par sa résurrection à la vie éternelle. Par Jésus-Christ notre Seigneur. Amen.',
+      la: 'Omnipotens sempiterne Deus, cuius Unigenitus ad ima terrae descendit, unde gloriosus ascendit, concede fidelibus tuis, ut, ei per baptismum consepulti, ad vitam aeternam per eius resurrectionem perveniant. Per Christum Dominum nostrum. Amen.'
+    }
+  ];
+}
 
 const $ = (id) => document.getElementById(id);
 
@@ -384,15 +409,15 @@ export async function getTodayMissalSummary(dateObj = new Date(), rite = getLitu
       const cal = await loadOrdinaryYearCalendar(year);
       const entry = cal[iso];
       if (!entry) return null;
-      const saint = entry.t || entry.d || '';
-      const dayLabel = entry.d || saint;
+      const saint = formatLiturgicalTitle(entry.t || entry.d || '');
+      const dayLabel = formatLiturgicalTitle(entry.d || saint);
       return {
         iso,
         rite: 'ordinary',
         title: saint,
         saint,
         dayLabel,
-        grade: entry.g || '',
+        grade: entry.g || (entry.s === 'triduum' ? 'Triduum pascal' : ''),
         season: entry.s || 'ordinaire',
         psalterWeek: entry.w || '',
         color: entry.c || 'g'
@@ -405,12 +430,13 @@ export async function getTodayMissalSummary(dateObj = new Date(), rite = getLitu
     const cal = await loadYearCalendar(year);
     const entry = cal[iso];
     if (!entry) return null;
+    const cleanTitle = formatLiturgicalTitle(entry.t || '');
     return {
       iso,
       rite: '1962',
-      title: entry.t || '',
-      saint: entry.t || '',
-      dayLabel: entry.t || '',
+      title: cleanTitle,
+      saint: cleanTitle,
+      dayLabel: cleanTitle,
       grade: RANK_LABELS[entry.r] || 'Férie',
       rank: entry.r || 4,
       color: entry.c || 'g'
@@ -431,21 +457,48 @@ export async function downloadMissalOffline({ scope = 'month', dateObj = new Dat
     return { total: 0, downloaded: 0, alreadyCached: 0, scope };
   }
 
-  const calUrl = `./data/missel-1962/cal/${year}.json`;
-  const cal = await loadYearCalendar(year);
-  const slugs = new Set();
-  for (const [dIso, entry] of Object.entries(cal || {})) {
-    if (!dIso.startsWith(prefix)) continue;
-    for (const m of entry?.m || []) {
-      if (m?.p) slugs.add(m.p);
+  const isOrdinary = getLiturgicalRite() === 'ordinary';
+  let urls = [];
+  if (isOrdinary) {
+    const calUrl = `./data/ordinaire/cal/${year}.json`;
+    const cal = await loadOrdinaryYearCalendar(year);
+    const bookIds = new Set();
+    for (const [dIso, entry] of Object.entries(cal || {})) {
+      if (!dIso.startsWith(prefix)) continue;
+      for (const m of entry?.m || []) {
+        for (const pair of m?.l || []) {
+          const [lt, ref] = pair || [];
+          const raw = String(ref || '').trim();
+          if (lt === 'psaume' && /^\d+/.test(raw)) {
+            bookIds.add('PSA');
+          } else {
+            const bm = raw.match(/^([1-3]?\s*[A-Za-zÀ-ÿ]+)\s+/);
+            if (bm) {
+              const bid = BIBLE_ABBR_MAP[bm[1].replace(/\s+/g, '').toLowerCase()];
+              if (bid) bookIds.add(bid);
+            }
+          }
+        }
+      }
     }
+    urls = [calUrl, ...Array.from(bookIds, (b) => `./data/bible/books/${encodeURIComponent(b)}.json`)];
+  } else {
+    const calUrl = `./data/missel-1962/cal/${year}.json`;
+    const cal = await loadYearCalendar(year);
+    const slugs = new Set();
+    for (const [dIso, entry] of Object.entries(cal || {})) {
+      if (!dIso.startsWith(prefix)) continue;
+      for (const m of entry?.m || []) {
+        if (m?.p) slugs.add(m.p);
+      }
+    }
+    urls = [calUrl, ...Array.from(slugs, (s) => `./data/missel-1962/propers/${encodeURIComponent(s)}.json`)];
   }
-
-  const urls = [calUrl, ...Array.from(slugs, (s) => `./data/missel-1962/propers/${encodeURIComponent(s)}.json`)];
   const total = urls.length;
   let done = 0;
   let downloaded = 0;
   let alreadyCached = 0;
+  let failed = 0;
   const missing = [];
 
   for (const u of urls) {
@@ -485,17 +538,18 @@ export async function downloadMissalOffline({ scope = 'month', dateObj = new Dat
         try {
           const resp = await fetch(u);
           if (resp && resp.ok) downloaded += 1;
+          else failed += 1;
         } catch {
-          // Hors-ligne
+          failed += 1;
         } finally {
           done += 1;
         }
       })
     );
-    onProgress?.({ done, total, downloaded, alreadyCached, scope });
+    onProgress?.({ done, total, downloaded, alreadyCached, failed, scope });
   }
 
-  return { total, downloaded, alreadyCached, scope };
+  return { total, downloaded, alreadyCached, failed, scope };
 }
 
 function renderFormattedLiturgicalText(parent, rawText) {
@@ -618,6 +672,7 @@ async function buildOrdinaryMassSections(entry, massObj) {
 async function renderMissalScreen() {
   const container = $('missal-content');
   if (!container) return;
+  const seq = ++missalRenderSeq;
 
   const rite = getLiturgicalRite();
   const isOrdinary = rite === 'ordinary';
@@ -659,15 +714,22 @@ async function renderMissalScreen() {
 
     if (isOrdinary) {
       const cal = await loadOrdinaryYearCalendar(year);
+      if (seq !== missalRenderSeq) return;
       entry = cal[currentDateIso];
-      if (!entry || !entry.m || entry.m.length === 0) {
+      if (!entry) {
         throw new Error('Aucune lecture trouvée pour cette date.');
       }
-      if (currentMassIndex >= entry.m.length) currentMassIndex = 0;
-      massesList = entry.m;
-      sections = await buildOrdinaryMassSections(entry, entry.m[currentMassIndex]);
+      if (!entry.m || entry.m.length === 0) {
+        massesList = [];
+        sections = buildHolySaturdaySections();
+      } else {
+        if (currentMassIndex >= entry.m.length) currentMassIndex = 0;
+        massesList = entry.m;
+        sections = await buildOrdinaryMassSections(entry, entry.m[currentMassIndex]);
+      }
     } else {
       const cal = await loadYearCalendar(year);
+      if (seq !== missalRenderSeq) return;
       entry = cal[currentDateIso];
       if (!entry || !entry.m || entry.m.length === 0) {
         throw new Error('Aucun propre trouvé pour cette date.');
@@ -678,6 +740,7 @@ async function renderMissalScreen() {
       const proper = await loadProper(activeMass.p);
       sections = proper.sections || [];
     }
+    if (seq !== missalRenderSeq) return;
 
     const frag = document.createDocumentFragment();
 
@@ -692,14 +755,14 @@ async function renderMissalScreen() {
     colPill.appendChild(el('span', 'missal-color-dot'));
     colPill.appendChild(document.createTextNode(colInfo.label));
     badges.appendChild(colPill);
-    badges.appendChild(el('span', 'missal-rank-pill', isOrdinary ? (entry.g || 'Temps ordinaire') : (RANK_LABELS[entry.r] || 'Férie')));
+    badges.appendChild(el('span', 'missal-rank-pill', isOrdinary ? (entry.g || (entry.s === 'triduum' ? 'Triduum pascal' : 'Temps ordinaire')) : (RANK_LABELS[entry.r] || 'Férie')));
     badges.appendChild(el('span', 'missal-rank-pill', isOrdinary ? 'Forme ordinaire' : '1962'));
     metaRow.appendChild(badges);
     headCard.appendChild(metaRow);
 
-    headCard.appendChild(el('h1', 'prayer-cover-title missal-feast-title', entry.t || entry.d || 'Messe du jour'));
+    headCard.appendChild(el('h1', 'prayer-cover-title missal-feast-title', formatLiturgicalTitle(entry.t || entry.d || 'Messe du jour')));
     if (isOrdinary && entry.d && entry.d !== entry.t) {
-      headCard.appendChild(el('p', 'missal-latin-title', entry.d));
+      headCard.appendChild(el('p', 'missal-latin-title', formatLiturgicalTitle(entry.d)));
     } else if (!isOrdinary && entry.tl && entry.tl !== entry.t) {
       headCard.appendChild(el('p', 'missal-latin-title', entry.tl));
     }
@@ -812,17 +875,28 @@ async function renderMissalScreen() {
     dlStatus.id = 'missal-view-offline-status';
     dlMonthBtn.addEventListener('click', async () => {
       dlMonthBtn.disabled = true;
-      const targetDate = parseIsoDate(currentDateIso || toIsoDate(new Date()));
-      const res = await downloadMissalOffline({
-        scope: 'month',
-        dateObj: targetDate,
-        onProgress: ({ done, total }) => {
-          dlStatus.textContent = `Téléchargement hors ligne : ${done}/${total}…`;
+      try {
+        const targetDate = parseIsoDate(currentDateIso || toIsoDate(new Date()));
+        const res = await downloadMissalOffline({
+          scope: 'month',
+          dateObj: targetDate,
+          onProgress: ({ done, total }) => {
+            dlStatus.textContent = `Téléchargement hors ligne : ${done}/${total}…`;
+          }
+        });
+        if (!res.failed) {
+          dlStatus.textContent = `Mois prêt pour le mode avion ✓ (${res.total} fichiers)`;
+          hostCallbacks.showToast?.('Lectures du mois prêtes pour le mode avion ✓');
+        } else {
+          dlStatus.textContent = `Téléchargement partiel : ${res.alreadyCached + res.downloaded}/${res.total} fichiers (${res.failed} indisponibles).`;
+          hostCallbacks.showToast?.('Téléchargement partiel (vérifiez votre connexion).');
         }
-      });
-      dlMonthBtn.disabled = false;
-      dlStatus.textContent = `Mois prêt pour le mode avion ✓ (${res.total} fichiers)`;
-      hostCallbacks.showToast?.('Missel du mois prêt pour le mode avion ✓');
+      } catch {
+        dlStatus.textContent = 'Téléchargement impossible hors connexion.';
+        hostCallbacks.showToast?.('Connexion Internet requise pour le téléchargement.');
+      } finally {
+        dlMonthBtn.disabled = false;
+      }
     });
     offlineBar.append(dlMonthBtn, dlStatus);
     bodySheet.appendChild(offlineBar);
@@ -902,6 +976,12 @@ export async function openMissalView(callbacks = {}) {
   const { initialDateIso, ...rest } = callbacks;
   hostCallbacks = { ...hostCallbacks, ...rest };
   bindEventsOnce();
+  try {
+    const saved = localStorage.getItem(LANG_MODE_KEY);
+    if (saved === 'fr' || saved === 'bi' || saved === 'la') langMode = saved;
+  } catch {
+    // Ignoré
+  }
   currentDateIso = initialDateIso || toIsoDate(new Date());
   currentMassIndex = 0;
   await renderMissalScreen();
@@ -1000,9 +1080,13 @@ export function createInlineMissalPanel({ dateIso = '', startOpen = false, hideT
       if (isOrd) {
         const cal = await loadOrdinaryYearCalendar(year);
         loadedEntry = cal[targetIso];
-        if (!loadedEntry || !loadedEntry.m?.length) throw new Error('Lectures indisponibles pour cette date.');
-        if (localMassIdx >= loadedEntry.m.length) localMassIdx = 0;
-        sections = await buildOrdinaryMassSections(loadedEntry, loadedEntry.m[localMassIdx]);
+        if (!loadedEntry) throw new Error('Lectures indisponibles pour cette date.');
+        if (!loadedEntry.m || loadedEntry.m.length === 0) {
+          sections = buildHolySaturdaySections();
+        } else {
+          if (localMassIdx >= loadedEntry.m.length) localMassIdx = 0;
+          sections = await buildOrdinaryMassSections(loadedEntry, loadedEntry.m[localMassIdx]);
+        }
       } else {
         const cal = await loadYearCalendar(year);
         loadedEntry = cal[targetIso];
@@ -1021,7 +1105,7 @@ export function createInlineMissalPanel({ dateIso = '', startOpen = false, hideT
       const colInfo = COLOR_META[loadedEntry.c] || COLOR_META.g;
       const colPill = el('span', `missal-color-pill ${colInfo.css}`);
       colPill.append(el('span', 'missal-color-dot'), document.createTextNode(colInfo.label));
-      feastMeta.append(colPill, el('span', 'missal-rank-pill', isOrd ? (loadedEntry.g || 'Forme ordinaire') : (RANK_LABELS[loadedEntry.r] || 'Férie')));
+      feastMeta.append(colPill, el('span', 'missal-rank-pill', isOrd ? (loadedEntry.g || (loadedEntry.s === 'triduum' ? 'Triduum pascal' : 'Forme ordinaire')) : (RANK_LABELS[loadedEntry.r] || 'Férie')));
       topBar.appendChild(feastMeta);
 
       const langRow = el('div', 'missal-lang-switch');
@@ -1044,14 +1128,14 @@ export function createInlineMissalPanel({ dateIso = '', startOpen = false, hideT
       topBar.appendChild(langRow);
       frag.appendChild(topBar);
 
-      frag.appendChild(el('h3', 'inline-missal-feast-title', loadedEntry.t || loadedEntry.d || 'Messe du jour'));
+      frag.appendChild(el('h3', 'inline-missal-feast-title', formatLiturgicalTitle(loadedEntry.t || loadedEntry.d || 'Messe du jour')));
       if (isOrd && loadedEntry.d && loadedEntry.d !== loadedEntry.t) {
-        frag.appendChild(el('p', 'missal-latin-title', loadedEntry.d));
+        frag.appendChild(el('p', 'missal-latin-title', formatLiturgicalTitle(loadedEntry.d)));
       } else if (!isOrd && loadedEntry.tl && loadedEntry.tl !== loadedEntry.t) {
         frag.appendChild(el('p', 'missal-latin-title', loadedEntry.tl));
       }
 
-      if (loadedEntry.m.length > 1) {
+      if (Array.isArray(loadedEntry.m) && loadedEntry.m.length > 1) {
         const mTabs = el('div', 'segmented-control missal-masses-tabs');
         const christmasLabels = ['Minuit', 'Aurore', 'Jour'];
         const isChristmas = !isOrd && targetIso.endsWith('-12-25') && loadedEntry.m.length === 3;

@@ -792,7 +792,7 @@ async function renderInlineBibleInto(bodyEl, opts, hostNav, onClose) {
   let vEnd = Number(opts.vEnd) || 0;
   let lang = 'fr';
   try {
-    const saved = localStorage.getItem('mpq_bible_lang_v1');
+    const saved = localStorage.getItem('mpq_bible_lang_mode');
     if (saved === 'fr' || saved === 'bi' || saved === 'la') lang = saved;
   } catch { /* ignoré */ }
 
@@ -849,6 +849,7 @@ async function renderInlineBibleInto(bodyEl, opts, hostNav, onClose) {
         b.type = 'button';
         b.addEventListener('click', () => {
           lang = opt.k;
+          try { localStorage.setItem('mpq_bible_lang_mode', opt.k); } catch { /* ignoré */ }
           draw();
         });
         langSwitch.appendChild(b);
@@ -1028,7 +1029,7 @@ function renderInlinePrayersHubInto(bodyEl, guideDefaults, hostNav, onClose) {
       icon: 'breviary',
       title: `Bréviaire · ${hr.label}`,
       sub: isOrd ? 'Liturgie des Heures (Forme ordinaire)' : 'Office divin 1962 · Heure actuelle',
-      action: () => hostNav?.openResource?.({ type: 'breviary', hour: hr.id })
+      action: () => hostNav?.openResource?.({ type: 'breviary', hour: hr.key })
     },
     {
       icon: 'prayer',
