@@ -42,6 +42,17 @@ export const MODULE_REGISTRY = [
     dataPrefix: './data/la-priere/'
   },
   {
+    id: 'imitation',
+    title: 'L’Imitation de Jésus-Christ',
+    shortTitle: 'Imitation',
+    subtitle: 'Thomas a Kempis · 4 Livres, 114 chapitres (Lamennais)',
+    category: 'library',
+    defaultEnabled: true,
+    sizeLabel: '~0,4 Mo hors ligne',
+    badge: 'IJC',
+    dataPrefix: './data/imitation/'
+  },
+  {
     id: 'summa',
     title: 'Somme théologique',
     shortTitle: 'Somme',
@@ -87,25 +98,25 @@ export const MODULE_PROFILES = [
     id: 'essentiel',
     label: 'Essentiel',
     description: 'Carnet, Missel 1962, Chapelet, Neuvaines, Recueil et La prière',
-    modules: { breviary: false, bible: false, laPriere: true, summa: false, catechism: false, chants: false }
+    modules: { breviary: false, bible: false, laPriere: true, imitation: false, summa: false, catechism: false, chants: false }
   },
   {
     id: 'liturgie',
     label: 'Liturgie & Parole',
-    description: 'Essentiel + Bréviaire 1962 (Heures) + Sainte Bible (AT & NT)',
-    modules: { breviary: true, bible: true, laPriere: true, summa: false, catechism: false, chants: false }
+    description: 'Essentiel + Bréviaire 1962 + Sainte Bible + Imitation de Jésus-Christ',
+    modules: { breviary: true, bible: true, laPriere: true, imitation: true, summa: false, catechism: false, chants: false }
   },
   {
     id: 'etude',
     label: 'Étude & Doctrine',
     description: 'Liturgie & Parole + Somme théologique + CEC intégral',
-    modules: { breviary: true, bible: true, laPriere: true, summa: true, catechism: true, chants: false }
+    modules: { breviary: true, bible: true, laPriere: true, imitation: true, summa: true, catechism: true, chants: false }
   },
   {
     id: 'choriste',
     label: 'Choriste & Schola',
     description: 'Liturgie & Parole + Chants sacrés (Grégorien 1962 & Polyphonie)',
-    modules: { breviary: true, bible: true, laPriere: true, summa: false, catechism: false, chants: true }
+    modules: { breviary: true, bible: true, laPriere: true, imitation: true, summa: false, catechism: false, chants: true }
   }
 ];
 

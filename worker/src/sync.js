@@ -85,7 +85,7 @@ function validateNovenaInput(raw) {
   };
 }
 
-const ALLOWED_MODULE_KEYS = ['breviary', 'bible', 'laPriere', 'summa', 'catechism', 'chants'];
+const ALLOWED_MODULE_KEYS = ['breviary', 'bible', 'laPriere', 'imitation', 'summa', 'catechism', 'chants'];
 
 function sanitizeEnabledModulesInput(raw) {
   if (!raw || typeof raw !== 'object') return null;

@@ -1,10 +1,10 @@
 /* =========================================================
-   MOTEUR VECTORIEL SVG & AUDIO LITURGIQUE (v12)
-   - Parseur GABC + Rendu SVG neumes carrés (4 lignes Solesmes)
-   - Lecteur mélodique grégorien Web Audio (timbre doux vocal/orgue)
-   - Rendu SVG partitions polyphoniques multi-portées (SATB / SSATB)
-   - Mixeur de répétition SATB temps réel (Tutti, Solo, Ma voix en avant,
-     sliders par pupitre, tempo, boucle, diapason, prêt pour stems MP3 R2)
+   MOTEUR VECTORIEL SVG & AUDIO LITURGIQUE (v12.1)
+   - Parseur GABC Solesmes propre (mots/syllabes, traits d'union, zéro chevauchement)
+   - Rendu SVG par systèmes indépendants (défilement automatique fluide)
+   - Illumination en temps réel (60 fps) de chaque note & syllabe jouée
+   - Rendu SVG polyphonique multi-portées continu + curseur de lecture + glow SATB
+   - Lecteur Web Audio liturgique (timbre orgue/chœur doux, mixeur SATB temps réel)
    - 100 % DOM / SVG pur (zéro innerHTML, zéro CDN, 100 % hors ligne)
    ========================================================= */
 
@@ -20,35 +20,21 @@ function svgEl(tag, attrs = {}, text) {
 }
 
 /* =========================================================
-   1. PARSEUR GABC -> TOKENS (POUR SVG & AUDIO GRÉGORIEN)
+   1. PARSEUR GABC -> TOKENS HORODATÉS (SVG + AUDIO SYNCHRONISÉS)
    ========================================================= */
-// Hauteur diatonique GABC : 'a' = 0 (sous 1re ligne) .. 'm' = 12 (au-dessus 4e ligne)
-// Lignes de la portée : b=1 (ligne 1), d=3 (ligne 2), f=5 (ligne 3), h=7 (ligne 4), j=9 (ligne 5 / espace haut)
-// En réalité en GABC standard :
-//   a = espace sous ligne 1 (step 0)
-//   b = ligne 1 (step 1) -- wait: standard Gregorio GABC:
-//   a = sous ligne 1 (ledger below), b = espace sous ligne 1, c = ligne 1, d = espace 1-2,
-//   e = ligne 2, f = espace 2-3, g = ligne 3, h = espace 3-4, i = ligne 4, j = espace au-dessus ligne 4,
-//   k = ligne sup 1, l = au-dessus, m = ligne sup 2!
-// Vérification : c4 => Do sur ligne 4 ('i'), c3 => Do sur ligne 3 ('g'), c2 => Do sur ligne 2 ('e'), f3 => Fa sur ligne 3 ('g'), f4 => Fa sur ligne 4 ('i')!
 const GABC_STEP = {
   a: 0, b: 1, c: 2, d: 3, e: 4, f: 5, g: 6, h: 7, i: 8, j: 9, k: 10, l: 11, m: 12
 };
-// Diatonic scale intervals from C (C, D, E, F, G, A, B)
 const MAJOR_SEMITONES = [0, 2, 4, 5, 7, 9, 11];
 
 function diatonicStepToMidi(step, clefType, clefLine, bFlatActive) {
-  // clefLine 1..4 corresponds to GABC step: 1->2('c'), 2->4('e'), 3->6('g'), 4->8('i')
   const clefStep = clefLine * 2;
-  // Base diatonic degree relative to C4 (MIDI 60):
-  // c clef = C4 (degree 0), f clef = F3 (degree -4)
   const clefDegree = clefType === 'f' ? -4 : 0;
   const degFromC4 = clefDegree + (step - clefStep);
   const octShift = Math.floor(degFromC4 / 7);
-  const scaleIdx = ((degFromC4 % 7) + 7) % 7; // 0=C, 1=D, 2=E, 3=F, 4=G, 5=A, 6=B
+  const scaleIdx = ((degFromC4 % 7) + 7) % 7;
   let midi = 60 + octShift * 12 + MAJOR_SEMITONES[scaleIdx];
-  if (scaleIdx === 6 && bFlatActive) midi -= 1; // Si bémol
-  // Keep Gregorian voice in comfortable liturgical baritone/mezzo range (D3..G4, ~50..67)
+  if (scaleIdx === 6 && bFlatActive) midi -= 1;
   if (clefType === 'c' && midi > 69) midi -= 12;
   return midi;
 }
@@ -58,9 +44,8 @@ function cleanSyllableText(raw) {
     .replace(/<sp>V\/<\/sp>/gi, '℣.')
     .replace(/<sp>R\/<\/sp>/gi, '℟.')
     .replace(/<sp>A\/<\/sp>/gi, 'Ant.')
-    .replace(/<sp>ae<\/sp>/gi, 'æ')
-    .replace(/<sp>oe<\/sp>/gi, 'œ')
-    .replace(/<sp>'ae<\/sp>/gi, 'ǽ')
+    .replace(/<sp>'?ae<\/sp>/gi, 'æ')
+    .replace(/<sp>'?oe<\/sp>/gi, 'œ')
     .replace(/<[^>]+>/g, '')
     .replace(/\{|\}/g, '')
     .replace(/\s+/g, ' ')
@@ -77,48 +62,58 @@ export function parseGabc(gabcBody) {
   let clefLine = 4;
   let globalBFlat = false;
   let localBFlat = false;
+  let beat = 0;
 
-  // Match syllable_text(neume_code) pairs
   const re = /([^(]*)\(([^)]*)\)/g;
   let m;
+  let prevWasSyllable = false;
+
   while ((m = re.exec(body)) !== null) {
     const rawText = m[1] || '';
     const code = (m[2] || '').trim();
-    const hadWordBreak = /^\s/.test(rawText) || /\s$/.test(rawText);
+    const startsNewWord = !prevWasSyllable || /^\s/.test(rawText) || /^[*†℣℟]/.test(rawText.trim());
     const syl = cleanSyllableText(rawText);
 
     if (!code) {
-      if (syl) tokens.push({ type: 'text', syl, notes: [] });
+      if (syl) {
+        tokens.push({ type: 'syllable', syl, notes: [], clefType, clefLine, bFlat: globalBFlat, wordStart: startsNewWord, beatStart: beat, beatEnd: beat });
+        prevWasSyllable = !/[,;:.?!*]$/.test(syl);
+      }
       continue;
     }
 
-    // Check clef change (e.g. c4, c3, cb3, f4, c2)
     const clefMatch = code.match(/^([cf])(b)?([1-4])$/);
     if (clefMatch) {
       clefType = clefMatch[1];
       globalBFlat = Boolean(clefMatch[2]);
       localBFlat = globalBFlat;
       clefLine = Number(clefMatch[3]);
-      tokens.push({ type: 'clef', clefType, clefLine, bFlat: globalBFlat, syl });
+      tokens.push({ type: 'clef', clefType, clefLine, bFlat: globalBFlat, syl: '' });
+      prevWasSyllable = false;
       continue;
     }
 
-    // Line break markers
     if (/^[zZ][+-]?$/.test(code)) {
-      if (syl) tokens.push({ type: 'syllable', syl, notes: [], wordStart: hadWordBreak });
+      if (syl) {
+        tokens.push({ type: 'syllable', syl, notes: [], clefType, clefLine, bFlat: globalBFlat, wordStart: startsNewWord, beatStart: beat, beatEnd: beat });
+      }
+      prevWasSyllable = false;
       continue;
     }
 
-    // Pure barlines (`,`, `;`, `:`, `::`)
     if (/^[,;:]+$/.test(code)) {
       localBFlat = globalBFlat;
-      tokens.push({ type: 'bar', bar: code, syl });
+      const pause = code === '::' ? 1.35 : code === ':' ? 0.95 : code === ';' ? 0.65 : 0.35;
+      tokens.push({ type: 'bar', bar: code, syl, beatStart: beat, beatEnd: beat + pause });
+      beat += pause;
+      prevWasSyllable = false;
       continue;
     }
 
-    // Parse notes inside neume code
     const notes = [];
     let barAfter = '';
+    const sylStartBeat = beat;
+
     for (let i = 0; i < code.length; i++) {
       const ch = code[i];
       if (ch === ',' || ch === ';' || ch === ':') {
@@ -141,7 +136,6 @@ export function parseGabc(gabcBody) {
         let quilisma = false;
         let virga = false;
 
-        // Inspect modifiers following this pitch letter
         while (i + 1 < code.length) {
           const nxt = code[i + 1];
           if (nxt === 'x') { flat = true; localBFlat = true; i += 1; }
@@ -151,18 +145,18 @@ export function parseGabc(gabcBody) {
           else if (nxt === '_') { episema = true; i += 1; }
           else if (nxt === 'w') { quilisma = true; i += 1; }
           else if (nxt === 'v' || nxt === 'V') { virga = true; i += 1; }
-          else if (nxt === '\'' || nxt === '~' || nxt === '<' || nxt === '>' || nxt === 'o' || nxt === 'O' || nxt === 's' || nxt === 'r' || nxt === 'R' || (nxt >= '0' && nxt <= '9')) {
+          else if (nxt === '\'' || nxt === '~' || nxt === '<' || nxt === '>' || nxt === 'o' || nxt === 'O' || nxt === 's' || nxt === 'r' || nxt === 'R' || nxt === '!' || nxt === '/' || (nxt >= '0' && nxt <= '9')) {
             i += 1;
           } else {
             break;
           }
         }
-        // Standalone flat marker before note (e.g. ix) doesn't produce an audible pitch if followed immediately by same step, still record accidental
         if (flat || nat) {
           notes.push({ kind: flat ? 'flat' : 'nat', step });
           continue;
         }
         const midi = diatonicStepToMidi(step, clefType, clefLine, localBFlat);
+        const dur = dot ? 1.7 : (episema ? 1.2 : 0.85);
         notes.push({
           kind: 'note',
           step,
@@ -171,8 +165,12 @@ export function parseGabc(gabcBody) {
           dot,
           episema,
           quilisma,
-          virga
+          virga,
+          beatStart: beat,
+          beatEnd: beat + dur,
+          dur
         });
+        beat += dur;
       }
     }
 
@@ -184,61 +182,82 @@ export function parseGabc(gabcBody) {
         clefType,
         clefLine,
         bFlat: globalBFlat,
-        wordStart: hadWordBreak
+        wordStart: startsNewWord,
+        beatStart: sylStartBeat,
+        beatEnd: beat
       });
+      // Mark hyphen on previous syllable if this continues the same word!
+      prevWasSyllable = Boolean(syl) && !/[,;:.?!*†:]$/.test(syl);
     }
     if (barAfter) {
-      tokens.push({ type: 'bar', bar: barAfter, syl: '' });
+      const pause = barAfter === '::' ? 1.35 : barAfter === ':' ? 0.95 : barAfter === ';' ? 0.65 : 0.35;
+      tokens.push({ type: 'bar', bar: barAfter, syl: '', beatStart: beat, beatEnd: beat + pause });
+      beat += pause;
+      prevWasSyllable = false;
     }
   }
 
-  return { tokens, initialClef: { clefType, clefLine, bFlat: globalBFlat } };
-}
+  // Mark hyphen flag cleanly on syllables that are immediately followed by a continuation of the same word
+  for (let i = 0; i < tokens.length - 1; i++) {
+    const cur = tokens[i];
+    const nxt = tokens[i + 1];
+    if (cur.type === 'syllable' && cur.syl && nxt.type === 'syllable' && nxt.syl && !nxt.wordStart) {
+      if (!/[-,;:.?!*†]$/.test(cur.syl)) {
+        cur.displaySyl = `${cur.syl}-`;
+      }
+    }
+    if (cur.type === 'syllable' && !cur.displaySyl) {
+      cur.displaySyl = cur.syl || '';
+    }
+  }
+  if (tokens.length > 0 && tokens[tokens.length - 1].type === 'syllable') {
+    tokens[tokens.length - 1].displaySyl = tokens[tokens.length - 1].syl || '';
+  }
 
-export function gabcToAudioSequence(gabcBody) {
-  const { tokens } = parseGabc(gabcBody);
-  const seq = [];
-  let beat = 0;
+  const audioNotes = [];
   for (const tk of tokens) {
     if (tk.type === 'syllable') {
       for (const n of tk.notes || []) {
-        if (n.kind !== 'note') continue;
-        const dur = n.dot ? 1.75 : (n.episema ? 1.25 : 0.85);
-        seq.push([beat, dur, n.midi]);
-        beat += dur;
+        if (n.kind === 'note') audioNotes.push([n.beatStart, n.dur, n.midi]);
       }
-    } else if (tk.type === 'bar') {
-      const pause = tk.bar === '::' ? 1.4 : tk.bar === ':' ? 0.95 : tk.bar === ';' ? 0.65 : 0.35;
-      beat += pause;
     }
   }
-  return { notes: seq, totalBeats: beat };
+
+  return { tokens, audioNotes, totalBeats: Math.max(1, beat), initialClef: { clefType, clefLine, bFlat: globalBFlat } };
+}
+
+export function gabcToAudioSequence(gabcBody) {
+  const parsed = parseGabc(gabcBody);
+  return { notes: parsed.audioNotes, totalBeats: parsed.totalBeats, parsed };
 }
 
 /* =========================================================
-   2. RENDU SVG NEUMES CARRÉS (GRÉGORIEN SOLESMES)
+   2. RENDU GRÉGORIEN MULTI-SYSTÈMES (AUTO-SCROLL + NOTE GLOW)
    ========================================================= */
-export function renderGabcScoreSvg(gabcBody, options = {}) {
-  const { tokens } = parseGabc(gabcBody);
-  const maxWidth = options.width || 680;
-  const lineGap = 9; // pixels between the 4 staff lines
-  const stepPx = lineGap / 2; // 4.5 px per diatonic step
-  const systemHeight = 82;
-  const leftPad = 14;
-  const rightPad = 16;
-  const clefAreaW = 40;
+export function renderGregorianInteractiveScore(gabcBody, options = {}) {
+  const parsed = options.parsed || parseGabc(gabcBody);
+  const { tokens } = parsed;
+  const maxWidth = options.width || 620;
+  const lineGap = 10;
+  const stepPx = lineGap / 2;
+  const leftPad = 10;
+  const rightPad = 12;
+  const clefAreaW = 42;
+  const staffTopY = 20;
+  const staffBottomY = staffTopY + 3 * lineGap;
+  const sysH = 82;
 
-  // Estimate width of each token
   const measured = tokens.map((tk) => {
-    if (tk.type === 'clef') return { tk, w: 28 };
-    if (tk.type === 'bar') return { tk, w: tk.bar === '::' ? 18 : 14 };
+    if (tk.type === 'clef') return { tk, w: 30 };
+    if (tk.type === 'bar') return { tk, w: tk.bar === '::' ? 20 : 15 };
     const noteCount = (tk.notes || []).length;
-    const notesW = Math.max(14, noteCount * 10 + 6);
-    const textW = Math.max(12, (tk.syl || '').length * 7.2 + 8);
-    return { tk, w: Math.max(notesW, textW) + (tk.wordStart ? 6 : 2) };
+    const notesW = Math.max(18, noteCount * 11 + 8);
+    const label = tk.displaySyl || tk.syl || '';
+    const textW = label ? Math.max(18, label.length * 8.2 + 10) : 14;
+    const leadGap = tk.wordStart ? 9 : 2;
+    return { tk, w: Math.max(notesW, textW) + leadGap, leadGap };
   });
 
-  // Break into systems
   const systems = [];
   let curSys = [];
   let curX = leftPad + clefAreaW;
@@ -247,7 +266,7 @@ export function renderGabcScoreSvg(gabcBody, options = {}) {
   for (const item of measured) {
     if (item.tk.type === 'clef') {
       curClef = { clefType: item.tk.clefType, clefLine: item.tk.clefLine, bFlat: item.tk.bFlat };
-      if (curSys.length === 0) continue; // already drawn at start of system
+      if (curSys.length === 0) continue;
     }
     if (curX + item.w > maxWidth - rightPad && curSys.length > 0) {
       systems.push({ clef: { ...curClef }, items: curSys });
@@ -257,401 +276,535 @@ export function renderGabcScoreSvg(gabcBody, options = {}) {
     if (curSys.length === 0 && item.tk.clefType) {
       curClef = { clefType: item.tk.clefType, clefLine: item.tk.clefLine, bFlat: item.tk.bFlat };
     }
-    curSys.push({ ...item, x: curX });
+    curSys.push({ ...item, x: curX + (curSys.length === 0 ? 0 : (item.leadGap || 0)) });
     curX += item.w;
   }
-  if (curSys.length > 0) {
-    systems.push({ clef: { ...curClef }, items: curSys });
-  }
-  if (systems.length === 0) {
-    systems.push({ clef: curClef, items: [] });
-  }
+  if (curSys.length > 0) systems.push({ clef: { ...curClef }, items: curSys });
+  if (systems.length === 0) systems.push({ clef: curClef, items: [] });
 
-  const totalH = Math.max(96, systems.length * systemHeight + 18);
-  const svg = svgEl('svg', {
-    viewBox: `0 0 ${maxWidth} ${totalH}`,
-    role: 'img',
-    'aria-label': options.ariaLabel || 'Partition grégorienne en neumes carrés'
-  });
+  const stepToY = (step) => staffBottomY - (step - 2) * stepPx;
 
-  // Helper: map GABC step (2=line1, 4=line2, 6=line3, 8=line4) to Y
-  const stepToY = (staffBottomY, step) => staffBottomY - (step - 2) * stepPx;
-
-  function drawClef(group, x, staffBottomY, clef) {
-    const cy = stepToY(staffBottomY, clef.clefLine * 2);
+  function drawClef(svg, x, clef) {
+    const cy = stepToY(clef.clefLine * 2);
     if (clef.clefType === 'c') {
-      // Traditional square C-clef
-      group.appendChild(svgEl('rect', { x: x, y: cy - 7, width: 3.5, height: 14, fill: 'currentColor' }));
-      group.appendChild(svgEl('rect', { x: x + 3, y: cy - 7, width: 7, height: 4, fill: 'currentColor' }));
-      group.appendChild(svgEl('rect', { x: x + 3, y: cy + 3, width: 7, height: 4, fill: 'currentColor' }));
+      svg.appendChild(svgEl('rect', { x, y: cy - 7.5, width: 3.5, height: 15, fill: 'currentColor' }));
+      svg.appendChild(svgEl('rect', { x: x + 3, y: cy - 7.5, width: 7.5, height: 4.2, fill: 'currentColor' }));
+      svg.appendChild(svgEl('rect', { x: x + 3, y: cy + 3.3, width: 7.5, height: 4.2, fill: 'currentColor' }));
     } else {
-      // Traditional square F-clef
-      group.appendChild(svgEl('rect', { x: x, y: cy - 3, width: 5.5, height: 6, fill: 'currentColor' }));
-      group.appendChild(svgEl('rect', { x: x + 7.5, y: cy - 7, width: 4.5, height: 4.5, fill: 'currentColor' }));
-      group.appendChild(svgEl('rect', { x: x + 7.5, y: cy + 2.5, width: 4.5, height: 4.5, fill: 'currentColor' }));
-      group.appendChild(svgEl('line', { x1: x + 6.5, y1: cy - 6, x2: x + 6.5, y2: cy + 12, stroke: 'currentColor', 'stroke-width': 1.4 }));
+      svg.appendChild(svgEl('rect', { x, y: cy - 3.2, width: 6, height: 6.4, fill: 'currentColor' }));
+      svg.appendChild(svgEl('rect', { x: x + 8, y: cy - 7.5, width: 4.8, height: 4.8, fill: 'currentColor' }));
+      svg.appendChild(svgEl('rect', { x: x + 8, y: cy + 2.7, width: 4.8, height: 4.8, fill: 'currentColor' }));
+      svg.appendChild(svgEl('line', { x1: x + 7, y1: cy - 6.5, x2: x + 7, y2: cy + 13, stroke: 'currentColor', 'stroke-width': 1.5 }));
     }
     if (clef.bFlat) {
-      const bStep = clef.clefLine * 2 - 1;
-      const by = stepToY(staffBottomY, bStep);
-      group.appendChild(svgEl('text', { x: x + 15, y: by + 4, 'font-size': 13, 'font-family': 'Georgia, serif', fill: 'currentColor' }, '♭'));
+      const by = stepToY(clef.clefLine * 2 - 1);
+      svg.appendChild(svgEl('text', { x: x + 16, y: by + 4.5, 'font-size': 13.5, 'font-family': 'Georgia, serif', fill: 'currentColor' }, '♭'));
     }
   }
 
-  systems.forEach((sys, sIdx) => {
-    const g = svgEl('g', { transform: `translate(0, ${sIdx * systemHeight + 12})` });
-    const staffTopY = 14;
-    const staffBottomY = staffTopY + 3 * lineGap; // 4 lines: 0, 1, 2, 3
+  const wrapper = document.createElement('div');
+  wrapper.className = 'chant-systems-flow';
 
-    // 4-line staff
+  const noteHandles = []; // { start, end, el, halo, sylEl, sysIdx, sysEl }
+  const systemEls = [];
+
+  systems.forEach((sys, sIdx) => {
+    const sysDiv = document.createElement('div');
+    sysDiv.className = 'chant-system-row';
+    sysDiv.dataset.sysIdx = String(sIdx);
+
+    const svg = svgEl('svg', {
+      viewBox: `0 0 ${maxWidth} ${sysH}`,
+      class: 'chant-sys-svg',
+      role: 'img',
+      'aria-label': `Portée grégorienne ligne ${sIdx + 1}`
+    });
+
+    // 4-line liturgical staff
     for (let ln = 0; ln < 4; ln++) {
       const y = staffTopY + ln * lineGap;
-      g.appendChild(svgEl('line', {
-        x1: leftPad,
-        y1: y,
-        x2: maxWidth - rightPad,
-        y2: y,
-        stroke: 'currentColor',
-        'stroke-opacity': '0.38',
-        'stroke-width': '1'
+      svg.appendChild(svgEl('line', {
+        x1: leftPad, y1: y, x2: maxWidth - rightPad, y2: y,
+        stroke: 'currentColor', 'stroke-opacity': '0.35', 'stroke-width': '1'
       }));
     }
 
-    drawClef(g, leftPad + 4, staffBottomY, sys.clef);
+    drawClef(svg, leftPad + 4, sys.clef);
 
     for (const item of sys.items) {
       const tk = item.tk;
       const x0 = item.x;
 
       if (tk.type === 'clef') {
-        drawClef(g, x0 + 4, staffBottomY, tk);
+        drawClef(svg, x0 + 2, tk);
         continue;
       }
 
       if (tk.type === 'bar') {
         const bx = x0 + 6;
         if (tk.bar === ',') {
-          // Divisio minima (top line)
-          g.appendChild(svgEl('line', { x1: bx, y1: staffTopY - 3, x2: bx, y2: staffTopY + 5, stroke: 'currentColor', 'stroke-width': 1.3 }));
+          svg.appendChild(svgEl('line', { x1: bx, y1: staffTopY - 3, x2: bx, y2: staffTopY + 6, stroke: 'currentColor', 'stroke-width': 1.4 }));
         } else if (tk.bar === ';') {
-          // Divisio minor (middle 2 lines)
-          g.appendChild(svgEl('line', { x1: bx, y1: staffTopY + lineGap - 1, x2: bx, y2: staffTopY + 2 * lineGap + 1, stroke: 'currentColor', 'stroke-width': 1.4 }));
+          svg.appendChild(svgEl('line', { x1: bx, y1: staffTopY + lineGap - 1, x2: bx, y2: staffTopY + 2 * lineGap + 1, stroke: 'currentColor', 'stroke-width': 1.5 }));
         } else if (tk.bar === ':') {
-          // Divisio major (full 4 lines)
-          g.appendChild(svgEl('line', { x1: bx, y1: staffTopY, x2: bx, y2: staffBottomY, stroke: 'currentColor', 'stroke-width': 1.5 }));
+          svg.appendChild(svgEl('line', { x1: bx, y1: staffTopY, x2: bx, y2: staffBottomY, stroke: 'currentColor', 'stroke-width': 1.6 }));
         } else {
-          // Divisio finalis (double bar)
-          g.appendChild(svgEl('line', { x1: bx - 2, y1: staffTopY, x2: bx - 2, y2: staffBottomY, stroke: 'currentColor', 'stroke-width': 1.5 }));
-          g.appendChild(svgEl('line', { x1: bx + 2.5, y1: staffTopY, x2: bx + 2.5, y2: staffBottomY, stroke: 'currentColor', 'stroke-width': 2.2 }));
+          svg.appendChild(svgEl('line', { x1: bx - 2.2, y1: staffTopY, x2: bx - 2.2, y2: staffBottomY, stroke: 'currentColor', 'stroke-width': 1.5 }));
+          svg.appendChild(svgEl('line', { x1: bx + 2.6, y1: staffTopY, x2: bx + 2.6, y2: staffBottomY, stroke: 'currentColor', 'stroke-width': 2.3 }));
         }
         continue;
       }
 
-      // Draw neume notes
       const notes = tk.notes || [];
-      let nx = x0 + 4;
+      const label = tk.displaySyl || tk.syl || '';
+      const slotW = item.w - (item.leadGap || 0);
+      const notesTotalW = Math.max(8, notes.length * 9.5);
+      let nx = x0 + Math.max(3, (slotW - notesTotalW) / 2);
+
+      let sylEl = null;
+      if (label) {
+        sylEl = svgEl('text', {
+          x: x0 + slotW / 2,
+          y: staffBottomY + 24,
+          'text-anchor': 'middle',
+          'font-family': 'Georgia, "Times New Roman", serif',
+          'font-size': 13.5,
+          class: 'chant-syl-text',
+          fill: 'currentColor'
+        }, label);
+        if (options.onSeek && Number.isFinite(tk.beatStart)) {
+          sylEl.style.cursor = 'pointer';
+          sylEl.addEventListener('click', () => options.onSeek(tk.beatStart));
+        }
+        svg.appendChild(sylEl);
+      }
+
       let prevNote = null;
       for (const n of notes) {
-        const ny = stepToY(staffBottomY, n.step);
+        const ny = stepToY(n.step);
         if (n.kind === 'flat' || n.kind === 'nat') {
-          g.appendChild(svgEl('text', {
-            x: nx - 1,
-            y: ny + 4,
-            'font-size': 12,
-            'font-family': 'Georgia, serif',
-            fill: 'currentColor'
+          svg.appendChild(svgEl('text', {
+            x: nx - 1, y: ny + 4.2, 'font-size': 12.5, 'font-family': 'Georgia, serif', fill: 'currentColor'
           }, n.kind === 'flat' ? '♭' : '♮'));
-          nx += 9;
+          nx += 9.5;
           continue;
         }
 
-        // Ledger line if above line 4 (step >= 10) or below line 1 (step <= 0)
         if (n.step <= 0 || n.step >= 10) {
-          const ly = stepToY(staffBottomY, n.step <= 0 ? 0 : 10);
-          g.appendChild(svgEl('line', { x1: nx - 2, y1: ly, x2: nx + 9, y2: ly, stroke: 'currentColor', 'stroke-opacity': '0.5', 'stroke-width': 1 }));
+          const ly = stepToY(n.step <= 0 ? 0 : 10);
+          svg.appendChild(svgEl('line', { x1: nx - 2.5, y1: ly, x2: nx + 10, y2: ly, stroke: 'currentColor', 'stroke-opacity': '0.5', 'stroke-width': 1 }));
         }
 
-        // Vertical connector between consecutive notes of same neume
         if (prevNote && Math.abs(prevNote.step - n.step) >= 1) {
-          const py = stepToY(staffBottomY, prevNote.step);
+          const py = stepToY(prevNote.step);
           const connX = n.step > prevNote.step ? nx : nx + 0.6;
-          g.appendChild(svgEl('line', {
-            x1: connX,
-            y1: Math.min(py, ny),
-            x2: connX,
-            y2: Math.max(py, ny),
-            stroke: 'currentColor',
-            'stroke-width': 1.2
+          svg.appendChild(svgEl('line', {
+            x1: connX, y1: Math.min(py, ny), x2: connX, y2: Math.max(py, ny),
+            stroke: 'currentColor', 'stroke-width': 1.25
           }));
         }
+
+        const noteG = svgEl('g', { class: 'chant-note-el' });
+        // Soft glow halo (hidden until active)
+        const halo = svgEl('circle', { cx: nx + 3.8, cy: ny, r: 9.5, class: 'chant-note-halo' });
+        noteG.appendChild(halo);
 
         if (n.inclinatum) {
-          // Diamond punctum inclinatum
-          g.appendChild(svgEl('polygon', {
-            points: `${nx + 3.5},${ny - 3.6} ${nx + 7.2},${ny} ${nx + 3.5},${ny + 3.6} ${nx - 0.2},${ny}`,
-            fill: 'currentColor'
+          noteG.appendChild(svgEl('polygon', {
+            points: `${nx + 3.8},${ny - 4} ${nx + 7.8},${ny} ${nx + 3.8},${ny + 4} ${nx - 0.2},${ny}`,
+            class: 'chant-note-head'
           }));
         } else {
-          // Square punctum
-          g.appendChild(svgEl('rect', {
-            x: nx,
-            y: ny - 3.2,
-            width: 7,
-            height: 6.4,
-            rx: 0.7,
-            fill: 'currentColor'
+          noteG.appendChild(svgEl('rect', {
+            x: nx, y: ny - 3.5, width: 7.6, height: 7, rx: 0.9,
+            class: 'chant-note-head'
           }));
           if (n.virga) {
-            g.appendChild(svgEl('line', { x1: nx + 6.5, y1: ny, x2: nx + 6.5, y2: ny + 13, stroke: 'currentColor', 'stroke-width': 1.2 }));
+            noteG.appendChild(svgEl('line', { x1: nx + 7, y1: ny, x2: nx + 7, y2: ny + 14, stroke: 'currentColor', 'stroke-width': 1.3 }));
           }
         }
         if (n.episema) {
-          g.appendChild(svgEl('line', { x1: nx - 0.5, y1: ny - 6, x2: nx + 7.5, y2: ny - 6, stroke: 'currentColor', 'stroke-width': 1.4 }));
+          noteG.appendChild(svgEl('line', { x1: nx - 0.5, y1: ny - 6.5, x2: nx + 8, y2: ny - 6.5, stroke: 'currentColor', 'stroke-width': 1.5 }));
         }
         if (n.dot) {
-          g.appendChild(svgEl('circle', { cx: nx + 10, cy: ny, r: 1.7, fill: 'currentColor' }));
+          noteG.appendChild(svgEl('circle', { cx: nx + 10.6, cy: ny, r: 1.8, class: 'chant-note-head' }));
           nx += 3;
         }
-        prevNote = n;
-        nx += 8.5;
-      }
+        if (options.onSeek) {
+          noteG.style.cursor = 'pointer';
+          noteG.addEventListener('click', () => options.onSeek(n.beatStart));
+        }
+        svg.appendChild(noteG);
 
-      // Draw Latin syllable text under staff
-      if (tk.syl) {
-        const textAnchorX = x0 + Math.max(4, Math.min(item.w - 4, (nx - x0) / 2));
-        g.appendChild(svgEl('text', {
-          x: textAnchorX,
-          y: staffBottomY + 22,
-          'text-anchor': 'middle',
-          'font-family': 'Georgia, "Times New Roman", serif',
-          'font-size': 12.5,
-          fill: 'currentColor'
-        }, tk.syl));
+        noteHandles.push({
+          start: n.beatStart,
+          end: n.beatEnd,
+          el: noteG,
+          sylEl,
+          sysIdx: sIdx,
+          sysEl: sysDiv
+        });
+
+        prevNote = n;
+        nx += 9.2;
       }
     }
-    svg.appendChild(g);
+
+    sysDiv.appendChild(svg);
+    wrapper.appendChild(sysDiv);
+    systemEls.push(sysDiv);
   });
 
-  return svg;
+  // Live highlight + smooth auto-scroll controller
+  let lastActiveSys = -1;
+  const activeNotesSet = new Set();
+  const activeSylsSet = new Set();
+
+  function updatePlaybackVisual(curBeat, isPlaying) {
+    if (!isPlaying && curBeat <= 0.01) {
+      for (const elN of activeNotesSet) elN.classList.remove('is-note-active');
+      for (const elS of activeSylsSet) elS.classList.remove('is-syl-active');
+      activeNotesSet.clear();
+      activeSylsSet.clear();
+      if (lastActiveSys >= 0 && systemEls[lastActiveSys]) {
+        systemEls[lastActiveSys].classList.remove('is-sys-active');
+      }
+      lastActiveSys = -1;
+      return;
+    }
+
+    const nextNotes = new Set();
+    const nextSyls = new Set();
+    let curSysIdx = -1;
+
+    for (const h of noteHandles) {
+      if (curBeat >= h.start - 0.04 && curBeat <= h.end + 0.04) {
+        nextNotes.add(h.el);
+        if (h.sylEl) nextSyls.add(h.sylEl);
+        curSysIdx = h.sysIdx;
+      }
+    }
+
+    for (const elN of activeNotesSet) {
+      if (!nextNotes.has(elN)) {
+        elN.classList.remove('is-note-active');
+        activeNotesSet.delete(elN);
+      }
+    }
+    for (const elN of nextNotes) {
+      if (!activeNotesSet.has(elN)) {
+        elN.classList.add('is-note-active');
+        activeNotesSet.add(elN);
+      }
+    }
+
+    for (const elS of activeSylsSet) {
+      if (!nextSyls.has(elS)) {
+        elS.classList.remove('is-syl-active');
+        activeSylsSet.delete(elS);
+      }
+    }
+    for (const elS of nextSyls) {
+      if (!activeSylsSet.has(elS)) {
+        elS.classList.add('is-syl-active');
+        activeSylsSet.add(elS);
+      }
+    }
+
+    if (curSysIdx >= 0 && curSysIdx !== lastActiveSys) {
+      if (lastActiveSys >= 0 && systemEls[lastActiveSys]) {
+        systemEls[lastActiveSys].classList.remove('is-sys-active');
+      }
+      lastActiveSys = curSysIdx;
+      const targetSys = systemEls[curSysIdx];
+      if (targetSys) {
+        targetSys.classList.add('is-sys-active');
+        if (isPlaying) {
+          targetSys.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      }
+    }
+  }
+
+  return { element: wrapper, updatePlaybackVisual, systemCount: systems.length };
 }
 
 /* =========================================================
-   3. RENDU SVG PARTITION POLYPHONIQUE MULTI-PORTÉES (SATB)
+   3. RENDU POLYPHONIE MULTI-SYSTÈMES CONTINU (AUTO-SCROLL + GLOW SATB + PLAYHEAD)
    ========================================================= */
-const MIDI_TO_DIATONIC_IDX = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6]; // C,C#,D,D#,E,F,F#,G,G#,A,A#,B
+const MIDI_TO_DIATONIC_IDX = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6];
 const MIDI_IS_BLACK = [0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0];
 
 function midiToStaffStepsFromBottomLine(midi, clef) {
-  // Diatonic index where C4 = 28 (4 * 7 + 0)
   const oct = Math.floor(midi / 12) - 1;
   const pc = ((midi % 12) + 12) % 12;
   const dia = oct * 7 + MIDI_TO_DIATONIC_IDX[pc];
-  // Treble G clef: bottom line = E4 (dia 30)
-  // Tenor G8 clef: bottom line = E3 (dia 23)
-  // Bass F clef: bottom line = G2 (dia 18)
   const bottomDia = clef === 'F' ? 18 : (clef === 'G8' ? 23 : 30);
   return { step: dia - bottomDia, accidental: MIDI_IS_BLACK[pc] };
 }
 
-export function renderPolyphonyScoreSvg(work, options = {}) {
+export function renderPolyphonyInteractiveScore(work, options = {}) {
   const voices = work.voices || [];
-  const startMeasure = Math.max(1, options.startMeasure || 1);
-  const measuresPerPage = options.measuresPerPage || 8;
   const beatsPerMeasure = (work.timeSig?.[0] || 4) * (4 / (work.timeSig?.[1] || 4));
   const totalMeasures = Math.max(1, Math.ceil((work.totalBeats || 16) / beatsPerMeasure));
-  const endMeasure = Math.min(totalMeasures, startMeasure + measuresPerPage - 1);
-  const focusVoiceId = options.focusVoiceId || '';
+  const measuresPerSystem = options.measuresPerSystem || (window.innerWidth < 460 ? 3 : 4);
 
-  const width = 700;
-  const leftMargin = 54;
-  const rightMargin = 16;
-  const measuresPerSystem = 4;
-  const staffGap = 6.5; // 5-line staff height = 26 px
-  const voicePitchSpacing = 54; // vertical distance between voices
-  const systemPadBottom = 26;
-  const systemHeight = voices.length * voicePitchSpacing + systemPadBottom;
+  const width = 660;
+  const leftMargin = 50;
+  const rightMargin = 14;
+  const usableW = width - leftMargin - rightMargin;
+  const staffGap = 6.5;
+  const voicePitchSpacing = 58;
+  const topPad = 18;
+  const sysH = topPad + voices.length * voicePitchSpacing + 18;
 
-  const systems = [];
-  for (let m = startMeasure; m <= endMeasure; m += measuresPerSystem) {
-    systems.push({ fromM: m, toM: Math.min(endMeasure, m + measuresPerSystem - 1) });
-  }
+  const wrapper = document.createElement('div');
+  wrapper.className = 'chant-systems-flow';
 
-  const totalH = Math.max(140, systems.length * systemHeight + 24);
-  const svg = svgEl('svg', {
-    viewBox: `0 0 ${width} ${totalH}`,
-    role: 'img',
-    'aria-label': `Partition polyphonique ${work.title} (mesures ${startMeasure} à ${endMeasure})`
-  });
+  const systemMeta = []; // { sIdx, el, playhead, fromBeat, toBeat, noteHandles: [{start,end,el,voiceId}] }
+  const voiceGroups = []; // { voiceId, el }
 
-  systems.forEach((sys, sIdx) => {
-    const sysG = svgEl('g', { transform: `translate(0, ${sIdx * systemHeight + 16})` });
-    const mCount = sys.toM - sys.fromM + 1;
-    const sysStartBeat = (sys.fromM - 1) * beatsPerMeasure;
-    const sysEndBeat = sys.toM * beatsPerMeasure;
-    const usableW = width - leftMargin - rightMargin;
+  let sIdx = 0;
+  for (let fromM = 1; fromM <= totalMeasures; fromM += measuresPerSystem) {
+    const toM = Math.min(totalMeasures, fromM + measuresPerSystem - 1);
+    const mCount = toM - fromM + 1;
+    const fromBeat = (fromM - 1) * beatsPerMeasure;
+    const toBeat = toM * beatsPerMeasure;
     const measW = usableW / mCount;
 
-    // Measure number above top staff
-    sysG.appendChild(svgEl('text', {
-      x: leftMargin,
-      y: -4,
-      'font-size': 10.5,
-      'font-family': 'system-ui, sans-serif',
-      fill: 'currentColor',
-      opacity: '0.62'
-    }, `Mes. ${sys.fromM}–${sys.toM}`));
+    const sysDiv = document.createElement('div');
+    sysDiv.className = 'chant-system-row poly-system-row';
+    sysDiv.dataset.sysIdx = String(sIdx);
+    sysDiv.dataset.fromM = String(fromM);
+    sysDiv.dataset.toM = String(toM);
 
-    // Left system brace line connecting all voices
-    const topStaffTop = 8;
-    const lastStaffBottom = (voices.length - 1) * voicePitchSpacing + 8 + 4 * staffGap;
-    sysG.appendChild(svgEl('line', {
-      x1: leftMargin,
-      y1: topStaffTop,
-      x2: leftMargin,
-      y2: lastStaffBottom,
-      stroke: 'currentColor',
-      'stroke-width': 2
+    const svg = svgEl('svg', {
+      viewBox: `0 0 ${width} ${sysH}`,
+      class: 'chant-sys-svg',
+      role: 'img',
+      'aria-label': `Partition ${work.title}, mesures ${fromM} à ${toM}`
+    });
+
+    // Measure numbers label
+    svg.appendChild(svgEl('text', {
+      x: leftMargin, y: 12, 'font-size': 10.5, 'font-family': 'system-ui, sans-serif',
+      fill: 'currentColor', opacity: '0.62'
+    }, `Mes. ${fromM}–${toM}`));
+
+    const topStaffTop = topPad + 6;
+    const lastStaffBottom = topPad + (voices.length - 1) * voicePitchSpacing + 6 + 4 * staffGap;
+
+    // System left brace line
+    svg.appendChild(svgEl('line', {
+      x1: leftMargin, y1: topStaffTop, x2: leftMargin, y2: lastStaffBottom,
+      stroke: 'currentColor', 'stroke-width': 2
     }));
 
-    // Vertical barlines across all voices
+    // Measure barlines
     for (let mi = 1; mi <= mCount; mi++) {
       const bx = leftMargin + mi * measW;
-      sysG.appendChild(svgEl('line', {
-        x1: bx,
-        y1: topStaffTop,
-        x2: bx,
-        y2: lastStaffBottom,
+      svg.appendChild(svgEl('line', {
+        x1: bx, y1: topStaffTop, x2: bx, y2: lastStaffBottom,
         stroke: 'currentColor',
-        'stroke-opacity': mi === mCount && sys.toM === totalMeasures ? '0.85' : '0.32',
-        'stroke-width': mi === mCount && sys.toM === totalMeasures ? 2.2 : 1
+        'stroke-opacity': mi === mCount && toM === totalMeasures ? '0.85' : '0.3',
+        'stroke-width': mi === mCount && toM === totalMeasures ? 2.2 : 1
       }));
     }
 
-    voices.forEach((v, vIdx) => {
-      const isFocused = !focusVoiceId || focusVoiceId === v.id;
-      const voiceColor = focusVoiceId && focusVoiceId === v.id ? '#9a7844' : 'currentColor';
-      const voiceOpacity = isFocused ? '1' : '0.36';
-      const stTop = vIdx * voicePitchSpacing + 8;
-      const stBottom = stTop + 4 * staffGap;
-      const vg = svgEl('g', { opacity: voiceOpacity, color: voiceColor });
+    // Playhead vertical cursor (hidden until active system)
+    const playhead = svgEl('line', {
+      x1: leftMargin + 10, y1: topStaffTop - 4, x2: leftMargin + 10, y2: lastStaffBottom + 6,
+      class: 'poly-playhead'
+    });
 
-      // Voice label (S, A, T, B)
+    const sysNotes = [];
+
+    voices.forEach((v, vIdx) => {
+      const stTop = topPad + vIdx * voicePitchSpacing + 6;
+      const stBottom = stTop + 4 * staffGap;
+      const vg = svgEl('g', { class: 'poly-voice-group', 'data-voice-id': v.id });
+      voiceGroups.push({ voiceId: v.id, el: vg });
+
       vg.appendChild(svgEl('text', {
-        x: 6,
-        y: stTop + 17,
-        'font-size': 11.5,
-        'font-weight': '700',
-        'font-family': 'system-ui, sans-serif',
-        fill: voiceColor
+        x: 6, y: stTop + 17, 'font-size': 11.5, 'font-weight': '700',
+        'font-family': 'system-ui, sans-serif', fill: 'currentColor'
       }, v.id));
 
-      // Clef hint glyph
       vg.appendChild(svgEl('text', {
-        x: 28,
-        y: stTop + (v.clef === 'F' ? 19 : 21),
-        'font-size': v.clef === 'F' ? 18 : 22,
-        'font-family': 'Georgia, serif',
-        fill: voiceColor
+        x: 26, y: stTop + (v.clef === 'F' ? 19 : 21),
+        'font-size': v.clef === 'F' ? 18 : 22, 'font-family': 'Georgia, serif', fill: 'currentColor'
       }, v.clef === 'F' ? '𝄢' : '𝄞'));
       if (v.clef === 'G8') {
-        vg.appendChild(svgEl('text', { x: 35, y: stBottom + 7, 'font-size': 8.5, fill: voiceColor }, '8'));
+        vg.appendChild(svgEl('text', { x: 33, y: stBottom + 7, 'font-size': 8.5, fill: 'currentColor' }, '8'));
       }
 
-      // 5 staff lines
       for (let l = 0; l < 5; l++) {
         const y = stTop + l * staffGap;
         vg.appendChild(svgEl('line', {
-          x1: leftMargin,
-          y1: y,
-          x2: width - rightMargin,
-          y2: y,
-          stroke: 'currentColor',
-          'stroke-opacity': '0.32',
-          'stroke-width': 0.9
+          x1: leftMargin, y1: y, x2: width - rightMargin, y2: y,
+          stroke: 'currentColor', 'stroke-opacity': '0.32', 'stroke-width': 0.9
         }));
       }
 
-      // Notes falling inside this system's beat window
-      const inRange = (v.notes || []).filter((n) => n[0] >= sysStartBeat - 0.01 && n[0] < sysEndBeat - 0.01);
+      const inRange = (v.notes || []).filter((n) => n[0] >= fromBeat - 0.01 && n[0] < toBeat - 0.01);
       for (const n of inRange) {
         const [stBeat, dur, midi, syl] = n;
-        const relBeat = stBeat - sysStartBeat;
+        const relBeat = stBeat - fromBeat;
         const nx = leftMargin + 10 + (relBeat / (mCount * beatsPerMeasure)) * (usableW - 18);
         const { step, accidental } = midiToStaffStepsFromBottomLine(midi, v.clef);
         const clampedStep = Math.max(-4, Math.min(12, step));
         const ny = stBottom - clampedStep * (staffGap / 2);
 
-        // Ledger lines if below step 0 or above step 8
         if (clampedStep <= -2) {
           for (let ls = -2; ls >= clampedStep; ls -= 2) {
             const ly = stBottom - ls * (staffGap / 2);
-            vg.appendChild(svgEl('line', { x1: nx - 5.5, y1: ly, x2: nx + 5.5, y2: ly, stroke: voiceColor, 'stroke-width': 0.9 }));
+            vg.appendChild(svgEl('line', { x1: nx - 5.5, y1: ly, x2: nx + 5.5, y2: ly, stroke: 'currentColor', 'stroke-width': 0.9 }));
           }
         } else if (clampedStep >= 10) {
           for (let ls = 10; ls <= clampedStep; ls += 2) {
             const ly = stBottom - ls * (staffGap / 2);
-            vg.appendChild(svgEl('line', { x1: nx - 5.5, y1: ly, x2: nx + 5.5, y2: ly, stroke: voiceColor, 'stroke-width': 0.9 }));
+            vg.appendChild(svgEl('line', { x1: nx - 5.5, y1: ly, x2: nx + 5.5, y2: ly, stroke: 'currentColor', 'stroke-width': 0.9 }));
           }
         }
 
-        // Accidental hint if outside C major (simple visual cue)
         if (accidental && work.keySig === 0) {
-          vg.appendChild(svgEl('text', { x: nx - 10, y: ny + 3, 'font-size': 9.5, fill: voiceColor }, '♯'));
+          vg.appendChild(svgEl('text', { x: nx - 10, y: ny + 3, 'font-size': 9.5, fill: 'currentColor' }, '♯'));
         }
 
+        const noteG = svgEl('g', { class: 'chant-note-el poly-note-el' });
+        noteG.appendChild(svgEl('circle', { cx: nx, cy: ny, r: 8, class: 'chant-note-halo' }));
+
         const isHollow = dur >= 1.9;
-        vg.appendChild(svgEl('ellipse', {
-          cx: nx,
-          cy: ny,
-          rx: 3.6,
-          ry: 2.6,
+        noteG.appendChild(svgEl('ellipse', {
+          cx: nx, cy: ny, rx: 3.8, ry: 2.7,
           transform: `rotate(-18 ${nx} ${ny})`,
-          fill: isHollow ? 'none' : voiceColor,
-          stroke: voiceColor,
-          'stroke-width': isHollow ? 1.4 : 0.6
+          class: isHollow ? 'chant-note-head-hollow' : 'chant-note-head'
         }));
 
-        // Stem (omit on whole notes >= 3.8 beats)
         if (dur < 3.8) {
           const stemDown = clampedStep >= 4;
-          const sx = stemDown ? nx - 3.3 : nx + 3.3;
+          const sx = stemDown ? nx - 3.4 : nx + 3.4;
           const sy2 = stemDown ? ny + 18 : ny - 18;
-          vg.appendChild(svgEl('line', { x1: sx, y1: ny, x2: sx, y2: sy2, stroke: voiceColor, 'stroke-width': 1.1 }));
+          noteG.appendChild(svgEl('line', { x1: sx, y1: ny, x2: sx, y2: sy2, stroke: 'currentColor', 'stroke-width': 1.15 }));
           if (dur <= 0.6) {
-            // Eighth-note flag
-            vg.appendChild(svgEl('path', {
+            noteG.appendChild(svgEl('path', {
               d: stemDown ? `M ${sx} ${sy2} q 4 -3 5 -8` : `M ${sx} ${sy2} q 4 3 5 8`,
-              fill: 'none',
-              stroke: voiceColor,
-              'stroke-width': 1.2
+              fill: 'none', stroke: 'currentColor', 'stroke-width': 1.2
             }));
           }
         }
 
-        // Syllable lyric beneath staff
         if (syl) {
-          vg.appendChild(svgEl('text', {
-            x: nx,
-            y: stBottom + 14,
-            'text-anchor': 'middle',
-            'font-size': 9.5,
-            'font-family': 'Georgia, serif',
-            fill: voiceColor
+          noteG.appendChild(svgEl('text', {
+            x: nx, y: stBottom + 18, 'text-anchor': 'middle',
+            'font-size': 9.8, 'font-family': 'Georgia, serif', fill: 'currentColor', class: 'chant-syl-text'
           }, syl));
         }
+
+        vg.appendChild(noteG);
+        sysNotes.push({ start: stBeat, end: stBeat + dur, el: noteG, voiceId: v.id });
       }
 
-      sysG.appendChild(vg);
+      svg.appendChild(vg);
     });
 
-    svg.appendChild(sysG);
-  });
+    svg.appendChild(playhead);
 
-  return { svg, totalMeasures, startMeasure, endMeasure };
+    // Click anywhere on a system to jump playback to that beat
+    if (options.onSeek) {
+      svg.style.cursor = 'pointer';
+      svg.addEventListener('click', (e) => {
+        const rect = svg.getBoundingClientRect();
+        const relX = ((e.clientX - rect.left) / Math.max(1, rect.width)) * width;
+        const ratio = Math.max(0, Math.min(1, (relX - (leftMargin + 10)) / Math.max(1, usableW - 18)));
+        options.onSeek(fromBeat + ratio * (toBeat - fromBeat));
+      });
+    }
+
+    sysDiv.appendChild(svg);
+    wrapper.appendChild(sysDiv);
+    systemMeta.push({ sIdx, el: sysDiv, playhead, fromBeat, toBeat, mCount, notes: sysNotes });
+    sIdx += 1;
+  }
+
+  function setFocusVoice(focusVoiceId) {
+    for (const vg of voiceGroups) {
+      vg.el.classList.toggle('is-voice-focus', Boolean(focusVoiceId && vg.voiceId === focusVoiceId));
+      vg.el.classList.toggle('is-voice-dim', Boolean(focusVoiceId && vg.voiceId !== focusVoiceId));
+    }
+  }
+
+  let lastActiveSys = -1;
+  const activeNotesSet = new Set();
+
+  function updatePlaybackVisual(curBeat, isPlaying) {
+    if (!isPlaying && curBeat <= 0.01) {
+      for (const n of activeNotesSet) n.classList.remove('is-note-active');
+      activeNotesSet.clear();
+      if (lastActiveSys >= 0 && systemMeta[lastActiveSys]) {
+        systemMeta[lastActiveSys].el.classList.remove('is-sys-active');
+        systemMeta[lastActiveSys].playhead.classList.remove('is-visible');
+      }
+      lastActiveSys = -1;
+      return;
+    }
+
+    // Locate current system
+    let curSys = null;
+    for (const sm of systemMeta) {
+      if (curBeat >= sm.fromBeat - 0.02 && curBeat < sm.toBeat + 0.02) {
+        curSys = sm;
+        break;
+      }
+    }
+    if (!curSys && systemMeta.length > 0) curSys = systemMeta[systemMeta.length - 1];
+    if (!curSys) return;
+
+    // Move playhead smoothly across active system
+    const ratio = Math.max(0, Math.min(1, (curBeat - curSys.fromBeat) / Math.max(0.01, curSys.toBeat - curSys.fromBeat)));
+    const px = leftMargin + 10 + ratio * (usableW - 18);
+    curSys.playhead.setAttribute('x1', String(px));
+    curSys.playhead.setAttribute('x2', String(px));
+    curSys.playhead.classList.add('is-visible');
+
+    // Highlight every active note across all voices in this system
+    const nextNotes = new Set();
+    for (const h of curSys.notes) {
+      if (curBeat >= h.start - 0.03 && curBeat <= h.end + 0.03) {
+        nextNotes.add(h.el);
+      }
+    }
+    for (const n of activeNotesSet) {
+      if (!nextNotes.has(n)) {
+        n.classList.remove('is-note-active');
+        activeNotesSet.delete(n);
+      }
+    }
+    for (const n of nextNotes) {
+      if (!activeNotesSet.has(n)) {
+        n.classList.add('is-note-active');
+        activeNotesSet.add(n);
+      }
+    }
+
+    if (curSys.sIdx !== lastActiveSys) {
+      if (lastActiveSys >= 0 && systemMeta[lastActiveSys]) {
+        systemMeta[lastActiveSys].el.classList.remove('is-sys-active');
+        systemMeta[lastActiveSys].playhead.classList.remove('is-visible');
+      }
+      lastActiveSys = curSys.sIdx;
+      curSys.el.classList.add('is-sys-active');
+      if (isPlaying) {
+        curSys.el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }
+  }
+
+  return { element: wrapper, totalMeasures, setFocusVoice, updatePlaybackVisual };
 }
 
 /* =========================================================
-   4. LECTEUR WEB AUDIO LITURGIQUE & MIXEUR SATB TEMPS RÉEL
+   4. LECTEUR WEB AUDIO LITURGIQUE & MIXEUR SATB TEMPS RÉEL (60 FPS SYNC)
    ========================================================= */
 function midiToFreq(midi) {
   return 440 * Math.pow(2, (midi - 69) / 12);
@@ -661,12 +814,12 @@ export class ChantAudioEngine {
   constructor() {
     this.ctx = null;
     this.masterGain = null;
-    this.voiceGains = new Map(); // voiceId -> GainNode
-    this.voiceVolumes = new Map(); // voiceId -> 0..1
+    this.voiceGains = new Map();
+    this.voiceVolumes = new Map();
     this.isPlaying = false;
     this.timerId = null;
     this.rafId = null;
-    this.tracks = []; // [{ id, notes: [[startBeat, dur, midi], ...] }]
+    this.tracks = [];
     this.totalBeats = 0;
     this.baseTempo = 84;
     this.tempoMultiplier = 1.0;
@@ -677,6 +830,7 @@ export class ChantAudioEngine {
     this.nextNoteIndex = [];
     this.lastTickTime = 0;
     this.onProgress = null;
+    this.onVisualFrame = null;
     this.onStateChange = null;
     this.activeOscs = new Set();
   }
@@ -687,8 +841,7 @@ export class ChantAudioEngine {
       if (!AC) throw new Error('Audio Web indisponible sur ce navigateur.');
       this.ctx = new AC();
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = 0.55;
-      // Warm gentle lowpass for liturgical pipe-organ / vocal choir tone
+      this.masterGain.gain.value = 0.56;
       this.warmFilter = this.ctx.createBiquadFilter();
       this.warmFilter.type = 'lowpass';
       this.warmFilter.frequency.value = 1650;
@@ -714,9 +867,7 @@ export class ChantAudioEngine {
     this.loopStartBeat = 0;
     this.loopEndBeat = this.totalBeats;
     this.voiceVolumes.clear();
-    for (const t of this.tracks) {
-      this.voiceVolumes.set(t.id, 1.0);
-    }
+    for (const t of this.tracks) this.voiceVolumes.set(t.id, 1.0);
   }
 
   getVoiceGainNode(voiceId) {
@@ -740,9 +891,7 @@ export class ChantAudioEngine {
   }
 
   setAllVolumes(mapObj) {
-    for (const [id, val] of Object.entries(mapObj)) {
-      this.setVoiceVolume(id, val);
-    }
+    for (const [id, val] of Object.entries(mapObj)) this.setVoiceVolume(id, val);
   }
 
   setTempoMultiplier(mult) {
@@ -758,8 +907,7 @@ export class ChantAudioEngine {
   playPitchReference(midi, voiceId) {
     try {
       const ctx = this.ensureContext();
-      const now = ctx.currentTime;
-      this.scheduleNote(voiceId || this.tracks[0]?.id || 'V', midi, now + 0.02, 1.4, 0.35);
+      this.scheduleNote(voiceId || this.tracks[0]?.id || 'V', midi, ctx.currentTime + 0.02, 1.35, 0.36);
     } catch {
       // Ignoré
     }
@@ -771,7 +919,6 @@ export class ChantAudioEngine {
     const freq = midiToFreq(midi);
     const dur = Math.max(0.08, Math.min(8.0, durationSec));
 
-    // Blended warm organ/choir voice: fundamental triangle + soft 2nd harmonic sine
     const osc1 = ctx.createOscillator();
     const osc2 = ctx.createOscillator();
     osc1.type = 'triangle';
@@ -823,13 +970,28 @@ export class ChantAudioEngine {
     });
   }
 
+  getLiveBeat() {
+    if (!this.isPlaying || !this.ctx) return this.currentBeat;
+    const dt = Math.max(0, this.ctx.currentTime - this.lastTickTime);
+    const bps = (this.baseTempo * this.tempoMultiplier) / 60;
+    return Math.min(this.totalBeats, this.currentBeat + dt * bps);
+  }
+
+  startVisualLoop() {
+    if (this.rafId) cancelAnimationFrame(this.rafId);
+    const step = () => {
+      if (!this.isPlaying) return;
+      const liveB = this.getLiveBeat();
+      this.onVisualFrame?.(liveB, true);
+      this.rafId = requestAnimationFrame(step);
+    };
+    this.rafId = requestAnimationFrame(step);
+  }
+
   play() {
     if (!this.tracks.length) return;
     const ctx = this.ensureContext();
-    // Refresh voice gains for current tracks
-    for (const t of this.tracks) {
-      this.getVoiceGainNode(t.id);
-    }
+    for (const t of this.tracks) this.getVoiceGainNode(t.id);
     if (this.currentBeat >= this.totalBeats - 0.05) {
       this.currentBeat = this.loopEnabled ? this.loopStartBeat : 0;
     }
@@ -858,7 +1020,7 @@ export class ChantAudioEngine {
         }
       }
 
-      const lookAheadBeats = 0.25 * beatsPerSec;
+      const lookAheadBeats = 0.24 * beatsPerSec;
       const horizon = Math.min(endLimit, this.currentBeat + lookAheadBeats);
 
       this.tracks.forEach((tr, ti) => {
@@ -877,19 +1039,22 @@ export class ChantAudioEngine {
     };
 
     scheduleLoop();
-    this.timerId = setInterval(scheduleLoop, 60);
+    this.timerId = setInterval(scheduleLoop, 55);
+    this.startVisualLoop();
   }
 
   pause() {
-    this.isPlaying = false;
-    if (this.timerId) {
-      clearInterval(this.timerId);
-      this.timerId = null;
+    if (this.isPlaying && this.ctx) {
+      this.currentBeat = this.getLiveBeat();
     }
+    this.isPlaying = false;
+    if (this.timerId) { clearInterval(this.timerId); this.timerId = null; }
+    if (this.rafId) { cancelAnimationFrame(this.rafId); this.rafId = null; }
     for (const osc of this.activeOscs) {
       try { osc.stop(); } catch {}
     }
     this.activeOscs.clear();
+    this.onVisualFrame?.(this.currentBeat, false);
     this.onStateChange?.(false);
   }
 
@@ -897,6 +1062,7 @@ export class ChantAudioEngine {
     this.pause();
     this.currentBeat = 0;
     this.onProgress?.(0, this.totalBeats);
+    this.onVisualFrame?.(0, false);
   }
 
   seek(beat) {
@@ -904,6 +1070,7 @@ export class ChantAudioEngine {
     if (wasPlaying) this.pause();
     this.currentBeat = Math.max(0, Math.min(this.totalBeats, Number(beat) || 0));
     this.onProgress?.(this.currentBeat, this.totalBeats);
+    this.onVisualFrame?.(this.currentBeat, wasPlaying);
     if (wasPlaying) this.play();
   }
 }

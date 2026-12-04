@@ -312,7 +312,7 @@
                 <line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line>
                 <line x1="17" y1="16" x2="23" y2="16"></line>
               </svg>
-              <span>Modules affichés (Bréviaire, Bible, Somme, CEC, Chants)</span>
+              <span>Personnaliser les modules affichés</span>
             </button>
           </div>
 
@@ -823,7 +823,7 @@
          VUE 8 : HUB BIBLIOTHÈQUE CATHOLIQUE (MODULES ACTIFS)
          ========================================================= -->
     <section id="view-library" class="view hidden" aria-label="Bibliothèque catholique">
-      <header class="ios-navbar glass-bar">
+      <header class="ios-nav-bar">
         <button id="btn-library-back" class="nav-back-btn" type="button">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="15 18 9 12 15 6"></polyline>
@@ -841,7 +841,7 @@
          VUE 9 : SAINTE BIBLE COMPLÈTE (AT & NT · CRAMPON & VULGATE)
          ========================================================= -->
     <section id="view-bible" class="view hidden" aria-label="Sainte Bible">
-      <header class="ios-navbar glass-bar">
+      <header class="ios-nav-bar">
         <button id="btn-bible-back" class="nav-back-btn" type="button">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="15 18 9 12 15 6"></polyline>
@@ -863,7 +863,7 @@
          VUE 10 : BRÉVIAIRE ROMAIN 1962 (PRIÈRE DES HEURES)
          ========================================================= -->
     <section id="view-breviary" class="view hidden" aria-label="Bréviaire romain 1962">
-      <header class="ios-navbar glass-bar">
+      <header class="ios-nav-bar">
         <button id="btn-breviary-back" class="nav-back-btn" type="button">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="15 18 9 12 15 6"></polyline>
@@ -892,7 +892,7 @@
          VUE 11 : SOMME THÉOLOGIQUE INTÉGRALE (SAINT THOMAS D’AQUIN)
          ========================================================= -->
     <section id="view-summa" class="view hidden" aria-label="Somme théologique">
-      <header class="ios-navbar glass-bar">
+      <header class="ios-nav-bar">
         <button id="btn-summa-back" class="nav-back-btn" type="button">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="15 18 9 12 15 6"></polyline>
@@ -913,7 +913,7 @@
          VUE 12 : CATÉCHISME INTÉGRAL (CEC §§ 1–2865)
          ========================================================= -->
     <section id="view-catechism" class="view hidden" aria-label="Catéchisme de l’Église Catholique">
-      <header class="ios-navbar glass-bar">
+      <header class="ios-nav-bar">
         <button id="btn-catechism-back" class="nav-back-btn" type="button">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="15 18 9 12 15 6"></polyline>
@@ -931,10 +931,32 @@
     </section>
 
     <!-- =========================================================
-         VUE 13 : CHANTS SACRÉS (GRÉGORIEN 1962 & POLYPHONIE SATB)
+         VUE 13 : L'IMITATION DE JÉSUS-CHRIST (4 LIVRES · 114 CHAPITRES)
+         ========================================================= -->
+    <section id="view-imitation" class="view hidden" aria-label="L’Imitation de Jésus-Christ">
+      <header class="ios-nav-bar">
+        <button id="btn-imitation-back" class="nav-back-btn" type="button">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="15 18 9 12 15 6"></polyline>
+          </svg>
+          <span id="imitation-back-label">Bibliothèque</span>
+        </button>
+        <div class="nav-actions">
+          <div class="nav-glass-group">
+            <button id="btn-imitation-wake-lock" class="nav-group-btn" type="button" title="Empêcher l’écran de s’éteindre" aria-label="Garder l’écran allumé" aria-pressed="false">Écran</button>
+            <button id="btn-imitation-font-smaller" class="nav-group-btn" type="button" aria-label="Réduire la taille du texte">A-</button>
+            <button id="btn-imitation-font-larger" class="nav-group-btn" type="button" aria-label="Agrandir la taille du texte">A+</button>
+          </div>
+        </div>
+      </header>
+      <div id="imitation-content" class="prayer-scroll-area module-scroll-area"></div>
+    </section>
+
+    <!-- =========================================================
+         VUE 14 : CHANTS SACRÉS (GRÉGORIEN 1962 & POLYPHONIE SATB)
          ========================================================= -->
     <section id="view-chants" class="view hidden" aria-label="Chants sacrés">
-      <header class="ios-navbar glass-bar">
+      <header class="ios-nav-bar">
         <button id="btn-chants-back" class="nav-back-btn" type="button">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="15 18 9 12 15 6"></polyline>

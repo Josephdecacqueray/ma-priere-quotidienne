@@ -1084,46 +1084,83 @@ html[data-theme="dark"] .lp-count-pill {
 }
 
 /* =========================================================
-   BARRE DE NAVIGATION DES VUES DÉTAIL (CAPSULE LIQUID GLASS)
+   BARRE DE NAVIGATION DES VUES DÉTAIL — APPLE iOS 26 LIQUID GLASS
+   Capsules indépendantes flottantes sur flou progressif transparent
    ========================================================= */
-.ios-nav-bar {
+.ios-nav-bar,
+.view-navbar {
   position: sticky;
   top: 0;
-  z-index: 20;
-  background: var(--nav-bar-bg);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  box-shadow: 0 1px 0 var(--hairline-color), 0 6px 20px rgba(0, 0, 0, 0.04);
-  padding: calc(var(--safe-top) + 8px) 12px 10px;
+  z-index: 24;
+  background: linear-gradient(180deg, rgba(243, 237, 225, 0.90) 0%, rgba(243, 237, 225, 0.52) 74%, rgba(243, 237, 225, 0) 100%);
+  backdrop-filter: blur(14px) saturate(180%);
+  -webkit-backdrop-filter: blur(14px) saturate(180%);
+  padding: calc(var(--safe-top) + 10px) 12px 10px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  flex-wrap: nowrap;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+html[data-theme="dark"] .ios-nav-bar,
+html[data-theme="dark"] .view-navbar {
+  background: linear-gradient(180deg, rgba(13, 17, 28, 0.90) 0%, rgba(13, 17, 28, 0.52) 74%, rgba(13, 17, 28, 0) 100%);
 }
 
 .nav-back-btn {
-  min-height: 38px;
-  border: none;
+  min-height: 40px;
+  max-width: 48%;
+  min-width: 0;
+  border: 0.5px solid rgba(255, 255, 255, 0.68);
   border-radius: 999px;
-  background: var(--glass-bg);
-  backdrop-filter: var(--glass-blur-soft);
-  -webkit-backdrop-filter: var(--glass-blur-soft);
+  background: linear-gradient(170deg, rgba(255, 254, 250, 0.78) 0%, rgba(246, 241, 232, 0.62) 100%);
+  backdrop-filter: blur(26px) saturate(215%);
+  -webkit-backdrop-filter: blur(26px) saturate(215%);
   color: var(--accent-notes);
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 0 12px 0 8px;
-  box-shadow: var(--glass-btn-shadow);
+  padding: 0 13px 0 8px;
+  box-shadow:
+    0 6px 18px rgba(18, 22, 42, 0.09),
+    0 1px 3px rgba(18, 22, 42, 0.05),
+    inset 0 1.25px 0 rgba(255, 255, 255, 0.95);
   cursor: pointer;
-  flex-shrink: 0;
+  flex-shrink: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  transition: transform 0.22s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.nav-back-btn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nav-back-btn:active {
+  transform: scale(0.94);
+}
+
+html[data-theme="dark"] .nav-back-btn {
+  border-color: rgba(255, 255, 255, 0.16);
+  background: linear-gradient(170deg, rgba(36, 42, 62, 0.78) 0%, rgba(22, 27, 42, 0.68) 100%);
+  box-shadow:
+    0 8px 22px rgba(0, 0, 0, 0.36),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
 .nav-actions {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-shrink: 0;
+  min-width: 0;
 }
 
 .nav-glass-group {
@@ -1131,23 +1168,62 @@ html[data-theme="dark"] .lp-count-pill {
   align-items: center;
   padding: 3px;
   gap: 2px;
+  min-height: 40px;
   border-radius: 999px;
-  background: var(--glass-bg);
-  backdrop-filter: var(--glass-blur-soft);
-  -webkit-backdrop-filter: var(--glass-blur-soft);
-  box-shadow: var(--glass-btn-shadow);
+  border: 0.5px solid rgba(255, 255, 255, 0.68);
+  background: linear-gradient(170deg, rgba(255, 254, 250, 0.78) 0%, rgba(246, 241, 232, 0.62) 100%);
+  backdrop-filter: blur(26px) saturate(215%);
+  -webkit-backdrop-filter: blur(26px) saturate(215%);
+  box-shadow:
+    0 6px 18px rgba(18, 22, 42, 0.09),
+    0 1px 3px rgba(18, 22, 42, 0.05),
+    inset 0 1.25px 0 rgba(255, 255, 255, 0.95);
+}
+
+html[data-theme="dark"] .nav-glass-group {
+  border-color: rgba(255, 255, 255, 0.16);
+  background: linear-gradient(170deg, rgba(36, 42, 62, 0.78) 0%, rgba(22, 27, 42, 0.68) 100%);
+  box-shadow:
+    0 8px 22px rgba(0, 0, 0, 0.36),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
 .nav-group-btn {
-  height: 32px;
+  height: 34px;
   border: none;
   border-radius: 999px;
   background: transparent;
   color: var(--text-primary);
   font-size: 13px;
   font-weight: 600;
-  padding: 0 11px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.2s cubic-bezier(0.32, 0.72, 0, 1), background 0.18s ease;
+}
+
+.nav-group-btn:active,
+.nav-group-icon:active {
+  transform: scale(0.92);
+}
+
+/* Sur petit écran mobile (<= 440px), le bouton Écran allumé devient une icône soleil compacte dans les groupes de 3+ boutons pour zéro chevauchement */
+@media (max-width: 440px) {
+  .nav-glass-group:has(> :nth-child(3)) .nav-wake-btn {
+    width: 34px;
+    padding: 0;
+  }
+  .nav-glass-group:has(> :nth-child(3)) .nav-wake-btn .wl-label {
+    display: none;
+  }
+  .nav-group-btn {
+    padding: 0 8px;
+    font-size: 12.5px;
+  }
 }
 
 .nav-group-btn.nav-accent {
@@ -3838,21 +3914,25 @@ html[data-theme="dark"] .recovery-key-card {
 }
 
 /* =========================================================
-   v8.1 : BARRE DE NAVIGATION BASSE LIQUID GLASS, ACCUEIL AÉRÉ,
-          MOT DE PASSE OUBLIÉ & TÉMOIN DE SAUVEGARDE
+   v12.1 : TAB BAR FLOTTANTE APPLE iOS 26 LIQUID GLASS (FAÇON WHATSAPP iOS 26)
+   - Pilule de verre translucide réfractif détachée + bordure spéculaire
+   - Bulle active en verre teinté translucide (zéro bloc opaque lourd)
+   - Bouton Composer '+' circulaire séparé à droite + physique ressort Apple
    ========================================================= */
 .bottom-tab-dock {
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
-  bottom: calc(12px + var(--safe-bottom));
-  width: calc(100% - 24px);
-  max-width: 704px;
+  bottom: calc(14px + var(--safe-bottom));
+  width: calc(100% - 28px);
+  max-width: 684px;
   z-index: 30;
   pointer-events: none;
   display: flex;
   align-items: center;
   gap: 10px;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .bottom-nav-capsule {
@@ -3864,11 +3944,27 @@ html[data-theme="dark"] .recovery-key-card {
   align-items: center;
   gap: 2px;
   padding: 5px;
+  min-height: 60px;
   border-radius: 999px;
-  background: var(--glass-bg-strong);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  box-shadow: var(--glass-shadow);
+  border: 0.5px solid rgba(255, 255, 255, 0.78);
+  background: linear-gradient(170deg, rgba(255, 254, 251, 0.66) 0%, rgba(245, 240, 232, 0.54) 100%);
+  backdrop-filter: blur(28px) saturate(225%) brightness(1.04);
+  -webkit-backdrop-filter: blur(28px) saturate(225%) brightness(1.04);
+  box-shadow:
+    0 12px 34px rgba(18, 22, 46, 0.14),
+    0 2px 8px rgba(18, 22, 46, 0.06),
+    inset 0 1.5px 0.5px rgba(255, 255, 255, 0.96),
+    inset 0 -0.75px 0.5px rgba(46, 62, 130, 0.08);
+}
+
+html[data-theme="dark"] .bottom-nav-capsule {
+  border-color: rgba(255, 255, 255, 0.18);
+  background: linear-gradient(170deg, rgba(36, 42, 62, 0.68) 0%, rgba(20, 24, 38, 0.58) 100%);
+  box-shadow:
+    0 14px 38px rgba(0, 0, 0, 0.50),
+    0 2px 8px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.26),
+    inset 0 -0.75px 0.5px rgba(0, 0, 0, 0.42);
 }
 
 .bottom-tab-btn {
@@ -3876,19 +3972,26 @@ html[data-theme="dark"] .recovery-key-card {
   border: none;
   border-radius: 999px;
   background: transparent;
-  color: var(--text-secondary);
+  color: var(--text-primary);
+  opacity: 0.76;
   padding: 6px 4px 5px;
+  min-height: 50px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: 3px;
   cursor: pointer;
   font-family: var(--font-ui);
   font-size: 10.5px;
   font-weight: 600;
-  line-height: 1.15;
+  line-height: 1.1;
   min-width: 0;
+  transition: transform 0.24s cubic-bezier(0.32, 0.72, 0, 1), background 0.22s ease, color 0.18s ease, opacity 0.18s ease;
+}
+
+.bottom-tab-btn:active {
+  transform: scale(0.93);
 }
 
 .bottom-tab-btn span {
@@ -3898,16 +4001,29 @@ html[data-theme="dark"] .recovery-key-card {
   max-width: 100%;
 }
 
+/* Pilule interne Liquid Glass translucide iOS 26 (identique au sélecteur actif WhatsApp iOS 26) */
 .bottom-tab-btn.active {
-  background: var(--glass-gold-bg);
-  color: #fff;
-  box-shadow: var(--glass-gold-shadow);
+  opacity: 1;
+  background: linear-gradient(175deg, rgba(46, 62, 130, 0.15) 0%, rgba(46, 62, 130, 0.09) 100%);
+  color: #1D2D70;
+  box-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.88),
+    inset 0 -0.5px 0 rgba(46, 62, 130, 0.14),
+    0 2px 8px rgba(46, 62, 130, 0.10);
+}
+
+html[data-theme="dark"] .bottom-tab-btn.active {
+  background: linear-gradient(175deg, rgba(148, 174, 255, 0.24) 0%, rgba(116, 144, 232, 0.14) 100%);
+  color: #FFFFFF;
+  box-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.32),
+    0 2px 10px rgba(0, 0, 0, 0.28);
 }
 
 .tab-mini-badge {
   position: absolute;
-  top: 2px;
-  right: 8px;
+  top: 3px;
+  right: 9px;
   min-width: 16px;
   height: 16px;
   padding: 0 4px;
@@ -3923,14 +4039,27 @@ html[data-theme="dark"] .recovery-key-card {
 }
 
 .bottom-tab-btn.active .tab-mini-badge {
-  background: rgba(255, 255, 255, 0.28);
+  background: #2E3E82;
+  color: #fff;
+}
+
+html[data-theme="dark"] .bottom-tab-btn.active .tab-mini-badge {
+  background: rgba(255, 255, 255, 0.26);
   color: #fff;
 }
 
 .bottom-compose-btn {
-  width: 50px;
-  height: 50px;
+  width: 56px;
+  height: 56px;
   flex-shrink: 0;
+  border: 0.5px solid rgba(255, 255, 255, 0.38);
+  backdrop-filter: blur(24px) saturate(210%);
+  -webkit-backdrop-filter: blur(24px) saturate(210%);
+  transition: transform 0.24s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.bottom-compose-btn:active {
+  transform: scale(0.92);
 }
 
 .rosary-scroll-area {
@@ -4556,14 +4685,21 @@ html[data-theme="dark"] body.is-home-screen::before {
 
 .ios-header-large.is-home-hero .status-pill,
 .ios-header-large.is-home-hero .icon-btn {
-  background: rgba(13, 18, 36, 0.62);
-  backdrop-filter: blur(18px) saturate(165%);
-  -webkit-backdrop-filter: blur(18px) saturate(165%);
-  color: #F4EEE2;
+  background: linear-gradient(170deg, rgba(22, 30, 58, 0.56) 0%, rgba(11, 16, 34, 0.46) 100%);
+  backdrop-filter: blur(26px) saturate(210%);
+  -webkit-backdrop-filter: blur(26px) saturate(210%);
+  color: #F6F1E7;
+  border: 0.5px solid rgba(255, 252, 245, 0.28);
   box-shadow:
-    0 0 0 0.5px rgba(239, 229, 210, 0.24),
-    0 4px 14px rgba(0, 0, 0, 0.38),
-    inset 0 1px 0 rgba(255, 250, 240, 0.16);
+    0 8px 24px rgba(0, 0, 0, 0.36),
+    inset 0 1.25px 0.5px rgba(255, 253, 248, 0.34),
+    inset 0 -0.5px 0 rgba(0, 0, 0, 0.28);
+  transition: transform 0.22s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.ios-header-large.is-home-hero .status-pill:active,
+.ios-header-large.is-home-hero .icon-btn:active {
+  transform: scale(0.93);
 }
 
 .ios-header-large.is-home-hero .status-dot {
@@ -5421,22 +5557,30 @@ html[data-theme="dark"] .tour-portrait-cameo {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  border: 0.5px solid rgba(255, 255, 255, 0.22);
-  background: rgba(14, 22, 52, 0.42);
-  color: rgba(244, 237, 224, 0.88);
+  border: 0.5px solid rgba(46, 62, 130, 0.22);
+  background: linear-gradient(170deg, rgba(255, 254, 250, 0.86) 0%, rgba(246, 241, 232, 0.76) 100%);
+  color: var(--accent-notes);
   border-radius: 999px;
-  padding: 6px 13px;
+  padding: 7px 14px;
   font-family: var(--font-ui);
-  font-size: 12px;
-  font-weight: 500;
+  font-size: 12.5px;
+  font-weight: 600;
   cursor: pointer;
-  backdrop-filter: var(--glass-blur-soft);
-  -webkit-backdrop-filter: var(--glass-blur-soft);
-  transition: background 0.18s ease, transform 0.15s ease;
+  backdrop-filter: blur(20px) saturate(200%);
+  -webkit-backdrop-filter: blur(20px) saturate(200%);
+  box-shadow: 0 4px 12px rgba(24, 28, 48, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  transition: transform 0.2s cubic-bezier(0.32, 0.72, 0, 1), background 0.18s ease;
 }
 
-.home-customize-modules-btn:hover {
-  background: rgba(22, 34, 78, 0.65);
+.home-customize-modules-btn:active {
+  transform: scale(0.95);
+}
+
+html[data-theme="dark"] .home-customize-modules-btn {
+  border-color: rgba(255, 255, 255, 0.18);
+  background: linear-gradient(170deg, rgba(36, 42, 62, 0.78) 0%, rgba(22, 27, 42, 0.68) 100%);
+  color: #F2ECE0;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.20);
 }
 
 .modules-profiles-row {
@@ -5609,6 +5753,16 @@ html[data-theme="dark"] .tour-portrait-cameo {
   margin-bottom: 12px;
 }
 
+.module-controls-bar .btn-outline-ios,
+.module-controls-bar .btn-primary-soft,
+.btn-compact-ios {
+  width: auto;
+  flex: 0 0 auto;
+  min-height: 36px;
+  padding: 7px 14px;
+  font-size: 13.5px;
+}
+
 .module-search-row {
   display: flex;
   gap: 8px;
@@ -5734,68 +5888,354 @@ html[data-theme="dark"] .tour-portrait-cameo {
   font-weight: 700;
 }
 
-/* Chants sacrés : partitions SVG (grégorien & polyphonie) + mixeur SATB */
+/* Chants sacrés v12.1 : partitions SVG auto-défilantes, glow temps réel & dock Liquid Glass iOS 26 */
+.chant-sheet-with-dock {
+  padding-bottom: calc(108px + var(--safe-bottom));
+}
+
+.chant-compact-title {
+  font-size: 1.48rem;
+  margin: 2px 0 4px;
+}
+
+.chant-composer-line {
+  margin: 0 0 10px;
+  font-family: var(--font-body);
+  font-style: italic;
+  font-size: 13.5px;
+  color: var(--text-secondary);
+}
+
 .chant-score-box {
   width: 100%;
-  overflow-x: auto;
-  padding: 14px 10px;
-  margin: 10px 0;
-  border-radius: 14px;
+  padding: 12px 8px;
+  margin: 10px 0 14px;
+  border-radius: 18px;
   background: var(--sheet-paper-bg, #fffcf6);
   color: #1c1915;
   border: 0.5px solid var(--hairline-color);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
 }
 
-[data-theme="dark"] .chant-score-box {
-  background: #171b26;
+html[data-theme="dark"] .chant-score-box {
+  background: #151924;
   color: #f2ecdf;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
-.chant-score-box svg {
+.chant-systems-flow {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.chant-system-row {
+  padding: 4px 4px;
+  border-radius: 12px;
+  transition: background 0.22s ease, box-shadow 0.22s ease;
+  scroll-margin-top: 90px;
+  scroll-margin-bottom: 120px;
+}
+
+.chant-system-row.is-sys-active {
+  background: rgba(164, 69, 48, 0.08);
+  box-shadow: inset 3px 0 0 var(--accent-red);
+}
+
+html[data-theme="dark"] .chant-system-row.is-sys-active {
+  background: rgba(255, 179, 71, 0.11);
+  box-shadow: inset 3px 0 0 #FFB347;
+}
+
+.chant-sys-svg {
   display: block;
   width: 100%;
   height: auto;
 }
 
-.satb-mixer-card {
-  margin: 12px 0;
-  padding: 14px;
-  border-radius: 16px;
-  background: var(--glass-bg);
-  border: 0.5px solid var(--hairline-color);
-  box-shadow: var(--glass-btn-shadow);
+.chant-note-halo {
+  fill: rgba(214, 128, 32, 0.38);
+  opacity: 0;
+  transition: opacity 0.08s ease;
+  pointer-events: none;
 }
 
-.satb-transport-row {
+html[data-theme="dark"] .chant-note-halo {
+  fill: rgba(255, 179, 71, 0.42);
+}
+
+.chant-note-head {
+  fill: currentColor;
+  transition: fill 0.08s ease;
+}
+
+.chant-note-head-hollow {
+  fill: #fffcf6;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  transition: stroke 0.08s ease;
+}
+
+html[data-theme="dark"] .chant-note-head-hollow {
+  fill: #151924;
+}
+
+.chant-note-el.is-note-active .chant-note-halo {
+  opacity: 1;
+}
+
+.chant-note-el.is-note-active .chant-note-head {
+  fill: #C0392B;
+}
+
+.chant-note-el.is-note-active .chant-note-head-hollow {
+  stroke: #C0392B;
+  stroke-width: 2.3;
+}
+
+html[data-theme="dark"] .chant-note-el.is-note-active .chant-note-head {
+  fill: #FFB347;
+}
+
+html[data-theme="dark"] .chant-note-el.is-note-active .chant-note-head-hollow {
+  stroke: #FFB347;
+}
+
+.chant-syl-text.is-syl-active {
+  fill: #A44530;
+  font-weight: 700;
+}
+
+html[data-theme="dark"] .chant-syl-text.is-syl-active {
+  fill: #FFB347;
+}
+
+.poly-playhead {
+  stroke: #C0392B;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  opacity: 0;
+  pointer-events: none;
+}
+
+html[data-theme="dark"] .poly-playhead {
+  stroke: #FFB347;
+}
+
+.poly-playhead.is-visible {
+  opacity: 0.78;
+}
+
+.poly-voice-group {
+  transition: opacity 0.18s ease, color 0.18s ease;
+}
+
+.poly-voice-group.is-voice-focus {
+  color: #2E3E82;
+}
+
+html[data-theme="dark"] .poly-voice-group.is-voice-focus {
+  color: #9AB4FF;
+}
+
+.poly-voice-group.is-voice-dim {
+  opacity: 0.34;
+}
+
+/* Dock flottant compact Liquid Glass iOS 26 (Chants Grégorien & Polyphonie) */
+.chant-player-dock-wrap {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(14px + var(--safe-bottom));
+  width: calc(100% - 24px);
+  max-width: 684px;
+  z-index: 35;
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 10px;
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.chant-player-dock {
+  pointer-events: auto;
+  display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 10px;
+  padding: 6px 8px;
+  min-height: 56px;
+  border-radius: 999px;
+  border: 0.5px solid rgba(255, 255, 255, 0.78);
+  background: linear-gradient(170deg, rgba(255, 254, 251, 0.76) 0%, rgba(245, 240, 232, 0.64) 100%);
+  backdrop-filter: blur(28px) saturate(225%);
+  -webkit-backdrop-filter: blur(28px) saturate(225%);
+  box-shadow:
+    0 12px 32px rgba(18, 22, 46, 0.16),
+    0 2px 8px rgba(18, 22, 46, 0.08),
+    inset 0 1.5px 0.5px rgba(255, 255, 255, 0.96);
+}
+
+html[data-theme="dark"] .chant-player-dock {
+  border-color: rgba(255, 255, 255, 0.18);
+  background: linear-gradient(170deg, rgba(36, 42, 62, 0.78) 0%, rgba(20, 24, 38, 0.70) 100%);
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.52),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.24);
+}
+
+.chant-dock-play-btn {
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--glass-gold-bg);
+  color: #fff;
+  box-shadow: var(--glass-gold-shadow);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.22s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.chant-dock-play-btn:active,
+.chant-dock-icon-btn:active,
+.chant-dock-pill-btn:active {
+  transform: scale(0.92);
+}
+
+.chant-dock-center {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 0 2px;
+}
+
+.chant-dock-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.chant-dock-pill-btn {
+  height: 34px;
+  padding: 0 10px;
+  flex-shrink: 0;
+  border: 0.5px solid var(--hairline-color);
+  border-radius: 999px;
+  background: rgba(46, 62, 130, 0.10);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.2s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+html[data-theme="dark"] .chant-dock-pill-btn {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.chant-dock-icon-btn {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border: 0.5px solid var(--hairline-color);
+  border-radius: 50%;
+  background: rgba(46, 62, 130, 0.08);
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.2s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+html[data-theme="dark"] .chant-dock-icon-btn {
+  background: rgba(255, 255, 255, 0.10);
+}
+
+/* Popover compact Mixeur SATB au-dessus du dock */
+.satb-popover-panel {
+  pointer-events: auto;
+  padding: 12px 14px;
+  border-radius: 26px;
+  border: 0.5px solid rgba(255, 255, 255, 0.76);
+  background: linear-gradient(170deg, rgba(255, 254, 250, 0.90) 0%, rgba(246, 241, 232, 0.84) 100%);
+  backdrop-filter: blur(28px) saturate(220%);
+  -webkit-backdrop-filter: blur(28px) saturate(220%);
+  box-shadow:
+    0 14px 40px rgba(18, 22, 46, 0.18),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.96);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+html[data-theme="dark"] .satb-popover-panel {
+  border-color: rgba(255, 255, 255, 0.18);
+  background: linear-gradient(170deg, rgba(32, 38, 56, 0.92) 0%, rgba(18, 22, 34, 0.88) 100%);
+  box-shadow:
+    0 16px 44px rgba(0, 0, 0, 0.56),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.satb-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13.5px;
+}
+
+.satb-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.satb-compact-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .satb-voice-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
-  gap: 8px;
-  margin-top: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
 }
 
 .satb-voice-channel {
-  padding: 8px 10px;
-  border-radius: 12px;
+  padding: 7px 9px;
+  border-radius: 14px;
   background: var(--input-bg);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 
 .satb-voice-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  font-size: 12.5px;
+  gap: 4px;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -5808,16 +6248,32 @@ html[data-theme="dark"] .tour-portrait-cameo {
   width: 100%;
   height: 6px;
   border-radius: 999px;
-  background: rgba(128, 134, 148, 0.25);
+  background: rgba(128, 134, 148, 0.28);
   overflow: hidden;
-  margin: 6px 0 4px;
+  cursor: pointer;
 }
 
 .chant-progress-fill {
   height: 100%;
   width: 0%;
   background: var(--accent-notes);
-  transition: width 0.12s linear;
+  transition: width 0.08s linear;
+}
+
+/* Grabber natif iOS 26 sur les feuilles modales (bottom-sheet) */
+.bottom-sheet {
+  border-radius: 32px 32px 0 0;
+}
+
+.bottom-sheet::before {
+  content: '';
+  display: block;
+  width: 38px;
+  height: 4.5px;
+  border-radius: 999px;
+  background: rgba(120, 124, 136, 0.36);
+  margin: 8px auto 0;
+  flex-shrink: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

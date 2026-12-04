@@ -393,9 +393,40 @@ function applyLiturgicalSeason() {
 /* =========================================================
    WAKE LOCK (ÉCRAN ALLUMÉ PENDANT LA PRIÈRE)
    ========================================================= */
+function buildWakeLockIconSvg() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('width', '16');
+  svg.setAttribute('height', '16');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  const c = document.createElementNS(ns, 'circle');
+  c.setAttribute('cx', '12');
+  c.setAttribute('cy', '12');
+  c.setAttribute('r', '4');
+  svg.appendChild(c);
+  const rays = [
+    ['12', '2', '12', '4'], ['12', '20', '12', '22'],
+    ['4.93', '4.93', '6.34', '6.34'], ['17.66', '17.66', '19.07', '19.07'],
+    ['2', '12', '4', '12'], ['20', '12', '22', '12'],
+    ['4.93', '19.07', '6.34', '17.66'], ['17.66', '6.34', '19.07', '4.93']
+  ];
+  for (const [x1, y1, x2, y2] of rays) {
+    const ln = document.createElementNS(ns, 'line');
+    ln.setAttribute('x1', x1); ln.setAttribute('y1', y1);
+    ln.setAttribute('x2', x2); ln.setAttribute('y2', y2);
+    svg.appendChild(ln);
+  }
+  return svg;
+}
+
 function updateWakeLockButtons() {
   const active = Boolean(wakeLockSentinel);
-  const label = 'Écran allumé';
   for (const id of [
     'btn-wake-lock',
     'btn-rosary-wake-lock',
@@ -403,14 +434,21 @@ function updateWakeLockButtons() {
     'btn-missal-wake-lock',
     'btn-bible-wake-lock',
     'btn-breviary-wake-lock',
+    'btn-imitation-wake-lock',
     'btn-chants-wake-lock'
   ]) {
     const btn = $(id);
     if (!btn) continue;
-    btn.textContent = label;
+    const span = document.createElement('span');
+    span.className = 'wl-label';
+    span.textContent = active ? 'Écran actif' : 'Écran';
+    btn.replaceChildren(buildWakeLockIconSvg(), span);
+    btn.classList.add('nav-wake-btn');
     btn.classList.toggle('is-active', active);
     btn.classList.toggle('is-active-wake', active);
     btn.setAttribute('aria-pressed', String(active));
+    btn.setAttribute('aria-label', active ? 'Écran maintenu allumé (toucher pour désactiver)' : 'Garder l’écran allumé');
+    btn.title = active ? 'Écran maintenu allumé' : 'Empêcher l’écran de s’éteindre';
   }
 }
 
@@ -685,6 +723,8 @@ async function openDeepLinkTarget({ open = '', id = '' } = {}) {
     await openSummaView({ initialRef: cleanId });
   } else if (target === 'catechism' || target === 'cec') {
     await openCatechismView({ initialPara: cleanId });
+  } else if (target === 'imitation') {
+    await openImitationView({ initialRef: cleanId });
   } else if (target === 'chants') {
     await openChantsView({ initialTab: cleanId });
   } else if (target === 'novena') {
@@ -804,6 +844,7 @@ let bibleModulePromise = null;
 let breviaryModulePromise = null;
 let summaModulePromise = null;
 let catechismModulePromise = null;
+let imitationModulePromise = null;
 let chantsModulePromise = null;
 
 function notifyModulesChanged() {
@@ -974,7 +1015,7 @@ function renderLibraryHubView() {
   h1.textContent = 'Bibliothèque catholique';
   const sub = document.createElement('p');
   sub.className = 'lp-intro-subtitle';
-  sub.textContent = 'Écriture Sainte, Doctrine de l’Église, saint Thomas d’Aquin et guides d’oraison — personnalisables dans Modules.';
+  sub.textContent = 'Écriture Sainte, Imitation de Jésus-Christ, Doctrine, saint Thomas et guides — personnalisables dans Modules.';
   hero.append(h1, sub);
   frag.appendChild(hero);
 
@@ -1022,6 +1063,7 @@ function renderLibraryHubView() {
     card.addEventListener('click', () => {
       if (mod.id === 'bible') openBibleView();
       else if (mod.id === 'laPriere') openLaPriereView();
+      else if (mod.id === 'imitation') openImitationView();
       else if (mod.id === 'summa') openSummaView();
       else if (mod.id === 'catechism') openCatechismView();
     });
@@ -1037,6 +1079,7 @@ function openLibraryHubView({ skipHistory = false } = {}) {
     const only = activeLib[0].id;
     if (only === 'bible') { openBibleView(); return; }
     if (only === 'laPriere') { openLaPriereView(); return; }
+    if (only === 'imitation') { openImitationView(); return; }
     if (only === 'summa') { openSummaView(); return; }
     if (only === 'catechism') { openCatechismView(); return; }
   }
@@ -1156,6 +1199,45 @@ async function openCatechismView(opts = {}) {
   } catch (err) {
     console.error('Erreur ouverture Catéchisme:', err);
     showToast('Impossible d’ouvrir le Catéchisme.');
+  }
+}
+
+async function openImitationView(opts = {}) {
+  const fromHub = getActiveLibraryModules().length > 1;
+  const backLabel = $('imitation-back-label');
+  if (backLabel) backLabel.textContent = fromHub ? 'Bibliothèque' : 'Accueil';
+  showView('imitation', { skipHistory: Boolean(opts.skipHistory) });
+  try {
+    if (!imitationModulePromise) imitationModulePromise = import('./modules/imitation.js');
+    const mod = await imitationModulePromise;
+    await mod.openImitation({
+      ...opts,
+      onExit: () => {
+        releaseWakeLock();
+        if (getActiveLibraryModules().length > 1) openLibraryHubView({ skipHistory: true });
+        else { showView('list', { skipHistory: true }); renderList(); }
+        replaceAppHistory();
+      },
+      onSaveToCarnet: async ({ title, content, folder = 'Lectures' }) => {
+        const now = Date.now();
+        await savePrayer({
+          id: generateId('prayer'),
+          type: 'text',
+          title,
+          folder,
+          pinned: false,
+          content,
+          createdAt: now,
+          updatedAt: now
+        });
+        await reloadData({ sync: true });
+        showToast(`« ${title} » enregistré dans votre carnet ✓`);
+      },
+      showToast
+    });
+  } catch (err) {
+    console.error('Erreur ouverture Imitation:', err);
+    showToast('Impossible d’ouvrir L’Imitation de Jésus-Christ.');
   }
 }
 
@@ -1355,6 +1437,7 @@ function showView(name, { skipHistory = false } = {}) {
   $('view-breviary')?.classList.toggle('hidden', name !== 'breviary');
   $('view-summa')?.classList.toggle('hidden', name !== 'summa');
   $('view-catechism')?.classList.toggle('hidden', name !== 'catechism');
+  $('view-imitation')?.classList.toggle('hidden', name !== 'imitation');
   $('view-chants')?.classList.toggle('hidden', name !== 'chants');
 
   const isRootView = name === 'list' || name === 'rosary';
@@ -1718,6 +1801,7 @@ function renderTodayCard() {
     if (last && last.id && last.title) {
       const allowed =
         (last.type === 'bible' && isModuleEnabled('bible')) ||
+        (last.type === 'imitation' && isModuleEnabled('imitation')) ||
         (last.type === 'summa' && isModuleEnabled('summa')) ||
         (last.type === 'catechism' && isModuleEnabled('catechism')) ||
         ((last.type === 'guide' || last.type === 'text') && isModuleEnabled('laPriere'));
@@ -1729,6 +1813,7 @@ function renderTodayCard() {
         resBtn.textContent = `Reprendre : ${last.title}`;
         resBtn.addEventListener('click', () => {
           if (last.type === 'bible') openBibleView({ initialBookId: last.id, initialChapter: last.chapter || 1 });
+          else if (last.type === 'imitation') openImitationView({ initialBook: last.book || 1, initialChapter: last.chapter || 1 });
           else if (last.type === 'summa') openSummaView({ initialQuestionId: last.id });
           else if (last.type === 'catechism') openCatechismView({ initialPara: last.id });
           else if (last.type === 'guide') openLaPriereView({ initialGuideId: last.id });
@@ -1896,6 +1981,13 @@ function renderGlobalSearchResults() {
         title: `Sainte Bible · « ${rawTrim} »`,
         sub: 'Ouvrir ce livre ou passage dans la Sainte Bible (Crampon 1923)',
         onClick: () => openBibleView({ initialRef: rawTrim })
+      });
+    }
+    if (isModuleEnabled('imitation') && /\b(?:imitation|kempis|lamennais|consolation|humilite|vanite)\b/i.test(q)) {
+      quickModuleJumps.push({
+        title: `L’Imitation de Jésus-Christ · « ${rawTrim} »`,
+        sub: 'Rechercher dans les 4 Livres (114 chapitres · trad. Lamennais)',
+        onClick: () => openImitationView({ initialRef: rawTrim })
       });
     }
     if (isModuleEnabled('chants') && /\b(?:gregorien|kyrie|gloria|sanctus|agnus|salve|palestrina|victoria|byrd|mozart|allegri|ave verum|polyphonie|motet)\b/i.test(q)) {
@@ -3866,6 +3958,9 @@ function bindEvents() {
   $('btn-summa-font-larger')?.addEventListener('click', () => adjustPrayerFontSize(1));
   $('btn-catechism-font-smaller')?.addEventListener('click', () => adjustPrayerFontSize(-1));
   $('btn-catechism-font-larger')?.addEventListener('click', () => adjustPrayerFontSize(1));
+  $('btn-imitation-wake-lock')?.addEventListener('click', toggleWakeLock);
+  $('btn-imitation-font-smaller')?.addEventListener('click', () => adjustPrayerFontSize(-1));
+  $('btn-imitation-font-larger')?.addEventListener('click', () => adjustPrayerFontSize(1));
   $('btn-chants-wake-lock')?.addEventListener('click', toggleWakeLock);
   window.addEventListener('mpq:open-chants-date', (e) => {
     openChantsView({ initialTab: 'gregorian', initialDateIso: e.detail?.dateIso || '' });
@@ -4417,6 +4512,8 @@ async function handlePopStateNavigation(event) {
       await openSummaView({ skipHistory: true });
     } else if (target.view === 'catechism') {
       await openCatechismView({ skipHistory: true });
+    } else if (target.view === 'imitation') {
+      await openImitationView({ skipHistory: true });
     } else if (target.view === 'chants') {
       await openChantsView({ skipHistory: true });
     } else if (target.view === 'rosary') {
