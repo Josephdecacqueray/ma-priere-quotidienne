@@ -223,6 +223,7 @@ async function readUserState(db, userId) {
           driveSyncEnabled: Boolean(settingsRow.drive_sync_enabled),
           rosaryCycle: settingsRow.rosary_cycle === '20' ? '20' : 'trad',
           missalLang: ['fr', 'bi', 'la'].includes(settingsRow.missal_lang) ? settingsRow.missal_lang : 'fr',
+          liturgicalRite: settingsRow.liturgical_rite === 'ordinary' ? 'ordinary' : '1962',
           enabledModules: parseStoredEnabledModules(settingsRow.enabled_modules_json),
           updatedAt: settingsRow.updated_at
         }
@@ -264,7 +265,7 @@ export async function handlePostSync(request, env, origin, auth) {
     env.DB.prepare('SELECT id, updated_at, deleted_at, LENGTH(title) + LENGTH(content) + 120 AS approx_bytes FROM prayers WHERE user_id = ?').bind(userId).all(),
     env.DB.prepare('SELECT id, updated_at, deleted_at, completed_days_json, LENGTH(title) + LENGTH(intention) + 120 AS approx_bytes FROM novenas WHERE user_id = ?').bind(userId).all(),
     env.DB.prepare('SELECT id, updated_at, deleted_at, LENGTH(text) + 60 AS approx_bytes FROM intentions WHERE user_id = ?').bind(userId).all(),
-    env.DB.prepare('SELECT rosary_cycle, missal_lang, enabled_modules_json FROM settings WHERE user_id = ?').bind(userId).first()
+    env.DB.prepare('SELECT rosary_cycle, missal_lang, liturgical_rite, enabled_modules_json FROM settings WHERE user_id = ?').bind(userId).first()
   ]);
 
   const mapP = new Map((exP.results || []).map((r) => [r.id, r]));
@@ -481,6 +482,9 @@ export async function handlePostSync(request, env, origin, auth) {
     const ml = ['fr', 'bi', 'la'].includes(body.settings.missalLang)
       ? body.settings.missalLang
       : (['fr', 'bi', 'la'].includes(exSettings?.missal_lang) ? exSettings.missal_lang : 'fr');
+    const lr = ['1962', 'ordinary'].includes(body.settings.liturgicalRite)
+      ? body.settings.liturgicalRite
+      : (exSettings?.liturgical_rite === 'ordinary' ? 'ordinary' : '1962');
     const incomingMods = sanitizeEnabledModulesInput(body.settings.enabledModules);
     const emJson = incomingMods
       ? JSON.stringify(incomingMods)
@@ -489,11 +493,11 @@ export async function handlePostSync(request, env, origin, auth) {
     statements.push(
       env.DB
         .prepare(
-          'INSERT INTO settings (user_id, theme_mode, font_size_px, drive_sync_enabled, rosary_cycle, missal_lang, enabled_modules_json, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ' +
-          'ON CONFLICT(user_id) DO UPDATE SET theme_mode=excluded.theme_mode, font_size_px=excluded.font_size_px, drive_sync_enabled=excluded.drive_sync_enabled, rosary_cycle=excluded.rosary_cycle, missal_lang=excluded.missal_lang, enabled_modules_json=excluded.enabled_modules_json, updated_at=excluded.updated_at ' +
+          'INSERT INTO settings (user_id, theme_mode, font_size_px, drive_sync_enabled, rosary_cycle, missal_lang, liturgical_rite, enabled_modules_json, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ' +
+          'ON CONFLICT(user_id) DO UPDATE SET theme_mode=excluded.theme_mode, font_size_px=excluded.font_size_px, drive_sync_enabled=excluded.drive_sync_enabled, rosary_cycle=excluded.rosary_cycle, missal_lang=excluded.missal_lang, liturgical_rite=excluded.liturgical_rite, enabled_modules_json=excluded.enabled_modules_json, updated_at=excluded.updated_at ' +
           'WHERE excluded.updated_at >= settings.updated_at'
         )
-        .bind(userId, tm, fs, driveOn, rc, ml, emJson, sTs)
+        .bind(userId, tm, fs, driveOn, rc, ml, lr, emJson, sTs)
     );
   }
 

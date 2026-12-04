@@ -167,7 +167,7 @@ function updateNavChrome(entry, idxData) {
   const isGuide = entry.screen === 'guide';
   const showGuidesShortcut = entry.screen !== 'guides' && entry.screen !== 'guide' && !entry.fromGuideTitle;
   const wakeBtn = $('btn-lp-wake-lock');
-  if (wakeBtn) wakeBtn.classList.toggle('hidden', !isGuide);
+  if (wakeBtn) wakeBtn.classList.remove('hidden');
   if (fontControls) fontControls.classList.toggle('hidden', !isReading);
   if (guidesShortcut) guidesShortcut.classList.toggle('hidden', !showGuidesShortcut);
   const rightGroup = $('lp-nav-right-group');
@@ -749,8 +749,6 @@ async function renderCurrentScreen({ restoreScroll = false } = {}) {
 
     if (entry.screen === 'guide') {
       hostCallbacks.enableWakeLock?.();
-    } else {
-      hostCallbacks.releaseWakeLock?.();
     }
 
     if (entry.screen === 'home') {

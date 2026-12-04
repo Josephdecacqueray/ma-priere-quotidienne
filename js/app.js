@@ -21,7 +21,13 @@ import {
 } from './db.js';
 import { syncWithServer, flushFeedbackQueue } from './sync.js';
 import { initAuth, isSignedIn, onAuthChange } from './auth.js';
-import { getLiturgicalSeason, getTodayRosarySummary, getRosaryCycleMode } from './liturgy.js';
+import {
+  getLiturgicalSeason,
+  getLiturgicalRite,
+  setLiturgicalRite,
+  getTodayRosarySummary,
+  getRosaryCycleMode
+} from './liturgy.js';
 import { uiConfirm, uiPrompt, showUndoToast, bindGlobalEscapeHandler } from './dialogs.js';
 import {
   MODULE_REGISTRY,
@@ -80,6 +86,7 @@ const FONT_SIZE_KEY = 'mpq_font_size_px';
 const THEME_MODE_KEY = 'mpq_theme_mode';
 const SETTINGS_UPDATED_KEY = 'mpq_settings_updated_at';
 const PDF_NIGHT_KEY = 'mpq_pdf_night';
+const AUTO_WAKE_LOCK_KEY = 'mpq_auto_wake_lock';
 const STANDARD_FOLDERS = ['Matin', 'Soir', 'Saints', 'Litanies', 'Messe', 'Psaumes'];
 const NEW_FOLDER_SENTINEL = '__new__';
 const TOUR_SEEN_KEY = 'mpq_tour_seen_v1';
@@ -355,11 +362,14 @@ const MISSAL_COLOR_TOKENS = {
 };
 
 function applyLiturgicalSeason() {
-  const season = getLiturgicalSeason(new Date());
+  const rite = getLiturgicalRite();
+  const isOrdinary = rite === 'ordinary';
+  const season = getLiturgicalSeason(new Date(), rite);
   document.documentElement.style.setProperty('--liturgy-rgb', season.rgb);
   document.documentElement.style.setProperty('--liturgy-accent', season.accentHex);
+
   const nameEl = $('liturgy-name');
-  if (nameEl) nameEl.textContent = season.name;
+  if (nameEl) nameEl.textContent = `${season.name} · ${season.colorLabel}`;
   const dateEl = $('today-date-label');
   if (dateEl) {
     dateEl.textContent = new Date().toLocaleDateString('fr-FR', {
@@ -369,9 +379,29 @@ function applyLiturgicalSeason() {
     });
   }
 
-  // Aligner discrètement l'accueil sur la fête et la couleur exactes du Missel 1962 du jour
+  const missalBadge = $('missal-home-badge');
+  if (missalBadge) missalBadge.textContent = isOrdinary ? 'Ordinaire' : '1962';
+  const missalSub = $('missal-home-sub');
+  if (missalSub) {
+    missalSub.textContent = isOrdinary
+      ? 'Forme ordinaire · Lectures & prières du jour'
+      : 'Missel 1962 · Introït à Postcommunion';
+  }
+  const brevSub = $('breviary-home-sub');
+  if (brevSub) {
+    brevSub.textContent = isOrdinary
+      ? 'Liturgie des Heures · Forme ordinaire'
+      : 'Office divin 1962 · Matines à Complies';
+  }
+
+  const saintKicker = $('today-saint-kicker');
+  const saintNameEl = $('today-saint-name');
+  if (saintKicker) saintKicker.textContent = isOrdinary ? 'Saint / Fête du jour (Temps ordinaire)' : 'Saint / Fête du jour (1962)';
+  if (saintNameEl) saintNameEl.textContent = season.name;
+
+  // Aligner l'accueil sur le saint du jour, la fête et la couleur liturgique exacts du rite choisi
   ensureMissalModule()
-    .then((m) => m.getTodayMissalSummary())
+    .then((m) => m.getTodayMissalSummary(new Date(), rite))
     .then((summary) => {
       if (!summary) return;
       const col = MISSAL_COLOR_TOKENS[summary.color];
@@ -379,15 +409,46 @@ function applyLiturgicalSeason() {
         document.documentElement.style.setProperty('--liturgy-rgb', col.rgb);
         document.documentElement.style.setProperty('--liturgy-accent', col.accentHex);
       }
-      if (summary.title) {
-        const sub = $('missal-home-sub');
-        if (sub) sub.textContent = summary.title;
+      const saintText = summary.saint || summary.title || season.name;
+      if (saintText) {
+        if (saintNameEl) saintNameEl.textContent = saintText;
+        if (saintKicker) {
+          const isSaint = /^st\b|^ste\b|^s\.|^saint|^bienheureu/i.test(saintText);
+          const gradeTxt = summary.grade ? ` · ${summary.grade}` : '';
+          saintKicker.textContent = `${isSaint ? 'Saint du jour' : 'Fête du jour'}${gradeTxt}`;
+        }
+        if (missalSub) missalSub.textContent = saintText;
         if (nameEl) {
-          nameEl.textContent = summary.title.length <= 44 ? summary.title : `${season.name} · ${col?.label || season.colorLabel}`;
+          nameEl.textContent = `${season.name} · ${col?.label || season.colorLabel}`;
         }
       }
     })
     .catch(() => {});
+}
+
+function isAutoWakeLockEnabled() {
+  try { return localStorage.getItem(AUTO_WAKE_LOCK_KEY) === '1'; } catch { return false; }
+}
+
+function setAutoWakeLockEnabled(on) {
+  try { localStorage.setItem(AUTO_WAKE_LOCK_KEY, on ? '1' : '0'); } catch {}
+}
+
+function syncRiteAndWakeLockSettingsUi() {
+  const rite = getLiturgicalRite();
+  document.querySelectorAll('#settings-rite-switch [data-liturgical-rite]').forEach((b) => {
+    const act = b.dataset.liturgicalRite === rite;
+    b.classList.toggle('active', act);
+    b.setAttribute('aria-selected', String(act));
+  });
+  const desc = $('settings-rite-desc');
+  if (desc) {
+    desc.textContent = rite === 'ordinary'
+      ? 'Forme ordinaire (Temps ordinaire · Calendrier romain général de France, Paul VI).'
+      : 'Forme extraordinaire (Missel & Bréviaire romains 1962).';
+  }
+  const autoWl = $('toggle-auto-wake-lock');
+  if (autoWl) autoWl.checked = isAutoWakeLockEnabled();
 }
 
 /* =========================================================
@@ -427,18 +488,28 @@ function buildWakeLockIconSvg() {
 
 function updateWakeLockButtons() {
   const active = Boolean(wakeLockSentinel);
+  const buttons = new Set(document.querySelectorAll('[data-wake-lock]'));
   for (const id of [
     'btn-wake-lock',
+    'btn-pdf-wake-lock',
+    'btn-image-wake-lock',
+    'btn-novena-wake-lock',
+    'btn-intentions-wake-lock',
     'btn-rosary-wake-lock',
     'btn-lp-wake-lock',
     'btn-missal-wake-lock',
     'btn-bible-wake-lock',
     'btn-breviary-wake-lock',
+    'btn-summa-wake-lock',
+    'btn-catechism-wake-lock',
     'btn-imitation-wake-lock',
-    'btn-chants-wake-lock'
+    'btn-chants-wake-lock',
+    'btn-classic-wake-lock'
   ]) {
-    const btn = $(id);
-    if (!btn) continue;
+    const b = $(id);
+    if (b) buttons.add(b);
+  }
+  for (const btn of buttons) {
     const span = document.createElement('span');
     span.className = 'wl-label';
     span.textContent = active ? 'Écran actif' : 'Écran';
@@ -1089,6 +1160,7 @@ function openLibraryHubView({ skipHistory = false } = {}) {
 
 async function openModulesSettings() {
   updateInstallPwaUi();
+  syncRiteAndWakeLockSettingsUi();
   await Promise.all([refreshPushUi(), refreshBackupWitness(), renderModulesSettingsPanel()]);
   openSheet('sheet-info');
   requestAnimationFrame(() => {
@@ -1167,6 +1239,7 @@ async function openSummaView(opts = {}) {
     await mod.openSumma({
       ...opts,
       onExit: () => {
+        releaseWakeLock();
         if (getActiveLibraryModules().length > 1) openLibraryHubView({ skipHistory: true });
         else { showView('list', { skipHistory: true }); renderList(); }
         replaceAppHistory();
@@ -1190,6 +1263,7 @@ async function openCatechismView(opts = {}) {
     await mod.openCatechism({
       ...opts,
       onExit: () => {
+        releaseWakeLock();
         if (getActiveLibraryModules().length > 1) openLibraryHubView({ skipHistory: true });
         else { showView('list', { skipHistory: true }); renderList(); }
         replaceAppHistory();
@@ -1301,12 +1375,16 @@ async function openClassicLibraryModal(initialKey = '') {
     mod.openClassicPrayersLibrary({
       existingTitles,
       initialKey: typeof initialKey === 'string' ? initialKey : '',
+      onToggleWakeLock: toggleWakeLock,
+      onSyncWakeLockUi: updateWakeLockButtons,
       onOpen: (closeFn) => {
         activeOverlayCloser = closeFn;
+        if (isAutoWakeLockEnabled()) enableWakeLockQuietly();
         pushModalHistory('classic');
       },
       onClose: () => {
         activeOverlayCloser = null;
+        if (currentViewName === 'list') releaseWakeLock();
         replaceAppHistory();
       },
       onAddPrayer: async (item) => {
@@ -1405,16 +1483,148 @@ function releasePrayerMediaResources() {
   if (imgBox) imgBox.replaceChildren();
 }
 
+let bubbleSlideTimer = null;
+let lastBubbleTabKey = '';
+
+function positionBottomTabBubble(activeKey, { animate = true } = {}) {
+  const capsule = document.querySelector('#bottom-tab-bar .bottom-nav-capsule');
+  const bubble = $('bottom-tab-bubble');
+  if (!capsule || !bubble) return;
+  const target = capsule.querySelector(`.bottom-tab-btn[data-nav-tab="${activeKey}"]`)
+    || capsule.querySelector('.bottom-tab-btn.active');
+  if (!target) return;
+
+  const left = target.offsetLeft;
+  const width = target.offsetWidth;
+  if (width <= 0) return;
+
+  const moved = animate && lastBubbleTabKey && lastBubbleTabKey !== activeKey;
+  lastBubbleTabKey = activeKey;
+
+  if (!animate) {
+    bubble.classList.add('no-transition');
+  } else {
+    bubble.classList.remove('no-transition');
+  }
+
+  if (moved) {
+    bubble.classList.add('is-sliding');
+    clearTimeout(bubbleSlideTimer);
+    bubbleSlideTimer = setTimeout(() => {
+      bubble.classList.remove('is-sliding');
+    }, 340);
+  }
+
+  bubble.style.width = `${width}px`;
+  bubble.style.transform = `translate3d(${left}px, 0, 0)`;
+
+  if (!animate) {
+    void bubble.offsetWidth;
+    bubble.classList.remove('no-transition');
+  }
+}
+
+function initLiquidGlassTabBubble() {
+  const capsule = document.querySelector('#bottom-tab-bar .bottom-nav-capsule');
+  const bubble = $('bottom-tab-bubble');
+  if (!capsule || !bubble) return;
+
+  const tabBtns = Array.from(capsule.querySelectorAll('.bottom-tab-btn'));
+  let dragging = false;
+  let movedEnough = false;
+  let startX = 0;
+  let lastX = 0;
+  let hoveredTab = null;
+
+  const getTabAtClientX = (clientX) => {
+    const rect = capsule.getBoundingClientRect();
+    const relX = Math.max(0, Math.min(rect.width - 1, clientX - rect.left));
+    const idx = Math.max(0, Math.min(tabBtns.length - 1, Math.floor((relX / Math.max(1, rect.width)) * tabBtns.length)));
+    return tabBtns[idx];
+  };
+
+  capsule.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    dragging = true;
+    movedEnough = false;
+    startX = e.clientX;
+    lastX = e.clientX;
+    hoveredTab = getTabAtClientX(e.clientX);
+    bubble.classList.add('is-pressed');
+  });
+
+  capsule.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const dx = Math.abs(e.clientX - startX);
+    if (!movedEnough && dx > 6) {
+      movedEnough = true;
+      try { capsule.setPointerCapture(e.pointerId); } catch {}
+    }
+    if (!movedEnough) return;
+
+    const vx = e.clientX - lastX;
+    lastX = e.clientX;
+    const stretch = Math.min(0.14, Math.abs(vx) * 0.012);
+    const rect = capsule.getBoundingClientRect();
+    const pad = 5;
+    const bw = tabBtns[0]?.offsetWidth || (rect.width / tabBtns.length);
+    const clampedLeft = Math.max(pad, Math.min(rect.width - bw - pad, e.clientX - rect.left - bw / 2));
+
+    bubble.classList.add('is-dragging');
+    bubble.style.width = `${bw}px`;
+    bubble.style.transform = `translate3d(${clampedLeft}px, 0, 0) scale(${(1.07 + stretch).toFixed(3)}, ${(1.08 - stretch * 0.3).toFixed(3)})`;
+
+    const over = getTabAtClientX(e.clientX);
+    if (over && over !== hoveredTab) {
+      hoveredTab = over;
+      tabBtns.forEach((b) => b.classList.toggle('is-lens-hover', b === over));
+    }
+  });
+
+  const finishDrag = (e) => {
+    if (!dragging) return;
+    dragging = false;
+    bubble.classList.remove('is-pressed', 'is-dragging');
+    tabBtns.forEach((b) => b.classList.remove('is-lens-hover'));
+    try { capsule.releasePointerCapture(e.pointerId); } catch {}
+    if (movedEnough && hoveredTab) {
+      const targetKey = hoveredTab.dataset.navTab || 'home';
+      switchMainTab(targetKey);
+      // Empêche le click synthétique redondant après un glisser
+      capsule.dataset.suppressClickUntil = String(Date.now() + 180);
+    } else {
+      const curActive = capsule.querySelector('.bottom-tab-btn.active')?.dataset.navTab || 'home';
+      positionBottomTabBubble(curActive, { animate: true });
+    }
+  };
+
+  capsule.addEventListener('pointerup', finishDrag);
+  capsule.addEventListener('pointercancel', finishDrag);
+  window.addEventListener('resize', () => {
+    const curActive = capsule.querySelector('.bottom-tab-btn.active')?.dataset.navTab || 'home';
+    positionBottomTabBubble(curActive, { animate: false });
+  });
+}
+
 function syncBottomTabBar(activeKey, visible) {
   const bar = $('bottom-tab-bar');
   if (!bar) return;
+  const wasHidden = bar.classList.contains('hidden');
   bar.classList.toggle('hidden', !visible);
   bar.querySelectorAll('.bottom-tab-btn').forEach((btn) => {
     const isActive = btn.dataset.navTab === activeKey;
     btn.classList.toggle('active', isActive);
     btn.setAttribute('aria-selected', String(isActive));
   });
+  if (visible) {
+    requestAnimationFrame(() => positionBottomTabBubble(activeKey, { animate: !wasHidden }));
+  }
 }
+
+const READING_AND_PRAYER_VIEWS = new Set([
+  'prayer', 'novena', 'intentions', 'rosary', 'la-priere',
+  'missal', 'bible', 'breviary', 'summa', 'catechism', 'imitation', 'chants'
+]);
 
 function showView(name, { skipHistory = false } = {}) {
   if (name !== 'prayer') {
@@ -1423,6 +1633,8 @@ function showView(name, { skipHistory = false } = {}) {
   }
   if (name === 'list') {
     releaseWakeLock();
+  } else if (READING_AND_PRAYER_VIEWS.has(name) && isAutoWakeLockEnabled()) {
+    enableWakeLockQuietly();
   }
   currentViewName = name;
   $('view-list').classList.toggle('hidden', name !== 'list');
@@ -1502,6 +1714,7 @@ function closeAllSheets() {
   const hadOpenSheet = !$('modal-backdrop')?.classList.contains('hidden');
   $('modal-backdrop').classList.add('hidden');
   $('sheet-add').classList.add('hidden');
+  $('btn-add-menu')?.classList.remove('is-sheet-open');
   $('sheet-pdf').classList.add('hidden');
   $('sheet-photo').classList.add('hidden');
   $('sheet-novena').classList.add('hidden');
@@ -1533,6 +1746,7 @@ function openSheet(sheetId) {
   $('modal-backdrop').classList.remove('hidden');
   const sheet = $(sheetId);
   sheet.classList.remove('hidden');
+  if (sheetId === 'sheet-add') $('btn-add-menu')?.classList.add('is-sheet-open');
   setBackgroundInert(true);
   pushModalHistory(sheetId);
   requestAnimationFrame(() => {
@@ -1605,6 +1819,8 @@ async function refreshFromDbOnly() {
 
   populateFolderSelects();
   syncModulesHomeUi();
+  syncRiteAndWakeLockSettingsUi();
+  applyLiturgicalSeason();
   renderList();
   refreshBackupWitness();
   if (!$('view-rosary').classList.contains('hidden')) {
@@ -2454,25 +2670,9 @@ function buildPrayerRowElement(p) {
 }
 
 function renderHomeRecentPrayers() {
-  const sec = $('home-recent-section');
   const emptyCard = $('home-welcome-empty');
-  const listEl = $('home-recent-list');
-  const countLabel = $('home-carnet-count-label');
-  if (!sec || !listEl) return;
-
   const hasAnyPrayers = state.prayers.length > 0;
-  // Éviter la duplication visuelle sur l'accueil avec les puces épinglées de la carte Aujourd'hui
-  const topPinnedIds = new Set(state.prayers.filter((p) => p.pinned).slice(0, 4).map((p) => p.id));
-  const recent = state.prayers.filter((p) => !topPinnedIds.has(p.id)).slice(0, 3);
-  sec.classList.toggle('hidden', recent.length === 0);
   emptyCard?.classList.toggle('hidden', hasAnyPrayers);
-  if (countLabel) {
-    countLabel.textContent = `Carnet (${state.prayers.length})`;
-  }
-  listEl.replaceChildren();
-  for (const p of recent) {
-    listEl.appendChild(buildPrayerRowElement(p));
-  }
 }
 
 function renderPrayersList() {
@@ -3947,10 +4147,40 @@ function bindEvents() {
     replaceAppHistory();
   });
   $('btn-library-manage-modules')?.addEventListener('click', openModulesSettings);
-  $('btn-bible-wake-lock')?.addEventListener('click', toggleWakeLock);
+  // Lier uniformément TOUS les boutons « Écran allumé » (prières, PDF, photos, neuvaines, intentions, chapelet, lectures…)
+  document.querySelectorAll('[data-wake-lock]').forEach((btn) => {
+    btn.addEventListener('click', toggleWakeLock);
+  });
+  $('today-saint-btn')?.addEventListener('click', () => openMissalPage());
+  document.querySelectorAll('#settings-rite-switch [data-liturgical-rite]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextRite = btn.dataset.liturgicalRite === 'ordinary' ? 'ordinary' : '1962';
+      setLiturgicalRite(nextRite);
+      localStorage.setItem(SETTINGS_UPDATED_KEY, String(Date.now()));
+      syncRiteAndWakeLockSettingsUi();
+      applyLiturgicalSeason();
+      renderTodayCard();
+      scheduleServerSync();
+      showToast(
+        nextRite === 'ordinary'
+          ? 'Calendrier & lectures réglés sur le Temps ordinaire ✓'
+          : 'Calendrier & lectures réglés sur le Missel 1962 ✓'
+      );
+    });
+  });
+  $('toggle-auto-wake-lock')?.addEventListener('change', (e) => {
+    const on = Boolean(e.currentTarget.checked);
+    setAutoWakeLockEnabled(on);
+    if (on && READING_AND_PRAYER_VIEWS.has(currentViewName)) {
+      enableWakeLockQuietly();
+    } else if (!on) {
+      releaseWakeLock();
+    }
+    showToast(on ? 'Écran maintenu allumé automatiquement dans les lectures ✓' : 'Maintien automatique de l’écran désactivé');
+  });
+  syncRiteAndWakeLockSettingsUi();
   $('btn-bible-font-smaller')?.addEventListener('click', () => adjustPrayerFontSize(-1));
   $('btn-bible-font-larger')?.addEventListener('click', () => adjustPrayerFontSize(1));
-  $('btn-breviary-wake-lock')?.addEventListener('click', toggleWakeLock);
   $('btn-breviary-timer')?.addEventListener('click', openPrayerTimer);
   $('btn-breviary-font-smaller')?.addEventListener('click', () => adjustPrayerFontSize(-1));
   $('btn-breviary-font-larger')?.addEventListener('click', () => adjustPrayerFontSize(1));
@@ -3958,10 +4188,8 @@ function bindEvents() {
   $('btn-summa-font-larger')?.addEventListener('click', () => adjustPrayerFontSize(1));
   $('btn-catechism-font-smaller')?.addEventListener('click', () => adjustPrayerFontSize(-1));
   $('btn-catechism-font-larger')?.addEventListener('click', () => adjustPrayerFontSize(1));
-  $('btn-imitation-wake-lock')?.addEventListener('click', toggleWakeLock);
   $('btn-imitation-font-smaller')?.addEventListener('click', () => adjustPrayerFontSize(-1));
   $('btn-imitation-font-larger')?.addEventListener('click', () => adjustPrayerFontSize(1));
-  $('btn-chants-wake-lock')?.addEventListener('click', toggleWakeLock);
   window.addEventListener('mpq:open-chants-date', (e) => {
     openChantsView({ initialTab: 'gregorian', initialDateIso: e.detail?.dateIso || '' });
   });
@@ -4017,6 +4245,7 @@ function bindEvents() {
   $('btn-toggle-theme').addEventListener('click', cycleTheme);
   $('btn-open-info').addEventListener('click', async () => {
     updateInstallPwaUi();
+    syncRiteAndWakeLockSettingsUi();
     await Promise.all([refreshPushUi(), refreshBackupWitness(), renderModulesSettingsPanel()]);
     openSheet('sheet-info');
   });
@@ -4038,9 +4267,12 @@ function bindEvents() {
     searchEl.focus();
   });
 
-  // Barre de navigation fixe en bas (Accueil / Carnet / Chapelet / Neuvaines)
+  // Barre de navigation fixe en bas (Accueil / Carnet / Chapelet / Neuvaines) + bulle interactive iOS 27
+  initLiquidGlassTabBubble();
   document.querySelectorAll('#bottom-tab-bar .bottom-tab-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
+      const cap = btn.closest('.bottom-nav-capsule');
+      if (cap && Number(cap.dataset.suppressClickUntil || 0) > Date.now()) return;
       const targetTab = btn.dataset.navTab || 'home';
       switchMainTab(targetTab);
     });
@@ -4086,13 +4318,10 @@ function bindEvents() {
   // Mystères du chapelet & Recueil de prières
   $('btn-open-treasury')?.addEventListener('click', () => openClassicLibraryModal());
   $('btn-open-la-priere').addEventListener('click', () => openLaPriereView());
-  $('btn-lp-wake-lock')?.addEventListener('click', toggleWakeLock);
-  $('btn-missal-wake-lock')?.addEventListener('click', toggleWakeLock);
   $('btn-rosary-back').addEventListener('click', () => {
     switchMainTab('home', { skipHistory: true });
     replaceAppHistory();
   });
-  $('btn-rosary-wake-lock').addEventListener('click', toggleWakeLock);
   $('btn-rosary-today').addEventListener('click', () => {
     const today = getTodayRosarySummary();
     state.rosaryFilter = today.key;
@@ -4200,8 +4429,6 @@ function bindEvents() {
     if (window.getSelection && window.getSelection().toString().length > 0) return;
     if (state.focusMode) setFocusMode(false);
   });
-
-  $('btn-wake-lock').addEventListener('click', toggleWakeLock);
 
   $('btn-prayer-edit-toggle').addEventListener('click', async () => {
     if (state.editingPrayer) {
@@ -4549,6 +4776,7 @@ async function boot() {
   setSyncStatus(!navigator.onLine ? 'offline' : (isSignedIn() ? 'idle' : 'local'));
 
   await refreshFromDbOnly();
+  requestAnimationFrame(() => positionBottomTabBubble(state.activeTab || 'home', { animate: false }));
   await handleLaunchShortcutQuery();
   await registerServiceWorker();
 

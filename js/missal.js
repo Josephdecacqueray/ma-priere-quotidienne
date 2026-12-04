@@ -1,14 +1,94 @@
 /* =========================================================
-   LECTURES DU JOUR — MISSEL ROMAIN 1962 (FORME EXTRAORDINAIRE)
-   - De l’Introït à la Postcommunion (+ Commémorations, Préface, Séquence)
-   - Bilingue Français / Latin (sources MIT Divinum Officium & Missale Meum)
-   - Chargement 100 % paresseux (0 octet au boot) + préchargement 7 jours hors-ligne
+   LECTURES DU JOUR — MISSEL 1962 & FORME ORDINAIRE (TEMPS ORDINAIRE)
+   - Forme extraordinaire : Missel romain 1962 (Introït à Postcommunion)
+   - Forme ordinaire : Calendrier romain général (Paul VI) + Lectionnaire
+     résolu 100 % hors connexion sur la Sainte Bible (Crampon 1923 & Vulgate)
    - 100 % DOM pur (zéro innerHTML)
    ========================================================= */
 
+import { getLiturgicalRite } from './liturgy.js';
+
 const LANG_MODE_KEY = 'mpq_missal_lang_mode';
 const CALENDAR_CACHE = new Map();
+const ORD_CALENDAR_CACHE = new Map();
 const PROPER_CACHE = new Map();
+const BIBLE_BOOK_CACHE = new Map();
+
+const BIBLE_ABBR_MAP = {
+  gn: 'GEN', gen: 'GEN', ex: 'EXO', lv: 'LEV', nb: 'NUM', dt: 'DEU',
+  jos: 'JOS', jg: 'JDG', rt: 'RUT',
+  '1s': '1SA', '1sa': '1SA', '2s': '2SA', '2sa': '2SA',
+  '1r': '1KI', '1ro': '1KI', '2r': '2KI', '2ro': '2KI',
+  '1ch': '1CH', '2ch': '2CH', esd: 'EZR', ne: 'NEH',
+  tb: 'TOB', jdt: 'JDT', est: 'EST', '1m': '1MA', '2m': '2MA',
+  jb: 'JOB', ps: 'PSA', pr: 'PRO', qo: 'ECC', eccl: 'ECC',
+  ct: 'SNG', cant: 'SNG', sg: 'WIS', si: 'SIR', sir: 'SIR',
+  is: 'ISA', jr: 'JER', lm: 'LAM', ba: 'BAR', ez: 'EZK', dn: 'DAN',
+  os: 'HOS', jl: 'JOL', am: 'AMO', ab: 'OBA', jon: 'JON', mi: 'MIC',
+  na: 'NAM', ha: 'HAB', so: 'ZEP', ag: 'HAG', za: 'ZEC', ml: 'MAL',
+  mt: 'MAT', mc: 'MRK', lc: 'LUK', jn: 'JHN', ac: 'ACT', rm: 'ROM',
+  '1co': '1CO', '2co': '2CO', ga: 'GAL', ep: 'EPH', ph: 'PHP', col: 'COL',
+  '1th': '1TH', '2th': '2TH', '1tm': '1TI', '2tm': '2TI',
+  tt: 'TIT', phm: 'PHM', he: 'HEB', jc: 'JAS',
+  '1p': '1PE', '2p': '2PE', '1jn': '1JN', '2jn': '2JN', '3jn': '3JN',
+  jude: 'JUD', jd: 'JUD', ap: 'REV', apoc: 'REV'
+};
+
+const SINGLE_CHAPTER_BOOKS = new Set(['OBA', 'PHM', '2JN', '3JN', 'JUD']);
+
+const ORD_READING_LABELS = {
+  lecture_1: 'Première lecture',
+  lecture_2: 'Deuxième lecture',
+  lecture_3: 'Troisième lecture',
+  lecture_4: 'Quatrième lecture',
+  lecture_5: 'Cinquième lecture',
+  lecture_6: 'Sixième lecture',
+  lecture_7: 'Septième lecture',
+  psaume: 'Psaume responsorial',
+  cantique: 'Cantique biblique',
+  epitre: 'Épître',
+  sequence: 'Séquence',
+  evangile: 'Évangile du jour'
+};
+
+const ORD_SEASON_PRAYERS = {
+  avent: {
+    collectFr: 'Seigneur notre Dieu, éveillez en nos cœurs le désir d’aller à la rencontre de votre Fils qui vient, afin que, purifiés par sa grâce, nous méritions d’être reçus dans votre Royaume. Par Jésus-Christ notre Seigneur. Amen.',
+    collectLa: 'Excita, quaesumus, Domine, corda nostra ad praeparandas Unigeniti tui vias, ut per eius adventum purificatis tibi mentibus servire mereamur. Per Dominum nostrum Jesum Christum. Amen.',
+    postCommFr: 'Nourris de votre Parole et de vos saints mystères, nous vous en prions, Seigneur : faites que nous marchions avec vigilance dans la lumière de votre Fils qui vient. Par Jésus-Christ notre Seigneur. Amen.',
+    postCommLa: 'Satiati, Domine, muneribus sacris, quaesumus, ut, vigilantes in lumine Filii tui venientis, in tua gratia semper permaneamus. Per Christum Dominum nostrum. Amen.'
+  },
+  noel: {
+    collectFr: 'Dieu éternel et tout-puissant, vous qui avez illuminé la nuit du monde par la naissance de votre Fils unique, accordez-nous de garder en nos cœurs la lumière de sa grâce. Par Jésus-Christ notre Seigneur. Amen.',
+    collectLa: 'Deus, qui hanc sacratissimam lucem veri luminis illustratione fecisti clarescere, da, quaesumus, ut cuius lucis mysteria in terra cognovimus, eius quoque gaudiis in caelo perfruamur. Per Christum Dominum nostrum. Amen.',
+    postCommFr: 'Accordez-nous, Seigneur notre Dieu, de correspondre par toute notre vie au mystère de l’Incarnation de votre Fils bien-aimé, qui vit et règne pour les siècles des siècles. Amen.',
+    postCommLa: 'Praesta, quaesumus, omnipotens Deus, ut, quod in Incarnationis Filii tui mysterio celebramus, digna semper conversatione sectemur. Per Christum Dominum nostrum. Amen.'
+  },
+  careme: {
+    collectFr: 'Seigneur, regardez avec bonté votre peuple qui cherche à revenir à vous de tout son cœur : accordez-nous l’esprit de pénitence, la force dans la prière et la persévérance dans la charité. Par Jésus-Christ notre Seigneur. Amen.',
+    collectLa: 'Respice, Domine, familiam tuam, et praesta, ut apud te mens nostra tuo desiderio fulgeat, quae se carnis maceratione castigat. Per Dominum nostrum Jesum Christum. Amen.',
+    postCommFr: 'Que votre grâce, Seigneur, nous soutienne en ce temps de conversion et nous conduise avec un cœur pur jusqu’aux fêtes pascales. Par Jésus-Christ notre Seigneur. Amen.',
+    postCommLa: 'Tua nos, Domine, gratia et in hoc paenitentiae tempore sustentet, et ad paschalia festa purificatis cordibus perducat. Per Christum Dominum nostrum. Amen.'
+  },
+  pascal: {
+    collectFr: 'Dieu qui nous renouvelez par la Résurrection de votre Fils, gardez en nous la joie de Pâques et faites que nos œuvres témoignent chaque jour de sa vie nouvelle. Par Jésus-Christ notre Seigneur. Amen.',
+    collectLa: 'Deus, qui nos resurrectionis Dominicae annua sollemnitate laetificas, concede propitius, ut per temporalia festa, quae agimus, pervenire ad gaudia aeterna mereamur. Per Christum Dominum nostrum. Amen.',
+    postCommFr: 'Seigneur ressuscité, demeurez avec nous et affermissez notre foi, afin que nous demeurions fidèles à votre grâce jusqu’à la vie éternelle. Amen.',
+    postCommLa: 'Mane nobiscum, Domine resurrexisse creditus, et fidem nostram confirma, ut in tua gratia usque ad vitam aeternam permaneamus. Amen.'
+  },
+  triduum: {
+    collectFr: 'Seigneur Jésus-Christ, vous qui par votre Passion et votre Résurrection avez racheté le monde, gravez en nos âmes la mémoire de votre amour et accordez-nous d’entrer dans votre mystère pascal. Vous qui vivez et régnez pour les siècles des siècles. Amen.',
+    collectLa: 'Domine Jesu Christe, qui per Passionem et Resurrectionem tuam mundum redemisti, imprime in cordibus nostris memoriam caritatis tuae. Qui vivis et regnas in saecula saeculorum. Amen.',
+    postCommFr: 'Nous vous rendons grâces, Seigneur, pour le salut accompli sur la Croix ; gardez-nous unis à votre sacrifice et à la gloire de votre Résurrection. Amen.',
+    postCommLa: 'Gratias tibi agimus, Domine, pro salute in Cruce peracta ; conserva nos in tuo sacrificio et in gloria Resurrectionis tuae. Amen.'
+  },
+  ordinaire: {
+    collectFr: 'Dieu éternel et tout-puissant, augmentez en nous la foi, l’espérance et la charité ; et pour que nous méritions d’obtenir ce que vous promettez, faites-nous aimer ce que vous commandez. Par Jésus-Christ notre Seigneur. Amen.',
+    collectLa: 'Omnipotens sempiterne Deus, da nobis fidei, spei et caritatis augmentum, et, ut mereamur assequi quod promittis, fac nos amare quod praecipis. Per Dominum nostrum Jesum Christum. Amen.',
+    postCommFr: 'Que votre Parole reçue aujourd’hui, Seigneur, porte en nous des fruits de sainteté et nous garde toujours fidèles à votre sainte volonté. Par Jésus-Christ notre Seigneur. Amen.',
+    postCommLa: 'Verbum tuum, Domine, hodie susceptum, sanctitatis fructus in nobis afferat, et nos in tua sancta voluntate semper custodiat. Per Christum Dominum nostrum. Amen.'
+  }
+};
 
 const COLOR_META = {
   w: { label: 'Blanc', css: 'missal-color-white' },
@@ -94,6 +174,176 @@ async function loadYearCalendar(year) {
   return data;
 }
 
+async function loadOrdinaryYearCalendar(year) {
+  const y = Number(year);
+  if (ORD_CALENDAR_CACHE.has(y)) return ORD_CALENDAR_CACHE.get(y);
+  const data = await fetchJson(`./data/ordinaire/cal/${y}.json`);
+  ORD_CALENDAR_CACHE.set(y, data);
+  return data;
+}
+
+async function loadBibleBook(bookId) {
+  if (BIBLE_BOOK_CACHE.has(bookId)) return BIBLE_BOOK_CACHE.get(bookId);
+  const data = await fetchJson(`./data/bible/books/${encodeURIComponent(bookId)}.json`);
+  BIBLE_BOOK_CACHE.set(bookId, data);
+  return data;
+}
+
+function vulgateToHebrewPsalm(n) {
+  const v = Number(n);
+  if (!Number.isFinite(v)) return 1;
+  if (v <= 8 || v >= 148) return v;
+  if (v === 9) return 9;
+  if (v >= 10 && v <= 112) return v + 1;
+  if (v === 113) return 114;
+  if (v === 114 || v === 115) return 116;
+  if (v >= 116 && v <= 145) return v + 1;
+  return 147;
+}
+
+function parseVerseTokenList(specStr) {
+  const ranges = [];
+  const parts = String(specStr || '').split(/[.,]/).map((s) => s.trim()).filter(Boolean);
+  for (const part of parts) {
+    const m = part.match(/^(\d+)[a-z]*\s*[-–—]\s*(\d+)[a-z]*$/i);
+    if (m) {
+      ranges.push([Number(m[1]), Number(m[2])]);
+    } else {
+      const m1 = part.match(/^(\d+)[a-z]*$/i);
+      if (m1) {
+        const num = Number(m1[1]);
+        ranges.push([num, num]);
+      }
+    }
+  }
+  return ranges;
+}
+
+async function resolveBibleReference(refStr, type) {
+  const raw = String(refStr || '').replace(/\u00a0|\u202f/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!raw) return null;
+
+  let bookId = null;
+  let rest = raw;
+
+  // Psaume sans préfixe "Ps", ex: "26 (27), 1, 4abcd, 13-14"
+  if (type === 'psaume' && /^\d+/.test(raw)) {
+    bookId = 'PSA';
+  } else {
+    const bm = raw.match(/^([1-3]?\s*[A-Za-zÀ-ÿ]+)\s+(.*)$/);
+    if (bm) {
+      const key = bm[1].replace(/\s+/g, '').toLowerCase();
+      bookId = BIBLE_ABBR_MAP[key] || null;
+      rest = bm[2].trim();
+    }
+  }
+  if (!bookId) return null;
+
+  const book = await loadBibleBook(bookId).catch(() => null);
+  if (!book || !book.chapters) return null;
+
+  const frOut = [];
+  const laOut = [];
+  const seenVerses = new Set();
+
+  const pushVerse = (chNum, vObj) => {
+    const k = `${chNum}:${vObj.v}`;
+    if (seenVerses.has(k)) return;
+    seenVerses.add(k);
+    if (vObj.fr) frOut.push(vObj.fr);
+    if (vObj.la) laOut.push(vObj.la);
+  };
+
+  const pushChapterRange = (chNum, vStart, vEnd) => {
+    const chArr = book.chapters[String(chNum)];
+    if (!Array.isArray(chArr)) return;
+    for (const vObj of chArr) {
+      const vn = Number(vObj.v);
+      if (vn >= vStart && vn <= vEnd) pushVerse(chNum, vObj);
+    }
+  };
+
+  const segments = rest.split(';').map((s) => s.trim()).filter(Boolean);
+  let lastCh = 1;
+
+  for (const seg of segments) {
+    // Plage inter-chapitres : ex "1, 1 – 2, 2" ou "9, 36 – 10, 8" ou "3, 9-15.32 – 4, 4"
+    const cross = seg.match(/^(\d+)\s*,\s*(.+?)\s*[–—]\s*(\d+)\s*,\s*(.+)$/);
+    if (cross) {
+      let c1 = Number(cross[1]);
+      let c2 = Number(cross[3]);
+      if (bookId === 'PSA') {
+        c1 = vulgateToHebrewPsalm(c1);
+        c2 = vulgateToHebrewPsalm(c2);
+      }
+      const r1 = parseVerseTokenList(cross[2]);
+      const r2 = parseVerseTokenList(cross[4]);
+      if (r1.length > 0) {
+        for (let i = 0; i < r1.length - 1; i++) pushChapterRange(c1, r1[i][0], r1[i][1]);
+        const lastStart = r1[r1.length - 1][0];
+        pushChapterRange(c1, lastStart, 999);
+      } else {
+        pushChapterRange(c1, 1, 999);
+      }
+      for (let c = c1 + 1; c < c2; c++) pushChapterRange(c, 1, 999);
+      if (r2.length > 0) {
+        pushChapterRange(c2, 1, r2[0][1]);
+        for (let i = 1; i < r2.length; i++) pushChapterRange(c2, r2[i][0], r2[i][1]);
+      }
+      lastCh = c2;
+      continue;
+    }
+
+    // Psaume avec numérotation double : "26 (27), 1, 4abcd, 13-14"
+    if (bookId === 'PSA') {
+      const pm = seg.match(/^(?:Ps\s+)?(\d+)\s*(?:\((\d+)\))?\s*,?\s*(.*)$/i);
+      if (pm) {
+        const chNum = pm[2] ? Number(pm[2]) : vulgateToHebrewPsalm(Number(pm[1]));
+        const vSpec = (pm[3] || '').trim();
+        const ranges = parseVerseTokenList(vSpec);
+        if (ranges.length > 0) {
+          for (const [a, b] of ranges) pushChapterRange(chNum, a, b);
+        } else {
+          pushChapterRange(chNum, 1, 999);
+        }
+        lastCh = chNum;
+        continue;
+      }
+    }
+
+    // Livre à chapitre unique sans virgule de chapitre (ex: "Phm 7-20", "Jude 17, 20b-25")
+    if (SINGLE_CHAPTER_BOOKS.has(bookId) && !/^\d+\s*,\s*\d+/.test(seg)) {
+      const ranges = parseVerseTokenList(seg);
+      for (const [a, b] of ranges) pushChapterRange(1, a, b);
+      lastCh = 1;
+      continue;
+    }
+
+    // Chapitre standard : "29, 17-24" ou "15, 3-4.15-16"
+    const cm = seg.match(/^(\d+)\s*,\s*(.+)$/);
+    if (cm) {
+      const chNum = Number(cm[1]);
+      const ranges = parseVerseTokenList(cm[2]);
+      if (ranges.length > 0) {
+        for (const [a, b] of ranges) pushChapterRange(chNum, a, b);
+      } else {
+        pushChapterRange(chNum, 1, 999);
+      }
+      lastCh = chNum;
+    } else {
+      const ranges = parseVerseTokenList(seg);
+      for (const [a, b] of ranges) pushChapterRange(lastCh, a, b);
+    }
+  }
+
+  return {
+    bookName: book.name || bookId,
+    ref: raw,
+    fr: frOut.join(' '),
+    la: laOut.join(' ')
+  };
+}
+
 async function loadProper(slug) {
   if (PROPER_CACHE.has(slug)) return PROPER_CACHE.get(slug);
   const data = await fetchJson(`./data/missel-1962/propers/${encodeURIComponent(slug)}.json`);
@@ -111,21 +361,57 @@ export async function getMissalYearCalendar(year) {
   }
 }
 
+export async function getOrdinaryYearCalendar(year) {
+  const y = Number(year);
+  if (y < 2025 || y > 2035) return {};
+  try {
+    return await loadOrdinaryYearCalendar(y);
+  } catch {
+    return {};
+  }
+}
+
 /**
- * Retourne un léger résumé de la fête 1962 du jour (pour la carte Accueil),
- * sans bloquer le démarrage.
+ * Retourne un léger résumé de la fête / saint du jour (1962 ou Forme ordinaire)
+ * pour la page d'accueil, sans bloquer le démarrage.
  */
-export async function getTodayMissalSummary(dateObj = new Date()) {
+export async function getTodayMissalSummary(dateObj = new Date(), rite = getLiturgicalRite()) {
   const iso = toIsoDate(dateObj);
   const year = dateObj.getFullYear();
   if (year < 2025 || year > 2035) return null;
+  if (rite === 'ordinary') {
+    try {
+      const cal = await loadOrdinaryYearCalendar(year);
+      const entry = cal[iso];
+      if (!entry) return null;
+      const saint = entry.t || entry.d || '';
+      const dayLabel = entry.d || saint;
+      return {
+        iso,
+        rite: 'ordinary',
+        title: saint,
+        saint,
+        dayLabel,
+        grade: entry.g || '',
+        season: entry.s || 'ordinaire',
+        psalterWeek: entry.w || '',
+        color: entry.c || 'g'
+      };
+    } catch {
+      return null;
+    }
+  }
   try {
     const cal = await loadYearCalendar(year);
     const entry = cal[iso];
     if (!entry) return null;
     return {
       iso,
+      rite: '1962',
       title: entry.t || '',
+      saint: entry.t || '',
+      dayLabel: entry.t || '',
+      grade: RANK_LABELS[entry.r] || 'Férie',
       rank: entry.r || 4,
       color: entry.c || 'g'
     };
@@ -288,9 +574,53 @@ function prefetchUpcomingWeek(baseIso) {
   }, 1500);
 }
 
+async function buildOrdinaryMassSections(entry, massObj) {
+  const seasonKey = ORD_SEASON_PRAYERS[entry.s] ? entry.s : 'ordinaire';
+  const prayers = ORD_SEASON_PRAYERS[seasonKey];
+  const sections = [];
+
+  sections.push({
+    id: 'collecte',
+    label: 'Prière d’ouverture',
+    fr: prayers.collectFr,
+    la: prayers.collectLa
+  });
+
+  const readings = Array.isArray(massObj?.l) ? massObj.l : [];
+  for (let i = 0; i < readings.length; i++) {
+    const [lt, ref] = readings[i];
+    const resolved = await resolveBibleReference(ref, lt);
+    const baseLbl = ORD_READING_LABELS[lt] || 'Lecture';
+    const frText = resolved?.fr
+      ? `[${resolved.bookName} — ${resolved.ref}]\n${resolved.fr}`
+      : `[${ref}]\nRéférence biblique : ${ref} (ouvrez le livre correspondant dans la Sainte Bible).`;
+    const laText = resolved?.la
+      ? `[${resolved.ref}]\n${resolved.la}`
+      : frText;
+    sections.push({
+      id: `${lt}-${i}`,
+      label: baseLbl,
+      fr: frText,
+      la: laText
+    });
+  }
+
+  sections.push({
+    id: 'postcommunion',
+    label: 'Prière après la communion',
+    fr: prayers.postCommFr,
+    la: prayers.postCommLa
+  });
+
+  return sections;
+}
+
 async function renderMissalScreen() {
   const container = $('missal-content');
   if (!container) return;
+
+  const rite = getLiturgicalRite();
+  const isOrdinary = rite === 'ordinary';
 
   const dateInput = $('missal-date-picker');
   if (dateInput) dateInput.value = currentDateIso;
@@ -308,7 +638,7 @@ async function renderMissalScreen() {
   container.replaceChildren(
     (() => {
       const box = el('div', 'ios-card lp-loading-card');
-      box.appendChild(el('p', 'empty-sub', 'Ouverture du Missel 1962…'));
+      box.appendChild(el('p', 'empty-sub', isOrdinary ? 'Ouverture des lectures (Forme ordinaire)…' : 'Ouverture du Missel 1962…'));
       return box;
     })()
   );
@@ -317,25 +647,41 @@ async function renderMissalScreen() {
   if (year < 2025 || year > 2035) {
     const box = el('div', 'ios-card lp-loading-card');
     box.appendChild(el('p', 'empty-title', 'Année hors période couverte'));
-    box.appendChild(el('p', 'empty-sub', 'Le calendrier extraordinaire hors connexion couvre actuellement les années 2025 à 2035.'));
+    box.appendChild(el('p', 'empty-sub', 'Le calendrier liturgique hors connexion couvre actuellement les années 2025 à 2035.'));
     container.replaceChildren(box);
     return;
   }
 
   try {
-    const cal = await loadYearCalendar(year);
-    const entry = cal[currentDateIso];
-    if (!entry || !entry.m || entry.m.length === 0) {
-      throw new Error('Aucun propre trouvé pour cette date.');
-    }
+    let entry;
+    let sections = [];
+    let massesList = [];
 
-    if (currentMassIndex >= entry.m.length) currentMassIndex = 0;
-    const activeMass = entry.m[currentMassIndex];
-    const proper = await loadProper(activeMass.p);
+    if (isOrdinary) {
+      const cal = await loadOrdinaryYearCalendar(year);
+      entry = cal[currentDateIso];
+      if (!entry || !entry.m || entry.m.length === 0) {
+        throw new Error('Aucune lecture trouvée pour cette date.');
+      }
+      if (currentMassIndex >= entry.m.length) currentMassIndex = 0;
+      massesList = entry.m;
+      sections = await buildOrdinaryMassSections(entry, entry.m[currentMassIndex]);
+    } else {
+      const cal = await loadYearCalendar(year);
+      entry = cal[currentDateIso];
+      if (!entry || !entry.m || entry.m.length === 0) {
+        throw new Error('Aucun propre trouvé pour cette date.');
+      }
+      if (currentMassIndex >= entry.m.length) currentMassIndex = 0;
+      massesList = entry.m;
+      const activeMass = entry.m[currentMassIndex];
+      const proper = await loadProper(activeMass.p);
+      sections = proper.sections || [];
+    }
 
     const frag = document.createDocumentFragment();
 
-    // En-tête liturgique de la fête du jour
+    // En-tête liturgique de la fête / saint du jour
     const headCard = el('article', 'prayer-sheet missal-header-sheet');
     const metaRow = el('div', 'missal-meta-row');
     metaRow.appendChild(el('span', 'missal-date-pill', formatLongFrDate(currentDateIso)));
@@ -346,31 +692,34 @@ async function renderMissalScreen() {
     colPill.appendChild(el('span', 'missal-color-dot'));
     colPill.appendChild(document.createTextNode(colInfo.label));
     badges.appendChild(colPill);
-    badges.appendChild(el('span', 'missal-rank-pill', RANK_LABELS[entry.r] || 'Férie'));
+    badges.appendChild(el('span', 'missal-rank-pill', isOrdinary ? (entry.g || 'Temps ordinaire') : (RANK_LABELS[entry.r] || 'Férie')));
+    badges.appendChild(el('span', 'missal-rank-pill', isOrdinary ? 'Forme ordinaire' : '1962'));
     metaRow.appendChild(badges);
     headCard.appendChild(metaRow);
 
-    headCard.appendChild(el('h1', 'prayer-cover-title missal-feast-title', entry.t || 'Messe du jour'));
-    if (entry.tl && entry.tl !== entry.t) {
+    headCard.appendChild(el('h1', 'prayer-cover-title missal-feast-title', entry.t || entry.d || 'Messe du jour'));
+    if (isOrdinary && entry.d && entry.d !== entry.t) {
+      headCard.appendChild(el('p', 'missal-latin-title', entry.d));
+    } else if (!isOrdinary && entry.tl && entry.tl !== entry.t) {
       headCard.appendChild(el('p', 'missal-latin-title', entry.tl));
     }
 
-    if (entry.cm && entry.cm.length > 0) {
+    if (!isOrdinary && entry.cm && entry.cm.length > 0) {
       headCard.appendChild(
         el('p', 'missal-comm-line', `Commémoration : ${entry.cm.join(' · ')}`)
       );
     }
 
-    // Sélecteur multi-messes (Noël : 3 messes, Défunts : 3 messes)
-    if (entry.m.length > 1) {
+    // Sélecteur multi-messes
+    if (massesList.length > 1) {
       const mTabs = el('div', 'segmented-control missal-masses-tabs');
       const christmasLabels = ['Minuit', 'Aurore', 'Jour'];
-      const isChristmas = currentDateIso.endsWith('-12-25') && entry.m.length === 3;
-      entry.m.forEach((mObj, idx) => {
-        const label = mObj.t || `Messe ${idx + 1}`;
+      const isChristmas = !isOrdinary && currentDateIso.endsWith('-12-25') && massesList.length === 3;
+      massesList.forEach((mObj, idx) => {
+        const label = mObj.n || mObj.t || `Messe ${idx + 1}`;
         const shortLabel = isChristmas
           ? christmasLabels[idx]
-          : (label.length > 20 ? `${idx + 1}${idx === 0 ? 're' : 'e'} messe` : label);
+          : (label.length > 22 ? `${label.slice(0, 20)}…` : label);
         const b = el('button', `segment-btn${idx === currentMassIndex ? ' active' : ''}`, shortLabel);
         b.type = 'button';
         b.title = label;
@@ -383,9 +732,9 @@ async function renderMissalScreen() {
       headCard.appendChild(mTabs);
     }
 
-    // Sommaire rapide des parties (Introït -> Postcommunion)
+    // Sommaire rapide des parties
     const navStrip = el('div', 'missal-jump-strip');
-    for (const sec of proper.sections || []) {
+    for (const sec of sections) {
       const chip = el('button', 'missal-jump-chip', sec.label);
       chip.type = 'button';
       chip.addEventListener('click', () => {
@@ -397,9 +746,9 @@ async function renderMissalScreen() {
     headCard.appendChild(navStrip);
     frag.appendChild(headCard);
 
-    // Corps liturgique complet : de l'Introït à la Postcommunion
+    // Corps liturgique complet
     const bodySheet = el('article', 'prayer-sheet missal-body-sheet');
-    for (const sec of proper.sections || []) {
+    for (const sec of sections) {
       const secBox = el('section', 'missal-section');
       secBox.id = `missal-sec-${sec.id}`;
 
@@ -435,7 +784,9 @@ async function renderMissalScreen() {
     const credit = el(
       'p',
       'missal-source-credit',
-      'Missel romain 1962 (Forme extraordinaire · Rubriques 1960) — Textes bilingues issus de Divinum Officium & Missale Meum (licence MIT), disponibles hors connexion.'
+      isOrdinary
+        ? 'Calendrier romain général (Forme ordinaire · Temps ordinaire) — Lectures bibliques résolues hors connexion sur la Sainte Bible (Chanoine Crampon 1923 & Vulgate). Changez de rite à tout moment dans Paramètres.'
+        : 'Missel romain 1962 (Forme extraordinaire · Rubriques 1960) — Textes bilingues issus de Divinum Officium & Missale Meum (licence MIT), disponibles hors connexion. Changez de rite dans Paramètres.'
     );
     bodySheet.appendChild(credit);
 
@@ -604,8 +955,9 @@ export function createInlineMissalPanel({ dateIso = '' } = {}) {
   svg.append(p1, p2, p3, p4);
   iconSpan.appendChild(svg);
 
+  const isOrdInline = getLiturgicalRite() === 'ordinary';
   const labelCol = el('span', 'inline-missal-toggle-labels');
-  labelCol.appendChild(el('span', 'inline-missal-toggle-title', 'Lectures du jour (Missel 1962)'));
+  labelCol.appendChild(el('span', 'inline-missal-toggle-title', isOrdInline ? 'Lectures du jour (Forme ordinaire)' : 'Lectures du jour (Missel 1962)'));
   const subLabel = el('span', 'inline-missal-toggle-sub', formatLongFrDate(targetIso));
   labelCol.appendChild(subLabel);
   left.append(iconSpan, labelCol);
@@ -634,14 +986,23 @@ export function createInlineMissalPanel({ dateIso = '' } = {}) {
     panel.replaceChildren(el('p', 'empty-sub inline-missal-loading', 'Chargement des lectures du jour…'));
     try {
       const year = Number(targetIso.slice(0, 4));
-      const cal = await loadYearCalendar(year);
-      loadedEntry = cal[targetIso];
-      if (!loadedEntry || !loadedEntry.m?.length) {
-        throw new Error('Lectures indisponibles pour cette date.');
+      const isOrd = getLiturgicalRite() === 'ordinary';
+      let sections = [];
+      if (isOrd) {
+        const cal = await loadOrdinaryYearCalendar(year);
+        loadedEntry = cal[targetIso];
+        if (!loadedEntry || !loadedEntry.m?.length) throw new Error('Lectures indisponibles pour cette date.');
+        if (localMassIdx >= loadedEntry.m.length) localMassIdx = 0;
+        sections = await buildOrdinaryMassSections(loadedEntry, loadedEntry.m[localMassIdx]);
+      } else {
+        const cal = await loadYearCalendar(year);
+        loadedEntry = cal[targetIso];
+        if (!loadedEntry || !loadedEntry.m?.length) throw new Error('Lectures indisponibles pour cette date.');
+        if (localMassIdx >= loadedEntry.m.length) localMassIdx = 0;
+        const activeMass = loadedEntry.m[localMassIdx];
+        const proper = await loadProper(activeMass.p);
+        sections = proper.sections || [];
       }
-      if (localMassIdx >= loadedEntry.m.length) localMassIdx = 0;
-      const activeMass = loadedEntry.m[localMassIdx];
-      const proper = await loadProper(activeMass.p);
 
       const frag = document.createDocumentFragment();
 
@@ -651,7 +1012,7 @@ export function createInlineMissalPanel({ dateIso = '' } = {}) {
       const colInfo = COLOR_META[loadedEntry.c] || COLOR_META.g;
       const colPill = el('span', `missal-color-pill ${colInfo.css}`);
       colPill.append(el('span', 'missal-color-dot'), document.createTextNode(colInfo.label));
-      feastMeta.append(colPill, el('span', 'missal-rank-pill', RANK_LABELS[loadedEntry.r] || 'Férie'));
+      feastMeta.append(colPill, el('span', 'missal-rank-pill', isOrd ? (loadedEntry.g || 'Forme ordinaire') : (RANK_LABELS[loadedEntry.r] || 'Férie')));
       topBar.appendChild(feastMeta);
 
       const langRow = el('div', 'missal-lang-switch');
@@ -674,20 +1035,22 @@ export function createInlineMissalPanel({ dateIso = '' } = {}) {
       topBar.appendChild(langRow);
       frag.appendChild(topBar);
 
-      frag.appendChild(el('h3', 'inline-missal-feast-title', loadedEntry.t || 'Messe du jour'));
-      if (loadedEntry.tl && loadedEntry.tl !== loadedEntry.t) {
+      frag.appendChild(el('h3', 'inline-missal-feast-title', loadedEntry.t || loadedEntry.d || 'Messe du jour'));
+      if (isOrd && loadedEntry.d && loadedEntry.d !== loadedEntry.t) {
+        frag.appendChild(el('p', 'missal-latin-title', loadedEntry.d));
+      } else if (!isOrd && loadedEntry.tl && loadedEntry.tl !== loadedEntry.t) {
         frag.appendChild(el('p', 'missal-latin-title', loadedEntry.tl));
       }
 
       if (loadedEntry.m.length > 1) {
         const mTabs = el('div', 'segmented-control missal-masses-tabs');
         const christmasLabels = ['Minuit', 'Aurore', 'Jour'];
-        const isChristmas = targetIso.endsWith('-12-25') && loadedEntry.m.length === 3;
+        const isChristmas = !isOrd && targetIso.endsWith('-12-25') && loadedEntry.m.length === 3;
         loadedEntry.m.forEach((mObj, idx) => {
-          const label = mObj.t || `Messe ${idx + 1}`;
+          const label = mObj.n || mObj.t || `Messe ${idx + 1}`;
           const shortLabel = isChristmas
             ? christmasLabels[idx]
-            : (label.length > 20 ? `${idx + 1}${idx === 0 ? 're' : 'e'} messe` : label);
+            : (label.length > 20 ? `${label.slice(0, 18)}…` : label);
           const mb = el('button', `segment-btn${idx === localMassIdx ? ' active' : ''}`, shortLabel);
           mb.type = 'button';
           mb.addEventListener('click', () => {
@@ -701,7 +1064,7 @@ export function createInlineMissalPanel({ dateIso = '' } = {}) {
 
       // Sommaire rapide des parties
       const strip = el('div', 'missal-jump-strip inline-missal-jump');
-      for (const sec of proper.sections || []) {
+      for (const sec of sections) {
         const chip = el('button', 'missal-jump-chip', sec.label);
         chip.type = 'button';
         chip.addEventListener('click', () => {
@@ -712,9 +1075,9 @@ export function createInlineMissalPanel({ dateIso = '' } = {}) {
       }
       frag.appendChild(strip);
 
-      // Sections complètes (Introït -> Postcommunion)
+      // Sections complètes
       const sectionsWrap = el('div', 'inline-missal-sections');
-      for (const sec of proper.sections || []) {
+      for (const sec of sections) {
         const secBox = el('section', 'missal-section inline-missal-section');
         secBox.dataset.inlineSec = sec.id;
         const h4 = el('h4', 'missal-section-title inline-missal-sec-title');

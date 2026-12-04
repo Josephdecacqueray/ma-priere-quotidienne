@@ -455,6 +455,91 @@ button:active:not(:disabled) {
   background: var(--liturgy-accent);
 }
 
+.today-saint-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 0.5px solid rgba(var(--liturgy-rgb), 0.24);
+  border-radius: 15px;
+  background: linear-gradient(165deg, rgba(var(--liturgy-rgb), 0.10) 0%, rgba(var(--liturgy-rgb), 0.04) 100%);
+  text-align: left;
+  cursor: pointer;
+  color: var(--text-primary);
+  transition: transform 0.24s cubic-bezier(0.32, 0.72, 0, 1), background 0.18s ease;
+}
+
+.today-saint-row:active {
+  transform: scale(0.985);
+}
+
+.today-saint-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--liturgy-accent);
+  box-shadow: 0 0 0 3px rgba(var(--liturgy-rgb), 0.18);
+  flex-shrink: 0;
+}
+
+.today-saint-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.today-saint-kicker {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.today-saint-name {
+  font-family: var(--font-display);
+  font-size: 15.5px;
+  font-weight: 600;
+  line-height: 1.28;
+  color: var(--text-primary);
+}
+
+.today-saint-chevron {
+  font-size: 18px;
+  line-height: 1;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.settings-auto-wl-row {
+  margin-top: 10px;
+}
+
+.tour-top-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.classic-wake-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--glass-bg-subtle);
+  box-shadow: var(--glass-btn-shadow);
+}
+
+.classic-wake-btn.is-active {
+  background: var(--accent-green);
+  color: #fff;
+}
+
 .today-summary-links {
   display: flex;
   flex-wrap: wrap;
@@ -3914,10 +3999,10 @@ html[data-theme="dark"] .recovery-key-card {
 }
 
 /* =========================================================
-   v12.1 : TAB BAR FLOTTANTE APPLE iOS 26 LIQUID GLASS (FAÇON WHATSAPP iOS 26)
-   - Pilule de verre translucide réfractif détachée + bordure spéculaire
-   - Bulle active en verre teinté translucide (zéro bloc opaque lourd)
-   - Bouton Composer '+' circulaire séparé à droite + physique ressort Apple
+   v12.2 : TAB BAR & BOUTON '+' APPLE iOS 26/27 LIQUID GLASS
+   - Bulle de verre réfractive glissante & interactive au glisser du doigt
+   - Ressort Apple + étirement liquide + liseré spéculaire prismatique
+   - Bouton '+' sphère de verre cristallin harmonisé au matériau de la pilule
    ========================================================= */
 .bottom-tab-dock {
   position: fixed;
@@ -3930,12 +4015,13 @@ html[data-theme="dark"] .recovery-key-card {
   pointer-events: none;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 11px;
   -webkit-user-select: none;
   user-select: none;
 }
 
 .bottom-nav-capsule {
+  position: relative;
   pointer-events: auto;
   flex: 1;
   min-width: 0;
@@ -3944,38 +4030,107 @@ html[data-theme="dark"] .recovery-key-card {
   align-items: center;
   gap: 2px;
   padding: 5px;
-  min-height: 60px;
+  min-height: 62px;
   border-radius: 999px;
-  border: 0.5px solid rgba(255, 255, 255, 0.78);
-  background: linear-gradient(170deg, rgba(255, 254, 251, 0.66) 0%, rgba(245, 240, 232, 0.54) 100%);
-  backdrop-filter: blur(28px) saturate(225%) brightness(1.04);
-  -webkit-backdrop-filter: blur(28px) saturate(225%) brightness(1.04);
+  touch-action: pan-y;
+  border: 0.5px solid rgba(255, 255, 255, 0.84);
+  background: linear-gradient(170deg, rgba(255, 254, 251, 0.64) 0%, rgba(244, 239, 231, 0.50) 100%);
+  backdrop-filter: blur(30px) saturate(230%) brightness(1.05);
+  -webkit-backdrop-filter: blur(30px) saturate(230%) brightness(1.05);
   box-shadow:
-    0 12px 34px rgba(18, 22, 46, 0.14),
+    0 14px 36px rgba(18, 22, 46, 0.14),
     0 2px 8px rgba(18, 22, 46, 0.06),
-    inset 0 1.5px 0.5px rgba(255, 255, 255, 0.96),
-    inset 0 -0.75px 0.5px rgba(46, 62, 130, 0.08);
+    inset 0 1.5px 0.75px rgba(255, 255, 255, 0.98),
+    inset 0 -0.75px 0.75px rgba(46, 62, 130, 0.09);
 }
 
 html[data-theme="dark"] .bottom-nav-capsule {
-  border-color: rgba(255, 255, 255, 0.18);
-  background: linear-gradient(170deg, rgba(36, 42, 62, 0.68) 0%, rgba(20, 24, 38, 0.58) 100%);
+  border-color: rgba(255, 255, 255, 0.20);
+  background: linear-gradient(170deg, rgba(38, 45, 68, 0.66) 0%, rgba(19, 23, 36, 0.56) 100%);
   box-shadow:
-    0 14px 38px rgba(0, 0, 0, 0.50),
+    0 16px 40px rgba(0, 0, 0, 0.54),
     0 2px 8px rgba(0, 0, 0, 0.28),
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.26),
-    inset 0 -0.75px 0.5px rgba(0, 0, 0, 0.42);
+    inset 0 1.2px 0.75px rgba(255, 255, 255, 0.28),
+    inset 0 -0.75px 0.75px rgba(0, 0, 0, 0.45);
+}
+
+/* Bulle de verre réfractive glissante iOS 27 */
+.tab-glass-bubble {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  left: 0;
+  width: 24%;
+  border-radius: 999px;
+  z-index: 1;
+  pointer-events: none;
+  will-change: transform, width;
+  background:
+    radial-gradient(115% 85% at 50% 4%, rgba(255, 255, 255, 0.96) 0%, rgba(255, 255, 255, 0.36) 54%, rgba(46, 62, 130, 0.08) 100%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.78) 0%, rgba(226, 233, 252, 0.52) 100%);
+  box-shadow:
+    0 4px 16px rgba(24, 34, 80, 0.14),
+    0 1px 3px rgba(24, 34, 80, 0.08),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.98),
+    inset 0 -1px 1px rgba(46, 62, 130, 0.16),
+    inset 1px 0 1px rgba(255, 255, 255, 0.72),
+    inset -1px 0 1px rgba(255, 255, 255, 0.72);
+  transition:
+    transform 0.46s cubic-bezier(0.24, 1.32, 0.36, 1),
+    width 0.36s cubic-bezier(0.24, 1.24, 0.36, 1),
+    box-shadow 0.24s ease,
+    filter 0.24s ease;
+}
+
+html[data-theme="dark"] .tab-glass-bubble {
+  background:
+    radial-gradient(115% 85% at 50% 4%, rgba(255, 255, 255, 0.34) 0%, rgba(164, 188, 255, 0.16) 56%, rgba(86, 114, 210, 0.12) 100%),
+    linear-gradient(180deg, rgba(146, 174, 255, 0.26) 0%, rgba(92, 118, 204, 0.16) 100%);
+  box-shadow:
+    0 6px 20px rgba(0, 0, 0, 0.38),
+    inset 0 1.2px 0.8px rgba(255, 255, 255, 0.42),
+    inset 0 -1px 1px rgba(10, 14, 28, 0.45),
+    inset 1px 0 1px rgba(255, 255, 255, 0.16),
+    inset -1px 0 1px rgba(255, 255, 255, 0.16);
+}
+
+.tab-glass-bubble.no-transition {
+  transition: none !important;
+}
+
+.tab-glass-bubble.is-sliding {
+  box-shadow:
+    0 8px 24px rgba(30, 44, 102, 0.18),
+    inset 0 2px 1.2px rgba(255, 255, 255, 1),
+    inset 0 -1.2px 1.2px rgba(46, 62, 130, 0.20),
+    0 0 0 0.75px rgba(255, 255, 255, 0.88);
+  filter: brightness(1.04);
+}
+
+.tab-glass-bubble.is-pressed,
+.tab-glass-bubble.is-dragging {
+  box-shadow:
+    0 10px 28px rgba(26, 40, 96, 0.24),
+    inset 0 2px 1.5px rgba(255, 255, 255, 1),
+    inset 0 -1.5px 1.5px rgba(154, 120, 68, 0.22),
+    0 0 0 1px rgba(255, 255, 255, 0.92);
+  filter: brightness(1.06) saturate(1.15);
+}
+
+.tab-glass-bubble.is-dragging {
+  transition: box-shadow 0.16s ease, filter 0.16s ease;
 }
 
 .bottom-tab-btn {
   position: relative;
+  z-index: 2;
   border: none;
   border-radius: 999px;
   background: transparent;
   color: var(--text-primary);
-  opacity: 0.76;
+  opacity: 0.74;
   padding: 6px 4px 5px;
-  min-height: 50px;
+  min-height: 52px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -3987,11 +4142,11 @@ html[data-theme="dark"] .bottom-nav-capsule {
   font-weight: 600;
   line-height: 1.1;
   min-width: 0;
-  transition: transform 0.24s cubic-bezier(0.32, 0.72, 0, 1), background 0.22s ease, color 0.18s ease, opacity 0.18s ease;
+  transition: transform 0.28s cubic-bezier(0.24, 1.32, 0.36, 1), color 0.2s ease, opacity 0.2s ease;
 }
 
 .bottom-tab-btn:active {
-  transform: scale(0.93);
+  transform: scale(0.92);
 }
 
 .bottom-tab-btn span {
@@ -4001,23 +4156,20 @@ html[data-theme="dark"] .bottom-nav-capsule {
   max-width: 100%;
 }
 
-/* Pilule interne Liquid Glass translucide iOS 26 (identique au sélecteur actif WhatsApp iOS 26) */
-.bottom-tab-btn.active {
+.bottom-tab-btn.active,
+.bottom-tab-btn.is-lens-hover {
   opacity: 1;
-  background: linear-gradient(175deg, rgba(46, 62, 130, 0.15) 0%, rgba(46, 62, 130, 0.09) 100%);
   color: #1D2D70;
-  box-shadow:
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.88),
-    inset 0 -0.5px 0 rgba(46, 62, 130, 0.14),
-    0 2px 8px rgba(46, 62, 130, 0.10);
 }
 
-html[data-theme="dark"] .bottom-tab-btn.active {
-  background: linear-gradient(175deg, rgba(148, 174, 255, 0.24) 0%, rgba(116, 144, 232, 0.14) 100%);
+.bottom-tab-btn.active svg {
+  transform: translateY(-0.5px) scale(1.06);
+  transition: transform 0.32s cubic-bezier(0.24, 1.32, 0.36, 1);
+}
+
+html[data-theme="dark"] .bottom-tab-btn.active,
+html[data-theme="dark"] .bottom-tab-btn.is-lens-hover {
   color: #FFFFFF;
-  box-shadow:
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.32),
-    0 2px 10px rgba(0, 0, 0, 0.28);
 }
 
 .tab-mini-badge {
@@ -4044,22 +4196,93 @@ html[data-theme="dark"] .bottom-tab-btn.active {
 }
 
 html[data-theme="dark"] .bottom-tab-btn.active .tab-mini-badge {
-  background: rgba(255, 255, 255, 0.26);
+  background: rgba(255, 255, 255, 0.28);
   color: #fff;
 }
 
+/* Bouton '+' Liquid Glass iOS 26/27 authentique (sphère de verre réfractive assortie à la pilule) */
 .bottom-compose-btn {
-  width: 56px;
-  height: 56px;
+  position: relative;
+  overflow: hidden;
+  width: 60px;
+  height: 60px;
   flex-shrink: 0;
-  border: 0.5px solid rgba(255, 255, 255, 0.38);
-  backdrop-filter: blur(24px) saturate(210%);
-  -webkit-backdrop-filter: blur(24px) saturate(210%);
-  transition: transform 0.24s cubic-bezier(0.32, 0.72, 0, 1);
+  border-radius: 50%;
+  border: 0.5px solid rgba(255, 255, 255, 0.90);
+  background:
+    radial-gradient(120% 95% at 32% 14%, rgba(255, 255, 255, 0.92) 0%, rgba(255, 255, 255, 0.30) 48%, rgba(46, 62, 130, 0.10) 100%),
+    linear-gradient(160deg, rgba(255, 254, 251, 0.72) 0%, rgba(235, 240, 252, 0.58) 100%);
+  color: #1D2D70;
+  backdrop-filter: blur(30px) saturate(240%) brightness(1.06);
+  -webkit-backdrop-filter: blur(30px) saturate(240%) brightness(1.06);
+  box-shadow:
+    0 14px 34px rgba(18, 22, 46, 0.16),
+    0 3px 10px rgba(18, 22, 46, 0.08),
+    inset 0 2px 1.5px rgba(255, 255, 255, 0.98),
+    inset 0 -1.5px 2px rgba(46, 62, 130, 0.14),
+    inset 1px 0 1.5px rgba(255, 255, 255, 0.72);
+  transition:
+    transform 0.34s cubic-bezier(0.24, 1.36, 0.36, 1),
+    box-shadow 0.24s ease,
+    filter 0.24s ease;
+}
+
+.bottom-compose-btn::before {
+  content: '';
+  position: absolute;
+  inset: 1.5px;
+  border-radius: 50%;
+  background: radial-gradient(75% 42% at 50% 6%, rgba(255, 255, 255, 0.90) 0%, rgba(255, 255, 255, 0) 100%);
+  pointer-events: none;
+}
+
+.bottom-compose-btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: inset 0 -2px 4px rgba(154, 120, 68, 0.14);
+  pointer-events: none;
+}
+
+.bottom-compose-btn svg {
+  position: relative;
+  z-index: 2;
+  transition: transform 0.36s cubic-bezier(0.24, 1.36, 0.36, 1);
+}
+
+.bottom-compose-btn:hover {
+  transform: scale(1.06);
+  box-shadow:
+    0 18px 38px rgba(18, 22, 46, 0.20),
+    0 4px 12px rgba(18, 22, 46, 0.10),
+    inset 0 2px 1.5px rgba(255, 255, 255, 1),
+    inset 0 -1.5px 2px rgba(46, 62, 130, 0.16);
 }
 
 .bottom-compose-btn:active {
-  transform: scale(0.92);
+  transform: scale(0.90);
+}
+
+.bottom-compose-btn.is-sheet-open svg {
+  transform: rotate(45deg);
+}
+
+html[data-theme="dark"] .bottom-compose-btn {
+  border-color: rgba(255, 255, 255, 0.28);
+  background:
+    radial-gradient(120% 95% at 32% 14%, rgba(255, 255, 255, 0.30) 0%, rgba(148, 174, 255, 0.12) 50%, rgba(18, 22, 36, 0.24) 100%),
+    linear-gradient(160deg, rgba(56, 68, 104, 0.70) 0%, rgba(24, 30, 48, 0.62) 100%);
+  color: #FFFFFF;
+  box-shadow:
+    0 16px 38px rgba(0, 0, 0, 0.56),
+    0 3px 10px rgba(0, 0, 0, 0.32),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.40),
+    inset 0 -1.5px 2px rgba(0, 0, 0, 0.45);
+}
+
+html[data-theme="dark"] .bottom-compose-btn::before {
+  background: radial-gradient(75% 42% at 50% 6%, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0) 100%);
 }
 
 .rosary-scroll-area {
@@ -6240,8 +6463,105 @@ html[data-theme="dark"] .satb-popover-panel {
 }
 
 .satb-voice-slider {
+  -webkit-appearance: none;
+  appearance: none;
   width: 100%;
-  accent-color: var(--accent-notes);
+  height: 7px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--accent-notes) 0%,
+    var(--accent-notes) var(--slider-pct, 100%),
+    rgba(128, 134, 148, 0.28) var(--slider-pct, 100%),
+    rgba(128, 134, 148, 0.28) 100%
+  );
+  outline: none;
+  cursor: pointer;
+}
+
+.satb-voice-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 0.5px solid rgba(46, 62, 130, 0.25);
+  box-shadow: 0 2px 6px rgba(18, 22, 46, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  transition: transform 0.18s cubic-bezier(0.24, 1.32, 0.36, 1);
+}
+
+.satb-voice-slider::-webkit-slider-thumb:active {
+  transform: scale(1.16);
+}
+
+.satb-voice-slider::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 0.5px solid rgba(46, 62, 130, 0.25);
+  box-shadow: 0 2px 6px rgba(18, 22, 46, 0.26);
+}
+
+.sr-only-audio {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+  bottom: 0;
+  left: 0;
+}
+
+/* Groupes d'œuvres polyphoniques (Bach / Mozart / Renaissance) */
+.poly-collection-group {
+  margin-bottom: 12px;
+  border-radius: 20px;
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur-soft);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  box-shadow: var(--glass-shadow);
+  padding: 10px 12px;
+}
+
+.poly-collection-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+  padding: 4px 2px;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.poly-collection-summary::-webkit-details-marker {
+  display: none;
+}
+
+.poly-collection-summary::before {
+  content: '▸';
+  font-size: 12px;
+  color: var(--accent-notes);
+  margin-right: 4px;
+  transition: transform 0.2s ease;
+}
+
+.poly-collection-group[open] > .poly-collection-summary::before {
+  transform: rotate(90deg);
+}
+
+.poly-collection-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.poly-collection-grid {
+  margin-top: 10px;
 }
 
 .chant-progress-bar {

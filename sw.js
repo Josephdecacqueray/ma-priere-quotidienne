@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ma-priere-v12-1';
+const CACHE_NAME = 'ma-priere-v12-2';
 
 // App Shell léger au démarrage ('./' sert l'HTML racine sans redirection 308 sur Cloudflare Pages ni GitHub Pages)
 const PRECACHE_URLS = [
@@ -118,7 +118,9 @@ async function precacheOfflineCorpus() {
 
     const idx = await idxResp.clone().json();
     const curYear = new Date().getFullYear();
-    const missalYearUrl = (curYear >= 2025 && curYear <= 2035) ? [`./data/missel-1962/cal/${curYear}.json`] : [];
+    const missalYearUrl = (curYear >= 2025 && curYear <= 2035)
+      ? [`./data/missel-1962/cal/${curYear}.json`, `./data/ordinaire/cal/${curYear}.json`]
+      : [];
     const allUrls = [
       ...OFFLINE_EXTRA_ASSETS,
       ...missalYearUrl,

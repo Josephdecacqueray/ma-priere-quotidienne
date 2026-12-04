@@ -794,6 +794,8 @@ function normalizeQuery(str) {
 export function openClassicPrayersLibrary({
   existingTitles = new Set(),
   onAddPrayer,
+  onToggleWakeLock,
+  onSyncWakeLockUi,
   initialSection = 'all',
   initialKey = '',
   onOpen,
@@ -835,12 +837,23 @@ export function openClassicPrayersLibrary({
     } else {
       head.appendChild(el('span', 'tour-kicker', `${CLASSIC_PRAYERS.length} prières sourcées · Tradition catholique`));
     }
+    const headRight = el('div', 'tour-top-actions');
+    if (previewItem && typeof onToggleWakeLock === 'function') {
+      const wlBtn = el('button', 'tour-skip-btn classic-wake-btn', 'Écran');
+      wlBtn.type = 'button';
+      wlBtn.id = 'btn-classic-wake-lock';
+      wlBtn.dataset.wakeLock = '1';
+      wlBtn.addEventListener('click', () => onToggleWakeLock());
+      headRight.appendChild(wlBtn);
+    }
     const closeBtn = el('button', 'tour-skip-btn', 'Fermer');
     closeBtn.id = 'btn-classics-close';
     closeBtn.type = 'button';
     closeBtn.addEventListener('click', closeOverlay);
-    head.appendChild(closeBtn);
+    headRight.appendChild(closeBtn);
+    head.appendChild(headRight);
     card.appendChild(head);
+    if (previewItem) onSyncWakeLockUi?.();
 
     if (previewItem) {
       const item = previewItem;

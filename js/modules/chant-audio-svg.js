@@ -804,21 +804,110 @@ export function renderPolyphonyInteractiveScore(work, options = {}) {
 }
 
 /* =========================================================
-   4. LECTEUR WEB AUDIO LITURGIQUE & MIXEUR SATB TEMPS RÉEL (60 FPS SYNC)
+   4. LECTEUR AUDIO LITURGIQUE HTML5 WAV + MEDIASESSION (v12.2)
+   - Synthèse PCM wavetable chœur/orgue de cathédrale -> Blob WAV réel
+   - Joué via <audio playsinline> :
+       * Fonctionne sur iPhone MÊME avec le bouton silencieux activé
+       * Continue de jouer ÉCRAN ÉTEINT / VERROUILLÉ et en arrière-plan
+       * Contrôles natifs sur l'écran verrouillé iPhone (MediaSession API)
+   - Courbe de volume perceptuelle logarithmique équilibrée sur 0–100 %
+   - Synchronisation 60 ips exacte (audio.currentTime) sans dérive
    ========================================================= */
 function midiToFreq(midi) {
   return 440 * Math.pow(2, (midi - 69) / 12);
 }
 
+/**
+ * Courbe de volume perceptuelle équilibrée (loi de Weber-Fechner / fader audio pro).
+ * Évite d'avoir toute la puissance sonore tassée dans les 10 premiers %.
+ * 0 % -> 0 | 10 % -> -45 dB | 25 % -> -27 dB | 50 % -> -13.5 dB | 75 % -> -5.6 dB | 100 % -> 0 dB
+ */
+export function sliderPctToGain(pct) {
+  const x = Math.max(0, Math.min(1, Number(pct) / 100));
+  if (x <= 0.001) return 0;
+  return Math.pow(x, 2.25);
+}
+
+const WT_SIZE = 2048;
+const WT_MASK = WT_SIZE - 1;
+const CHORAL_WAVETABLE = (() => {
+  const tbl = new Float32Array(WT_SIZE);
+  let peak = 0;
+  for (let i = 0; i < WT_SIZE; i++) {
+    const p = (i / WT_SIZE) * Math.PI * 2;
+    // Timbre doux chœur / principal d'orgue d'église (riche, chaud, jamais agressif)
+    const v =
+      0.64 * Math.sin(p) +
+      0.24 * Math.sin(2 * p) +
+      0.09 * Math.sin(3 * p) +
+      0.03 * Math.sin(4 * p);
+    tbl[i] = v;
+    if (Math.abs(v) > peak) peak = Math.abs(v);
+  }
+  if (peak > 0) {
+    for (let i = 0; i < WT_SIZE; i++) tbl[i] /= peak;
+  }
+  return tbl;
+})();
+
+function encodeMonoWavBlob(pcm16, sampleRate) {
+  const dataBytes = pcm16.byteLength;
+  const buf = new ArrayBuffer(44 + dataBytes);
+  const view = new DataView(buf);
+  const writeStr = (off, s) => {
+    for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i));
+  };
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + dataBytes, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true); // PCM chunk size
+  view.setUint16(20, 1, true); // PCM format
+  view.setUint16(22, 1, true); // mono
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true); // byte rate
+  view.setUint16(32, 2, true); // block align
+  view.setUint16(34, 16, true); // bits per sample
+  writeStr(36, 'data');
+  view.setUint32(40, dataBytes, true);
+  new Uint8Array(buf, 44).set(new Uint8Array(pcm16.buffer, pcm16.byteOffset, pcm16.byteLength));
+  return new Blob([buf], { type: 'audio/wav' });
+}
+
+function synthesizePitchWavBlob(midi, durationSec = 1.35, sampleRate = 22050) {
+  const n = Math.floor(durationSec * sampleRate);
+  const pcm = new Int16Array(n);
+  const freq = midiToFreq(midi);
+  const phaseInc = (freq * WT_SIZE) / sampleRate;
+  const att = Math.max(1, Math.floor(0.035 * sampleRate));
+  const rel = Math.max(1, Math.floor(0.28 * sampleRate));
+  let phase = 0;
+  for (let i = 0; i < n; i++) {
+    let env = 1.0;
+    if (i < att) env = i / att;
+    else if (i > n - rel) env = (n - i) / rel;
+    const sample = CHORAL_WAVETABLE[phase & WT_MASK] * env * 0.52;
+    pcm[i] = Math.max(-32767, Math.min(32767, Math.round(sample * 32767)));
+    phase += phaseInc;
+  }
+  return encodeMonoWavBlob(pcm, sampleRate);
+}
+
 export class ChantAudioEngine {
   constructor() {
-    this.ctx = null;
-    this.masterGain = null;
-    this.voiceGains = new Map();
-    this.voiceVolumes = new Map();
+    this.audioEl = null;
+    this.pitchEl = null;
+    this.currentBlobUrl = null;
+    this.pitchBlobUrl = null;
+    this.voiceSliders = new Map(); // 0..100
+    this.voiceStems = new Map(); // voiceId -> Float32Array
+    this.stemsRendered = false;
+    this.mixDirty = true;
+    this.sampleRate = 22050;
+    this.totalSamples = 0;
     this.isPlaying = false;
-    this.timerId = null;
     this.rafId = null;
+    this.remixTimer = null;
     this.tracks = [];
     this.totalBeats = 0;
     this.baseTempo = 84;
@@ -827,36 +916,85 @@ export class ChantAudioEngine {
     this.loopEnabled = false;
     this.loopStartBeat = 0;
     this.loopEndBeat = 0;
-    this.nextNoteIndex = [];
-    this.lastTickTime = 0;
+    this.mediaInfo = { title: 'Chant sacré', artist: 'Ma prière quotidienne' };
     this.onProgress = null;
     this.onVisualFrame = null;
     this.onStateChange = null;
-    this.activeOscs = new Set();
+    this._boundVisibility = () => {
+      if (!document.hidden && this.isPlaying) {
+        this.startVisualLoop();
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', this._boundVisibility);
+    }
   }
 
-  ensureContext() {
-    if (!this.ctx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) throw new Error('Audio Web indisponible sur ce navigateur.');
-      this.ctx = new AC();
-      this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = 0.56;
-      this.warmFilter = this.ctx.createBiquadFilter();
-      this.warmFilter.type = 'lowpass';
-      this.warmFilter.frequency.value = 1650;
-      this.warmFilter.Q.value = 0.7;
-      this.masterGain.connect(this.warmFilter);
-      this.warmFilter.connect(this.ctx.destination);
+  ensureAudioElements() {
+    if (!this.audioEl && typeof document !== 'undefined') {
+      const a = document.createElement('audio');
+      a.className = 'sr-only-audio';
+      a.setAttribute('playsinline', '');
+      a.setAttribute('webkit-playsinline', '');
+      a.preload = 'auto';
+      a.preservesPitch = true;
+      a.webkitPreservesPitch = true;
+      a.mozPreservesPitch = true;
+      a.addEventListener('play', () => {
+        this.isPlaying = true;
+        this.onStateChange?.(true);
+        this.updateMediaSessionState('playing');
+        this.startVisualLoop();
+      });
+      a.addEventListener('pause', () => {
+        if (!this._swappingSrc) {
+          this.currentBeat = this.getLiveBeat();
+          this.isPlaying = false;
+          if (this.rafId) { cancelAnimationFrame(this.rafId); this.rafId = null; }
+          this.onVisualFrame?.(this.currentBeat, false);
+          this.onStateChange?.(false);
+          this.updateMediaSessionState('paused');
+        }
+      });
+      a.addEventListener('ended', () => {
+        if (this.loopEnabled) return;
+        this.isPlaying = false;
+        if (this.rafId) { cancelAnimationFrame(this.rafId); this.rafId = null; }
+        this.currentBeat = 0;
+        this.onProgress?.(0, this.totalBeats);
+        this.onVisualFrame?.(0, false);
+        this.onStateChange?.(false);
+        this.updateMediaSessionState('none');
+      });
+      document.body.appendChild(a);
+      this.audioEl = a;
     }
-    if (this.ctx.state === 'suspended') {
-      this.ctx.resume().catch(() => {});
+    if (!this.pitchEl && typeof document !== 'undefined') {
+      const p = document.createElement('audio');
+      p.className = 'sr-only-audio';
+      p.setAttribute('playsinline', '');
+      p.setAttribute('webkit-playsinline', '');
+      p.preload = 'auto';
+      document.body.appendChild(p);
+      this.pitchEl = p;
     }
-    return this.ctx;
+    return this.audioEl;
   }
 
-  load(tracks, totalBeats, baseTempo = 84) {
+  revokeBlobUrl() {
+    if (this.currentBlobUrl) {
+      try { URL.revokeObjectURL(this.currentBlobUrl); } catch {}
+      this.currentBlobUrl = null;
+    }
+  }
+
+  load(tracks, totalBeats, baseTempo = 84, mediaInfo = null) {
     this.stop();
+    this.revokeBlobUrl();
+    this.voiceStems.clear();
+    this.stemsRendered = false;
+    this.mixDirty = true;
+
     this.tracks = (tracks || []).map((t) => ({
       id: t.id,
       notes: (t.notes || []).slice().sort((a, b) => a[0] - b[0])
@@ -866,123 +1004,315 @@ export class ChantAudioEngine {
     this.currentBeat = 0;
     this.loopStartBeat = 0;
     this.loopEndBeat = this.totalBeats;
-    this.voiceVolumes.clear();
-    for (const t of this.tracks) this.voiceVolumes.set(t.id, 1.0);
-  }
-
-  getVoiceGainNode(voiceId) {
-    const ctx = this.ensureContext();
-    if (!this.voiceGains.has(voiceId)) {
-      const g = ctx.createGain();
-      g.gain.value = this.voiceVolumes.get(voiceId) ?? 1.0;
-      g.connect(this.masterGain);
-      this.voiceGains.set(voiceId, g);
+    if (mediaInfo && typeof mediaInfo === 'object') {
+      this.mediaInfo = {
+        title: String(mediaInfo.title || 'Chant sacré'),
+        artist: String(mediaInfo.artist || 'Ma prière quotidienne')
+      };
     }
-    return this.voiceGains.get(voiceId);
+
+    const baseDurSec = (this.totalBeats * 60) / this.baseTempo;
+    // Choix intelligent de la fréquence pour rester véloce et léger même sur un Miserere de 18 min
+    this.sampleRate = baseDurSec > 260 ? 16000 : 22050;
+    // Plafond de sécurité 18 min pour éviter toute saturation mémoire mobile
+    const cappedSec = Math.min(1140, baseDurSec + 0.6);
+    this.totalSamples = Math.max(this.sampleRate, Math.ceil(cappedSec * this.sampleRate));
+
+    this.voiceSliders.clear();
+    for (const t of this.tracks) this.voiceSliders.set(t.id, 100);
+
+    // Pré-rendu doux en arrière-plan afin que l'élément <audio> soit déjà prêt (readyState=4)
+    // au moment exact du toucher « Lecture » sur iPhone (latence 0 ms, déverrouillage garanti).
+    if (this._prewarmTimer) clearTimeout(this._prewarmTimer);
+    this._prewarmTimer = setTimeout(() => {
+      this._prewarmTimer = null;
+      if (!this.tracks.length || this.isPlaying) return;
+      try {
+        const a = this.ensureAudioElements();
+        const url = this.buildMixedBlobUrl();
+        this._swappingSrc = true;
+        a.src = url;
+        a.loop = this.loopEnabled;
+        a.playbackRate = this.tempoMultiplier;
+        a.load();
+        this._swappingSrc = false;
+      } catch {
+        this._swappingSrc = false;
+      }
+    }, 60);
   }
 
-  setVoiceVolume(voiceId, vol) {
-    const v = Math.max(0, Math.min(1, Number(vol)));
-    this.voiceVolumes.set(voiceId, v);
-    const node = this.voiceGains.get(voiceId);
-    if (node && this.ctx) {
-      node.gain.setTargetAtTime(v, this.ctx.currentTime, 0.03);
+  ensureVoiceStems() {
+    if (this.stemsRendered) return;
+    const sr = this.sampleRate;
+    const secPerBeat = 60 / this.baseTempo;
+    const totalLen = this.totalSamples;
+
+    for (const tr of this.tracks) {
+      const buf = new Float32Array(totalLen);
+      for (let ni = 0; ni < tr.notes.length; ni++) {
+        const [nb, ndur, midi] = tr.notes[ni];
+        if (!midi || midi < 24 || midi > 108) continue;
+        const startSec = Math.max(0, nb * secPerBeat);
+        const durSec = Math.max(0.06, Math.min(12.0, ndur * secPerBeat));
+        const s0 = Math.floor(startSec * sr);
+        if (s0 >= totalLen) continue;
+        // Légère résonance legato de cathédrale (+35 ms)
+        const noteLen = Math.min(totalLen - s0, Math.max(16, Math.floor((durSec + 0.035) * sr)));
+        const freq = midiToFreq(midi);
+        const phaseInc = (freq * WT_SIZE) / sr;
+        const att = Math.max(8, Math.min(Math.floor(0.028 * sr), Math.floor(noteLen * 0.25)));
+        const rel = Math.max(12, Math.min(Math.floor(0.085 * sr), Math.floor(noteLen * 0.35)));
+        const relStart = noteLen - rel;
+
+        let phase = 0;
+        for (let k = 0; k < noteLen; k++) {
+          let env = 0.90;
+          if (k < att) env = 0.90 * (k / att);
+          else if (k >= relStart) env = 0.90 * ((noteLen - k) / rel);
+          buf[s0 + k] += CHORAL_WAVETABLE[phase & WT_MASK] * env;
+          phase += phaseInc;
+        }
+      }
+      this.voiceStems.set(tr.id, buf);
+    }
+    this.stemsRendered = true;
+  }
+
+  buildMixedBlobUrl() {
+    this.ensureVoiceStems();
+    const n = this.totalSamples;
+    const pcm = new Int16Array(n);
+    const activeStems = [];
+    for (const tr of this.tracks) {
+      const pct = this.voiceSliders.get(tr.id) ?? 100;
+      const g = sliderPctToGain(pct);
+      const stem = this.voiceStems.get(tr.id);
+      if (stem && g > 0.0001) {
+        activeStems.push([stem, g]);
+      }
+    }
+
+    // Normalisation douce selon le nombre de voix pour un volume généreux et clair sans jamais saturer
+    const normScale = 0.68 / Math.sqrt(Math.max(1, this.tracks.length));
+    const stemCount = activeStems.length;
+
+    if (stemCount > 0) {
+      for (let i = 0; i < n; i++) {
+        let sum = 0;
+        for (let j = 0; j < stemCount; j++) {
+          sum += activeStems[j][0][i] * activeStems[j][1];
+        }
+        // Limiteur analogique doux tanh pour un rendu musical chaleureux sur haut-parleur iPhone
+        const shaped = Math.tanh(sum * normScale * 1.25) * 0.92;
+        pcm[i] = Math.round(shaped * 32767);
+      }
+    }
+
+    const blob = encodeMonoWavBlob(pcm, this.sampleRate);
+    const prevUrl = this.currentBlobUrl;
+    this.currentBlobUrl = URL.createObjectURL(blob);
+    this.mixDirty = false;
+    if (prevUrl) {
+      setTimeout(() => { try { URL.revokeObjectURL(prevUrl); } catch {} }, 1500);
+    }
+    return this.currentBlobUrl;
+  }
+
+  /**
+   * Définit le volume d'une voix à partir d'une valeur de curseur 0..100 (ou 0..1 rétrocompatible)
+   * en appliquant la courbe perceptuelle équilibrée.
+   */
+  setVoiceSlider(voiceId, sliderPct, { immediate = false } = {}) {
+    const pct = Math.max(0, Math.min(100, Number(sliderPct)));
+    this.voiceSliders.set(voiceId, pct);
+    this.mixDirty = true;
+    if (this.isPlaying) {
+      this.scheduleRemix(immediate);
+    }
+  }
+
+  setVoiceVolume(voiceId, vol01) {
+    // Rétrocompatibilité : convertit 0..1 en pourcentage 0..100
+    const pct = Math.max(0, Math.min(100, Number(vol01) * 100));
+    this.setVoiceSlider(voiceId, pct);
+  }
+
+  setAllVoiceSliders(mapObj, { immediate = true } = {}) {
+    for (const [id, pct] of Object.entries(mapObj)) {
+      this.voiceSliders.set(id, Math.max(0, Math.min(100, Number(pct))));
+    }
+    this.mixDirty = true;
+    if (this.isPlaying) {
+      this.scheduleRemix(immediate);
     }
   }
 
   setAllVolumes(mapObj) {
-    for (const [id, val] of Object.entries(mapObj)) this.setVoiceVolume(id, val);
+    const pctMap = {};
+    for (const [id, val] of Object.entries(mapObj)) {
+      pctMap[id] = Number(val) <= 1 ? Number(val) * 100 : Number(val);
+    }
+    this.setAllVoiceSliders(pctMap, { immediate: true });
+  }
+
+  scheduleRemix(immediate = false) {
+    if (this.remixTimer) { clearTimeout(this.remixTimer); this.remixTimer = null; }
+    if (immediate) {
+      this.applyLiveRemix();
+    } else {
+      this.remixTimer = setTimeout(() => {
+        this.remixTimer = null;
+        this.applyLiveRemix();
+      }, 95);
+    }
+  }
+
+  applyLiveRemix() {
+    if (!this.audioEl || !this.isPlaying || !this.mixDirty) return;
+    const a = this.audioEl;
+    const resumeSec = Number.isFinite(a.currentTime) ? a.currentTime : 0;
+    const url = this.buildMixedBlobUrl();
+    this._swappingSrc = true;
+    a.src = url;
+    a.loop = this.loopEnabled;
+    a.playbackRate = this.tempoMultiplier;
+    const resumeAtPos = () => {
+      try {
+        const dur = Number.isFinite(a.duration) && a.duration > 0 ? a.duration : resumeSec + 1;
+        a.currentTime = Math.max(0, Math.min(resumeSec, Math.max(0, dur - 0.05)));
+      } catch {}
+      const p = a.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+      setTimeout(() => { this._swappingSrc = false; }, 120);
+    };
+    if (a.readyState >= 1) {
+      resumeAtPos();
+    } else {
+      a.addEventListener('loadedmetadata', resumeAtPos, { once: true });
+      a.load();
+    }
   }
 
   setTempoMultiplier(mult) {
     this.tempoMultiplier = Math.max(0.55, Math.min(1.35, Number(mult) || 1.0));
+    if (this.audioEl) {
+      this.audioEl.preservesPitch = true;
+      this.audioEl.webkitPreservesPitch = true;
+      this.audioEl.playbackRate = this.tempoMultiplier;
+      this.updateMediaSessionPosition();
+    }
   }
 
   setLoop(enabled, startBeat = 0, endBeat = null) {
     this.loopEnabled = Boolean(enabled);
     this.loopStartBeat = Math.max(0, Number(startBeat) || 0);
     this.loopEndBeat = endBeat && endBeat > this.loopStartBeat ? Math.min(this.totalBeats, endBeat) : this.totalBeats;
+    if (this.audioEl) {
+      this.audioEl.loop = this.loopEnabled;
+    }
   }
 
-  playPitchReference(midi, voiceId) {
+  playPitchReference(midi) {
     try {
-      const ctx = this.ensureContext();
-      this.scheduleNote(voiceId || this.tracks[0]?.id || 'V', midi, ctx.currentTime + 0.02, 1.35, 0.36);
+      this.ensureAudioElements();
+      const blob = synthesizePitchWavBlob(midi, 1.35, 22050);
+      const prev = this.pitchBlobUrl;
+      this.pitchBlobUrl = URL.createObjectURL(blob);
+      this.pitchEl.src = this.pitchBlobUrl;
+      this.pitchEl.currentTime = 0;
+      const p = this.pitchEl.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+      if (prev) setTimeout(() => { try { URL.revokeObjectURL(prev); } catch {} }, 2500);
     } catch {
       // Ignoré
     }
   }
 
-  scheduleNote(voiceId, midi, startTime, durationSec, amp = 0.22) {
-    const ctx = this.ensureContext();
-    const dest = this.getVoiceGainNode(voiceId);
-    const freq = midiToFreq(midi);
-    const dur = Math.max(0.08, Math.min(8.0, durationSec));
-
-    const osc1 = ctx.createOscillator();
-    const osc2 = ctx.createOscillator();
-    osc1.type = 'triangle';
-    osc2.type = 'sine';
-    osc1.frequency.setValueAtTime(freq, startTime);
-    osc2.frequency.setValueAtTime(freq * 2, startTime);
-
-    const env = ctx.createGain();
-    const g2 = ctx.createGain();
-    g2.gain.value = 0.22;
-
-    const voiceScale = amp / Math.sqrt(Math.max(1, this.tracks.length));
-    const attack = Math.min(0.045, dur * 0.25);
-    const release = Math.min(0.11, dur * 0.35);
-    env.gain.setValueAtTime(0.0001, startTime);
-    env.gain.linearRampToValueAtTime(voiceScale, startTime + attack);
-    env.gain.setValueAtTime(voiceScale * 0.88, Math.max(startTime + attack, startTime + dur - release));
-    env.gain.exponentialRampToValueAtTime(0.0001, startTime + dur + 0.04);
-
-    osc1.connect(env);
-    osc2.connect(g2);
-    g2.connect(env);
-    env.connect(dest);
-
-    this.activeOscs.add(osc1);
-    this.activeOscs.add(osc2);
-    osc1.onended = () => {
-      this.activeOscs.delete(osc1);
-      this.activeOscs.delete(osc2);
-      try { osc1.disconnect(); osc2.disconnect(); g2.disconnect(); env.disconnect(); } catch {}
-    };
-
-    osc1.start(startTime);
-    osc2.start(startTime);
-    osc1.stop(startTime + dur + 0.06);
-    osc2.stop(startTime + dur + 0.06);
+  setupMediaSession() {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    try {
+      const iconUrl = new URL('./icons/icon-512.png', window.location.href).href;
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: this.mediaInfo.title || 'Chant sacré',
+        artist: this.mediaInfo.artist || 'Ma prière quotidienne',
+        album: 'Ma prière quotidienne — Chants sacrés',
+        artwork: [
+          { src: iconUrl, sizes: '512x512', type: 'image/png' }
+        ]
+      });
+      const safeSet = (action, fn) => {
+        try { navigator.mediaSession.setActionHandler(action, fn); } catch {}
+      };
+      safeSet('play', () => this.play());
+      safeSet('pause', () => this.pause());
+      safeSet('stop', () => this.stop());
+      safeSet('seekbackward', (d) => {
+        const stepSec = d?.seekOffset || 10;
+        const curSec = this.audioEl ? this.audioEl.currentTime : 0;
+        this.seek(Math.max(0, (curSec - stepSec) * (this.baseTempo / 60)));
+      });
+      safeSet('seekforward', (d) => {
+        const stepSec = d?.seekOffset || 10;
+        const curSec = this.audioEl ? this.audioEl.currentTime : 0;
+        this.seek((curSec + stepSec) * (this.baseTempo / 60));
+      });
+      safeSet('seekto', (d) => {
+        if (d && typeof d.seekTime === 'number') {
+          this.seek(d.seekTime * (this.baseTempo / 60));
+        }
+      });
+    } catch {
+      // Ignoré
+    }
   }
 
-  resetIndicesToBeat(beat) {
-    this.nextNoteIndex = this.tracks.map((tr) => {
-      let lo = 0;
-      let hi = tr.notes.length;
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1;
-        if (tr.notes[mid][0] < beat - 0.001) lo = mid + 1;
-        else hi = mid;
+  updateMediaSessionState(stateStr) {
+    try {
+      if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
+        navigator.mediaSession.playbackState = stateStr;
+        if (stateStr === 'playing') this.updateMediaSessionPosition();
       }
-      return lo;
-    });
+    } catch {}
+  }
+
+  updateMediaSessionPosition() {
+    try {
+      if (typeof navigator === 'undefined' || !('mediaSession' in navigator) || !this.audioEl) return;
+      const dur = Number.isFinite(this.audioEl.duration) && this.audioEl.duration > 0
+        ? this.audioEl.duration
+        : (this.totalBeats * 60) / this.baseTempo;
+      const pos = Math.max(0, Math.min(dur, this.audioEl.currentTime || 0));
+      if (typeof navigator.mediaSession.setPositionState === 'function') {
+        navigator.mediaSession.setPositionState({
+          duration: dur,
+          playbackRate: this.tempoMultiplier,
+          position: pos
+        });
+      }
+    } catch {}
   }
 
   getLiveBeat() {
-    if (!this.isPlaying || !this.ctx) return this.currentBeat;
-    const dt = Math.max(0, this.ctx.currentTime - this.lastTickTime);
-    const bps = (this.baseTempo * this.tempoMultiplier) / 60;
-    return Math.min(this.totalBeats, this.currentBeat + dt * bps);
+    if (this.audioEl && this.currentBlobUrl) {
+      const tSec = Number(this.audioEl.currentTime) || 0;
+      return Math.max(0, Math.min(this.totalBeats, tSec * (this.baseTempo / 60)));
+    }
+    return this.currentBeat;
   }
 
   startVisualLoop() {
     if (this.rafId) cancelAnimationFrame(this.rafId);
-    const step = () => {
+    let lastProgAt = 0;
+    const step = (ts) => {
       if (!this.isPlaying) return;
       const liveB = this.getLiveBeat();
+      this.currentBeat = liveB;
       this.onVisualFrame?.(liveB, true);
+      if (ts - lastProgAt >= 120) {
+        lastProgAt = ts;
+        this.onProgress?.(liveB, this.totalBeats);
+      }
       this.rafId = requestAnimationFrame(step);
     };
     this.rafId = requestAnimationFrame(step);
@@ -990,87 +1320,95 @@ export class ChantAudioEngine {
 
   play() {
     if (!this.tracks.length) return;
-    const ctx = this.ensureContext();
-    for (const t of this.tracks) this.getVoiceGainNode(t.id);
+    const a = this.ensureAudioElements();
     if (this.currentBeat >= this.totalBeats - 0.05) {
       this.currentBeat = this.loopEnabled ? this.loopStartBeat : 0;
     }
-    this.resetIndicesToBeat(this.currentBeat);
+
+    const needSrc = this.mixDirty || !this.currentBlobUrl || a.src !== this.currentBlobUrl;
+    if (needSrc) {
+      const url = this.buildMixedBlobUrl();
+      this._swappingSrc = true;
+      a.src = url;
+    }
+    a.loop = this.loopEnabled;
+    a.preservesPitch = true;
+    a.webkitPreservesPitch = true;
+    a.playbackRate = this.tempoMultiplier;
+
+    const targetSec = Math.max(0, (this.currentBeat * 60) / this.baseTempo);
+    const applySeek = () => {
+      try {
+        if (Math.abs((a.currentTime || 0) - targetSec) > 0.08) {
+          a.currentTime = targetSec;
+        }
+      } catch {}
+    };
+    if (a.readyState >= 1) applySeek();
+    else a.addEventListener('loadedmetadata', applySeek, { once: true });
+
+    this.setupMediaSession();
     this.isPlaying = true;
-    this.lastTickTime = ctx.currentTime;
     this.onStateChange?.(true);
 
-    const scheduleLoop = () => {
-      if (!this.isPlaying) return;
-      const now = ctx.currentTime;
-      const dt = Math.max(0, now - this.lastTickTime);
-      this.lastTickTime = now;
-
-      const beatsPerSec = (this.baseTempo * this.tempoMultiplier) / 60;
-      this.currentBeat += dt * beatsPerSec;
-
-      const endLimit = this.loopEnabled ? this.loopEndBeat : this.totalBeats;
-      if (this.currentBeat >= endLimit) {
-        if (this.loopEnabled) {
-          this.currentBeat = this.loopStartBeat;
-          this.resetIndicesToBeat(this.currentBeat);
-        } else {
-          this.stop();
-          return;
+    // Appel synchrone DANS le geste utilisateur (indispensable sur iOS Safari & PWA)
+    const playPromise = a.play();
+    this._swappingSrc = false;
+    if (playPromise && typeof playPromise.then === 'function') {
+      playPromise.then(() => {
+        this.updateMediaSessionState('playing');
+      }).catch(() => {
+        // Ne pas figer l'état si l'autoplay est bloqué sans geste
+        if (a.paused) {
+          this.isPlaying = false;
+          this.onStateChange?.(false);
         }
-      }
-
-      const lookAheadBeats = 0.24 * beatsPerSec;
-      const horizon = Math.min(endLimit, this.currentBeat + lookAheadBeats);
-
-      this.tracks.forEach((tr, ti) => {
-        let idx = this.nextNoteIndex[ti];
-        while (idx < tr.notes.length && tr.notes[idx][0] <= horizon) {
-          const [nb, ndur, midi] = tr.notes[idx];
-          const delaySec = Math.max(0, (nb - this.currentBeat) / beatsPerSec);
-          const durSec = Math.max(0.08, ndur / beatsPerSec);
-          this.scheduleNote(tr.id, midi, now + delaySec, durSec);
-          idx += 1;
-        }
-        this.nextNoteIndex[ti] = idx;
       });
-
-      this.onProgress?.(this.currentBeat, this.totalBeats);
-    };
-
-    scheduleLoop();
-    this.timerId = setInterval(scheduleLoop, 55);
+    }
     this.startVisualLoop();
   }
 
   pause() {
-    if (this.isPlaying && this.ctx) {
+    if (this.remixTimer) { clearTimeout(this.remixTimer); this.remixTimer = null; }
+    if (this.audioEl) {
       this.currentBeat = this.getLiveBeat();
+      try { this.audioEl.pause(); } catch {}
     }
     this.isPlaying = false;
-    if (this.timerId) { clearInterval(this.timerId); this.timerId = null; }
     if (this.rafId) { cancelAnimationFrame(this.rafId); this.rafId = null; }
-    for (const osc of this.activeOscs) {
-      try { osc.stop(); } catch {}
-    }
-    this.activeOscs.clear();
     this.onVisualFrame?.(this.currentBeat, false);
     this.onStateChange?.(false);
+    this.updateMediaSessionState('paused');
   }
 
   stop() {
     this.pause();
     this.currentBeat = 0;
+    if (this.audioEl) {
+      try { this.audioEl.currentTime = 0; } catch {}
+    }
     this.onProgress?.(0, this.totalBeats);
     this.onVisualFrame?.(0, false);
+    this.updateMediaSessionState('none');
   }
 
   seek(beat) {
-    const wasPlaying = this.isPlaying;
-    if (wasPlaying) this.pause();
-    this.currentBeat = Math.max(0, Math.min(this.totalBeats, Number(beat) || 0));
-    this.onProgress?.(this.currentBeat, this.totalBeats);
-    this.onVisualFrame?.(this.currentBeat, wasPlaying);
-    if (wasPlaying) this.play();
+    const b = Math.max(0, Math.min(this.totalBeats, Number(beat) || 0));
+    this.currentBeat = b;
+    if (this.audioEl && this.currentBlobUrl) {
+      const targetSec = (b * 60) / this.baseTempo;
+      try {
+        if (this.audioEl.readyState >= 1) {
+          this.audioEl.currentTime = targetSec;
+        } else {
+          this.audioEl.addEventListener('loadedmetadata', () => {
+            try { this.audioEl.currentTime = targetSec; } catch {}
+          }, { once: true });
+        }
+      } catch {}
+    }
+    this.onProgress?.(b, this.totalBeats);
+    this.onVisualFrame?.(b, this.isPlaying);
+    this.updateMediaSessionPosition();
   }
 }

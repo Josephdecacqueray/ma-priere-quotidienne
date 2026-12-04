@@ -345,6 +345,7 @@ function readLocalSettingsState() {
       driveSyncEnabled: localStorage.getItem('mpq_drive_sync_enabled') === '1',
       rosaryCycle: localStorage.getItem('mpq_rosary_cycle_mode') === '20' ? '20' : 'trad',
       missalLang: ['fr', 'bi', 'la'].includes(rawMissal) ? rawMissal : 'fr',
+      liturgicalRite: localStorage.getItem('mpq_liturgical_rite') === 'ordinary' ? 'ordinary' : '1962',
       enabledModules,
       updatedAt: Number(localStorage.getItem('mpq_settings_updated_at')) || 1
     };
@@ -559,6 +560,9 @@ export async function replaceAllFromMergedState(mergedState, { syncStartedAt = 0
         }
         if (['fr', 'bi', 'la'].includes(mergedState.settings.missalLang)) {
           localStorage.setItem('mpq_missal_lang_mode', mergedState.settings.missalLang);
+        }
+        if (mergedState.settings.liturgicalRite === 'ordinary' || mergedState.settings.liturgicalRite === '1962') {
+          localStorage.setItem('mpq_liturgical_rite', mergedState.settings.liturgicalRite);
         }
         if (mergedState.settings.enabledModules && typeof mergedState.settings.enabledModules === 'object') {
           localStorage.setItem('mpq_enabled_modules', JSON.stringify(mergedState.settings.enabledModules));

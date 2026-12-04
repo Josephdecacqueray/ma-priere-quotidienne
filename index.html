@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://accounts.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://*.workers.dev https://www.googleapis.com https://accounts.google.com https://challenges.cloudflare.com http://127.0.0.1:* http://localhost:*; frame-src https://challenges.cloudflare.com https://accounts.google.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://accounts.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: data:; font-src 'self'; connect-src 'self' https://*.workers.dev https://www.googleapis.com https://accounts.google.com https://challenges.cloudflare.com http://127.0.0.1:* http://localhost:*; frame-src https://challenges.cloudflare.com https://accounts.google.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
   <title>Ma prière quotidienne</title>
   <meta name="description" content="Carnet de prières hors connexion (notes, PDF, photos), Missel 1962, Recueil de prières de saints, chapelet, intentions et neuvaines. Gratuit sur iPhone et Android.">
   <link rel="canonical" href="https://ma-priere-quotidienne.pages.dev/">
@@ -74,11 +74,10 @@
                 <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
               </svg>
             </button>
-            <button id="btn-open-info" class="icon-btn" type="button" aria-label="Installation, hors-ligne, sauvegarde et informations" title="Informations &amp; Sauvegarde">
+            <button id="btn-open-info" class="icon-btn" type="button" aria-label="Paramètres, rite liturgique, modules et sauvegarde" title="Paramètres">
               <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="10"></circle>
-                <line x1="12" y1="16" x2="12" y2="12"></line>
-                <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                <circle cx="12" cy="12" r="3"></circle>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 .99-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51.99H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
               </svg>
             </button>
           </div>
@@ -129,6 +128,14 @@
                 <span id="liturgy-name">Temps ordinaire</span>
               </span>
             </div>
+            <button id="today-saint-btn" class="today-saint-row" type="button" title="Ouvrir les lectures et la messe du jour">
+              <span class="today-saint-dot" aria-hidden="true"></span>
+              <span class="today-saint-meta">
+                <span id="today-saint-kicker" class="today-saint-kicker">Saint du jour</span>
+                <span id="today-saint-name" class="today-saint-name">Calendrier liturgique du jour</span>
+              </span>
+              <span class="today-saint-chevron" aria-hidden="true">›</span>
+            </button>
             <div id="today-summary-links" class="today-summary-links"></div>
             <div id="today-pinned-chips" class="today-pinned-chips hidden"></div>
             <button id="today-quote-btn" class="today-quote-btn" type="button" title="Ouvrir cette citation dans La prière">
@@ -155,7 +162,7 @@
                 </div>
               </div>
               <div class="intentions-home-right">
-                <span class="missal-badge-pill">1962</span>
+                <span id="missal-home-badge" class="missal-badge-pill">1962</span>
                 <span class="chevron" aria-hidden="true">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                     <polyline points="9 18 15 12 9 6"></polyline>
@@ -316,17 +323,6 @@
             </button>
           </div>
 
-          <!-- Aperçu rapide des prières récentes -->
-          <section id="home-recent-section" class="home-recent-section" aria-label="Prières récentes">
-            <div class="home-section-head">
-              <h2 class="section-heading-script home-section-title">Prières récentes</h2>
-              <button id="btn-home-open-carnet" class="home-see-all-btn" type="button">
-                <span id="home-carnet-count-label">Tout voir</span> ›
-              </button>
-            </div>
-            <div id="home-recent-list" class="notes-group"></div>
-          </section>
-
           <!-- Accueil serein lorsque le carnet est vierge (nouvel utilisateur) -->
           <section id="home-welcome-empty" class="ios-card home-welcome-empty-card hidden" aria-label="Commencer votre carnet">
             <h2 class="section-heading-script home-welcome-title">Votre carnet est prêt</h2>
@@ -472,7 +468,7 @@
                 </svg>
                 <span>Minuteur</span>
               </button>
-              <button id="btn-wake-lock" class="wake-lock-btn" type="button" title="Empêcher la mise en veille de l’écran">Écran allumé</button>
+              <button id="btn-wake-lock" class="wake-lock-btn" type="button" data-wake-lock="1" title="Empêcher la mise en veille de l’écran">Écran allumé</button>
               <button id="btn-font-smaller" type="button" aria-label="Réduire la taille du texte">A-</button>
               <button id="btn-font-larger" type="button" aria-label="Agrandir la taille du texte">A+</button>
             </div>
@@ -530,6 +526,7 @@
             <button id="btn-pdf-zoom-out" type="button" aria-label="Dézoomer">−</button>
             <span id="pdf-zoom-label">100%</span>
             <button id="btn-pdf-zoom-in" type="button" aria-label="Zoomer">+</button>
+            <button id="btn-pdf-wake-lock" type="button" class="pdf-night-btn" data-wake-lock="1" aria-pressed="false" title="Garder l’écran allumé">Écran</button>
             <button id="btn-pdf-night" type="button" class="pdf-night-btn" aria-pressed="false" title="Mode nuit PDF">Nuit</button>
             <button id="btn-pdf-open-native" type="button" class="pdf-native-btn">Ouvrir</button>
           </div>
@@ -545,6 +542,7 @@
             <button id="btn-image-zoom-out" type="button" aria-label="Dézoomer">−</button>
             <span id="image-zoom-label">100%</span>
             <button id="btn-image-zoom-in" type="button" aria-label="Zoomer">+</button>
+            <button id="btn-image-wake-lock" type="button" class="pdf-night-btn" data-wake-lock="1" aria-pressed="false" title="Garder l’écran allumé">Écran</button>
             <button id="btn-image-open-native" type="button" class="pdf-native-btn">Ouvrir</button>
           </div>
         </div>
@@ -566,6 +564,7 @@
 
         <div class="nav-actions">
           <div class="nav-glass-group">
+            <button id="btn-novena-wake-lock" class="nav-group-btn" type="button" data-wake-lock="1" title="Garder l’écran allumé" aria-pressed="false">Écran</button>
             <button id="btn-novena-edit" class="nav-group-btn nav-accent" type="button">Modifier</button>
             <button id="btn-novena-delete" class="nav-group-icon danger" type="button" aria-label="Supprimer cette neuvaine" title="Supprimer">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -659,7 +658,10 @@
         </button>
 
         <div class="nav-actions">
-          <button id="btn-intentions-export" class="nav-text-btn" type="button">Copier la liste</button>
+          <div class="nav-glass-group">
+            <button id="btn-intentions-wake-lock" class="nav-group-btn" type="button" data-wake-lock="1" title="Garder l’écran allumé" aria-pressed="false">Écran</button>
+            <button id="btn-intentions-export" class="nav-group-btn nav-accent" type="button">Copier</button>
+          </div>
         </div>
       </header>
 
@@ -703,7 +705,7 @@
 
         <div class="nav-actions">
           <div class="nav-glass-group">
-            <button id="btn-rosary-wake-lock" class="nav-group-btn" type="button" title="Empêcher l'écran de s'éteindre">Écran allumé</button>
+            <button id="btn-rosary-wake-lock" class="nav-group-btn" type="button" data-wake-lock="1" title="Empêcher l'écran de s'éteindre">Écran allumé</button>
             <button id="btn-rosary-today" class="nav-group-btn nav-accent" type="button">Mystère du jour</button>
           </div>
         </div>
@@ -752,7 +754,7 @@
 
         <div class="nav-actions">
           <div id="lp-nav-right-group" class="nav-glass-group">
-            <button id="btn-lp-wake-lock" class="nav-group-btn hidden" type="button" title="Empêcher la mise en veille de l’écran pendant la prière guidée">Écran allumé</button>
+            <button id="btn-lp-wake-lock" class="nav-group-btn" type="button" data-wake-lock="1" title="Empêcher la mise en veille de l’écran">Écran allumé</button>
             <button id="btn-lp-timer" class="nav-group-icon" type="button" aria-label="Minuteur d’oraison silencieuse" title="Minuteur d’oraison">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="12" cy="13" r="8"></circle>
@@ -788,7 +790,7 @@
 
         <div class="nav-actions">
           <div class="nav-glass-group">
-            <button id="btn-missal-wake-lock" class="nav-group-btn" type="button" title="Empêcher l’écran de s’éteindre" aria-pressed="false">Écran allumé</button>
+            <button id="btn-missal-wake-lock" class="nav-group-btn" type="button" data-wake-lock="1" title="Empêcher l’écran de s’éteindre" aria-pressed="false">Écran allumé</button>
             <button id="btn-missal-timer" class="nav-group-icon" type="button" aria-label="Minuteur d’oraison silencieuse" title="Minuteur d’oraison">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="12" cy="13" r="8"></circle>
@@ -850,7 +852,7 @@
         </button>
         <div class="nav-actions">
           <div class="nav-glass-group">
-            <button id="btn-bible-wake-lock" class="nav-group-btn" type="button" title="Empêcher l’écran de s’éteindre" aria-pressed="false">Écran allumé</button>
+            <button id="btn-bible-wake-lock" class="nav-group-btn" type="button" data-wake-lock="1" title="Empêcher l’écran de s’éteindre" aria-pressed="false">Écran allumé</button>
             <button id="btn-bible-font-smaller" class="nav-group-btn" type="button" aria-label="Réduire la taille du texte">A-</button>
             <button id="btn-bible-font-larger" class="nav-group-btn" type="button" aria-label="Agrandir la taille du texte">A+</button>
           </div>
@@ -872,7 +874,7 @@
         </button>
         <div class="nav-actions">
           <div class="nav-glass-group">
-            <button id="btn-breviary-wake-lock" class="nav-group-btn" type="button" title="Empêcher l’écran de s’éteindre" aria-pressed="false">Écran allumé</button>
+            <button id="btn-breviary-wake-lock" class="nav-group-btn" type="button" data-wake-lock="1" title="Empêcher l’écran de s’éteindre" aria-pressed="false">Écran allumé</button>
             <button id="btn-breviary-timer" class="nav-group-icon" type="button" aria-label="Minuteur d’oraison silencieuse" title="Minuteur d’oraison">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="12" cy="13" r="8"></circle>
@@ -901,6 +903,7 @@
         </button>
         <div class="nav-actions">
           <div class="nav-glass-group">
+            <button id="btn-summa-wake-lock" class="nav-group-btn" type="button" data-wake-lock="1" title="Empêcher l’écran de s’éteindre" aria-pressed="false">Écran</button>
             <button id="btn-summa-font-smaller" class="nav-group-btn" type="button" aria-label="Réduire la taille du texte">A-</button>
             <button id="btn-summa-font-larger" class="nav-group-btn" type="button" aria-label="Agrandir la taille du texte">A+</button>
           </div>
@@ -922,6 +925,7 @@
         </button>
         <div class="nav-actions">
           <div class="nav-glass-group">
+            <button id="btn-catechism-wake-lock" class="nav-group-btn" type="button" data-wake-lock="1" title="Empêcher l’écran de s’éteindre" aria-pressed="false">Écran</button>
             <button id="btn-catechism-font-smaller" class="nav-group-btn" type="button" aria-label="Réduire la taille du texte">A-</button>
             <button id="btn-catechism-font-larger" class="nav-group-btn" type="button" aria-label="Agrandir la taille du texte">A+</button>
           </div>
@@ -943,7 +947,7 @@
         </button>
         <div class="nav-actions">
           <div class="nav-glass-group">
-            <button id="btn-imitation-wake-lock" class="nav-group-btn" type="button" title="Empêcher l’écran de s’éteindre" aria-label="Garder l’écran allumé" aria-pressed="false">Écran</button>
+            <button id="btn-imitation-wake-lock" class="nav-group-btn" type="button" data-wake-lock="1" title="Empêcher l’écran de s’éteindre" aria-label="Garder l’écran allumé" aria-pressed="false">Écran</button>
             <button id="btn-imitation-font-smaller" class="nav-group-btn" type="button" aria-label="Réduire la taille du texte">A-</button>
             <button id="btn-imitation-font-larger" class="nav-group-btn" type="button" aria-label="Agrandir la taille du texte">A+</button>
           </div>
@@ -965,7 +969,7 @@
         </button>
         <div class="nav-actions">
           <div class="nav-glass-group">
-            <button id="btn-chants-wake-lock" class="nav-group-btn" type="button" title="Empêcher l’écran de s’éteindre" aria-pressed="false">Écran allumé</button>
+            <button id="btn-chants-wake-lock" class="nav-group-btn" type="button" data-wake-lock="1" title="Empêcher l’écran de s’éteindre" aria-pressed="false">Écran allumé</button>
           </div>
         </div>
       </header>
@@ -1178,14 +1182,28 @@
       </div>
     </div>
 
-    <!-- Sheet Infos Installation iPhone, Hors-ligne, Push, Sauvegarde & Polices -->
+    <!-- Sheet Paramètres : Rite liturgique, Écran allumé, Modules, Hors-ligne, Push & Sauvegarde -->
     <div id="sheet-info" class="bottom-sheet hidden" role="dialog" aria-modal="true" aria-labelledby="sheet-info-title">
       <div class="sheet-header">
         <span></span>
-        <h2 id="sheet-info-title" class="sheet-title">App, Hors-ligne &amp; Sauvegarde</h2>
+        <h2 id="sheet-info-title" class="sheet-title">Paramètres</h2>
         <button type="button" class="sheet-done" data-close-sheet>OK</button>
       </div>
       <div class="sheet-body info-sheet-body">
+        <div id="info-rite-block" class="info-block">
+          <h3>Calendrier, Lectures &amp; Prières du jour</h3>
+          <p class="field-help">Choisissez le rite pour le saint du jour, les lectures de la Messe et la Prière des Heures (100 % hors connexion).</p>
+          <div id="settings-rite-switch" class="segmented-control" role="tablist" aria-label="Choix du rite liturgique">
+            <button type="button" class="segment-btn active" role="tab" aria-selected="true" data-liturgical-rite="1962">Missel 1962</button>
+            <button type="button" class="segment-btn" role="tab" aria-selected="false" data-liturgical-rite="ordinary">Temps ordinaire</button>
+          </div>
+          <p id="settings-rite-desc" class="field-help">Forme extraordinaire (Missel &amp; Bréviaire romains 1962).</p>
+          <div class="toggle-row settings-auto-wl-row">
+            <label for="toggle-auto-wake-lock">Garder l’écran toujours allumé pendant les prières et lectures</label>
+            <input id="toggle-auto-wake-lock" type="checkbox" class="ios-switch">
+          </div>
+        </div>
+
         <div id="info-modules-block" class="info-block">
           <h3>Modules &amp; Sections affichées</h3>
           <p class="field-help">Activez uniquement les bibliothèques qui vous servent au quotidien. Les modules désactivés restent totalement invisibles et ne chargent aucune donnée.</p>
@@ -1318,6 +1336,7 @@
     <!-- Barre de navigation fixe Liquid Glass (Accueil / Carnet / Chapelet / Neuvaines + Ajout) -->
     <nav id="bottom-tab-bar" class="bottom-tab-dock" aria-label="Navigation principale">
       <div class="bottom-nav-capsule" role="tablist">
+        <span id="bottom-tab-bubble" class="tab-glass-bubble" aria-hidden="true"></span>
         <button type="button" class="bottom-tab-btn active" role="tab" aria-selected="true" data-nav-tab="home">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M3 10.5L12 3l9 7.5"></path>

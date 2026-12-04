@@ -8,16 +8,27 @@
    ========================================================= */
 
 import { getCurrentCanonicalHourInfo } from '../modules.js';
-import { getMissalYearCalendar } from '../missal.js';
+import { getLiturgicalRite } from '../liturgy.js';
+import { getMissalYearCalendar, getOrdinaryYearCalendar } from '../missal.js';
 
 const ORD_URL = './data/breviary/ordinarium.json';
 const PSALTER_URL = './data/breviary/psalter.json';
 const LANG_KEY = 'mpq_breviary_lang_mode';
 
-const HOURS = [
+const HOURS_1962 = [
   { key: 'matines', label: 'Matines' },
   { key: 'laudes', label: 'Laudes' },
   { key: 'prime', label: 'Prime' },
+  { key: 'tierce', label: 'Tierce' },
+  { key: 'sexte', label: 'Sexte' },
+  { key: 'none', label: 'None' },
+  { key: 'vepres', label: 'Vêpres' },
+  { key: 'complies', label: 'Complies' }
+];
+
+const HOURS_ORDINARY = [
+  { key: 'matines', label: 'Lectures' },
+  { key: 'laudes', label: 'Laudes' },
   { key: 'tierce', label: 'Tierce' },
   { key: 'sexte', label: 'Sexte' },
   { key: 'none', label: 'None' },
@@ -177,14 +188,24 @@ function pickPair(primary, fallback) {
 async function renderBreviary() {
   const container = $('breviary-content');
   if (!container) return;
-  container.replaceChildren(el('p', 'empty-sub', 'Ouverture du Bréviaire romain 1962…'));
+  const rite = getLiturgicalRite();
+  const isOrdinary = rite === 'ordinary';
+  const activeHours = isOrdinary ? HOURS_ORDINARY : HOURS_1962;
+  if (isOrdinary && state.hour === 'prime') state.hour = 'laudes';
+
+  container.replaceChildren(el('p', 'empty-sub', isOrdinary ? 'Ouverture de la Prière des Heures (Forme ordinaire)…' : 'Ouverture du Bréviaire romain 1962…'));
 
   try {
     const { ord, ps } = await ensureCoreData();
     const year = Number(state.dateIso.slice(0, 4));
-    const cal = await getMissalYearCalendar(year);
-    const calEntry = cal?.[state.dateIso] || null;
-    const proper = await loadProperBySlug(calEntry?.m?.[0]?.p || '');
+    const [cal1962, calOrd] = await Promise.all([
+      getMissalYearCalendar(year),
+      isOrdinary ? getOrdinaryYearCalendar(year) : Promise.resolve({})
+    ]);
+    const calEntry1962 = cal1962?.[state.dateIso] || null;
+    const calEntryOrd = isOrdinary ? (calOrd?.[state.dateIso] || null) : null;
+    const calEntry = isOrdinary ? (calEntryOrd || calEntry1962) : calEntry1962;
+    const proper = !isOrdinary ? await loadProperBySlug(calEntry1962?.m?.[0]?.p || '') : null;
     const dow = parseIso(state.dateIso).getDay(); // 0=Dimanche .. 6=Samedi
     const daySched = ord.days[String(dow)] || ord.days['0'];
 
@@ -236,10 +257,10 @@ async function renderBreviary() {
     topControls.append(dateNav, langSwitch);
     frag.appendChild(topControls);
 
-    // Sélecteur des 8 Heures canoniales
+    // Sélecteur des Heures canoniales
     const hourBar = el('div', 'module-pills-scroll');
     const nowHourKey = getCurrentCanonicalHourInfo().key;
-    for (const h of HOURS) {
+    for (const h of activeHours) {
       const hb = el('button', `pill-btn${state.hour === h.key ? ' active' : ''}`, h.key === nowHourKey ? `${h.label} •` : h.label);
       hb.type = 'button';
       hb.dataset.breviaryHour = h.key;
@@ -253,10 +274,15 @@ async function renderBreviary() {
 
     // En-tête de l'Office du jour
     const headSheet = el('article', 'prayer-sheet missal-header-sheet');
-    const hourObj = HOURS.find((x) => x.key === state.hour) || HOURS[1];
-    headSheet.appendChild(el('span', 'module-kicker', `${formatFrDate(state.dateIso)} · Breviarium Romanum 1962`));
+    const hourObj = activeHours.find((x) => x.key === state.hour) || activeHours[1];
+    const kickerSuffix = isOrdinary
+      ? `Liturgie des Heures (Forme ordinaire)${calEntryOrd?.w ? ` · Semaine ${calEntryOrd.w} du Psautier` : ''}`
+      : 'Breviarium Romanum 1962';
+    headSheet.appendChild(el('span', 'module-kicker', `${formatFrDate(state.dateIso)} · ${kickerSuffix}`));
     headSheet.appendChild(el('h1', 'prayer-cover-title', `${hourObj.label} — ${proper?.titleFr || calEntry?.t || 'Office férial'}`));
-    if (proper?.titleLa || calEntry?.tl) {
+    if (isOrdinary && calEntryOrd?.d && calEntryOrd.d !== calEntryOrd.t) {
+      headSheet.appendChild(el('p', 'missal-latin-title', calEntryOrd.d));
+    } else if (!isOrdinary && (proper?.titleLa || calEntry?.tl)) {
       headSheet.appendChild(el('p', 'missal-latin-title', proper?.titleLa || calEntry?.tl));
     }
     frag.appendChild(headSheet);
@@ -339,7 +365,9 @@ async function renderBreviary() {
       el(
         'p',
         'missal-source-credit',
-        'Breviarium Romanum (1962 · Rubriques 1960) — Textes bilingues issus de Divinum Officium (licence MIT), disponibles hors connexion.'
+        isOrdinary
+          ? 'Prière des Heures (calendrier de la Forme ordinaire · Psautier & cantiques bilingues hors connexion). Changez de rite dans Paramètres.'
+          : 'Breviarium Romanum (1962 · Rubriques 1960) — Textes bilingues issus de Divinum Officium (licence MIT), disponibles hors connexion.'
       )
     );
     frag.appendChild(bodySheet);
@@ -373,7 +401,8 @@ export async function openBreviary(opts = {}) {
   hostCallbacks = { ...hostCallbacks, ...opts };
   bindOnce();
   state.dateIso = opts.initialDateIso || toIso(new Date());
-  const validKeys = HOURS.map((h) => h.key);
+  const validKeys = HOURS_1962.map((h) => h.key);
   state.hour = validKeys.includes(opts.initialHour) ? opts.initialHour : getCurrentCanonicalHourInfo().key;
+  if (getLiturgicalRite() === 'ordinary' && state.hour === 'prime') state.hour = 'laudes';
   await renderBreviary();
 }

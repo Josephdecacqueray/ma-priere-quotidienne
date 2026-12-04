@@ -78,10 +78,10 @@ export const MODULE_REGISTRY = [
     id: 'chants',
     title: 'Chants sacrés',
     shortTitle: 'Chants',
-    subtitle: 'Grégorien 1962 (neumes carrés) & Polyphonie SATB',
+    subtitle: 'Grégorien 1962 & Polyphonie SATB (Bach, Mozart, Renaissance)',
     category: 'chants',
     defaultEnabled: false,
-    sizeLabel: '~1,7 Mo hors ligne',
+    sizeLabel: '~7,2 Mo hors ligne',
     badge: '♪',
     dataPrefix: './data/chants/'
   }
