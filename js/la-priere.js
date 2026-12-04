@@ -18,12 +18,18 @@ let hostCallbacks = {
   releaseWakeLock: () => {},
   showToast: () => {},
   onPushHistory: () => {},
-  onReplaceHistory: () => {}
+  onReplaceHistory: () => {},
+  openExternalResource: null
 };
 let missalModPromise = null;
 function loadMissalMod() {
   if (!missalModPromise) missalModPromise = import('./missal.js');
   return missalModPromise;
+}
+let companionModPromise = null;
+function loadMeditationCompanionMod() {
+  if (!companionModPromise) companionModPromise = import('./modules/meditation-companion.js');
+  return companionModPromise;
 }
 
 // Pile de navigation interne pour retours fluides (y compris Guide -> Référence -> Guide)
@@ -599,16 +605,17 @@ async function renderGuideDetail(container, idxData, entry) {
     sheet.appendChild(el('h1', 'prayer-cover-title lp-reader-title', guide.title));
     sheet.appendChild(el('p', 'lp-guide-lead', guide.subtitle));
 
-    // Accès discret et repliable aux Lectures du jour (Missel 1962) sans quitter le plan de prière
-    const inlineMissalSlot = el('div', 'lp-inline-missal-slot');
-    sheet.appendChild(inlineMissalSlot);
-    loadMissalMod()
-      .then((mod) => {
-        if (inlineMissalSlot.isConnected && typeof mod.createInlineMissalPanel === 'function') {
-          inlineMissalSlot.replaceChildren(mod.createInlineMissalPanel());
+    // Compagnon de méditation (Lectures du jour, Imitation, CEC, Bible, Prières & Heures) sans quitter le guide
+    const hostNav = {
+      openResource: (res) => {
+        if (typeof hostCallbacks.openExternalResource === 'function') {
+          hostCallbacks.openExternalResource(res);
         }
-      })
-      .catch(() => {});
+      }
+    };
+    const companionSlot = el('div', 'lp-inline-missal-slot');
+    sheet.appendChild(companionSlot);
+    const stepSlots = [];
 
     // But et esprit
     const purposeSec = el('section', 'lp-guide-section');
@@ -653,10 +660,39 @@ async function renderGuideDetail(container, idxData, entry) {
         const tip = el('p', 'lp-step-tip', `Remarque pratique : ${st.tip}`);
         card.appendChild(tip);
       }
+
+      const stepSlot = el('div', 'lp-step-supports-slot');
+      card.appendChild(stepSlot);
+      stepSlots.push({ idx, slot: stepSlot });
+
       stepsWrap.appendChild(card);
     });
     stepsSec.appendChild(stepsWrap);
     sheet.appendChild(stepsSec);
+
+    // Montage paresseux du Compagnon de méditation (en-tête + accès directs à chaque étape)
+    loadMeditationCompanionMod()
+      .then((cMod) => {
+        if (companionSlot.isConnected && typeof cMod.createGuideCompanionDock === 'function') {
+          companionSlot.replaceChildren(cMod.createGuideCompanionDock(guide.id, hostNav));
+        }
+        if (typeof cMod.createStepMeditationBar === 'function') {
+          for (const { idx, slot } of stepSlots) {
+            if (!slot.isConnected) continue;
+            const bar = cMod.createStepMeditationBar(guide.id, idx, hostNav);
+            if (bar) slot.replaceChildren(bar);
+          }
+        }
+      })
+      .catch(() => {
+        loadMissalMod()
+          .then((mod) => {
+            if (companionSlot.isConnected && typeof mod.createInlineMissalPanel === 'function') {
+              companionSlot.replaceChildren(mod.createInlineMissalPanel());
+            }
+          })
+          .catch(() => {});
+      });
 
     // Distractions & sécheresse
     const distSec = el('section', 'lp-guide-section lp-distractions-box');

@@ -415,6 +415,10 @@ function bindOnce() {
   if (initialized) return;
   initialized = true;
   $('btn-catechism-back')?.addEventListener('click', () => {
+    if (hostCallbacks.directReturn) {
+      hostCallbacks.onExit?.();
+      return;
+    }
     if (state.screen === 'reader') {
       state.screen = 'catalog';
       renderCatechism();
@@ -427,7 +431,8 @@ function bindOnce() {
 export async function openCatechism(opts = {}) {
   hostCallbacks = {
     onExit: opts.onExit || hostCallbacks.onExit,
-    showToast: opts.showToast || hostCallbacks.showToast
+    showToast: opts.showToast || hostCallbacks.showToast,
+    directReturn: Boolean(opts.returnLabel)
   };
   bindOnce();
 

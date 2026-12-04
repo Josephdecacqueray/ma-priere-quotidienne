@@ -345,6 +345,10 @@ function bindOnce() {
   if (initialized) return;
   initialized = true;
   $('btn-imitation-back')?.addEventListener('click', () => {
+    if (hostCallbacks.directReturn) {
+      hostCallbacks.onExit?.();
+      return;
+    }
     if (state.screen === 'reader') {
       state.screen = 'catalog';
       renderImitation();
@@ -358,7 +362,8 @@ export async function openImitation(opts = {}) {
   hostCallbacks = {
     onExit: opts.onExit || hostCallbacks.onExit,
     onSaveToCarnet: opts.onSaveToCarnet || hostCallbacks.onSaveToCarnet,
-    showToast: opts.showToast || hostCallbacks.showToast
+    showToast: opts.showToast || hostCallbacks.showToast,
+    directReturn: Boolean(opts.returnLabel)
   };
   bindOnce();
 

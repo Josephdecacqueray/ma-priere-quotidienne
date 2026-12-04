@@ -6596,6 +6596,477 @@ html[data-theme="dark"] .satb-popover-panel {
   flex-shrink: 0;
 }
 
+/* =========================================================
+   COMPAGNON DE MÉDITATION INTÉGRÉ AUX PRIÈRES GUIDÉES (v12.3)
+   - Accès direct CEC, Imitation, Lectures/Prières du jour, Bible,
+     Bréviaire, Recueil & Intentions sans quitter la prière guidée
+   ========================================================= */
+.lp-companion-dock {
+  border-radius: 18px;
+  padding: 12px 13px;
+  background: var(--glass-bg-subtle);
+  box-shadow: 0 0 0 0.5px var(--hairline-color), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+}
+
+html[data-theme="dark"] .lp-companion-dock {
+  box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+}
+
+.lp-companion-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+
+.lp-companion-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.lp-companion-kicker {
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent-notes);
+}
+
+.lp-companion-sub {
+  font-family: var(--font-body);
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lp-companion-pills,
+.lp-step-supports-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.lp-med-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 11px;
+  min-height: 34px;
+  border: none;
+  border-radius: 999px;
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: 0 0 0 0.6px rgba(46, 62, 130, 0.24), 0 1px 3px rgba(18, 24, 52, 0.06);
+  cursor: pointer;
+  transition: transform 0.16s ease, background 0.18s ease, box-shadow 0.18s ease, color 0.18s ease;
+}
+
+html[data-theme="dark"] .lp-med-chip {
+  background: rgba(30, 38, 60, 0.76);
+  color: var(--text-primary);
+  box-shadow: 0 0 0 0.6px rgba(168, 186, 255, 0.28), 0 1px 4px rgba(0, 0, 0, 0.25);
+}
+
+.lp-med-chip:hover {
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 0 0 1px rgba(46, 62, 130, 0.42), 0 2px 6px rgba(18, 24, 52, 0.10);
+}
+
+html[data-theme="dark"] .lp-med-chip:hover {
+  background: rgba(44, 56, 86, 0.92);
+}
+
+.lp-med-chip:active {
+  transform: scale(0.97);
+}
+
+.lp-med-chip.active {
+  background: var(--accent-notes);
+  color: #ffffff;
+  box-shadow: 0 3px 10px rgba(34, 52, 118, 0.30);
+}
+
+html[data-theme="dark"] .lp-med-chip.active {
+  background: #6f8bf2;
+  color: #0e1426;
+  box-shadow: 0 3px 12px rgba(111, 139, 242, 0.36);
+}
+
+.lp-med-chip svg {
+  flex-shrink: 0;
+  opacity: 0.88;
+}
+
+/* Accès direct intégré à chaque étape de méditation */
+.lp-step-supports-slot {
+  margin-top: 10px;
+}
+
+.lp-step-supports-wrap {
+  padding-top: 9px;
+  border-top: 0.5px solid var(--hairline-color);
+}
+
+.lp-step-supports-head {
+  margin-bottom: 7px;
+}
+
+.lp-step-supports-label {
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  letter-spacing: 0.02em;
+}
+
+.lp-step-med-chip {
+  padding: 5.5px 10px;
+  min-height: 32px;
+  font-size: 12px;
+}
+
+/* Tiroir de lecture méditative sur place (inline drawer) */
+.lp-med-drawer {
+  margin-top: 11px;
+  border-radius: 15px;
+  background: var(--paper-bg, rgba(255, 253, 248, 0.92));
+  box-shadow: 0 0 0 1px rgba(46, 62, 130, 0.24), 0 6px 20px rgba(18, 26, 54, 0.09);
+  overflow: hidden;
+  animation: lpDrawerIn 0.2s ease-out;
+}
+
+html[data-theme="dark"] .lp-med-drawer {
+  background: rgba(18, 22, 36, 0.92);
+  box-shadow: 0 0 0 1px rgba(154, 174, 248, 0.28), 0 8px 24px rgba(0, 0, 0, 0.36);
+}
+
+@keyframes lpDrawerIn {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.lp-med-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  background: rgba(46, 62, 130, 0.07);
+  border-bottom: 0.5px solid var(--hairline-color);
+}
+
+html[data-theme="dark"] .lp-med-drawer-head {
+  background: rgba(120, 146, 232, 0.12);
+}
+
+.lp-med-drawer-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.lp-med-drawer-title {
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.lp-med-drawer-sub {
+  font-family: var(--font-body);
+  font-size: 11.8px;
+  color: var(--text-secondary);
+}
+
+.lp-med-close-btn {
+  border: none;
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-family: var(--font-ui);
+  font-size: 11.8px;
+  font-weight: 700;
+  color: var(--accent-notes);
+  background: rgba(46, 62, 130, 0.11);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+html[data-theme="dark"] .lp-med-close-btn {
+  color: #b7c8ff;
+  background: rgba(132, 155, 232, 0.20);
+}
+
+.lp-med-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 12px;
+  border-bottom: 0.5px solid var(--hairline-color);
+}
+
+.lp-med-jump-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 170px;
+  min-width: 0;
+}
+
+.lp-med-select,
+.lp-med-jump-input {
+  flex: 1 1 150px;
+  min-width: 0;
+  min-height: 34px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 0.8px solid var(--hairline-color);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+}
+
+.lp-med-lang-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.lp-med-mini-btn {
+  padding: 5px 10px !important;
+  min-height: 32px !important;
+  font-size: 12px !important;
+  white-space: nowrap;
+}
+
+.lp-med-scroll-body {
+  padding: 12px 14px;
+  max-height: 52dvh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.lp-med-content-title {
+  margin: 0 0 9px;
+  font-family: var(--font-body);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--accent-red);
+}
+
+.lp-med-sub-title {
+  margin: 12px 0 6px;
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent-green);
+}
+
+.lp-med-source-line {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-style: italic;
+  color: var(--text-secondary);
+}
+
+.lp-med-para {
+  margin: 0 0 9px;
+  font-family: var(--font-body);
+  font-size: calc(var(--prayer-font-size, 16px) * 0.94);
+  line-height: 1.56;
+  color: var(--text-primary);
+  text-align: left;
+}
+
+.lp-med-cec-para.is-highlighted {
+  background: rgba(154, 120, 68, 0.16);
+  border-left: 3px solid var(--accent-gold, #9a7844);
+  border-radius: 8px;
+  padding: 7px 10px;
+}
+
+html[data-theme="dark"] .lp-med-cec-para.is-highlighted {
+  background: rgba(196, 162, 102, 0.18);
+}
+
+.lp-med-verse-num {
+  display: inline-block;
+  min-width: 18px;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent-notes);
+  vertical-align: super;
+  margin-right: 2px;
+}
+
+.lp-med-latin {
+  font-style: italic;
+}
+
+.lp-med-latin-sub {
+  display: block;
+  margin-top: 3px;
+  font-style: italic;
+  font-size: 0.92em;
+  color: var(--text-secondary);
+}
+
+.lp-med-reflection-box {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(47, 104, 74, 0.08);
+  border-left: 3px solid var(--accent-green);
+}
+
+.lp-med-reflection-title {
+  display: block;
+  margin-bottom: 5px;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent-green);
+}
+
+.lp-med-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  border-top: 0.5px solid var(--hairline-color);
+  background: rgba(46, 62, 130, 0.03);
+}
+
+.lp-med-foot-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lp-med-full-btn {
+  min-height: 36px;
+  padding: 7px 13px;
+  font-size: 12.5px;
+  margin-left: auto;
+}
+
+.lp-med-quick-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  padding: 11px 12px;
+}
+
+.lp-med-quick-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border: none;
+  border-radius: 13px;
+  text-align: left;
+  cursor: pointer;
+  background: var(--glass-bg-subtle);
+  box-shadow: 0 0 0 0.6px var(--hairline-color);
+  color: var(--text-primary);
+  transition: transform 0.14s ease, box-shadow 0.16s ease;
+}
+
+.lp-med-quick-card:hover {
+  box-shadow: 0 0 0 1px rgba(46, 62, 130, 0.35);
+}
+
+.lp-med-quick-card:active {
+  transform: scale(0.985);
+}
+
+.lp-med-quick-ic {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: rgba(46, 62, 130, 0.12);
+  color: var(--accent-notes);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+html[data-theme="dark"] .lp-med-quick-ic {
+  background: rgba(132, 155, 232, 0.18);
+  color: #b7c8ff;
+}
+
+.lp-med-quick-tx {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.lp-med-quick-title {
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.lp-med-quick-sub {
+  font-family: var(--font-body);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.inline-missal-wrap.is-embedded {
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+.inline-missal-wrap.is-embedded .inline-missal-panel {
+  border-top: none;
+  max-height: 52dvh;
+}
+
+.inline-missal-foot-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 12px;
+}
+
+.rosary-ref-btn {
+  border: none;
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.16s ease;
+}
+
+.rosary-ref-btn:hover {
+  box-shadow: 0 0 0 1px var(--accent-notes);
+}
+
+.rosary-ref-btn:active {
+  transform: scale(0.96);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

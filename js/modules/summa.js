@@ -439,6 +439,10 @@ function bindOnce() {
   if (initialized) return;
   initialized = true;
   $('btn-summa-back')?.addEventListener('click', () => {
+    if (hostCallbacks.directReturn) {
+      hostCallbacks.onExit?.();
+      return;
+    }
     if (state.screen === 'reader') {
       state.screen = 'catalog';
       renderSumma();
@@ -451,7 +455,8 @@ function bindOnce() {
 export async function openSumma(opts = {}) {
   hostCallbacks = {
     onExit: opts.onExit || hostCallbacks.onExit,
-    showToast: opts.showToast || hostCallbacks.showToast
+    showToast: opts.showToast || hostCallbacks.showToast,
+    directReturn: Boolean(opts.returnLabel)
   };
   bindOnce();
 

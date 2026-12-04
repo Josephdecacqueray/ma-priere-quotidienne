@@ -878,9 +878,67 @@ function ensureLaPriereSearchIndex() {
   return laPriereSearchPromise;
 }
 
+let pendingGuideReturn = null; // { view: 'la-priere' | 'rosary', scrollY: number, label: string }
+
+function setNavBackLabel(btnId, text) {
+  const sp = $(btnId)?.querySelector('span');
+  if (sp && text) sp.textContent = text;
+}
+
+function consumePendingReturn() {
+  const ctx = pendingGuideReturn;
+  if (!ctx) return false;
+  pendingGuideReturn = null;
+  showView(ctx.view, { skipHistory: true });
+  if (ctx.view === 'la-priere' || isAutoWakeLockEnabled()) {
+    enableWakeLockQuietly();
+  }
+  requestAnimationFrame(() => window.scrollTo({ top: ctx.scrollY || 0, behavior: 'instant' }));
+  replaceAppHistory();
+  return true;
+}
+
+async function openGuidedResource(res = {}, returnCtx = { view: 'la-priere', label: 'Guide' }) {
+  const type = String(res?.type || '').trim().toLowerCase();
+  if (!type) return;
+  if (type === 'recueil' || type === 'prayer') {
+    await openClassicLibraryModal(res.key || '');
+    return;
+  }
+  const returnLabel = returnCtx?.label || 'Guide';
+  pendingGuideReturn = {
+    view: returnCtx?.view || 'la-priere',
+    scrollY: window.scrollY || 0,
+    label: returnLabel
+  };
+  const navOpts = { returnLabel, onReturn: consumePendingReturn };
+  if (type === 'missal') {
+    await openMissalPage(res.dateIso || '', navOpts);
+  } else if (type === 'imitation') {
+    await openImitationView({
+      ...navOpts,
+      initialBook: res.book || 1,
+      initialChapter: res.chapter || 1
+    });
+  } else if (type === 'cec' || type === 'catechism') {
+    await openCatechismView({ ...navOpts, initialPara: res.para || 2558 });
+  } else if (type === 'bible') {
+    await openBibleView({ ...navOpts, initialRef: res.ref || (res.bookId ? `${res.bookId} ${res.chapter || 1}` : '') });
+  } else if (type === 'breviary') {
+    await openBreviaryView({ ...navOpts, initialHour: res.hour || '' });
+  } else if (type === 'summa') {
+    await openSummaView({ ...navOpts, initialRef: res.ref || 'II-II q. 83' });
+  } else if (type === 'intentions') {
+    openIntentionsView(navOpts);
+  } else if (type === 'rosary') {
+    await openRosaryView('all', navOpts);
+  }
+}
+
 async function openLaPriereView(opts = '') {
   const initialTextId = typeof opts === 'string' ? opts : (opts?.initialTextId || '');
   const initialGuideId = typeof opts === 'object' && opts ? (opts.initialGuideId || '') : '';
+  pendingGuideReturn = null;
   showView('la-priere', { skipHistory: true });
   try {
     if (!laPriereModulePromise) {
@@ -897,6 +955,7 @@ async function openLaPriereView(opts = '') {
         renderList();
         replaceAppHistory();
       },
+      openExternalResource: (res) => openGuidedResource(res, { view: 'la-priere', label: 'Guide' }),
       adjustFontSize: adjustPrayerFontSize,
       enableWakeLock: enableWakeLockQuietly,
       releaseWakeLock,
@@ -1169,9 +1228,11 @@ async function openModulesSettings() {
 }
 
 async function openBibleView(opts = {}) {
+  const hasReturn = typeof opts.onReturn === 'function';
+  if (!hasReturn) pendingGuideReturn = null;
   const fromHub = getActiveLibraryModules().length > 1;
   const backLabel = $('bible-back-label');
-  if (backLabel) backLabel.textContent = fromHub ? 'Bibliothèque' : 'Accueil';
+  if (backLabel) backLabel.textContent = opts.returnLabel || (fromHub ? 'Bibliothèque' : 'Accueil');
   showView('bible', { skipHistory: Boolean(opts.skipHistory) });
   try {
     if (!bibleModulePromise) bibleModulePromise = import('./modules/bible.js');
@@ -1179,6 +1240,7 @@ async function openBibleView(opts = {}) {
     await mod.openBible({
       ...opts,
       onExit: () => {
+        if (hasReturn && opts.onReturn()) return;
         releaseWakeLock();
         if (getActiveLibraryModules().length > 1) openLibraryHubView({ skipHistory: true });
         else { showView('list', { skipHistory: true }); renderList(); }
@@ -1208,6 +1270,9 @@ async function openBibleView(opts = {}) {
 }
 
 async function openBreviaryView(opts = {}) {
+  const hasReturn = typeof opts.onReturn === 'function';
+  if (!hasReturn) pendingGuideReturn = null;
+  setNavBackLabel('btn-breviary-back', opts.returnLabel || 'Accueil');
   showView('breviary', { skipHistory: Boolean(opts.skipHistory) });
   try {
     if (!breviaryModulePromise) breviaryModulePromise = import('./modules/breviary.js');
@@ -1215,6 +1280,7 @@ async function openBreviaryView(opts = {}) {
     await mod.openBreviary({
       ...opts,
       onExit: () => {
+        if (hasReturn && opts.onReturn()) return;
         releaseWakeLock();
         showView('list', { skipHistory: true });
         renderList();
@@ -1224,14 +1290,16 @@ async function openBreviaryView(opts = {}) {
     });
   } catch (err) {
     console.error('Erreur ouverture Bréviaire:', err);
-    showToast('Impossible d’ouvrir le Bréviaire 1962.');
+    showToast('Impossible d’ouvrir le Bréviaire.');
   }
 }
 
 async function openSummaView(opts = {}) {
+  const hasReturn = typeof opts.onReturn === 'function';
+  if (!hasReturn) pendingGuideReturn = null;
   const fromHub = getActiveLibraryModules().length > 1;
   const backLabel = $('summa-back-label');
-  if (backLabel) backLabel.textContent = fromHub ? 'Bibliothèque' : 'Accueil';
+  if (backLabel) backLabel.textContent = opts.returnLabel || (fromHub ? 'Bibliothèque' : 'Accueil');
   showView('summa', { skipHistory: Boolean(opts.skipHistory) });
   try {
     if (!summaModulePromise) summaModulePromise = import('./modules/summa.js');
@@ -1239,6 +1307,7 @@ async function openSummaView(opts = {}) {
     await mod.openSumma({
       ...opts,
       onExit: () => {
+        if (hasReturn && opts.onReturn()) return;
         releaseWakeLock();
         if (getActiveLibraryModules().length > 1) openLibraryHubView({ skipHistory: true });
         else { showView('list', { skipHistory: true }); renderList(); }
@@ -1253,9 +1322,11 @@ async function openSummaView(opts = {}) {
 }
 
 async function openCatechismView(opts = {}) {
+  const hasReturn = typeof opts.onReturn === 'function';
+  if (!hasReturn) pendingGuideReturn = null;
   const fromHub = getActiveLibraryModules().length > 1;
   const backLabel = $('catechism-back-label');
-  if (backLabel) backLabel.textContent = fromHub ? 'Bibliothèque' : 'Accueil';
+  if (backLabel) backLabel.textContent = opts.returnLabel || (fromHub ? 'Bibliothèque' : 'Accueil');
   showView('catechism', { skipHistory: Boolean(opts.skipHistory) });
   try {
     if (!catechismModulePromise) catechismModulePromise = import('./modules/catechism.js');
@@ -1263,6 +1334,7 @@ async function openCatechismView(opts = {}) {
     await mod.openCatechism({
       ...opts,
       onExit: () => {
+        if (hasReturn && opts.onReturn()) return;
         releaseWakeLock();
         if (getActiveLibraryModules().length > 1) openLibraryHubView({ skipHistory: true });
         else { showView('list', { skipHistory: true }); renderList(); }
@@ -1277,9 +1349,11 @@ async function openCatechismView(opts = {}) {
 }
 
 async function openImitationView(opts = {}) {
+  const hasReturn = typeof opts.onReturn === 'function';
+  if (!hasReturn) pendingGuideReturn = null;
   const fromHub = getActiveLibraryModules().length > 1;
   const backLabel = $('imitation-back-label');
-  if (backLabel) backLabel.textContent = fromHub ? 'Bibliothèque' : 'Accueil';
+  if (backLabel) backLabel.textContent = opts.returnLabel || (fromHub ? 'Bibliothèque' : 'Accueil');
   showView('imitation', { skipHistory: Boolean(opts.skipHistory) });
   try {
     if (!imitationModulePromise) imitationModulePromise = import('./modules/imitation.js');
@@ -1287,6 +1361,7 @@ async function openImitationView(opts = {}) {
     await mod.openImitation({
       ...opts,
       onExit: () => {
+        if (hasReturn && opts.onReturn()) return;
         releaseWakeLock();
         if (getActiveLibraryModules().length > 1) openLibraryHubView({ skipHistory: true });
         else { showView('list', { skipHistory: true }); renderList(); }
@@ -1337,13 +1412,17 @@ async function openChantsView(opts = {}) {
 }
 
 let missalModulePromise = null;
-async function openMissalPage(initialDateIso = '') {
+async function openMissalPage(initialDateIso = '', opts = {}) {
+  const hasReturn = typeof opts?.onReturn === 'function';
+  if (!hasReturn) pendingGuideReturn = null;
+  setNavBackLabel('btn-missal-back', opts?.returnLabel || 'Accueil');
   showView('missal');
   try {
     const mod = await ensureMissalModule();
     await mod.openMissalView({
       initialDateIso: typeof initialDateIso === 'string' ? initialDateIso : '',
       onExit: () => {
+        if (hasReturn && opts.onReturn()) return;
         releaseWakeLock();
         showView('list', { skipHistory: true });
         renderList();
@@ -3677,7 +3756,10 @@ async function confirmAndDeleteNovena(id) {
 /* =========================================================
    VUE « MES INTENTIONS » & TIROIR RAPIDE EN LECTURE
    ========================================================= */
-function openIntentionsView() {
+function openIntentionsView(opts = {}) {
+  const hasReturn = typeof opts?.onReturn === 'function';
+  if (!hasReturn) pendingGuideReturn = null;
+  setNavBackLabel('btn-intentions-back', opts?.returnLabel || 'Accueil');
   showView('intentions');
   renderIntentionsView();
 }
@@ -3888,7 +3970,10 @@ async function exportIntentionsFile() {
 /* =========================================================
    VUE « MYSTÈRES DU CHAPELET »
    ========================================================= */
-async function openRosaryView(filterKey = 'all', { skipHistory = false } = {}) {
+async function openRosaryView(filterKey = 'all', { skipHistory = false, returnLabel = '', onReturn = null } = {}) {
+  const hasReturn = typeof onReturn === 'function';
+  if (!hasReturn && !skipHistory) pendingGuideReturn = null;
+  setNavBackLabel('btn-rosary-back', returnLabel || 'Accueil');
   state.rosaryFilter = filterKey;
   showView('rosary', { skipHistory });
   await renderRosaryView();
@@ -3974,9 +4059,15 @@ async function renderRosaryView() {
       mTitle.appendChild(mSpan);
       mHead.appendChild(mTitle);
 
-      const refPill = document.createElement('span');
-      refPill.className = 'rosary-ref-pill';
+      const refPill = document.createElement('button');
+      refPill.type = 'button';
+      refPill.className = 'rosary-ref-pill rosary-ref-btn';
       refPill.textContent = m.ref;
+      refPill.title = `Lire ${m.ref} dans la Sainte Bible`;
+      refPill.setAttribute('aria-label', `Lire ${m.ref} dans la Sainte Bible`);
+      refPill.addEventListener('click', () => {
+        openGuidedResource({ type: 'bible', ref: m.ref }, { view: 'rosary', label: 'Chapelet' });
+      });
       mHead.appendChild(refPill);
 
       item.appendChild(mHead);
@@ -4288,8 +4379,9 @@ function bindEvents() {
   });
 
   // Mes intentions
-  $('btn-open-intentions').addEventListener('click', openIntentionsView);
+  $('btn-open-intentions').addEventListener('click', () => openIntentionsView());
   $('btn-intentions-back').addEventListener('click', () => {
+    if (consumePendingReturn()) return;
     showView('list', { skipHistory: true });
     renderList();
     replaceAppHistory();
@@ -4319,6 +4411,7 @@ function bindEvents() {
   $('btn-open-treasury')?.addEventListener('click', () => openClassicLibraryModal());
   $('btn-open-la-priere').addEventListener('click', () => openLaPriereView());
   $('btn-rosary-back').addEventListener('click', () => {
+    if (consumePendingReturn()) return;
     switchMainTab('home', { skipHistory: true });
     replaceAppHistory();
   });
@@ -4678,7 +4771,9 @@ async function handlePopStateNavigation(event) {
       return;
     }
     if (target.view === 'la-priere') {
-      if (currentViewName === 'la-priere' && laPriereModuleRef) {
+      pendingGuideReturn = null;
+      if (laPriereModuleRef && $('lp-content')?.childElementCount > 0) {
+        showView('la-priere', { skipHistory: true });
         laPriereModuleRef.syncLaPriereDepthFromHistory(target.lpDepth || 1);
       } else {
         showView('la-priere', { skipHistory: true });
@@ -4692,6 +4787,7 @@ async function handlePopStateNavigation(event) {
             renderList();
             replaceAppHistory();
           },
+          openExternalResource: (res) => openGuidedResource(res, { view: 'la-priere', label: 'Guide' }),
           adjustFontSize: adjustPrayerFontSize,
           enableWakeLock: enableWakeLockQuietly,
           releaseWakeLock,

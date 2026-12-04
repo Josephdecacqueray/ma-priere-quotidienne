@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ma-priere-v12-2';
+const CACHE_NAME = 'ma-priere-v12-3';
 
 // App Shell léger au démarrage ('./' sert l'HTML racine sans redirection 308 sur Cloudflare Pages ni GitHub Pages)
 const PRECACHE_URLS = [
@@ -22,6 +22,7 @@ const PRECACHE_URLS = [
   './js/drive-sync.js',
   './js/feedback.js',
   './js/la-priere.js',
+  './js/modules/meditation-companion.js',
   './js/missal.js',
   './js/modules.js',
   './js/classic-prayers.js',

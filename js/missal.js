@@ -911,8 +911,8 @@ export async function openMissalView(callbacks = {}) {
  * Widget compact et repliable des Lectures du jour (Missel 1962),
  * intégrable directement dans un plan de prière sans quitter la page.
  */
-export function createInlineMissalPanel({ dateIso = '' } = {}) {
-  const targetIso = dateIso || toIsoDate(new Date());
+export function createInlineMissalPanel({ dateIso = '', startOpen = false, hideToggle = false, onOpenFull = null } = {}) {
+  const targetIso = dateIso && /^\d{4}-\d{2}-\d{2}$/.test(dateIso) ? dateIso : toIsoDate(new Date());
   let localLang = 'fr';
   try {
     const saved = localStorage.getItem(LANG_MODE_KEY);
@@ -921,66 +921,75 @@ export function createInlineMissalPanel({ dateIso = '' } = {}) {
     // Ignoré
   }
   let localMassIdx = 0;
-  let isOpen = false;
+  let isOpen = Boolean(startOpen || hideToggle);
   let loadedEntry = null;
 
-  const wrapper = el('div', 'inline-missal-wrap');
+  const wrapper = el('div', `inline-missal-wrap${isOpen ? ' is-open' : ''}${hideToggle ? ' is-embedded' : ''}`);
 
-  const toggleBtn = el('button', 'inline-missal-toggle');
-  toggleBtn.type = 'button';
-  toggleBtn.id = 'btn-inline-missal-toggle';
-  toggleBtn.setAttribute('aria-expanded', 'false');
+  let toggleBtn = null;
+  let subLabel = null;
+  let stateLabel = null;
 
-  const left = el('div', 'inline-missal-toggle-left');
-  const iconSpan = el('span', 'inline-missal-icon');
-  iconSpan.setAttribute('aria-hidden', 'true');
-  const svgNS = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(svgNS, 'svg');
-  svg.setAttribute('width', '15');
-  svg.setAttribute('height', '15');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('fill', 'none');
-  svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '2');
-  svg.setAttribute('stroke-linecap', 'round');
-  svg.setAttribute('stroke-linejoin', 'round');
-  const p1 = document.createElementNS(svgNS, 'path');
-  p1.setAttribute('d', 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20');
-  const p2 = document.createElementNS(svgNS, 'path');
-  p2.setAttribute('d', 'M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z');
-  const p3 = document.createElementNS(svgNS, 'path');
-  p3.setAttribute('d', 'M12 6v7');
-  const p4 = document.createElementNS(svgNS, 'path');
-  p4.setAttribute('d', 'M9.5 8.5h5');
-  svg.append(p1, p2, p3, p4);
-  iconSpan.appendChild(svg);
+  if (!hideToggle) {
+    toggleBtn = el('button', 'inline-missal-toggle');
+    toggleBtn.type = 'button';
+    toggleBtn.setAttribute('aria-expanded', String(isOpen));
 
-  const isOrdInline = getLiturgicalRite() === 'ordinary';
-  const labelCol = el('span', 'inline-missal-toggle-labels');
-  labelCol.appendChild(el('span', 'inline-missal-toggle-title', isOrdInline ? 'Lectures du jour (Forme ordinaire)' : 'Lectures du jour (Missel 1962)'));
-  const subLabel = el('span', 'inline-missal-toggle-sub', formatLongFrDate(targetIso));
-  labelCol.appendChild(subLabel);
-  left.append(iconSpan, labelCol);
+    const left = el('div', 'inline-missal-toggle-left');
+    const iconSpan = el('span', 'inline-missal-icon');
+    iconSpan.setAttribute('aria-hidden', 'true');
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('width', '15');
+    svg.setAttribute('height', '15');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    const p1 = document.createElementNS(svgNS, 'path');
+    p1.setAttribute('d', 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20');
+    const p2 = document.createElementNS(svgNS, 'path');
+    p2.setAttribute('d', 'M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z');
+    const p3 = document.createElementNS(svgNS, 'path');
+    p3.setAttribute('d', 'M12 6v7');
+    const p4 = document.createElementNS(svgNS, 'path');
+    p4.setAttribute('d', 'M9.5 8.5h5');
+    svg.append(p1, p2, p3, p4);
+    iconSpan.appendChild(svg);
 
-  const right = el('span', 'inline-missal-toggle-right');
-  const stateLabel = el('span', 'inline-missal-toggle-action', 'Dérouler');
-  const caret = el('span', 'inline-missal-caret', '▾');
-  caret.setAttribute('aria-hidden', 'true');
-  right.append(stateLabel, caret);
+    const isOrdInline = getLiturgicalRite() === 'ordinary';
+    const labelCol = el('span', 'inline-missal-toggle-labels');
+    labelCol.appendChild(el('span', 'inline-missal-toggle-title', isOrdInline ? 'Lectures du jour (Forme ordinaire)' : 'Lectures du jour (Missel 1962)'));
+    subLabel = el('span', 'inline-missal-toggle-sub', formatLongFrDate(targetIso));
+    labelCol.appendChild(subLabel);
+    left.append(iconSpan, labelCol);
 
-  toggleBtn.append(left, right);
-  wrapper.appendChild(toggleBtn);
+    const right = el('span', 'inline-missal-toggle-right');
+    stateLabel = el('span', 'inline-missal-toggle-action', isOpen ? 'Replier' : 'Dérouler');
+    const caret = el('span', 'inline-missal-caret', '▾');
+    caret.setAttribute('aria-hidden', 'true');
+    right.append(stateLabel, caret);
 
-  const panel = el('div', 'inline-missal-panel hidden');
-  panel.id = 'inline-missal-panel';
+    toggleBtn.append(left, right);
+    wrapper.appendChild(toggleBtn);
+  }
+
+  const panel = el('div', `inline-missal-panel${isOpen ? '' : ' hidden'}`);
+  panel.tabIndex = 0;
+  panel.setAttribute('role', 'region');
+  panel.setAttribute('aria-label', 'Lectures et prières du jour');
   wrapper.appendChild(panel);
 
   // Renseigner discrètement le nom de la fête du jour en arrière-plan
-  getTodayMissalSummary().then((summary) => {
-    if (summary?.title && subLabel.isConnected) {
-      subLabel.textContent = summary.title;
-    }
-  }).catch(() => {});
+  if (subLabel) {
+    getTodayMissalSummary().then((summary) => {
+      if (summary?.title && subLabel.isConnected) {
+        subLabel.textContent = summary.title;
+      }
+    }).catch(() => {});
+  }
 
   async function renderInlineBody() {
     panel.replaceChildren(el('p', 'empty-sub inline-missal-loading', 'Chargement des lectures du jour…'));
@@ -1107,17 +1116,27 @@ export function createInlineMissalPanel({ dateIso = '' } = {}) {
       }
       frag.appendChild(sectionsWrap);
 
-      const closeBottomBtn = el('button', 'btn-outline-ios inline-missal-collapse-btn', 'Replier les lectures du jour ▲');
-      closeBottomBtn.type = 'button';
-      closeBottomBtn.addEventListener('click', () => {
-        isOpen = false;
-        panel.classList.add('hidden');
-        wrapper.classList.remove('is-open');
-        toggleBtn.setAttribute('aria-expanded', 'false');
-        stateLabel.textContent = 'Dérouler';
-        toggleBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      });
-      frag.appendChild(closeBottomBtn);
+      const footActions = el('div', 'inline-missal-foot-actions');
+      if (typeof onOpenFull === 'function') {
+        const fullBtn = el('button', 'btn-secondary-ios inline-missal-collapse-btn', 'Ouvrir les lectures en plein écran ›');
+        fullBtn.type = 'button';
+        fullBtn.addEventListener('click', () => onOpenFull(targetIso));
+        footActions.appendChild(fullBtn);
+      }
+      if (!hideToggle && toggleBtn) {
+        const closeBottomBtn = el('button', 'btn-outline-ios inline-missal-collapse-btn', 'Replier les lectures du jour ▲');
+        closeBottomBtn.type = 'button';
+        closeBottomBtn.addEventListener('click', () => {
+          isOpen = false;
+          panel.classList.add('hidden');
+          wrapper.classList.remove('is-open');
+          toggleBtn.setAttribute('aria-expanded', 'false');
+          if (stateLabel) stateLabel.textContent = 'Dérouler';
+          toggleBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        });
+        footActions.appendChild(closeBottomBtn);
+      }
+      if (footActions.childElementCount > 0) frag.appendChild(footActions);
 
       panel.replaceChildren(frag);
     } catch (err) {
@@ -1127,16 +1146,22 @@ export function createInlineMissalPanel({ dateIso = '' } = {}) {
     }
   }
 
-  toggleBtn.addEventListener('click', () => {
-    isOpen = !isOpen;
-    panel.classList.toggle('hidden', !isOpen);
-    wrapper.classList.toggle('is-open', isOpen);
-    toggleBtn.setAttribute('aria-expanded', String(isOpen));
-    stateLabel.textContent = isOpen ? 'Replier' : 'Dérouler';
-    if (isOpen && panel.childElementCount === 0) {
-      renderInlineBody();
-    }
-  });
+  if (toggleBtn) {
+    toggleBtn.addEventListener('click', () => {
+      isOpen = !isOpen;
+      panel.classList.toggle('hidden', !isOpen);
+      wrapper.classList.toggle('is-open', isOpen);
+      toggleBtn.setAttribute('aria-expanded', String(isOpen));
+      if (stateLabel) stateLabel.textContent = isOpen ? 'Replier' : 'Dérouler';
+      if (isOpen && panel.childElementCount === 0) {
+        renderInlineBody();
+      }
+    });
+  }
+
+  if (isOpen) {
+    renderInlineBody();
+  }
 
   return wrapper;
 }

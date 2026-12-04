@@ -80,7 +80,7 @@ function saveLastBibleReading(bookMeta, chapter) {
 function parseReference(raw, books) {
   const q = norm(raw);
   if (!q || !books?.length) return null;
-  const m = q.match(/^([1-3]?\s*[a-z]+(?:\s+[a-z]+)?)\s+(\d+)(?:[,:\s]+(\d+))?$/);
+  const m = q.match(/^([1-3]?\s*[a-z]+(?:\s+[a-z]+)?)\s+(\d+)(?:[,:\s]+(\d+)(?:\s*[-–]\s*\d+)?)?$/);
   if (!m) {
     // Simple book name match
     const found = books.find((b) => norm(b.name).includes(q) || norm(b.short) === q || (b.aliases || []).some((a) => norm(a) === q));
@@ -421,6 +421,10 @@ function bindOnce() {
     // Ignoré
   }
   $('btn-bible-back')?.addEventListener('click', () => {
+    if (hostCallbacks.directReturn) {
+      hostCallbacks.onExit?.();
+      return;
+    }
     if (state.screen === 'reader') {
       state.screen = 'chapters';
       renderBible();
@@ -434,7 +438,7 @@ function bindOnce() {
 }
 
 export async function openBible(opts = {}) {
-  hostCallbacks = { ...hostCallbacks, ...opts };
+  hostCallbacks = { ...hostCallbacks, ...opts, directReturn: Boolean(opts.returnLabel) };
   bindOnce();
   if (opts.initialBookId) {
     state.bookId = opts.initialBookId;
