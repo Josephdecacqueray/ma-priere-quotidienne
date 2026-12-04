@@ -257,7 +257,7 @@ export async function handleLogin(request, env, origin) {
   // Anti-énumération : exige Turnstile sur un compteur d'échecs lié à l'IP (et non à l'existence du compte)
   const ipFailKey = `lfail:${ipHash}`;
   if (env.TURNSTILE_SECRET_KEY) {
-    const ipFailsRow = await env.DB.prepare('SELECT count, expires_at FROM rate_limits WHERE key = ?').bind(ipFailKey).first();
+    const ipFailsRow = await env.DB.prepare('SELECT count, expires_at FROM rate_limits WHERE bucket_key = ?').bind(ipFailKey).first();
     const ipFailCount = (ipFailsRow && ipFailsRow.expires_at > Math.floor(now / 1000)) ? ipFailsRow.count : 0;
     if (ipFailCount >= 3) {
       const tsOk = await verifyTurnstile(body.turnstileToken, getClientIp(request), env);
