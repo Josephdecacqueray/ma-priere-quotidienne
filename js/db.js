@@ -332,12 +332,20 @@ export async function isSyncDirty() {
 function readLocalSettingsState() {
   try {
     const rawMissal = localStorage.getItem('mpq_missal_lang_mode');
+    let enabledModules = null;
+    try {
+      const rawMods = localStorage.getItem('mpq_enabled_modules');
+      if (rawMods) enabledModules = JSON.parse(rawMods);
+    } catch {
+      enabledModules = null;
+    }
     return {
       themeMode: localStorage.getItem('mpq_theme_mode') || 'auto',
       fontSizePx: Number(localStorage.getItem('mpq_font_size_px')) || 15.5,
       driveSyncEnabled: localStorage.getItem('mpq_drive_sync_enabled') === '1',
       rosaryCycle: localStorage.getItem('mpq_rosary_cycle_mode') === '20' ? '20' : 'trad',
       missalLang: ['fr', 'bi', 'la'].includes(rawMissal) ? rawMissal : 'fr',
+      enabledModules,
       updatedAt: Number(localStorage.getItem('mpq_settings_updated_at')) || 1
     };
   } catch {
@@ -551,6 +559,9 @@ export async function replaceAllFromMergedState(mergedState, { syncStartedAt = 0
         }
         if (['fr', 'bi', 'la'].includes(mergedState.settings.missalLang)) {
           localStorage.setItem('mpq_missal_lang_mode', mergedState.settings.missalLang);
+        }
+        if (mergedState.settings.enabledModules && typeof mergedState.settings.enabledModules === 'object') {
+          localStorage.setItem('mpq_enabled_modules', JSON.stringify(mergedState.settings.enabledModules));
         }
         localStorage.setItem('mpq_drive_sync_enabled', mergedState.settings.driveSyncEnabled ? '1' : '0');
         localStorage.setItem('mpq_settings_updated_at', String(mergedState.settings.updatedAt));

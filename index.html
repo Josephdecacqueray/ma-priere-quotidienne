@@ -164,6 +164,29 @@
               </div>
             </button>
 
+            <button id="btn-open-breviary" class="shortcut-row-btn" type="button">
+              <div class="intentions-home-left">
+                <span class="shortcut-icon-pill shortcut-icon-gold" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="9"></circle>
+                    <polyline points="12 7 12 12 15.5 14"></polyline>
+                  </svg>
+                </span>
+                <div class="intentions-home-text">
+                  <span class="intentions-home-title">Bréviaire · Prière des Heures</span>
+                  <span id="breviary-home-sub" class="intentions-home-sub">Office divin 1962 · Matines à Complies</span>
+                </div>
+              </div>
+              <div class="intentions-home-right">
+                <span id="breviary-home-badge" class="missal-badge-pill">Office</span>
+                <span class="chevron" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="9 18 15 12 9 6"></polyline>
+                  </svg>
+                </span>
+              </div>
+            </button>
+
             <button id="btn-open-treasury" class="shortcut-row-btn" type="button">
               <div class="intentions-home-left">
                 <span class="shortcut-icon-pill shortcut-icon-gold" aria-hidden="true">
@@ -230,6 +253,66 @@
                   </svg>
                 </span>
               </div>
+            </button>
+
+            <button id="btn-open-library-hub" class="shortcut-row-btn hidden" type="button">
+              <div class="intentions-home-left">
+                <span class="shortcut-icon-pill shortcut-icon-green" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
+                    <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
+                  </svg>
+                </span>
+                <div class="intentions-home-text">
+                  <span id="library-hub-home-title" class="intentions-home-title">Bibliothèque catholique</span>
+                  <span id="library-hub-home-sub" class="intentions-home-sub">Bible · La prière · Somme · CEC</span>
+                </div>
+              </div>
+              <div class="intentions-home-right">
+                <span id="library-hub-home-badge" class="lp-count-pill">2</span>
+                <span class="chevron" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="9 18 15 12 9 6"></polyline>
+                  </svg>
+                </span>
+              </div>
+            </button>
+
+            <button id="btn-open-chants" class="shortcut-row-btn hidden" type="button">
+              <div class="intentions-home-left">
+                <span class="shortcut-icon-pill shortcut-icon-gold" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M9 18V5l12-2v13"></path>
+                    <circle cx="6" cy="18" r="3"></circle>
+                    <circle cx="18" cy="16" r="3"></circle>
+                  </svg>
+                </span>
+                <div class="intentions-home-text">
+                  <span class="intentions-home-title">Chants sacrés</span>
+                  <span class="intentions-home-sub">Grégorien 1962 · Polyphonie SATB</span>
+                </div>
+              </div>
+              <div class="intentions-home-right">
+                <span class="missal-badge-pill">♪</span>
+                <span class="chevron" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="9 18 15 12 9 6"></polyline>
+                  </svg>
+                </span>
+              </div>
+            </button>
+          </div>
+
+          <div class="home-modules-link-wrap">
+            <button id="btn-home-customize-modules" class="home-customize-modules-btn" type="button">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line>
+                <line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line>
+                <line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line>
+                <line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line>
+                <line x1="17" y1="16" x2="23" y2="16"></line>
+              </svg>
+              <span>Modules affichés (Bréviaire, Bible, Somme, CEC, Chants)</span>
             </button>
           </div>
 
@@ -735,6 +818,137 @@
 
       <div id="missal-content" class="prayer-scroll-area missal-scroll-area"></div>
     </section>
+
+    <!-- =========================================================
+         VUE 8 : HUB BIBLIOTHÈQUE CATHOLIQUE (MODULES ACTIFS)
+         ========================================================= -->
+    <section id="view-library" class="view hidden" aria-label="Bibliothèque catholique">
+      <header class="ios-navbar glass-bar">
+        <button id="btn-library-back" class="nav-back-btn" type="button">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="15 18 9 12 15 6"></polyline>
+          </svg>
+          <span>Accueil</span>
+        </button>
+        <div class="nav-actions">
+          <button id="btn-library-manage-modules" class="nav-text-btn" type="button">Modules</button>
+        </div>
+      </header>
+      <div id="library-hub-content" class="prayer-scroll-area module-scroll-area"></div>
+    </section>
+
+    <!-- =========================================================
+         VUE 9 : SAINTE BIBLE COMPLÈTE (AT & NT · CRAMPON & VULGATE)
+         ========================================================= -->
+    <section id="view-bible" class="view hidden" aria-label="Sainte Bible">
+      <header class="ios-navbar glass-bar">
+        <button id="btn-bible-back" class="nav-back-btn" type="button">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="15 18 9 12 15 6"></polyline>
+          </svg>
+          <span id="bible-back-label">Bibliothèque</span>
+        </button>
+        <div class="nav-actions">
+          <div class="nav-glass-group">
+            <button id="btn-bible-wake-lock" class="nav-group-btn" type="button" title="Empêcher l’écran de s’éteindre" aria-pressed="false">Écran allumé</button>
+            <button id="btn-bible-font-smaller" class="nav-group-btn" type="button" aria-label="Réduire la taille du texte">A-</button>
+            <button id="btn-bible-font-larger" class="nav-group-btn" type="button" aria-label="Agrandir la taille du texte">A+</button>
+          </div>
+        </div>
+      </header>
+      <div id="bible-content" class="prayer-scroll-area module-scroll-area"></div>
+    </section>
+
+    <!-- =========================================================
+         VUE 10 : BRÉVIAIRE ROMAIN 1962 (PRIÈRE DES HEURES)
+         ========================================================= -->
+    <section id="view-breviary" class="view hidden" aria-label="Bréviaire romain 1962">
+      <header class="ios-navbar glass-bar">
+        <button id="btn-breviary-back" class="nav-back-btn" type="button">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="15 18 9 12 15 6"></polyline>
+          </svg>
+          <span>Accueil</span>
+        </button>
+        <div class="nav-actions">
+          <div class="nav-glass-group">
+            <button id="btn-breviary-wake-lock" class="nav-group-btn" type="button" title="Empêcher l’écran de s’éteindre" aria-pressed="false">Écran allumé</button>
+            <button id="btn-breviary-timer" class="nav-group-icon" type="button" aria-label="Minuteur d’oraison silencieuse" title="Minuteur d’oraison">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="13" r="8"></circle>
+                <polyline points="12 9 12 13 15 15"></polyline>
+                <line x1="9" y1="2" x2="15" y2="2"></line>
+              </svg>
+            </button>
+            <button id="btn-breviary-font-smaller" class="nav-group-btn" type="button" aria-label="Réduire la taille du texte">A-</button>
+            <button id="btn-breviary-font-larger" class="nav-group-btn" type="button" aria-label="Agrandir la taille du texte">A+</button>
+          </div>
+        </div>
+      </header>
+      <div id="breviary-content" class="prayer-scroll-area module-scroll-area"></div>
+    </section>
+
+    <!-- =========================================================
+         VUE 11 : SOMME THÉOLOGIQUE INTÉGRALE (SAINT THOMAS D’AQUIN)
+         ========================================================= -->
+    <section id="view-summa" class="view hidden" aria-label="Somme théologique">
+      <header class="ios-navbar glass-bar">
+        <button id="btn-summa-back" class="nav-back-btn" type="button">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="15 18 9 12 15 6"></polyline>
+          </svg>
+          <span id="summa-back-label">Bibliothèque</span>
+        </button>
+        <div class="nav-actions">
+          <div class="nav-glass-group">
+            <button id="btn-summa-font-smaller" class="nav-group-btn" type="button" aria-label="Réduire la taille du texte">A-</button>
+            <button id="btn-summa-font-larger" class="nav-group-btn" type="button" aria-label="Agrandir la taille du texte">A+</button>
+          </div>
+        </div>
+      </header>
+      <div id="summa-content" class="prayer-scroll-area module-scroll-area"></div>
+    </section>
+
+    <!-- =========================================================
+         VUE 12 : CATÉCHISME INTÉGRAL (CEC §§ 1–2865)
+         ========================================================= -->
+    <section id="view-catechism" class="view hidden" aria-label="Catéchisme de l’Église Catholique">
+      <header class="ios-navbar glass-bar">
+        <button id="btn-catechism-back" class="nav-back-btn" type="button">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="15 18 9 12 15 6"></polyline>
+          </svg>
+          <span id="catechism-back-label">Bibliothèque</span>
+        </button>
+        <div class="nav-actions">
+          <div class="nav-glass-group">
+            <button id="btn-catechism-font-smaller" class="nav-group-btn" type="button" aria-label="Réduire la taille du texte">A-</button>
+            <button id="btn-catechism-font-larger" class="nav-group-btn" type="button" aria-label="Agrandir la taille du texte">A+</button>
+          </div>
+        </div>
+      </header>
+      <div id="catechism-content" class="prayer-scroll-area module-scroll-area"></div>
+    </section>
+
+    <!-- =========================================================
+         VUE 13 : CHANTS SACRÉS (GRÉGORIEN 1962 & POLYPHONIE SATB)
+         ========================================================= -->
+    <section id="view-chants" class="view hidden" aria-label="Chants sacrés">
+      <header class="ios-navbar glass-bar">
+        <button id="btn-chants-back" class="nav-back-btn" type="button">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="15 18 9 12 15 6"></polyline>
+          </svg>
+          <span id="chants-back-label">Accueil</span>
+        </button>
+        <div class="nav-actions">
+          <div class="nav-glass-group">
+            <button id="btn-chants-wake-lock" class="nav-group-btn" type="button" title="Empêcher l’écran de s’éteindre" aria-pressed="false">Écran allumé</button>
+          </div>
+        </div>
+      </header>
+      <div id="chants-content" class="prayer-scroll-area module-scroll-area"></div>
+    </section>
     </main>
 
     <!-- =========================================================
@@ -950,6 +1164,15 @@
         <button type="button" class="sheet-done" data-close-sheet>OK</button>
       </div>
       <div class="sheet-body info-sheet-body">
+        <div id="info-modules-block" class="info-block">
+          <h3>Modules &amp; Sections affichées</h3>
+          <p class="field-help">Activez uniquement les bibliothèques qui vous servent au quotidien. Les modules désactivés restent totalement invisibles et ne chargent aucune donnée.</p>
+          <div id="modules-profiles-row" class="modules-profiles-row" role="group" aria-label="Profils rapides"></div>
+          <div id="modules-toggles-list" class="modules-toggles-list"></div>
+          <p id="info-storage-meter" class="field-help"></p>
+          <div id="info-offline-modules-list" class="info-btn-stack"></div>
+        </div>
+
         <div class="info-block">
           <h3>Installer &amp; Partager</h3>
           <p id="info-install-status" class="field-help hidden"></p>

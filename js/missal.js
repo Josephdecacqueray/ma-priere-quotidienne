@@ -440,6 +440,20 @@ async function renderMissalScreen() {
     bodySheet.appendChild(credit);
 
     const offlineBar = el('div', 'missal-offline-bar');
+    try {
+      const modsRaw = JSON.parse(localStorage.getItem('mpq_enabled_modules') || '{}');
+      if (modsRaw && modsRaw.chants === true) {
+        const chantsBtn = el('button', 'btn-secondary-ios missal-offline-btn', '♪ Partitions grégoriennes de cette messe');
+        chantsBtn.id = 'btn-missal-open-chants';
+        chantsBtn.type = 'button';
+        chantsBtn.addEventListener('click', () => {
+          window.dispatchEvent(new CustomEvent('mpq:open-chants-date', { detail: { dateIso: currentDateIso } }));
+        });
+        offlineBar.appendChild(chantsBtn);
+      }
+    } catch {
+      // Ignoré
+    }
     const dlMonthBtn = el('button', 'btn-outline-ios missal-offline-btn', 'Mode avion : télécharger le mois en cours');
     dlMonthBtn.id = 'btn-missal-view-offline-month';
     dlMonthBtn.type = 'button';
