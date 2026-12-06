@@ -520,7 +520,10 @@ export function renderGregorianInteractiveScore(gabcBody, options = {}) {
       if (targetSys) {
         targetSys.classList.add('is-sys-active');
         if (isPlaying) {
-          targetSys.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          const r = targetSys.getBoundingClientRect();
+          if (r.top < 78 || r.bottom > window.innerHeight - 120) {
+            targetSys.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
         }
       }
     }
@@ -795,7 +798,10 @@ export function renderPolyphonyInteractiveScore(work, options = {}) {
       lastActiveSys = curSys.sIdx;
       curSys.el.classList.add('is-sys-active');
       if (isPlaying) {
-        curSys.el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const r = curSys.el.getBoundingClientRect();
+        if (r.top < 78 || r.bottom > window.innerHeight - 120) {
+          curSys.el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
       }
     }
   }

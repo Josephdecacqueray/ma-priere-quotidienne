@@ -158,7 +158,7 @@ function renderBooksCatalog(container, idx) {
   const searchRow = el('form', 'module-search-row');
   const input = el('input', 'module-search-input');
   input.type = 'search';
-  input.placeholder = 'Livre ou référence (ex. Jn 3, 16 · Ps 50 · Mt 5)…';
+  input.placeholder = 'Ex. Jn 3, 16 · Ps 50…';
   input.setAttribute('aria-label', 'Rechercher un livre ou une référence biblique');
   input.value = state.searchQuery;
   const goBtn = el('button', 'btn-secondary-ios', 'Aller');

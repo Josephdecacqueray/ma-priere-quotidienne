@@ -277,20 +277,28 @@ async function renderBreviary() {
     topControls.append(dateNav, langSwitch);
     frag.appendChild(topControls);
 
-    // Sélecteur des Heures canoniales
+    // Sélecteur des Heures canoniales (ruban horizontal fluide sur 1 ligne)
     const hourBar = el('div', 'module-pills-scroll');
     const nowHourKey = getCurrentCanonicalHourInfo().key;
+    let activeHourBtn = null;
     for (const h of activeHours) {
-      const hb = el('button', `pill-btn${state.hour === h.key ? ' active' : ''}`, h.key === nowHourKey ? `${h.label} •` : h.label);
+      const isAct = state.hour === h.key;
+      const hb = el('button', `pill-btn${isAct ? ' active' : ''}`, h.key === nowHourKey ? `${h.label} •` : h.label);
       hb.type = 'button';
       hb.dataset.breviaryHour = h.key;
       hb.addEventListener('click', () => {
         state.hour = h.key;
         renderBreviary();
       });
+      if (isAct) activeHourBtn = hb;
       hourBar.appendChild(hb);
     }
     frag.appendChild(hourBar);
+    if (activeHourBtn) {
+      requestAnimationFrame(() => {
+        try { activeHourBtn.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'instant' }); } catch { /* ignoré */ }
+      });
+    }
 
     // En-tête de l'Office du jour
     const headSheet = el('article', 'prayer-sheet missal-header-sheet');

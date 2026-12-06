@@ -565,11 +565,23 @@ function renderPolyphonyDetail(container, work) {
   const inlineMixer = el('section', 'satb-inline-mixer-card');
   inlineMixer.setAttribute('aria-label', 'Volumes des voix');
   const inlineHead = el('div', 'satb-inline-mixer-head');
-  inlineHead.appendChild(el('strong', '', 'Volume par voix'));
+  const voiceCount = (work.voices || []).length;
+  const inlineTitleRow = el('div', 'satb-inline-title-row');
+  inlineTitleRow.appendChild(el('strong', '', `Volume par voix (${voiceCount})`));
+  const inlineToggleBtn = el('button', 'pill-btn satb-inline-toggle-btn', 'Réduire');
+  inlineToggleBtn.type = 'button';
+  inlineToggleBtn.setAttribute('aria-expanded', 'true');
+  inlineTitleRow.appendChild(inlineToggleBtn);
+  inlineHead.appendChild(inlineTitleRow);
   const inlineQuickModes = el('div', 'satb-inline-modes');
   inlineHead.appendChild(inlineQuickModes);
   inlineMixer.appendChild(inlineHead);
   const inlineGrid = el('div', 'satb-inline-sliders-grid');
+  inlineToggleBtn.addEventListener('click', () => {
+    const collapsed = inlineGrid.classList.toggle('hidden');
+    inlineToggleBtn.textContent = collapsed ? 'Afficher' : 'Réduire';
+    inlineToggleBtn.setAttribute('aria-expanded', String(!collapsed));
+  });
   inlineMixer.appendChild(inlineGrid);
   sheet.appendChild(inlineMixer);
 
@@ -730,7 +742,6 @@ function renderPolyphonyDetail(container, work) {
       state.polyMode = state.polyMode === 'solo' ? 'boost' : 'solo';
       syncMixerUi();
     });
-    head.appendChild(nameBtn);
 
     const initPct = Math.round(initialPcts[v.id] ?? 100);
     const pct = el('span', 'satb-voice-db-readout', `${initPct} % · ${sliderPctToDbLabel(initPct)}`);
@@ -745,9 +756,17 @@ function renderPolyphonyDetail(container, work) {
       const f = (v.notes || [])[0];
       if (f) audioEngine.playPitchReference(f[2], v.id);
     });
-    const headRight = el('div', 'satb-head-actions');
-    headRight.append(pct, diap);
-    head.appendChild(headRight);
+    if (compact) {
+      nameBtn.classList.add('satb-voice-label-col');
+      nameBtn.textContent = '';
+      nameBtn.append(el('span', 'satb-voice-name-txt', v.name), pct);
+      head.append(nameBtn, diap);
+    } else {
+      head.appendChild(nameBtn);
+      const headRight = el('div', 'satb-head-actions');
+      headRight.append(pct, diap);
+      head.appendChild(headRight);
+    }
     ch.appendChild(head);
 
     const slider = el('input', 'satb-voice-slider');
@@ -1087,7 +1106,7 @@ async function renderPolyphonyTab(wrap) {
 
   const compSelect = el('select', 'poly-composer-select');
   compSelect.setAttribute('aria-label', 'Choisir parmi tous les compositeurs');
-  const optAll = el('option', '', `Tous les compositeurs (${composersAll.length} compositeurs · ${worksAll.length.toLocaleString('fr-FR')} œuvres)`);
+  const optAll = el('option', '', `Tous les compositeurs (${composersAll.length})`);
   optAll.value = 'all';
   compSelect.appendChild(optAll);
   for (const c of composersAll) {
@@ -1361,8 +1380,8 @@ async function renderChants() {
   const input = el('input', 'module-search-input');
   input.type = 'search';
   input.placeholder = state.tab === 'gregorian'
-    ? 'Chercher un chant grégorien (Salve Regina, Kyrie VIII, Veni Creator)…'
-    : 'Chercher une œuvre ou un compositeur (Palestrina, Victoria, Bach, Mozart)…';
+    ? 'Chercher un chant grégorien…'
+    : 'Chercher une œuvre ou un compositeur…';
   input.setAttribute('aria-label', 'Rechercher dans les chants sacrés');
   input.value = state.searchQuery;
   const bodyWrap = el('div', '');

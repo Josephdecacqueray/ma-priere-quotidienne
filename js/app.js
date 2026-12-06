@@ -3143,9 +3143,10 @@ async function openPrayer(id, returnView = 'list', startEditing = false) {
     showToast('Prière introuvable.');
     return;
   }
+  const pType = prayer.type || 'text';
   state.currentPrayerId = id;
   state.returnView = returnView;
-  state.editingPrayer = Boolean(startEditing && prayer.type === 'text');
+  state.editingPrayer = Boolean(startEditing && pType === 'text');
   state.pdfScale = 1;
   state.imageScale = 1;
 
@@ -3158,9 +3159,10 @@ async function renderCurrentPrayer() {
   const prayer = await getPrayer(state.currentPrayerId);
   if (!prayer) return;
 
-  const isText = prayer.type === 'text';
-  const isPdf = prayer.type === 'pdf';
-  const isImage = prayer.type === 'image';
+  const pType = prayer.type || 'text';
+  const isPdf = pType === 'pdf';
+  const isImage = pType === 'image';
+  const isText = !isPdf && !isImage;
 
   $('btn-prayer-edit-toggle').classList.toggle('hidden', !isText);
   $('btn-prayer-edit-toggle').textContent = state.editingPrayer ? 'OK' : 'Modifier';
@@ -3924,14 +3926,17 @@ async function renderCurrentNovena() {
   $('novena-detail-progress-fill').style.width = `${Math.min(100, Math.round((doneCount / total) * 100))}%`;
 
   const linkedBtn = $('btn-novena-open-prayer');
+  const linkedCta = $('novena-linked-prayer-cta');
   if (linkedPrayer) {
     linkedBtn.disabled = false;
     $('novena-linked-prayer-title').textContent = linkedPrayer.title || 'Prière';
+    if (linkedCta) linkedCta.textContent = 'Lire ›';
     linkedBtn.onclick = () => openPrayer(linkedPrayer.id, 'novena', false);
   } else {
-    linkedBtn.disabled = true;
-    $('novena-linked-prayer-title').textContent = 'Aucune prière associée (touchez Modifier)';
-    linkedBtn.onclick = null;
+    linkedBtn.disabled = false;
+    $('novena-linked-prayer-title').textContent = 'Aucune prière associée';
+    if (linkedCta) linkedCta.textContent = 'Choisir ›';
+    linkedBtn.onclick = () => openNovenaSheet({ existingNovena: n });
   }
 
   const grid = $('novena-days-grid');
@@ -4072,11 +4077,11 @@ async function openSharePrayerSheet(prayers) {
 async function checkIncomingSharedPrayers() {
   const hash = window.location.hash || '';
   const hasShare = hash.startsWith('#share=') || new URLSearchParams(window.location.search || '').has('share');
-  if (!hasShare) return;
+  if (!hasShare) return false;
   try {
     const mod = await loadPrayerShare();
     const sharedList = await mod.parseSharedPrayersFromLocation();
-    if (!sharedList || sharedList.length === 0) return;
+    if (!sharedList || sharedList.length === 0) return false;
     mod.renderSharedReaderSheet({
       container: $('shared-reader-sheet-body'),
       titleEl: $('sheet-shared-reader-title'),
@@ -4106,8 +4111,10 @@ async function checkIncomingSharedPrayers() {
       const cleanUrl = `${window.location.pathname}${window.location.search.replace(/([?&])share=[^&]*(&?)/, '$1').replace(/[?&]$/, '')}`;
       window.history.replaceState(window.history.state, '', cleanUrl);
     } catch { /* ignoré */ }
+    return true;
   } catch (err) {
     showToast(err?.message || 'Ce lien de partage est invalide ou incomplet.');
+    return false;
   }
 }
 
@@ -5322,15 +5329,17 @@ async function boot() {
   await refreshFromDbOnly();
   requestAnimationFrame(() => positionBottomTabBubble(state.activeTab || 'home', { animate: false }));
   await handleLaunchShortcutQuery();
-  await checkIncomingSharedPrayers();
+  const openedSharedPrayer = await checkIncomingSharedPrayers();
   window.addEventListener('hashchange', () => { checkIncomingSharedPrayers(); });
   await registerServiceWorker();
 
-  // Visite guidée sereine lors de la toute première visite (0 impact sur le boot)
+  // Visite guidée sereine lors de la toute première visite (jamais par-dessus un lien partagé ou une fenêtre ouverte)
   try {
-    if (localStorage.getItem(TOUR_SEEN_KEY) !== '1') {
+    if (!openedSharedPrayer && localStorage.getItem(TOUR_SEEN_KEY) !== '1') {
       setTimeout(() => {
-        if (localStorage.getItem(TOUR_SEEN_KEY) !== '1') {
+        const backdropOpen = !$('modal-backdrop')?.classList.contains('hidden');
+        const overlayOpen = Boolean(document.querySelector('.tour-overlay'));
+        if (!backdropOpen && !overlayOpen && localStorage.getItem(TOUR_SEEN_KEY) !== '1') {
           openGuidedTourModal();
         }
       }, 450);

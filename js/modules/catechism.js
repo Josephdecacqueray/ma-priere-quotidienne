@@ -147,7 +147,7 @@ function renderCatalog(container, idx) {
   const searchForm = el('form', 'module-search-row');
   const input = el('input', 'module-search-input');
   input.type = 'search';
-  input.placeholder = 'Aller au numéro (ex. 1324, 2558) ou thème (Eucharistie, Prière)…';
+  input.placeholder = 'Ex. 1324, 2558 ou thème…';
   input.setAttribute('aria-label', 'Aller à un paragraphe du Catéchisme ou filtrer les sections');
   input.value = state.searchQuery;
   const goBtn = el('button', 'btn-secondary-ios', 'Aller');

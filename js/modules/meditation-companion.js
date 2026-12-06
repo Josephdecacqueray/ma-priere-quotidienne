@@ -5,7 +5,7 @@
      • L’Imitation de Jésus-Christ (114 chapitres + tirage méditatif)
      • Catéchisme de l’Église Catholique (CEC §§ 1–2865 + saut §)
      • Sainte Bible (Crampon 1923 + Vulgate, Fr / Bilingue / Latin)
-     • Recueil de prières (35 prières authentiques)
+     • Recueil de prières (235 prières authentiques)
      • Bréviaire (Heure actuelle), Mes intentions, Somme & Chapelet
    - 100 % DOM pur (zéro innerHTML) · 100 % hors connexion
    ========================================================= */
@@ -918,7 +918,9 @@ async function renderInlinePrayerInto(bodyEl, initialKey, hostNav, onClose) {
   async function draw() {
     try {
       const mod = await loadClassicsMod();
-      const prayers = mod.CLASSIC_PRAYERS || [];
+      const prayers = typeof mod.loadAllClassicPrayers === 'function'
+        ? await mod.loadAllClassicPrayers()
+        : (mod.CLASSIC_PRAYERS || []);
       const pr = prayers.find((p) => p.key === curKey) || prayers[0];
       if (!pr) return;
       curKey = pr.key;
@@ -926,7 +928,7 @@ async function renderInlinePrayerInto(bodyEl, initialKey, hostNav, onClose) {
       const frag = document.createDocumentFragment();
       frag.appendChild(createDrawerHeader(pr.title, `${pr.author || 'Tradition catholique'} · ${pr.section || ''}`, onClose));
 
-      // Sélecteur rapide parmi les 35 prières du Recueil
+      // Sélecteur rapide parmi les 235 prières du Recueil
       const toolbar = el('div', 'lp-med-toolbar');
       const select = el('select', 'lp-med-select');
       select.setAttribute('aria-label', 'Choisir une prière du Recueil');
@@ -990,7 +992,7 @@ async function renderInlinePrayerInto(bodyEl, initialKey, hostNav, onClose) {
       frag.appendChild(scroll);
 
       const foot = el('div', 'lp-med-foot');
-      const fullBtn = el('button', 'btn-secondary-ios lp-med-full-btn', 'Ouvrir le Recueil (35 prières) ›');
+      const fullBtn = el('button', 'btn-secondary-ios lp-med-full-btn', `Ouvrir le Recueil (${prayers.length} prières) ›`);
       fullBtn.type = 'button';
       fullBtn.addEventListener('click', () => {
         hostNav?.openResource?.({ type: 'recueil', key: curKey });
@@ -1033,7 +1035,7 @@ function renderInlinePrayersHubInto(bodyEl, guideDefaults, hostNav, onClose) {
     },
     {
       icon: 'prayer',
-      title: 'Recueil de prières (35)',
+      title: 'Recueil de prières (235)',
       sub: 'Lire sur place une prière de saint ou de la Tradition',
       action: () => renderInlinePrayerInto(bodyEl, guideDefaults.prayerKey, hostNav, onClose)
     },

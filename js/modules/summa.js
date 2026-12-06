@@ -182,7 +182,7 @@ function renderCatalog(container, idx) {
   const searchForm = el('form', 'module-search-row');
   const input = el('input', 'module-search-input');
   input.type = 'search';
-  input.placeholder = 'Référence ou sujet (ex. IIa-IIae q. 83 · Ia q. 2 · prière)…';
+  input.placeholder = 'Ex. IIa-IIae q. 83 ou sujet…';
   input.setAttribute('aria-label', 'Rechercher une question ou référence dans la Somme théologique');
   input.value = state.searchQuery;
   const goBtn = el('button', 'btn-secondary-ios', 'Aller');

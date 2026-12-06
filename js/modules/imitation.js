@@ -132,7 +132,7 @@ function renderCatalog(container, idx) {
   const searchForm = el('form', 'module-search-row');
   const input = el('input', 'module-search-input');
   input.type = 'search';
-  input.placeholder = 'Chapitre (ex. 1, 1 · 4, 2) ou mot-clé (paix, croix, humilité)…';
+  input.placeholder = 'Ex. 1, 1 ou mot-clé…';
   input.setAttribute('aria-label', 'Rechercher un chapitre dans L’Imitation de Jésus-Christ');
   input.value = state.searchQuery;
   const goBtn = el('button', 'btn-secondary-ios', 'Aller');
@@ -360,6 +360,11 @@ async function renderImitation() {
   try {
     const idx = await loadIndex();
     if (seq !== renderSeq) return;
+    const backLbl = $('imitation-back-label');
+    if (backLbl && !hostCallbacks.directReturn) {
+      if (!backLbl.dataset.rootLabel) backLbl.dataset.rootLabel = backLbl.textContent || 'Bibliothèque';
+      backLbl.textContent = state.screen === 'reader' ? 'Sommaire' : backLbl.dataset.rootLabel;
+    }
     if (state.screen === 'reader') {
       await renderChapterReader(container, idx, seq);
     } else {
