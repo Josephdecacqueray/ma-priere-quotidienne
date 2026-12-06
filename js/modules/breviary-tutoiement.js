@@ -277,6 +277,16 @@ const IMPERATIVE_GOD_MAP = {
   'Demeurez': 'Demeure', 'demeurez': 'demeure',
   'Restez': 'Reste', 'restez': 'reste',
   'Parlez': 'Parle', 'parlez': 'parle',
+  'Asseyez': 'Assieds', 'asseyez': 'assieds',
+  'Laissez': 'Laisse', 'laissez': 'laisse',
+  'Tournez': 'Tourne', 'tournez': 'tourne',
+  'Élevez': 'Élève', 'élevez': 'élève',
+  'Approchez': 'Approche', 'approchez': 'approche',
+  'Cessez': 'Cesse', 'cessez': 'cesse',
+  'Imposez': 'Impose', 'imposez': 'impose',
+  'Tenez': 'Tiens', 'tenez': 'tiens',
+  'Ceignez': 'Ceins', 'ceignez': 'ceins',
+  'Rappelez': 'Rappelle', 'rappelez': 'rappelle',
   'Regardez-moi': 'Regarde-moi'
 };
 
@@ -328,21 +338,27 @@ function conjugateVerb2pTo2s(verb) {
   return verb;
 }
 
-// Détecte une ligne clairement adressée à un groupe humain (ne PAS tutoyer!)
-const PLURAL_HUMAN_LINE_RE = /\b(peuples|nations|fils des hommes|enfants des hommes|rois de la terre|juges de la terre|vous qui craignez|vous tous|serviteurs du seigneur|toutes les nations|tous les peuples|maison d’israël|maison d’aaron|frères|mes frères|ô vous qui|louez le seigneur|chantez au seigneur|célébrez le seigneur|bénissez le seigneur|servez le seigneur|adorez le seigneur|craignez le seigneur|acclamez|battez des mains|poussez des cris|entrez dans ses|venez, adorons|venez, crions|réjouissez-vous dans le seigneur|rendez grâces au seigneur|offrez au seigneur|donnez au seigneur|faites monter|glorifiez le seigneur|exaltez le seigneur|célébrez-le|louez-le|bénissez-le|cherchez le seigneur|espérez en lui|marchez dans ses|écoutez, cieux|écoutez ceci|prêtez l’oreille, vous|soyez dans la joie|chantez-lui|chantez un cantique)\b/i;
+// Détecte une phrase/verset clairement adressé à un groupe humain (ne PAS tutoyer ce segment!)
+const PLURAL_HUMAN_SEG_RE = /\b(peuples|nations|fils des hommes|enfants des hommes|rois de la terre|juges de la terre|vous qui craignez|vous tous|serviteurs du seigneur|toutes les nations|tous les peuples|maison d’israël|maison d’aaron|frères|mes frères|bien-aimés|ô vous qui|louez le seigneur|chantez au seigneur|célébrez le seigneur|bénissez le seigneur|servez le seigneur|adorez le seigneur|craignez le seigneur|acclamez|battez des mains|poussez des cris|entrez dans ses|venez, adorons|venez, crions|réjouissez-vous dans le seigneur|rendez grâces au seigneur|offrez au seigneur|donnez au seigneur|faites monter|glorifiez le seigneur|exaltez le seigneur|célébrez-le|louez-le|bénissez-le|cherchez le seigneur|espérez en lui|marchez dans ses|écoutez, cieux|écoutez ceci|prêtez l’oreille, vous|soyez dans la joie|chantez-lui|chantez un cantique|désirs coupables)\b/i;
 
-function convertLine(line) {
-  if (!line || !line.trim()) return line;
-  // Protéger les lignes clairement adressées à l'assemblée / aux peuples
-  if (PLURAL_HUMAN_LINE_RE.test(line)) {
-    return line;
+function convertSentence(seg) {
+  if (!seg || !seg.trim()) return seg;
+  // Protéger uniquement les phrases adressées à l'assemblée/peuples SANS adresse directe à Dieu
+  // (Ne pas utiliser \b avant une lettre accentuée comme Ô en JS !)
+  const hasDivineMarker = /(?:^|[^A-Za-zÀ-ÿ])(Seigneur|Ô\s+Dieu|Mon\s+Dieu|Dieu\s+tout-puissant|Père\s+éternel|Votre|Vos|Vous)(?![A-Za-zÀ-ÿ])/.test(seg);
+  if (PLURAL_HUMAN_SEG_RE.test(seg) && !hasDivineMarker) {
+    return seg;
+  }
+  // Si la phrase commence clairement par une exhortation aux peuples/fidèles ("Vous tous", "Frères", "Louez le Seigneur")
+  if (/^\s*(?:Vous tous|Frères|Mes frères|Mes bien-aimés|Louez|Chantez|Célébrez|Bénissez le Seigneur|Servez le Seigneur|Venez,\s*adorons|Acclamez|Réjouissez-vous dans le Seigneur|Rendez grâces)/i.test(seg)) {
+    return seg;
   }
 
-  let s = line;
+  let s = seg;
 
   // 1) Possessifs : Votre/votre + mot suivant, Vos/vos
   s = s.replace(/\b(V|v)otre\s+([A-Za-zÀ-ÿœŒæÆ]+)/g, (_, vChar, nextWord) => {
-    const isStart = vChar === 'V' && false; // En français courant tutoyé : "ton"/"ta" minuscule sauf début de phrase
+    const isStart = false; // En français courant tutoyé : "ton"/"ta" minuscule sauf début de phrase
     return `${pickTonOrTa(nextWord, isStart)} ${nextWord}`;
   });
   s = s.replace(/(^|[.!?]\s+|℣\.\s+|℟\.\s+)(ton|ta)\b/g, (_, pre, w) => `${pre}${w.charAt(0).toUpperCase()}${w.slice(1)}`);
@@ -350,15 +366,16 @@ function convertLine(line) {
   s = s.replace(/(^|[.!?]\s+|℣\.\s+|℟\.\s+)tes\b/g, '$1Tes');
 
   // 2) "Vous qui + verbe 2p" -> "toi qui + verbe 2s"
-  s = s.replace(/\b([Vv])ous\s+qui\s+(ne\s+|n’)?([a-zà-ÿ]+)\b/g, (m, v, neg, verb, offset) => {
+  s = s.replace(/\b([Vv])ous\s+qui\s+((?:ne\s+|n’)?(?:me\s+|m’|nous\s+|le\s+|la\s+|l’|les\s+|lui\s+|leur\s+)?)([a-zà-ÿ]+)\b/g, (m, v, clit, verb, offset) => {
     const startCap = offset === 0 || /(?:^|[.!?]\s+|:\s+)$/.test(s.slice(0, offset));
     const pron = startCap ? 'Toi' : 'toi';
-    return `${pron} qui ${neg || ''}${conjugateVerb2pTo2s(verb)}`;
+    return `${pron} qui ${clit || ''}${conjugateVerb2pTo2s(verb)}`;
   });
 
   // 3) "Vous + clitiques optionnels + verbe 2p" -> "Tu/tu + clitiques + verbe 2s"
+  // NOTE CRITIQUE : [a-zà-ÿ]* (0 ou plus lettres avant êtes/faites/dites/avez!)
   s = s.replace(
-    /\b([Vv])ous\s+((?:ne\s+|n’)?(?:me\s+|m’|nous\s+|le\s+|la\s+|l’|les\s+|lui\s+|leur\s+|y\s+|en\s+){0,2})([a-zà-ÿ]+(?:ez|êtes|faites|dites|âtes|îtes|ûtes|fûtes|eûtes|fîtes))\b/g,
+    /\b([Vv])ous\s+((?:ne\s+|n’)?(?:me\s+|m’|nous\s+|le\s+|la\s+|l’|les\s+|lui\s+|leur\s+|y\s+|en\s+){0,2})((?:êtes|faites|dites|avez|allez|soyez|ayez|fûtes|eûtes|fîtes|vîntes|tîntes)|[a-zà-ÿ]+(?:ez|êtes|faites|dites|âtes|îtes|ûtes|fûtes|eûtes|fîtes))\b/g,
     (m, v, clitics, verb, offset) => {
       const startCap = offset === 0 || /(?:^|[.!?]\s+|:\s+|℣\.\s+|℟\.\s+)$/.test(s.slice(0, offset));
       const pron = startCap ? 'Tu' : 'tu';
@@ -366,21 +383,32 @@ function convertLine(line) {
       return `${pron} ${clitics}${conv}`;
     }
   );
+  // Cas spécifique "Vous, Seigneur, avez/êtes/..." ou "Vous avez, Seigneur," déjà couvert ci-dessus, gérer "Vous, Seigneur, + verbe 2p"
+  s = s.replace(
+    /\b([Vv])ous(,\s*(?:Seigneur|ô\s+Dieu|mon\s+Dieu),)\s+((?:êtes|faites|dites|avez)|[a-zà-ÿ]+(?:ez|âtes|îtes|ûtes))\b/gi,
+    (m, v, voc, verb, offset) => {
+      const startCap = offset === 0 || /(?:^|[.!?]\s+)$/.test(s.slice(0, offset));
+      return `${startCap ? 'Tu' : 'tu'}${voc} ${conjugateVerb2pTo2s(verb)}`;
+    }
+  );
 
   // 4) "Vous-même" -> "toi-même"
-  s = s.replace(/\b([Vv])ous-même\b/g, (_, v) => (v === 'V' ? 'toi-même' : 'toi-même'));
+  s = s.replace(/\b([Vv])ous-même\b/g, 'toi-même');
 
-  // 5) Prépositions + Vous -> toi
+  // 5) Prépositions + Vous -> toi (sauf si suivi d'un verbe 2p non encore conjugué)
   s = s.replace(
-    /\b(en|de|d’|à|vers|pour|par|avec|devant|contre|sans|sur|sous|chez|comme|selon|après|avant|près de|loin de|auprès de|au-devant de|hors de|outre|que|ni)\s+[Vv]ous\b/g,
+    /\b(en|de|d’|à|vers|pour|par|avec|devant|contre|sans|sur|sous|chez|comme|selon|après|avant|près de|loin de|auprès de|au-devant de|hors de|outre|que|ni)\s+[Vv]ous\b(?!\s+(?:ne\s+|n’)?(?:me\s+|m’|nous\s+|le\s+|la\s+|l’|les\s+)?(?:êtes|faites|dites|avez|soyez|ayez|[a-zà-ÿ]+(?:ez|âtes|îtes|ûtes)))/g,
     '$1 toi'
   );
   s = s.replace(/\b[Vv]ous seul\b/g, 'toi seul');
 
-  // 6) Pronom objet "je/nous/il/ils/terre/*/… + Vous + verbe (3e pers. ou 1re pers.)" -> te / t'
+  // 6) Pronom objet "je/nous/il/ils/terre/… + Vous + verbe (1re ou 3e pers., JAMAIS 2e pers.)" -> te / t'
   s = s.replace(
     /\b(je|nous|il|ils|elle|elles|on|qui|ne|se|et|car|mais|terre|ciel|monde|église|peuple|cœur|âme|bouche|voix|création)\s+[Vv]ous\s+([a-zà-ÿœæ]+)/gi,
     (m, subj, nextW) => {
+      if (/^(?:êtes|faites|dites|avez|soyez|ayez|[a-zà-ÿ]+(?:ez|âtes|îtes|ûtes))$/i.test(nextW)) {
+        return `${subj} tu ${conjugateVerb2pTo2s(nextW)}`;
+      }
       const elide = startsWithVowelSound(nextW);
       return elide ? `${subj} t’${nextW}` : `${subj} te ${nextW}`;
     }
@@ -394,10 +422,17 @@ function convertLine(line) {
   );
   s = s.replace(/\b(en|y)\s+[Vv]ous\b/g, '$1 toi');
 
-  // 7) Impératifs adressés à Dieu : "Hâtez-vous", "Souvenez-vous", "Ayez pitié", "a Ayez pitié", "Délivrez-moi", etc.
-  s = s.replace(/\b([A-ZÀ-Ÿa-zà-ÿ]+)-vous\b/g, (m, verb) => {
-    const conv = IMPERATIVE_GOD_MAP[verb];
-    return conv ? `${conv}-toi` : m;
+  // 7) Impératifs & interrogations inversées adressés à Dieu :
+  //    - Impératifs pronominaux : "Hâtez-vous", "Asseyez-Vous", "Ceignez-Vous", "Rappelez-Vous" -> "-toi"
+  //    - Interrogations divines majuscules "-Vous" : "Serez-Vous", "Ferez-Vous", "détournerez-Vous", "dédaignez-Vous" -> "-tu"
+  s = s.replace(/(^|[^A-Za-zÀ-ÿ])([A-ZÀ-Ÿa-zà-ÿ]+)-([Vv])ous(?![A-Za-zÀ-ÿ])/g, (m, pre, verb, vChar) => {
+    const imp = IMPERATIVE_GOD_MAP[verb];
+    if (imp) return `${pre}${imp}-toi`;
+    if (vChar === 'V') {
+      const conv = conjugateVerb2pTo2s(verb);
+      if (conv !== verb) return `${pre}${conv}-tu`;
+    }
+    return m;
   });
   s = s.replace(/\b([A-ZÀ-Ÿa-zà-ÿ]+)-(moi|nous|le|la|les|lui|leur|en)\b/g, (m, verb, obj) => {
     const conv = IMPERATIVE_GOD_MAP[verb];
@@ -416,22 +451,41 @@ function convertLine(line) {
     }
   );
 
-  // 8) Cas résiduels "Vous" majuscule divin en milieu de phrase
+  // 8) Filet de sécurité final : accord parfait et majuscules en début de phrase
   s = s.replace(/\bVous\s+(me|m’|nous|le|la|l’|les|lui|leur|ne|n’)\b/g, 'tu $1');
   s = s.replace(/\b([Vv])ous\s+êtes\b/g, 'tu es');
   s = s.replace(/\b([Vv])ous\s+avez\b/g, 'tu as');
+  s = s.replace(/\b([Vv])ous\s+faites\b/g, 'tu fais');
+  s = s.replace(/\b([Vv])ous\s+dites\b/g, 'tu dis');
+  s = s.replace(/\b([Tt])oi\s+êtes\b/g, (_, t) => (t === 'T' ? 'Tu es' : 'tu es'));
+  s = s.replace(/\bt’êtes\b/gi, 'tu es');
   s = s.replace(/(^|[.!?]\s+|℣\.\s+|℟\.\s+)tu\b/g, '$1Tu');
   s = s.replace(/(^|[.!?]\s+|℣\.\s+|℟\.\s+)toi\b/g, '$1Toi');
 
   return s;
 }
 
+function convertLine(line) {
+  if (!line || !line.trim()) return line;
+  // Protéger les Capitules apostoliques adressés explicitement aux frères/bien-aimés (ex. Ph 4:4-5, 1 P 4:13)
+  if (/^\s*\[[^\]]+\]\s*(?:Mes\s+)?(?:Frères|bien-aimés)\b/i.test(line)) {
+    return line;
+  }
+  // Découpe les psaumes longs en phrases indépendantes pour ne protéger que les versets adressés aux peuples
+  return line.replace(/[^.!?\n]+[.!?]?/g, (seg) => convertSentence(seg));
+}
+
 /**
  * Transforme un texte français d'Office des Heures en tutoiement naturel.
  * @param {string} frText
  * @param {string} [canonicalKey] clé éventuelle ('pater', 'deusInAdjutorium', 'domineLabia', 'complineOratio', 'nuncDimittis')
+ * @param {{ isLesson?: boolean }} [opts]
  */
-export function convertOfficeTextToTutoiement(frText, canonicalKey = '') {
+export function convertOfficeTextToTutoiement(frText, canonicalKey = '', opts = {}) {
+  if (opts?.isLesson) {
+    // Les Leçons de Matines (homélies des Pères & lectures bibliques adressées aux fidèles) conservent leur texte original
+    return String(frText || '');
+  }
   if (canonicalKey && CANONICAL_TUTOIEMENT_OVERRIDES[canonicalKey]) {
     return CANONICAL_TUTOIEMENT_OVERRIDES[canonicalKey];
   }

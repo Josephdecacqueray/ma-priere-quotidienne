@@ -1342,7 +1342,11 @@ export class ChantAudioEngine {
     let lastProgAt = 0;
     const step = (ts) => {
       if (!this.isPlaying) return;
-      const liveB = this.getLiveBeat();
+      let liveB = this.getLiveBeat();
+      if (this.loopEnabled && this.loopEndBeat < this.totalBeats - 0.1 && liveB >= this.loopEndBeat) {
+        this.seek(this.loopStartBeat);
+        liveB = this.loopStartBeat;
+      }
       this.currentBeat = liveB;
       this.onVisualFrame?.(liveB, true);
       if (ts - lastProgAt >= 120) {

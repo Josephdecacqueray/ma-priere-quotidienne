@@ -1,15 +1,6 @@
 /* =========================================================
-   POLICES : Shelley Volante Script (prioritaire dans --font-script si installée
-   sur l'appareil ou déposée dans ./fonts/) + Great Vibes (WOFF2 local) + Georgia
-   Pour embarquer le fichier Shelley Volante, décommentez le bloc ci-dessous :
-@font-face {
-  font-family: 'Shelley Volante Script';
-  src: url('../fonts/ShelleyVolanteScript.otf') format('opentype'),
-       url('../fonts/ShelleyVolanteScript.ttf') format('truetype');
-  font-weight: normal;
-  font-style: normal;
-  font-display: swap;
-}
+   POLICES : Shelley Volante Script (si installée sur l'appareil)
+   + Great Vibes (WOFF2 local embarqué) + Georgia / Palatino
    ========================================================= */
 
 @font-face {
@@ -21,8 +12,10 @@
 }
 
 :root {
+  color-scheme: light;
   --font-script: 'Shelley Volante Script', 'Great Vibes', 'Snell Roundhand', cursive;
   --font-display: 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, 'Times New Roman', serif;
+  --font-serif: var(--font-display);
   --font-body: Georgia, 'Times New Roman', serif;
   --font-ui: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', sans-serif;
 
@@ -32,6 +25,7 @@
      Carmin vénitien (#A44530) · Clair-obscur d'ébène (#050A04)
      ========================================================= */
   --bg-app: #F3EDE1;
+  --bg-primary: #F7F2E8;
   --bg-grad-top: #F7F2E8;
   --bg-grad-bottom: #E9E0CE;
   --text-primary: #18161A;
@@ -65,6 +59,7 @@
     inset 0 1.5px 0 rgba(255, 253, 248, 0.96),
     inset 1px 0 0 rgba(255, 252, 246, 0.55),
     inset 0 -0.5px 1px rgba(32, 29, 44, 0.06);
+  --glass-card-shadow: var(--glass-shadow);
 
   --glass-btn-shadow:
     0 0 0 0.5px rgba(32, 29, 44, 0.09),
@@ -98,7 +93,9 @@
    MODE NUIT « CLAIR-OBSCUR DE SASSOFERRATO »
    ========================================================= */
 html[data-theme="dark"] {
+  color-scheme: dark;
   --bg-app: #07090D;
+  --bg-primary: #111626;
   --bg-grad-top: #0A0D15;
   --bg-grad-bottom: #050708;
   --text-primary: #F2ECE0;
@@ -6455,11 +6452,19 @@ html[data-theme="dark"] .chant-player-dock {
 
 .chant-dock-pill-btn {
   height: 34px;
-  padding: 0 10px;
+  padding: 0 12px;
   flex-shrink: 0;
-  border: 0.5px solid var(--hairline-color);
+  border: 0.5px solid rgba(46, 62, 130, 0.22);
   border-radius: 999px;
-  background: rgba(46, 62, 130, 0.10);
+  background:
+    radial-gradient(120% 95% at 32% 14%, rgba(255, 255, 255, 0.92) 0%, rgba(255, 255, 255, 0.44) 55%, rgba(46, 62, 130, 0.10) 100%),
+    linear-gradient(160deg, rgba(252, 249, 243, 0.88) 0%, rgba(235, 238, 250, 0.72) 100%);
+  backdrop-filter: blur(22px) saturate(200%);
+  -webkit-backdrop-filter: blur(22px) saturate(200%);
+  box-shadow:
+    0 4px 12px rgba(24, 34, 80, 0.09),
+    inset 0 1.2px 0.6px rgba(255, 255, 255, 0.96),
+    inset 0 -0.6px 0.8px rgba(46, 62, 130, 0.09);
   color: var(--text-primary);
   font-family: var(--font-ui);
   font-size: 12px;
@@ -6473,16 +6478,30 @@ html[data-theme="dark"] .chant-player-dock {
 }
 
 html[data-theme="dark"] .chant-dock-pill-btn {
-  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(180, 198, 255, 0.28);
+  background:
+    radial-gradient(120% 95% at 32% 14%, rgba(255, 255, 255, 0.18) 0%, rgba(120, 148, 235, 0.12) 55%, rgba(18, 24, 44, 0.34) 100%),
+    linear-gradient(160deg, rgba(42, 52, 86, 0.78) 0%, rgba(22, 28, 48, 0.72) 100%);
+  box-shadow:
+    0 6px 16px rgba(0, 0, 0, 0.38),
+    inset 0 1.1px 0.5px rgba(255, 255, 255, 0.22);
+  color: #F4EFE6;
 }
 
 .chant-dock-icon-btn {
   width: 34px;
   height: 34px;
   flex-shrink: 0;
-  border: 0.5px solid var(--hairline-color);
+  border: 0.5px solid rgba(46, 62, 130, 0.22);
   border-radius: 50%;
-  background: rgba(46, 62, 130, 0.08);
+  background:
+    radial-gradient(120% 95% at 32% 14%, rgba(255, 255, 255, 0.92) 0%, rgba(255, 255, 255, 0.44) 55%, rgba(46, 62, 130, 0.10) 100%),
+    linear-gradient(160deg, rgba(252, 249, 243, 0.88) 0%, rgba(235, 238, 250, 0.72) 100%);
+  backdrop-filter: blur(22px) saturate(200%);
+  -webkit-backdrop-filter: blur(22px) saturate(200%);
+  box-shadow:
+    0 4px 12px rgba(24, 34, 80, 0.09),
+    inset 0 1.2px 0.6px rgba(255, 255, 255, 0.96);
   color: var(--text-primary);
   display: inline-flex;
   align-items: center;
@@ -6492,7 +6511,14 @@ html[data-theme="dark"] .chant-dock-pill-btn {
 }
 
 html[data-theme="dark"] .chant-dock-icon-btn {
-  background: rgba(255, 255, 255, 0.10);
+  border-color: rgba(180, 198, 255, 0.28);
+  background:
+    radial-gradient(120% 95% at 32% 14%, rgba(255, 255, 255, 0.18) 0%, rgba(120, 148, 235, 0.12) 55%, rgba(18, 24, 44, 0.34) 100%),
+    linear-gradient(160deg, rgba(42, 52, 86, 0.78) 0%, rgba(22, 28, 48, 0.72) 100%);
+  box-shadow:
+    0 6px 16px rgba(0, 0, 0, 0.38),
+    inset 0 1.1px 0.5px rgba(255, 255, 255, 0.22);
+  color: #F4EFE6;
 }
 
 /* Popover compact Mixeur SATB au-dessus du dock */
@@ -8019,4 +8045,24 @@ html[data-theme="dark"] .poly-composer-select option {
   width: 100%;
   margin-top: 10px;
   grid-column: 1 / -1;
+}
+
+/* V16 — Icône calendrier native parfaitement lisible en mode sombre (gérée nativement par color-scheme: dark) + respiration grille Accueil desktop */
+html[data-theme="dark"] input[type="date"]::-webkit-calendar-picker-indicator {
+  opacity: 0.92;
+  cursor: pointer;
+}
+
+@media (min-width: 900px) and (max-height: 980px) {
+  body.is-home-screen .home-marian-hero {
+    padding-top: 8px;
+    padding-bottom: 10px;
+  }
+  body.is-home-screen .home-marian-hero .marian-portrait-img {
+    max-height: 250px;
+  }
+  body.is-home-screen .home-grid-tile {
+    min-height: 96px;
+    padding: 13px 12px 12px;
+  }
 }

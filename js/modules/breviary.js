@@ -139,10 +139,10 @@ function renderLines(parent, rawText) {
   }
 }
 
-function appendLiturgicalBlock(sheet, title, pairObj, canonicalKey = '', tocEntries = null) {
+function appendLiturgicalBlock(sheet, title, pairObj, canonicalKey = '', tocEntries = null, opts = {}) {
   const rawFr = pairObj?.fr || '';
   const fr = rawFr && isBreviaryTutoiementEnabled()
-    ? convertOfficeTextToTutoiement(rawFr, canonicalKey)
+    ? convertOfficeTextToTutoiement(rawFr, canonicalKey, opts)
     : rawFr;
   const la = pairObj?.la || '';
   if (!fr && !la) return;
@@ -325,7 +325,7 @@ async function renderBreviary() {
         appendPsalmBlock(bodySheet, ps, item.ps, `Psaume ${item.ps}`, item.antFr, item.antLa, tocEntries);
       }
       for (const lec of proper?.lessons || []) {
-        appendLiturgicalBlock(bodySheet, `Leçon ${lec.num}`, { fr: lec.fr, la: lec.la }, '', tocEntries);
+        appendLiturgicalBlock(bodySheet, `Leçon ${lec.num}`, { fr: lec.fr, la: lec.la }, '', tocEntries, { isLesson: true });
       }
       if (dow === 0 || (calEntry?.r && calEntry.r <= 3)) {
         appendLiturgicalBlock(bodySheet, 'Hymne ambrosienne (Te Deum)', ord.prayers.teDeum, '', tocEntries);
