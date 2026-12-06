@@ -131,6 +131,16 @@ export function getLaPriereDepth() {
   return navStack.length;
 }
 
+export function getLaPriereBookmarkTarget() {
+  const c = currentEntry();
+  return {
+    screen: c.screen || 'home',
+    textId: c.textId || '',
+    guideId: c.guideId || '',
+    themeId: c.themeId || ''
+  };
+}
+
 export function syncLaPriereDepthFromHistory(targetDepth) {
   const depth = Math.max(1, Math.floor(Number(targetDepth) || 1));
   if (navStack.length <= depth) return;

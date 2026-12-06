@@ -44,6 +44,27 @@ let hostCallbacks = {
   showToast: () => {}
 };
 
+let catalogScrollY = 0;
+let pendingRestoreScrollY = null;
+
+export function getChantsHistoryState() {
+  return {
+    tab: state.tab,
+    gregSub: state.gregSub,
+    activePolyId: state.activePolyWork?.id || '',
+    activeGregId: state.activeGregChant ? String(state.activeGregChant.id || '') : ''
+  };
+}
+
+function applyScrollRestore(defaultTop = 0) {
+  const y = pendingRestoreScrollY !== null ? pendingRestoreScrollY : defaultTop;
+  pendingRestoreScrollY = null;
+  window.scrollTo({ top: Math.max(0, y), behavior: 'instant' });
+  if (y > 0) {
+    requestAnimationFrame(() => window.scrollTo({ top: Math.max(0, y), behavior: 'instant' }));
+  }
+}
+
 export function stopChantsAudio() {
   audioEngine.releaseResources();
 }
@@ -977,7 +998,14 @@ async function renderGregorianTab(wrap) {
       if (chant.mode) head.appendChild(el('span', 'missal-badge-pill', `Mode ${chant.mode}`));
       card.appendChild(head);
       card.appendChild(el('span', 'module-card-sub', chant.title));
-      card.addEventListener('click', () => { state.activeGregChant = { ...chant, frLabel: label }; renderChants(); });
+      card.addEventListener('click', () => {
+        catalogScrollY = Math.round(window.scrollY || 0);
+        hostCallbacks.onBeforeNav?.();
+        state.activeGregChant = { ...chant, frLabel: label };
+        hostCallbacks.onPushHistory?.();
+        pendingRestoreScrollY = 0;
+        renderChants();
+      });
       grid.appendChild(card);
     }
     wrap.appendChild(grid);
@@ -1003,7 +1031,14 @@ async function renderGregorianTab(wrap) {
         if (it.mode) head.appendChild(el('span', 'missal-badge-pill', `Mode ${it.mode}`));
         card.appendChild(head);
         card.appendChild(el('span', 'module-card-sub', full.source || 'Kyriale Romanum'));
-        card.addEventListener('click', () => { state.activeGregChant = full; renderChants(); });
+        card.addEventListener('click', () => {
+          catalogScrollY = Math.round(window.scrollY || 0);
+          hostCallbacks.onBeforeNav?.();
+          state.activeGregChant = full;
+          hostCallbacks.onPushHistory?.();
+          pendingRestoreScrollY = 0;
+          renderChants();
+        });
         grid.appendChild(card);
       }
       wrap.appendChild(grid);
@@ -1031,7 +1066,14 @@ async function renderGregorianTab(wrap) {
     if (c.mode) head.appendChild(el('span', 'missal-badge-pill', `Mode ${c.mode}`));
     card.appendChild(head);
     card.appendChild(el('span', 'module-card-sub', `${c.category || 'Grégorien'} · ${c.source || 'Solesmes'}`));
-    card.addEventListener('click', () => { state.activeGregChant = c; renderChants(); });
+    card.addEventListener('click', () => {
+      catalogScrollY = Math.round(window.scrollY || 0);
+      hostCallbacks.onBeforeNav?.();
+      state.activeGregChant = c;
+      hostCallbacks.onPushHistory?.();
+      pendingRestoreScrollY = 0;
+      renderChants();
+    });
     grid.appendChild(card);
   }
   wrap.appendChild(grid);
@@ -1215,11 +1257,15 @@ async function renderPolyphonyTab(wrap) {
 
   const openWorkCard = async (w) => {
     try {
+      catalogScrollY = Math.round(window.scrollY || 0);
+      hostCallbacks.onBeforeNav?.();
       const full = await loadPolyWork(w.id);
       state.activePolyWork = full;
       state.polyMode = 'tutti';
       state.polyFocusVoice = '';
       state.polyMixerOpen = false;
+      hostCallbacks.onPushHistory?.();
+      pendingRestoreScrollY = 0;
       renderChants();
     } catch (err) {
       hostCallbacks.showToast?.(err?.message || 'Partition indisponible hors connexion.');
@@ -1371,7 +1417,11 @@ async function renderChants() {
     b.type = 'button';
     b.dataset.chantsTab = t.id;
     b.setAttribute('aria-pressed', String(act));
-    b.addEventListener('click', () => { state.tab = t.id; renderChants(); });
+    b.addEventListener('click', () => {
+      state.tab = t.id;
+      hostCallbacks.onReplaceHistory?.();
+      renderChants();
+    });
     mainTabs.appendChild(b);
   });
   frag.appendChild(mainTabs);
@@ -1422,6 +1472,7 @@ async function renderChants() {
 
   container.replaceChildren(frag);
   await refreshBodyOnly();
+  applyScrollRestore(0);
 }
 
 function bindOnce() {
@@ -1432,6 +1483,8 @@ function bindOnce() {
     if (state.activeGregChant || state.activePolyWork) {
       state.activeGregChant = null;
       state.activePolyWork = null;
+      pendingRestoreScrollY = catalogScrollY || 0;
+      hostCallbacks.onReplaceHistory?.();
       renderChants();
     } else {
       hostCallbacks.onExit?.();
@@ -1442,11 +1495,47 @@ function bindOnce() {
 export async function openChants(opts = {}) {
   hostCallbacks = {
     onExit: opts.onExit || hostCallbacks.onExit,
+    onBeforeNav: opts.onBeforeNav || hostCallbacks.onBeforeNav,
+    onPushHistory: opts.onPushHistory || hostCallbacks.onPushHistory,
+    onReplaceHistory: opts.onReplaceHistory || hostCallbacks.onReplaceHistory,
     showToast: opts.showToast || hostCallbacks.showToast
   };
   bindOnce();
+  pendingRestoreScrollY = Number.isFinite(opts.restoreScrollY) ? opts.restoreScrollY : null;
 
   if (!state.dateIso) state.dateIso = todayIso();
+  if (opts.historySubState) {
+    const sub = opts.historySubState;
+    if (sub.tab === 'polyphony' || sub.tab === 'gregorian') state.tab = sub.tab;
+    if (sub.gregSub) state.gregSub = sub.gregSub;
+    if (sub.activePolyId) {
+      state.activeGregChant = null;
+      try {
+        await ensurePolyIndex();
+        state.activePolyWork = await loadPolyWork(sub.activePolyId);
+      } catch {
+        state.activePolyWork = null;
+      }
+    } else if (sub.activeGregId) {
+      state.activePolyWork = null;
+      try {
+        const [classics, kyr] = await Promise.all([ensureGregClassics(), ensureGregKyriale()]);
+        const cid = String(sub.activeGregId);
+        state.activeGregChant = (classics.items || []).find((c) => String(c.id) === cid)
+          || kyr.chants?.[cid]
+          || Object.values(kyr.chants || {}).find((c) => String(c.id) === cid)
+          || null;
+      } catch {
+        state.activeGregChant = null;
+      }
+    } else {
+      audioEngine.stop();
+      state.activeGregChant = null;
+      state.activePolyWork = null;
+    }
+    await renderChants();
+    return;
+  }
   if (opts.initialDateIso) {
     state.dateIso = opts.initialDateIso;
     state.tab = 'gregorian';

@@ -283,9 +283,13 @@ function renderQuestionsList(wrap, idx) {
     card.appendChild(head);
     card.appendChild(el('span', 'module-card-sub', item.title));
     card.addEventListener('click', () => {
+      catalogScrollY = Math.round(window.scrollY || 0);
+      hostCallbacks.onBeforeNav?.();
       state.partFilter = item.part;
       state.questionId = item.id;
       state.screen = 'reader';
+      hostCallbacks.onPushHistory?.();
+      pendingRestoreScrollY = 0;
       renderSumma();
     });
     grid.appendChild(card);
@@ -442,7 +446,23 @@ async function renderQuestionReader(container, idx, seq) {
 
   frag.appendChild(sheet);
   container.replaceChildren(frag);
-  window.scrollTo({ top: 0, behavior: 'instant' });
+  applyScrollRestore(0);
+}
+
+let catalogScrollY = 0;
+let pendingRestoreScrollY = null;
+
+export function getSummaHistoryState() {
+  return { screen: state.screen, partFilter: state.partFilter, questionId: state.questionId || '' };
+}
+
+function applyScrollRestore(defaultTop = 0) {
+  const y = pendingRestoreScrollY !== null ? pendingRestoreScrollY : defaultTop;
+  pendingRestoreScrollY = null;
+  window.scrollTo({ top: Math.max(0, y), behavior: 'instant' });
+  if (y > 0) {
+    requestAnimationFrame(() => window.scrollTo({ top: Math.max(0, y), behavior: 'instant' }));
+  }
 }
 
 async function renderSumma() {
@@ -457,7 +477,7 @@ async function renderSumma() {
     } else {
       state.screen = 'catalog';
       renderCatalog(container, idx);
-      window.scrollTo({ top: 0, behavior: 'instant' });
+      applyScrollRestore(0);
     }
   } catch (err) {
     if (seq !== renderSeq) return;
@@ -478,6 +498,8 @@ function bindOnce() {
     }
     if (state.screen === 'reader') {
       state.screen = 'catalog';
+      pendingRestoreScrollY = catalogScrollY || 0;
+      hostCallbacks.onReplaceHistory?.();
       renderSumma();
     } else {
       hostCallbacks.onExit?.();
@@ -488,12 +510,21 @@ function bindOnce() {
 export async function openSumma(opts = {}) {
   hostCallbacks = {
     onExit: opts.onExit || hostCallbacks.onExit,
+    onBeforeNav: opts.onBeforeNav || hostCallbacks.onBeforeNav,
+    onPushHistory: opts.onPushHistory || hostCallbacks.onPushHistory,
+    onReplaceHistory: opts.onReplaceHistory || hostCallbacks.onReplaceHistory,
     showToast: opts.showToast || hostCallbacks.showToast,
     directReturn: Boolean(opts.returnLabel)
   };
   bindOnce();
+  pendingRestoreScrollY = Number.isFinite(opts.restoreScrollY) ? opts.restoreScrollY : null;
 
-  if (opts.initialQuestionId || opts.initialRef) {
+  if (opts.historySubState) {
+    state.screen = opts.historySubState.screen || 'catalog';
+    state.partFilter = opts.historySubState.partFilter || state.partFilter;
+    state.questionId = opts.historySubState.questionId || '';
+    state.targetArticleIdx = -1;
+  } else if (opts.initialQuestionId || opts.initialRef) {
     state.targetArticleIdx = Number.isInteger(opts.initialArticleIndex) ? opts.initialArticleIndex : -1;
     try {
       const idx = await loadIndex();

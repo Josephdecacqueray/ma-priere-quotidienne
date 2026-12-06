@@ -235,9 +235,13 @@ function renderChaptersList(wrap, idx) {
     card.appendChild(head);
     card.appendChild(el('span', 'module-card-sub', it.title));
     card.addEventListener('click', () => {
+      catalogScrollY = Math.round(window.scrollY || 0);
+      hostCallbacks.onBeforeNav?.();
       state.bookNum = it.book;
       state.chapterNum = it.n;
       state.screen = 'reader';
+      hostCallbacks.onPushHistory?.();
+      pendingRestoreScrollY = 0;
       renderImitation();
     });
     grid.appendChild(card);
@@ -350,7 +354,23 @@ async function renderChapterReader(container, idx, seq) {
 
   frag.appendChild(sheet);
   container.replaceChildren(frag);
-  window.scrollTo({ top: 0, behavior: 'instant' });
+  applyScrollRestore(0);
+}
+
+let catalogScrollY = 0;
+let pendingRestoreScrollY = null;
+
+export function getImitationHistoryState() {
+  return { screen: state.screen, bookNum: state.bookNum, chapterNum: state.chapterNum };
+}
+
+function applyScrollRestore(defaultTop = 0) {
+  const y = pendingRestoreScrollY !== null ? pendingRestoreScrollY : defaultTop;
+  pendingRestoreScrollY = null;
+  window.scrollTo({ top: Math.max(0, y), behavior: 'instant' });
+  if (y > 0) {
+    requestAnimationFrame(() => window.scrollTo({ top: Math.max(0, y), behavior: 'instant' }));
+  }
 }
 
 async function renderImitation() {
@@ -369,7 +389,7 @@ async function renderImitation() {
       await renderChapterReader(container, idx, seq);
     } else {
       renderCatalog(container, idx);
-      window.scrollTo({ top: 0, behavior: 'instant' });
+      applyScrollRestore(0);
     }
   } catch (err) {
     if (seq !== renderSeq) return;
@@ -390,6 +410,8 @@ function bindOnce() {
     }
     if (state.screen === 'reader') {
       state.screen = 'catalog';
+      pendingRestoreScrollY = catalogScrollY || 0;
+      hostCallbacks.onReplaceHistory?.();
       renderImitation();
     } else {
       hostCallbacks.onExit?.();
@@ -401,12 +423,20 @@ export async function openImitation(opts = {}) {
   hostCallbacks = {
     onExit: opts.onExit || hostCallbacks.onExit,
     onSaveToCarnet: opts.onSaveToCarnet || hostCallbacks.onSaveToCarnet,
+    onBeforeNav: opts.onBeforeNav || hostCallbacks.onBeforeNav,
+    onPushHistory: opts.onPushHistory || hostCallbacks.onPushHistory,
+    onReplaceHistory: opts.onReplaceHistory || hostCallbacks.onReplaceHistory,
     showToast: opts.showToast || hostCallbacks.showToast,
     directReturn: Boolean(opts.returnLabel)
   };
   bindOnce();
+  pendingRestoreScrollY = Number.isFinite(opts.restoreScrollY) ? opts.restoreScrollY : null;
 
-  if (opts.initialBook) {
+  if (opts.historySubState) {
+    state.screen = opts.historySubState.screen || 'catalog';
+    state.bookNum = Math.max(1, Math.min(4, Number(opts.historySubState.bookNum) || state.bookNum || 1));
+    state.chapterNum = Math.max(1, Number(opts.historySubState.chapterNum) || state.chapterNum || 1);
+  } else if (opts.initialBook) {
     state.bookNum = Math.max(1, Math.min(4, Number(opts.initialBook) || 1));
     state.chapterNum = Math.max(1, Number(opts.initialChapter) || 1);
     state.screen = 'reader';

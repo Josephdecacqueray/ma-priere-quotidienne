@@ -430,7 +430,10 @@ async function renderBreviary() {
     );
     frag.appendChild(bodySheet);
     container.replaceChildren(frag);
-    window.scrollTo({ top: 0, behavior: 'instant' });
+    const y = pendingRestoreScrollY !== null ? pendingRestoreScrollY : 0;
+    pendingRestoreScrollY = null;
+    window.scrollTo({ top: Math.max(0, y), behavior: 'instant' });
+    if (y > 0) requestAnimationFrame(() => window.scrollTo({ top: Math.max(0, y), behavior: 'instant' }));
   } catch (err) {
     const box = el('div', 'ios-card lp-loading-card');
     box.appendChild(el('h1', 'prayer-cover-title', 'Bréviaire romain 1962'));
@@ -460,12 +463,24 @@ function bindOnce() {
   });
 }
 
+let pendingRestoreScrollY = null;
+
+export function getBreviaryHistoryState() {
+  return { dateIso: state.dateIso, hour: state.hour };
+}
+
 export async function openBreviary(opts = {}) {
   hostCallbacks = { ...hostCallbacks, ...opts };
   bindOnce();
-  state.dateIso = opts.initialDateIso || toIso(new Date());
-  const validKeys = HOURS_1962.map((h) => h.key);
-  state.hour = validKeys.includes(opts.initialHour) ? opts.initialHour : getCurrentCanonicalHourInfo().key;
+  pendingRestoreScrollY = Number.isFinite(opts.restoreScrollY) ? opts.restoreScrollY : null;
+  if (opts.historySubState) {
+    state.dateIso = opts.historySubState.dateIso || state.dateIso || toIso(new Date());
+    state.hour = opts.historySubState.hour || state.hour || getCurrentCanonicalHourInfo().key;
+  } else {
+    state.dateIso = opts.initialDateIso || toIso(new Date());
+    const validKeys = HOURS_1962.map((h) => h.key);
+    state.hour = validKeys.includes(opts.initialHour) ? opts.initialHour : getCurrentCanonicalHourInfo().key;
+  }
   if (getLiturgicalRite() === 'ordinary' && state.hour === 'prime') state.hour = 'laudes';
   await renderBreviary();
 }

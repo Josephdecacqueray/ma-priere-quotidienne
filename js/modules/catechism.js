@@ -254,9 +254,13 @@ function renderSectionsList(wrap, idx) {
     card.appendChild(head);
     card.appendChild(el('span', 'module-card-sub', sec.title));
     card.addEventListener('click', () => {
+      catalogScrollY = Math.round(window.scrollY || 0);
+      hostCallbacks.onBeforeNav?.();
       state.sectionId = sec.id;
       state.highlightPara = paraNum > 0 ? paraNum : 0;
       state.screen = 'reader';
+      hostCallbacks.onPushHistory?.();
+      pendingRestoreScrollY = 0;
       renderCatechism();
     });
     grid.appendChild(card);
@@ -414,6 +418,7 @@ async function renderSectionReader(container, idx, seq) {
   frag.appendChild(sheet);
   container.replaceChildren(frag);
   if (highlightNode) {
+    pendingRestoreScrollY = null;
     requestAnimationFrame(() => {
       if (!highlightNode.isConnected) return;
       const navH = document.querySelector('#view-catechism .ios-nav-bar')?.getBoundingClientRect().height || 68;
@@ -422,7 +427,23 @@ async function renderSectionReader(container, idx, seq) {
       window.scrollTo({ top: targetY, behavior: 'instant' });
     });
   } else {
-    window.scrollTo({ top: 0, behavior: 'instant' });
+    applyScrollRestore(0);
+  }
+}
+
+let catalogScrollY = 0;
+let pendingRestoreScrollY = null;
+
+export function getCatechismHistoryState() {
+  return { screen: state.screen, sectionId: state.sectionId || '' };
+}
+
+function applyScrollRestore(defaultTop = 0) {
+  const y = pendingRestoreScrollY !== null ? pendingRestoreScrollY : defaultTop;
+  pendingRestoreScrollY = null;
+  window.scrollTo({ top: Math.max(0, y), behavior: 'instant' });
+  if (y > 0) {
+    requestAnimationFrame(() => window.scrollTo({ top: Math.max(0, y), behavior: 'instant' }));
   }
 }
 
@@ -438,7 +459,7 @@ async function renderCatechism() {
     } else {
       state.screen = 'catalog';
       renderCatalog(container, idx);
-      window.scrollTo({ top: 0, behavior: 'instant' });
+      applyScrollRestore(0);
     }
   } catch (err) {
     if (seq !== renderSeq) return;
@@ -459,6 +480,8 @@ function bindOnce() {
     }
     if (state.screen === 'reader') {
       state.screen = 'catalog';
+      pendingRestoreScrollY = catalogScrollY || 0;
+      hostCallbacks.onReplaceHistory?.();
       renderCatechism();
     } else {
       hostCallbacks.onExit?.();
@@ -469,13 +492,21 @@ function bindOnce() {
 export async function openCatechism(opts = {}) {
   hostCallbacks = {
     onExit: opts.onExit || hostCallbacks.onExit,
+    onBeforeNav: opts.onBeforeNav || hostCallbacks.onBeforeNav,
+    onPushHistory: opts.onPushHistory || hostCallbacks.onPushHistory,
+    onReplaceHistory: opts.onReplaceHistory || hostCallbacks.onReplaceHistory,
     showToast: opts.showToast || hostCallbacks.showToast,
     directReturn: Boolean(opts.returnLabel)
   };
   bindOnce();
+  pendingRestoreScrollY = Number.isFinite(opts.restoreScrollY) ? opts.restoreScrollY : null;
 
   const targetPara = parseParaNumber(opts.initialPara);
-  if (targetPara > 0) {
+  if (opts.historySubState) {
+    state.screen = opts.historySubState.screen || 'catalog';
+    state.sectionId = opts.historySubState.sectionId || '';
+    state.highlightPara = 0;
+  } else if (targetPara > 0) {
     try {
       const idx = await loadIndex();
       const sec = findSectionForPara(targetPara, idx.sections);

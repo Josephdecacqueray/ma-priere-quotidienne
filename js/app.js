@@ -32,6 +32,14 @@ import {
 } from './liturgy.js';
 import { uiConfirm, uiPrompt, showUndoToast, bindGlobalEscapeHandler } from './dialogs.js';
 import {
+  getBookmarks,
+  renderBookmarksSheet,
+  startPassagePickMode,
+  cancelPassagePickMode,
+  decorateActiveViewBookmarks,
+  scrollToBookmarkInView
+} from './bookmarks.js';
+import {
   MODULE_REGISTRY,
   MODULE_PROFILES,
   APP_SECTIONS_REGISTRY,
@@ -183,11 +191,26 @@ let wakeLockSentinel = null;
 let wakeLockDesired = false;
 let currentViewName = 'list';
 let popStateDepth = 0;
+let ignoreNextModalPop = false;
 let activeOverlayCloser = null;
 let currentPdfPageNum = 1;
 let currentPdfTotalPages = 1;
 
 const $ = (id) => document.getElementById(id);
+
+const routeScrollMemory = new Map();
+let scrollStampTimer = null;
+
+function getCurrentModuleHistoryState() {
+  if (currentViewName === 'bible') return bibleModuleRef?.getBibleHistoryState?.() || null;
+  if (currentViewName === 'imitation') return imitationModuleRef?.getImitationHistoryState?.() || null;
+  if (currentViewName === 'summa') return summaModuleRef?.getSummaHistoryState?.() || null;
+  if (currentViewName === 'catechism') return catechismModuleRef?.getCatechismHistoryState?.() || null;
+  if (currentViewName === 'chants') return chantsModuleRef?.getChantsHistoryState?.() || null;
+  if (currentViewName === 'breviary') return breviaryModuleRef?.getBreviaryHistoryState?.() || null;
+  if (currentViewName === 'missal') return missalModuleRef?.getMissalHistoryState?.() || null;
+  return null;
+}
 
 function getHistorySnapshot() {
   return {
@@ -196,8 +219,53 @@ function getHistorySnapshot() {
     tab: state.activeTab || 'home',
     prayerId: state.currentPrayerId || '',
     novenaId: state.currentNovenaId || '',
-    lpDepth: laPriereModuleRef?.getLaPriereDepth?.() || 1
+    lpDepth: laPriereModuleRef?.getLaPriereDepth?.() || 1,
+    subState: getCurrentModuleHistoryState(),
+    scrollY: Math.round(window.scrollY || 0)
   };
+}
+
+function routeKeyOf(snap) {
+  if (!snap) return 'list:home';
+  const subStr = snap.subState ? JSON.stringify(snap.subState) : '';
+  return `${snap.view || 'list'}|${snap.tab || 'home'}|${snap.prayerId || ''}|${snap.novenaId || ''}|${snap.lpDepth || 1}|${subStr}`;
+}
+
+function getSavedScrollForRoute(view, tab = state.activeTab || 'home', extra = {}) {
+  const key = routeKeyOf({ view, tab, prayerId: extra.prayerId || '', novenaId: extra.novenaId || '', lpDepth: extra.lpDepth || 1, subState: extra.subState || null });
+  return routeScrollMemory.get(key) || 0;
+}
+
+function stampCurrentScrollInHistory() {
+  if (popStateDepth > 0) return;
+  const backdropOpen = !$('modal-backdrop')?.classList.contains('hidden');
+  if (backdropOpen || document.querySelector('.tour-overlay')) return;
+  const y = Math.max(0, Math.round(window.scrollY || 0));
+  try {
+    const cur = window.history.state && window.history.state._mpq ? window.history.state : getHistorySnapshot();
+    const updated = { ...cur, scrollY: y };
+    routeScrollMemory.set(routeKeyOf(updated), y);
+    if (!cur._mpqModal) {
+      window.history.replaceState(updated, '');
+    }
+  } catch {
+    // Ignoré
+  }
+}
+
+function restoreScrollPosition(y) {
+  const targetY = Math.max(0, Math.round(Number(y) || 0));
+  window.scrollTo({ top: targetY, behavior: 'instant' });
+  if (targetY > 0) {
+    requestAnimationFrame(() => {
+      window.scrollTo({ top: targetY, behavior: 'instant' });
+      setTimeout(() => {
+        if (Math.abs(window.scrollY - targetY) > 6 && document.documentElement.scrollHeight >= targetY) {
+          window.scrollTo({ top: targetY, behavior: 'instant' });
+        }
+      }, 70);
+    });
+  }
 }
 
 function sameHistoryRoute(a, b) {
@@ -208,6 +276,7 @@ function sameHistoryRoute(a, b) {
     a.prayerId === b.prayerId &&
     a.novenaId === b.novenaId &&
     a.lpDepth === b.lpDepth &&
+    JSON.stringify(a.subState || null) === JSON.stringify(b.subState || null) &&
     !a._mpqModal &&
     !b._mpqModal
   );
@@ -218,7 +287,7 @@ function pushAppHistory(snapshot = getHistorySnapshot()) {
   try {
     const cur = window.history.state;
     if (sameHistoryRoute(cur, snapshot)) return;
-    window.history.pushState(snapshot, '');
+    window.history.pushState({ ...snapshot, scrollY: 0 }, '');
   } catch {
     // Ignoré
   }
@@ -232,6 +301,15 @@ function replaceAppHistory(snapshot = getHistorySnapshot()) {
     // Ignoré
   }
 }
+
+window.addEventListener('scroll', () => {
+  if (popStateDepth > 0) return;
+  if (scrollStampTimer) return;
+  scrollStampTimer = setTimeout(() => {
+    scrollStampTimer = null;
+    stampCurrentScrollInHistory();
+  }, 120);
+}, { passive: true });
 
 function pushModalHistory(modalName) {
   if (popStateDepth > 0) return;
@@ -1075,6 +1153,11 @@ let summaModulePromise = null;
 let catechismModulePromise = null;
 let imitationModulePromise = null;
 let chantsModulePromise = null;
+let bibleModuleRef = null;
+let breviaryModuleRef = null;
+let summaModuleRef = null;
+let catechismModuleRef = null;
+let imitationModuleRef = null;
 
 function buildSectionSvgIcon(sectionId, size = 20) {
   const ns = 'http://www.w3.org/2000/svg';
@@ -1125,9 +1208,11 @@ function buildSectionSvgIcon(sectionId, size = 20) {
       ['path', { d: 'M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z' }]
     ],
     chants: [
-      ['path', { d: 'M9 18V5l12-2v13' }],
-      ['circle', { cx: '6', cy: '18', r: '3' }],
-      ['circle', { cx: '18', cy: '16', r: '3' }]
+      ['line', { x1: '4', y1: '10', x2: '4', y2: '14', 'stroke-width': '2.15' }],
+      ['line', { x1: '8', y1: '6.5', x2: '8', y2: '17.5', 'stroke-width': '2.15' }],
+      ['line', { x1: '12', y1: '3.5', x2: '12', y2: '20.5', 'stroke-width': '2.15' }],
+      ['line', { x1: '16', y1: '6.5', x2: '16', y2: '17.5', 'stroke-width': '2.15' }],
+      ['line', { x1: '20', y1: '10', x2: '20', y2: '14', 'stroke-width': '2.15' }]
     ]
   };
   for (const [tag, attrs] of shapesById[sectionId] || shapesById.home) {
@@ -1148,7 +1233,7 @@ function getSectionDynamicBadge(sectionId) {
     const activeLib = getActiveLibraryModules();
     return activeLib.length > 1 ? String(activeLib.length) : (activeLib[0]?.badge || '');
   }
-  if (sectionId === 'chants') return '♪';
+  if (sectionId === 'chants') return 'Chœur';
   return '';
 }
 
@@ -1496,6 +1581,143 @@ async function renderModulesSettingsPanel() {
   }
 }
 
+const BOOKMARKABLE_VIEWS = new Set([
+  'bible', 'imitation', 'summa', 'catechism', 'la-priere', 'missal', 'breviary', 'prayer'
+]);
+
+function getCurrentReadingBookmarkContext() {
+  const view = currentViewName;
+  if (!BOOKMARKABLE_VIEWS.has(view)) {
+    return { canPlaceHere: false, viewName: view, title: '', target: {} };
+  }
+  const sub = getCurrentModuleHistoryState() || {};
+  const viewEl = $(`view-${view}`);
+  const coverTitle = viewEl?.querySelector('.prayer-cover-title')?.textContent?.trim() || '';
+
+  if (view === 'bible') {
+    if (sub.screen !== 'reader' || !sub.bookId) return { canPlaceHere: false, viewName: view, title: '', target: {} };
+    return { canPlaceHere: true, viewName: view, title: coverTitle || `Bible · Ch. ${sub.chapter || 1}`, target: { bookId: sub.bookId, chapter: sub.chapter || 1 } };
+  }
+  if (view === 'imitation') {
+    if (sub.screen !== 'reader') return { canPlaceHere: false, viewName: view, title: '', target: {} };
+    return { canPlaceHere: true, viewName: view, title: coverTitle || `Imitation ${sub.bookNum || 1}, ${sub.chapterNum || 1}`, target: { bookNum: sub.bookNum || 1, chapterNum: sub.chapterNum || 1 } };
+  }
+  if (view === 'summa') {
+    if (sub.screen !== 'reader' || !sub.questionId) return { canPlaceHere: false, viewName: view, title: '', target: {} };
+    return { canPlaceHere: true, viewName: view, title: coverTitle || `Somme · ${sub.questionId}`, target: { questionId: sub.questionId } };
+  }
+  if (view === 'catechism') {
+    if (sub.screen !== 'reader' || !sub.sectionId) return { canPlaceHere: false, viewName: view, title: '', target: {} };
+    return { canPlaceHere: true, viewName: view, title: coverTitle || 'Catéchisme (CEC)', target: { sectionId: sub.sectionId } };
+  }
+  if (view === 'missal') {
+    return { canPlaceHere: true, viewName: view, title: coverTitle || 'Lectures du jour', target: { dateIso: sub.dateIso || todayIso() } };
+  }
+  if (view === 'breviary') {
+    return { canPlaceHere: true, viewName: view, title: coverTitle || 'Bréviaire', target: { dateIso: sub.dateIso || todayIso(), hour: sub.hour || '' } };
+  }
+  if (view === 'prayer') {
+    if (!state.currentPrayerId || state.editingPrayer) return { canPlaceHere: false, viewName: view, title: '', target: {} };
+    return { canPlaceHere: true, viewName: view, title: $('prayer-cover-title')?.textContent?.trim() || 'Prière', target: { prayerId: state.currentPrayerId } };
+  }
+  if (view === 'la-priere') {
+    const lp = laPriereModuleRef?.getLaPriereBookmarkTarget?.() || {};
+    const hasContent = Boolean(viewEl?.querySelector('.lp-step-card, .prayer-body p, .missal-para')) && (lp.screen === 'text' || lp.screen === 'guide');
+    return { canPlaceHere: hasContent, viewName: view, title: coverTitle || 'La prière', target: lp };
+  }
+  return { canPlaceHere: false, viewName: view, title: '', target: {} };
+}
+
+let bmDecorateTimer = null;
+function scheduleDecorateCurrentBookmarks() {
+  if (bmDecorateTimer) clearTimeout(bmDecorateTimer);
+  bmDecorateTimer = setTimeout(() => {
+    bmDecorateTimer = null;
+    if (!BOOKMARKABLE_VIEWS.has(currentViewName)) return;
+    const ctx = getCurrentReadingBookmarkContext();
+    if (ctx.canPlaceHere) {
+      decorateActiveViewBookmarks(currentViewName, ctx);
+    }
+  }, 80);
+}
+
+function initBookmarkRibbonObservers() {
+  if (typeof MutationObserver !== 'function') return;
+  const contentIds = [
+    'bible-content', 'imitation-content', 'summa-content', 'catechism-content',
+    'missal-content', 'breviary-content', 'lp-content', 'prayer-rendered-body'
+  ];
+  const obs = new MutationObserver(() => scheduleDecorateCurrentBookmarks());
+  for (const id of contentIds) {
+    const node = $(id);
+    if (node) obs.observe(node, { childList: true });
+  }
+  window.addEventListener('mpq:bookmarks-changed', () => {
+    scheduleDecorateCurrentBookmarks();
+    if (currentViewName === 'library') renderLibraryHubView();
+  });
+}
+
+async function jumpToBookmark(bm) {
+  if (!bm || !bm.view) return;
+  closeAllSheets();
+  const t = bm.target || {};
+  if (bm.view === 'bible' && t.bookId) {
+    await openBibleView({ initialBookId: t.bookId, initialChapter: t.chapter || 1, initialVerse: t.verse || 0 });
+  } else if (bm.view === 'imitation' && t.bookNum) {
+    await openImitationView({ initialBook: t.bookNum, initialChapter: t.chapterNum || 1 });
+  } else if (bm.view === 'summa' && t.questionId) {
+    await openSummaView({ initialQuestionId: t.questionId, initialArticleIndex: Number.isInteger(t.articleIdx) ? t.articleIdx : -1 });
+  } else if (bm.view === 'catechism' && (t.paraNum || t.sectionId)) {
+    if (t.paraNum) await openCatechismView({ initialPara: t.paraNum });
+    else await openCatechismView({ historySubState: { screen: 'reader', sectionId: t.sectionId } });
+  } else if (bm.view === 'missal') {
+    await openMissalPage(t.dateIso || '');
+  } else if (bm.view === 'breviary') {
+    await openBreviaryView({ initialDateIso: t.dateIso || '', initialHour: t.hour || '' });
+  } else if (bm.view === 'prayer' && t.prayerId) {
+    await openPrayer(t.prayerId, 'list', false);
+  } else if (bm.view === 'la-priere') {
+    if (t.guideId) await openLaPriereView({ initialGuideId: t.guideId });
+    else if (t.textId) await openLaPriereView({ initialTextId: t.textId });
+    else await openLaPriereView();
+  }
+  setTimeout(() => {
+    const ctx = getCurrentReadingBookmarkContext();
+    decorateActiveViewBookmarks(bm.view, ctx);
+    scrollToBookmarkInView(bm.view, bm);
+  }, 120);
+}
+
+function openBookmarksSheet() {
+  cancelPassagePickMode();
+  const body = $('bookmarks-sheet-body');
+  if (!body) return;
+  const ctx = getCurrentReadingBookmarkContext();
+  renderBookmarksSheet({
+    container: body,
+    activeView: currentViewName,
+    context: ctx,
+    canPlaceHere: ctx.canPlaceHere,
+    onOpenBookmark: (bm) => jumpToBookmark(bm),
+    onStartPickMode: (viewName, context) => {
+      closeAllSheets();
+      startPassagePickMode({
+        viewName,
+        context,
+        onPicked: (saved) => {
+          showToast(`Marque-page posé${saved.positionLabel ? ` (${saved.positionLabel})` : ''} ✓`);
+        }
+      });
+    },
+    onChanged: () => {
+      if (currentViewName === 'library') renderLibraryHubView();
+    },
+    showToast
+  });
+  openSheet('sheet-bookmarks');
+}
+
 function renderLibraryHubView() {
   const container = $('library-hub-content');
   if (!container) return;
@@ -1544,6 +1766,57 @@ function renderLibraryHubView() {
         else openLaPriereView({ initialTextId: last.id });
       });
       frag.appendChild(resumeCard);
+    }
+  } catch {
+    // Ignoré
+  }
+
+  // Bloc « Mes marque-pages » juste sous « Reprendre ma lecture » dans Bibliothèque catholique
+  try {
+    const bms = getBookmarks();
+    if (bms.length > 0) {
+      const bmCard = document.createElement('section');
+      bmCard.id = 'library-bookmarks-card';
+      bmCard.className = 'library-bookmarks-card';
+      bmCard.setAttribute('aria-label', 'Mes marque-pages');
+
+      const bmHead = document.createElement('div');
+      bmHead.className = 'library-bookmarks-head';
+      const bmTitle = document.createElement('span');
+      bmTitle.className = 'library-bookmarks-title';
+      bmTitle.textContent = `Mes marque-pages (${bms.length})`;
+      const allBtn = document.createElement('button');
+      allBtn.type = 'button';
+      allBtn.className = 'pill-btn';
+      allBtn.textContent = 'Tout voir';
+      allBtn.addEventListener('click', () => openBookmarksSheet());
+      bmHead.append(bmTitle, allBtn);
+      bmCard.appendChild(bmHead);
+
+      const bmList = document.createElement('div');
+      bmList.className = 'library-bookmarks-list';
+      for (const bm of bms.slice(0, 3)) {
+        const qBtn = document.createElement('button');
+        qBtn.type = 'button';
+        qBtn.className = 'library-bookmark-quick-btn';
+        qBtn.dataset.libraryBookmarkId = bm.id;
+        const meta = document.createElement('div');
+        meta.className = 'library-bookmark-quick-meta';
+        const st = document.createElement('strong');
+        st.textContent = `${bm.title}${bm.positionLabel ? ` · ${bm.positionLabel}` : ''}`;
+        const sp = document.createElement('span');
+        sp.textContent = bm.note || bm.excerpt || bm.moduleLabel || 'Lecture';
+        meta.append(st, sp);
+        const chev = document.createElement('span');
+        chev.className = 'chevron';
+        chev.setAttribute('aria-hidden', 'true');
+        chev.textContent = '›';
+        qBtn.append(meta, chev);
+        qBtn.addEventListener('click', () => jumpToBookmark(bm));
+        bmList.appendChild(qBtn);
+      }
+      bmCard.appendChild(bmList);
+      frag.appendChild(bmCard);
     }
   } catch {
     // Ignoré
@@ -1603,7 +1876,7 @@ function renderLibraryHubView() {
   container.replaceChildren(frag);
 }
 
-function openLibraryHubView({ skipHistory = false } = {}) {
+function openLibraryHubView({ skipHistory = false, restoreScrollY = null } = {}) {
   const activeLib = getActiveLibraryModules();
   if (activeLib.length === 1 && !skipHistory) {
     const only = activeLib[0].id;
@@ -1613,8 +1886,9 @@ function openLibraryHubView({ skipHistory = false } = {}) {
     if (only === 'summa') { openSummaView(); return; }
     if (only === 'catechism') { openCatechismView(); return; }
   }
-  showView('library', { skipHistory });
+  showView('library', { skipHistory, restoreScrollY });
   renderLibraryHubView();
+  if (restoreScrollY !== null) restoreScrollPosition(restoreScrollY);
 }
 
 async function openModulesSettings() {
@@ -1634,17 +1908,28 @@ async function openBibleView(opts = {}) {
   const fromHub = getActiveLibraryModules().length > 1;
   const backLabel = $('bible-back-label');
   if (backLabel) backLabel.textContent = opts.returnLabel || (fromHub ? 'Bibliothèque' : 'Accueil');
-  showView('bible', { skipHistory: Boolean(opts.skipHistory) });
+  const restoreY = Number.isFinite(opts.restoreScrollY) ? opts.restoreScrollY : null;
+  showView('bible', { skipHistory: Boolean(opts.skipHistory), restoreScrollY: restoreY });
   try {
     if (!bibleModulePromise) bibleModulePromise = import('./modules/bible.js');
     const mod = await bibleModulePromise;
+    bibleModuleRef = mod;
     await mod.openBible({
       ...opts,
+      onBeforeNav: stampCurrentScrollInHistory,
+      onPushHistory: () => pushAppHistory(),
+      onReplaceHistory: () => replaceAppHistory(),
       onExit: () => {
         if (hasReturn && opts.onReturn()) return;
         releaseWakeLock();
-        if (getActiveLibraryModules().length > 1) openLibraryHubView({ skipHistory: true });
-        else { showView('list', { skipHistory: true }); renderList(); }
+        if (getActiveLibraryModules().length > 1) {
+          openLibraryHubView({ skipHistory: true, restoreScrollY: getSavedScrollForRoute('library') });
+        } else {
+          const y = getSavedScrollForRoute('list', state.activeTab || 'home');
+          showView('list', { skipHistory: true, restoreScrollY: y });
+          renderList();
+          restoreScrollPosition(y);
+        }
         replaceAppHistory();
       },
       onSaveToCarnet: async ({ title, content, folder = 'Écriture' }) => {
@@ -1664,6 +1949,7 @@ async function openBibleView(opts = {}) {
       },
       showToast
     });
+    if (!opts.skipHistory) replaceAppHistory();
   } catch (err) {
     console.error('Erreur ouverture Bible:', err);
     showToast('Impossible d’ouvrir la Sainte Bible.');
@@ -1674,21 +1960,26 @@ async function openBreviaryView(opts = {}) {
   const hasReturn = typeof opts.onReturn === 'function';
   if (!hasReturn) pendingGuideReturn = null;
   setNavBackLabel('btn-breviary-back', opts.returnLabel || 'Accueil');
-  showView('breviary', { skipHistory: Boolean(opts.skipHistory) });
+  const restoreY = Number.isFinite(opts.restoreScrollY) ? opts.restoreScrollY : null;
+  showView('breviary', { skipHistory: Boolean(opts.skipHistory), restoreScrollY: restoreY });
   try {
     if (!breviaryModulePromise) breviaryModulePromise = import('./modules/breviary.js');
     const mod = await breviaryModulePromise;
+    breviaryModuleRef = mod;
     await mod.openBreviary({
       ...opts,
       onExit: () => {
         if (hasReturn && opts.onReturn()) return;
         releaseWakeLock();
-        showView('list', { skipHistory: true });
+        const y = getSavedScrollForRoute('list', state.activeTab || 'home');
+        showView('list', { skipHistory: true, restoreScrollY: y });
         renderList();
+        restoreScrollPosition(y);
         replaceAppHistory();
       },
       showToast
     });
+    if (!opts.skipHistory) replaceAppHistory();
   } catch (err) {
     console.error('Erreur ouverture Bréviaire:', err);
     showToast('Impossible d’ouvrir le Bréviaire.');
@@ -1701,21 +1992,33 @@ async function openSummaView(opts = {}) {
   const fromHub = getActiveLibraryModules().length > 1;
   const backLabel = $('summa-back-label');
   if (backLabel) backLabel.textContent = opts.returnLabel || (fromHub ? 'Bibliothèque' : 'Accueil');
-  showView('summa', { skipHistory: Boolean(opts.skipHistory) });
+  const restoreY = Number.isFinite(opts.restoreScrollY) ? opts.restoreScrollY : null;
+  showView('summa', { skipHistory: Boolean(opts.skipHistory), restoreScrollY: restoreY });
   try {
     if (!summaModulePromise) summaModulePromise = import('./modules/summa.js');
     const mod = await summaModulePromise;
+    summaModuleRef = mod;
     await mod.openSumma({
       ...opts,
+      onBeforeNav: stampCurrentScrollInHistory,
+      onPushHistory: () => pushAppHistory(),
+      onReplaceHistory: () => replaceAppHistory(),
       onExit: () => {
         if (hasReturn && opts.onReturn()) return;
         releaseWakeLock();
-        if (getActiveLibraryModules().length > 1) openLibraryHubView({ skipHistory: true });
-        else { showView('list', { skipHistory: true }); renderList(); }
+        if (getActiveLibraryModules().length > 1) {
+          openLibraryHubView({ skipHistory: true, restoreScrollY: getSavedScrollForRoute('library') });
+        } else {
+          const y = getSavedScrollForRoute('list', state.activeTab || 'home');
+          showView('list', { skipHistory: true, restoreScrollY: y });
+          renderList();
+          restoreScrollPosition(y);
+        }
         replaceAppHistory();
       },
       showToast
     });
+    if (!opts.skipHistory) replaceAppHistory();
   } catch (err) {
     console.error('Erreur ouverture Somme théologique:', err);
     showToast('Impossible d’ouvrir la Somme théologique.');
@@ -1728,21 +2031,33 @@ async function openCatechismView(opts = {}) {
   const fromHub = getActiveLibraryModules().length > 1;
   const backLabel = $('catechism-back-label');
   if (backLabel) backLabel.textContent = opts.returnLabel || (fromHub ? 'Bibliothèque' : 'Accueil');
-  showView('catechism', { skipHistory: Boolean(opts.skipHistory) });
+  const restoreY = Number.isFinite(opts.restoreScrollY) ? opts.restoreScrollY : null;
+  showView('catechism', { skipHistory: Boolean(opts.skipHistory), restoreScrollY: restoreY });
   try {
     if (!catechismModulePromise) catechismModulePromise = import('./modules/catechism.js');
     const mod = await catechismModulePromise;
+    catechismModuleRef = mod;
     await mod.openCatechism({
       ...opts,
+      onBeforeNav: stampCurrentScrollInHistory,
+      onPushHistory: () => pushAppHistory(),
+      onReplaceHistory: () => replaceAppHistory(),
       onExit: () => {
         if (hasReturn && opts.onReturn()) return;
         releaseWakeLock();
-        if (getActiveLibraryModules().length > 1) openLibraryHubView({ skipHistory: true });
-        else { showView('list', { skipHistory: true }); renderList(); }
+        if (getActiveLibraryModules().length > 1) {
+          openLibraryHubView({ skipHistory: true, restoreScrollY: getSavedScrollForRoute('library') });
+        } else {
+          const y = getSavedScrollForRoute('list', state.activeTab || 'home');
+          showView('list', { skipHistory: true, restoreScrollY: y });
+          renderList();
+          restoreScrollPosition(y);
+        }
         replaceAppHistory();
       },
       showToast
     });
+    if (!opts.skipHistory) replaceAppHistory();
   } catch (err) {
     console.error('Erreur ouverture Catéchisme:', err);
     showToast('Impossible d’ouvrir le Catéchisme.');
@@ -1754,18 +2069,32 @@ async function openImitationView(opts = {}) {
   if (!hasReturn) pendingGuideReturn = null;
   const fromHub = getActiveLibraryModules().length > 1;
   const backLabel = $('imitation-back-label');
-  if (backLabel) backLabel.textContent = opts.returnLabel || (fromHub ? 'Bibliothèque' : 'Accueil');
-  showView('imitation', { skipHistory: Boolean(opts.skipHistory) });
+  if (backLabel) {
+    backLabel.dataset.rootLabel = opts.returnLabel || (fromHub ? 'Bibliothèque' : 'Accueil');
+    backLabel.textContent = backLabel.dataset.rootLabel;
+  }
+  const restoreY = Number.isFinite(opts.restoreScrollY) ? opts.restoreScrollY : null;
+  showView('imitation', { skipHistory: Boolean(opts.skipHistory), restoreScrollY: restoreY });
   try {
     if (!imitationModulePromise) imitationModulePromise = import('./modules/imitation.js');
     const mod = await imitationModulePromise;
+    imitationModuleRef = mod;
     await mod.openImitation({
       ...opts,
+      onBeforeNav: stampCurrentScrollInHistory,
+      onPushHistory: () => pushAppHistory(),
+      onReplaceHistory: () => replaceAppHistory(),
       onExit: () => {
         if (hasReturn && opts.onReturn()) return;
         releaseWakeLock();
-        if (getActiveLibraryModules().length > 1) openLibraryHubView({ skipHistory: true });
-        else { showView('list', { skipHistory: true }); renderList(); }
+        if (getActiveLibraryModules().length > 1) {
+          openLibraryHubView({ skipHistory: true, restoreScrollY: getSavedScrollForRoute('library') });
+        } else {
+          const y = getSavedScrollForRoute('list', state.activeTab || 'home');
+          showView('list', { skipHistory: true, restoreScrollY: y });
+          renderList();
+          restoreScrollPosition(y);
+        }
         replaceAppHistory();
       },
       onSaveToCarnet: async ({ title, content, folder = 'Lectures' }) => {
@@ -1785,6 +2114,7 @@ async function openImitationView(opts = {}) {
       },
       showToast
     });
+    if (!opts.skipHistory) replaceAppHistory();
   } catch (err) {
     console.error('Erreur ouverture Imitation:', err);
     showToast('Impossible d’ouvrir L’Imitation de Jésus-Christ.');
@@ -1792,21 +2122,28 @@ async function openImitationView(opts = {}) {
 }
 
 async function openChantsView(opts = {}) {
-  showView('chants', { skipHistory: Boolean(opts.skipHistory) });
+  const restoreY = Number.isFinite(opts.restoreScrollY) ? opts.restoreScrollY : null;
+  showView('chants', { skipHistory: Boolean(opts.skipHistory), restoreScrollY: restoreY });
   try {
     if (!chantsModulePromise) chantsModulePromise = import('./modules/chants.js');
     const mod = await chantsModulePromise;
     chantsModuleRef = mod;
     await mod.openChants({
       ...opts,
+      onBeforeNav: stampCurrentScrollInHistory,
+      onPushHistory: () => pushAppHistory(),
+      onReplaceHistory: () => replaceAppHistory(),
       onExit: () => {
         releaseWakeLock();
-        showView('list', { skipHistory: true });
+        const y = getSavedScrollForRoute('list', state.activeTab || 'home');
+        showView('list', { skipHistory: true, restoreScrollY: y });
         renderList();
+        restoreScrollPosition(y);
         replaceAppHistory();
       },
       showToast
     });
+    if (!opts.skipHistory) replaceAppHistory();
   } catch (err) {
     console.error('Erreur ouverture Chants sacrés:', err);
     showToast('Impossible d’ouvrir les Chants sacrés.');
@@ -1818,16 +2155,22 @@ async function openMissalPage(initialDateIso = '', opts = {}) {
   const hasReturn = typeof opts?.onReturn === 'function';
   if (!hasReturn) pendingGuideReturn = null;
   setNavBackLabel('btn-missal-back', opts?.returnLabel || 'Accueil');
-  showView('missal');
+  const restoreY = Number.isFinite(opts?.restoreScrollY) ? opts.restoreScrollY : null;
+  showView('missal', { skipHistory: Boolean(opts?.skipHistory), restoreScrollY: restoreY });
   try {
     const mod = await ensureMissalModule();
+    missalModuleRef = mod;
     await mod.openMissalView({
       initialDateIso: typeof initialDateIso === 'string' ? initialDateIso : '',
+      historySubState: opts?.historySubState || null,
+      restoreScrollY: restoreY,
       onExit: () => {
         if (hasReturn && opts.onReturn()) return;
         releaseWakeLock();
-        showView('list', { skipHistory: true });
+        const y = getSavedScrollForRoute('list', state.activeTab || 'home');
+        showView('list', { skipHistory: true, restoreScrollY: y });
         renderList();
+        restoreScrollPosition(y);
         replaceAppHistory();
       },
       adjustFontSize: adjustPrayerFontSize,
@@ -1838,6 +2181,7 @@ async function openMissalPage(initialDateIso = '', opts = {}) {
       },
       showToast
     });
+    if (!opts?.skipHistory) replaceAppHistory();
   } catch (err) {
     console.error('Erreur ouverture Missel 1962:', err);
     showToast('Impossible d’ouvrir les lectures du jour.');
@@ -2119,7 +2463,11 @@ const READING_AND_PRAYER_VIEWS = new Set([
   'missal', 'bible', 'breviary', 'summa', 'catechism', 'imitation', 'chants'
 ]);
 
-function showView(name, { skipHistory = false } = {}) {
+function showView(name, { skipHistory = false, restoreScrollY = null } = {}) {
+  cancelPassagePickMode();
+  if (!skipHistory && popStateDepth === 0) {
+    stampCurrentScrollInHistory();
+  }
   if (currentViewName === 'chants' && name !== 'chants') {
     chantsModuleRef?.stopChantsAudio?.();
   }
@@ -2153,23 +2501,33 @@ function showView(name, { skipHistory = false } = {}) {
   syncBottomTabBar(activeNav, isRootView);
   document.body.classList.toggle('is-home-screen', name === 'list' && state.activeTab === 'home');
   syncMetaThemeColor();
-  window.scrollTo({ top: 0, behavior: 'instant' });
+  if (restoreScrollY !== null && Number.isFinite(restoreScrollY)) {
+    restoreScrollPosition(restoreScrollY);
+  } else {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
   if (!skipHistory) {
     pushAppHistory();
   }
 }
 
-async function switchMainTab(tab, { focusSearch = false, skipHistory = false } = {}) {
+async function switchMainTab(tab, { focusSearch = false, skipHistory = false, restoreScrollY = null } = {}) {
   if (tab === 'home' || tab === 'carnet' || tab === 'novenas') {
+    if (!skipHistory && popStateDepth === 0) {
+      stampCurrentScrollInHistory();
+    }
     state.activeTab = tab;
-    showView('list', { skipHistory });
+    showView('list', { skipHistory, restoreScrollY });
     renderList();
+    if (restoreScrollY !== null && Number.isFinite(restoreScrollY)) {
+      restoreScrollPosition(restoreScrollY);
+    }
     if (focusSearch && tab === 'carnet') {
       requestAnimationFrame(() => $('search-input')?.focus());
     }
     return;
   }
-  await openSectionById(tab, { skipHistory });
+  await openSectionById(tab, { skipHistory, restoreScrollY });
 }
 
 let lastFocusedBeforeSheet = null;
@@ -2227,6 +2585,7 @@ function closeAllSheets() {
   $('sheet-feedback').classList.add('hidden');
   $('sheet-share-prayer')?.classList.add('hidden');
   $('sheet-shared-reader')?.classList.add('hidden');
+  $('sheet-bookmarks')?.classList.add('hidden');
   revokePhotoPreviewUrl();
   setBackgroundInert(false);
   if (hadOpenSheet && lastFocusedBeforeSheet && typeof lastFocusedBeforeSheet.focus === 'function') {
@@ -2237,7 +2596,13 @@ function closeAllSheets() {
     });
   }
   if (hadOpenSheet && popStateDepth === 0) {
-    replaceAppHistory();
+    if (window.history.state?._mpqModal) {
+      ignoreNextModalPop = true;
+      try { window.history.back(); } catch { ignoreNextModalPop = false; }
+      setTimeout(() => { ignoreNextModalPop = false; }, 160);
+    } else {
+      replaceAppHistory();
+    }
   }
 }
 
@@ -4608,11 +4973,17 @@ function bindEvents() {
     showToast(on ? 'Tutoiement activé dans les Offices des Heures uniquement ✓' : 'Vouvoiement rétabli dans les Offices des Heures ✓');
   });
   $('btn-library-back')?.addEventListener('click', () => {
-    showView('list', { skipHistory: true });
+    const y = getSavedScrollForRoute('list', state.activeTab || 'home');
+    showView('list', { skipHistory: true, restoreScrollY: y });
     renderList();
+    restoreScrollPosition(y);
     replaceAppHistory();
   });
   $('btn-library-manage-modules')?.addEventListener('click', openModulesSettings);
+  document.querySelectorAll('[data-open-bookmarks="1"]').forEach((btn) => {
+    btn.addEventListener('click', openBookmarksSheet);
+  });
+  initBookmarkRibbonObservers();
   // Lier uniformément TOUS les boutons « Écran allumé » (prières, PDF, photos, neuvaines, intentions, chapelet, lectures…)
   document.querySelectorAll('[data-wake-lock]').forEach((btn) => {
     btn.addEventListener('click', toggleWakeLock);
@@ -4830,8 +5201,10 @@ function bindEvents() {
   // Mes intentions
   $('btn-intentions-back').addEventListener('click', () => {
     if (consumePendingReturn()) return;
-    showView('list', { skipHistory: true });
+    const y = getSavedScrollForRoute('list', state.activeTab || 'home');
+    showView('list', { skipHistory: true, restoreScrollY: y });
     renderList();
+    restoreScrollPosition(y);
     replaceAppHistory();
   });
   $('intention-add-form').addEventListener('submit', async (e) => {
@@ -4859,7 +5232,8 @@ function bindEvents() {
   $('btn-open-treasury')?.addEventListener('click', () => openClassicLibraryModal());
   $('btn-rosary-back').addEventListener('click', () => {
     if (consumePendingReturn()) return;
-    switchMainTab('home', { skipHistory: true });
+    const y = getSavedScrollForRoute('list', 'home');
+    switchMainTab('home', { skipHistory: true, restoreScrollY: y });
     replaceAppHistory();
   });
   $('btn-rosary-today').addEventListener('click', () => {
@@ -4949,11 +5323,15 @@ function bindEvents() {
       state.editingPrayer = false;
     }
     if (state.returnView === 'novena' && state.currentNovenaId) {
-      showView('novena', { skipHistory: true });
+      const y = getSavedScrollForRoute('novena', state.activeTab, { novenaId: state.currentNovenaId });
+      showView('novena', { skipHistory: true, restoreScrollY: y });
       await renderCurrentNovena();
+      restoreScrollPosition(y);
     } else {
-      showView('list', { skipHistory: true });
+      const y = getSavedScrollForRoute('list', state.activeTab || 'carnet');
+      showView('list', { skipHistory: true, restoreScrollY: y });
       renderList();
+      restoreScrollPosition(y);
     }
     replaceAppHistory();
   });
@@ -5059,8 +5437,10 @@ function bindEvents() {
 
   // Navigation Vue Neuvaine
   $('btn-novena-back').addEventListener('click', () => {
-    showView('list', { skipHistory: true });
+    const y = getSavedScrollForRoute('list', state.activeTab || 'novenas');
+    showView('list', { skipHistory: true, restoreScrollY: y });
     renderList();
+    restoreScrollPosition(y);
     replaceAppHistory();
   });
   $('btn-novena-edit').addEventListener('click', async () => {
@@ -5212,6 +5592,10 @@ async function registerServiceWorker() {
 }
 
 async function handlePopStateNavigation(event) {
+  if (ignoreNextModalPop) {
+    ignoreNextModalPop = false;
+    return;
+  }
   popStateDepth += 1;
   try {
     const closedModal = dismissAnyTopOverlay();
@@ -5219,13 +5603,17 @@ async function handlePopStateNavigation(event) {
     if (closedModal && sameHistoryRoute(target, getHistorySnapshot())) {
       return;
     }
+    const savedY = Number.isFinite(target.scrollY)
+      ? target.scrollY
+      : (routeScrollMemory.get(routeKeyOf(target)) ?? 0);
+
     if (target.view === 'la-priere') {
       pendingGuideReturn = null;
       if (laPriereModuleRef && $('lp-content')?.childElementCount > 0) {
-        showView('la-priere', { skipHistory: true });
+        showView('la-priere', { skipHistory: true, restoreScrollY: savedY });
         laPriereModuleRef.syncLaPriereDepthFromHistory(target.lpDepth || 1);
       } else {
-        showView('la-priere', { skipHistory: true });
+        showView('la-priere', { skipHistory: true, restoreScrollY: savedY });
         if (!laPriereModulePromise) laPriereModulePromise = import('./la-priere.js');
         const mod = await laPriereModulePromise;
         laPriereModuleRef = mod;
@@ -5234,8 +5622,14 @@ async function handlePopStateNavigation(event) {
           rootBackLabel: fromHub ? 'Bibliothèque' : 'Accueil',
           onExit: () => {
             releaseWakeLock();
-            if (getActiveLibraryModules().length > 1) openLibraryHubView({ skipHistory: true });
-            else { showView('list', { skipHistory: true }); renderList(); }
+            if (getActiveLibraryModules().length > 1) {
+              openLibraryHubView({ skipHistory: true, restoreScrollY: getSavedScrollForRoute('library') });
+            } else {
+              const y = getSavedScrollForRoute('list', state.activeTab || 'home');
+              showView('list', { skipHistory: true, restoreScrollY: y });
+              renderList();
+              restoreScrollPosition(y);
+            }
             replaceAppHistory();
           },
           openExternalResource: (res) => openGuidedResource(res, { view: 'la-priere', label: 'Guide' }),
@@ -5247,54 +5641,50 @@ async function handlePopStateNavigation(event) {
           showToast
         });
       }
+      if (savedY > 0) restoreScrollPosition(savedY);
     } else if (target.view === 'prayer' && target.prayerId) {
       state.currentPrayerId = target.prayerId;
-      showView('prayer', { skipHistory: true });
+      showView('prayer', { skipHistory: true, restoreScrollY: savedY });
       await renderCurrentPrayer();
+      restoreScrollPosition(savedY);
     } else if (target.view === 'novena' && target.novenaId) {
       state.currentNovenaId = target.novenaId;
-      showView('novena', { skipHistory: true });
+      showView('novena', { skipHistory: true, restoreScrollY: savedY });
       await renderCurrentNovena();
+      restoreScrollPosition(savedY);
     } else if (target.view === 'missal') {
-      showView('missal', { skipHistory: true });
-      const mod = await ensureMissalModule();
-      await mod.openMissalView({
-        onExit: () => {
-          releaseWakeLock();
-          showView('list', { skipHistory: true });
-          renderList();
-          replaceAppHistory();
-        },
-        adjustFontSize: adjustPrayerFontSize,
-        openTimer: openPrayerTimer,
-        onLangChange: () => {
-          localStorage.setItem(SETTINGS_UPDATED_KEY, String(Date.now()));
-          scheduleServerSync();
-        },
-        showToast
-      });
+      await openMissalPage('', { skipHistory: true, historySubState: target.subState || null, restoreScrollY: savedY });
+      restoreScrollPosition(savedY);
     } else if (target.view === 'intentions') {
-      showView('intentions', { skipHistory: true });
+      showView('intentions', { skipHistory: true, restoreScrollY: savedY });
       renderIntentionsView();
+      restoreScrollPosition(savedY);
     } else if (target.view === 'library') {
-      openLibraryHubView({ skipHistory: true });
+      openLibraryHubView({ skipHistory: true, restoreScrollY: savedY });
     } else if (target.view === 'bible') {
-      await openBibleView({ skipHistory: true });
+      await openBibleView({ skipHistory: true, historySubState: target.subState || null, restoreScrollY: savedY });
+      restoreScrollPosition(savedY);
     } else if (target.view === 'breviary') {
-      await openBreviaryView({ skipHistory: true });
+      await openBreviaryView({ skipHistory: true, historySubState: target.subState || null, restoreScrollY: savedY });
+      restoreScrollPosition(savedY);
     } else if (target.view === 'summa') {
-      await openSummaView({ skipHistory: true });
+      await openSummaView({ skipHistory: true, historySubState: target.subState || null, restoreScrollY: savedY });
+      restoreScrollPosition(savedY);
     } else if (target.view === 'catechism') {
-      await openCatechismView({ skipHistory: true });
+      await openCatechismView({ skipHistory: true, historySubState: target.subState || null, restoreScrollY: savedY });
+      restoreScrollPosition(savedY);
     } else if (target.view === 'imitation') {
-      await openImitationView({ skipHistory: true });
+      await openImitationView({ skipHistory: true, historySubState: target.subState || null, restoreScrollY: savedY });
+      restoreScrollPosition(savedY);
     } else if (target.view === 'chants') {
-      await openChantsView({ skipHistory: true });
+      await openChantsView({ skipHistory: true, historySubState: target.subState || null, restoreScrollY: savedY });
+      restoreScrollPosition(savedY);
     } else if (target.view === 'rosary') {
       state.activeTab = 'rosary';
       await openRosaryView(state.rosaryFilter || 'all', { skipHistory: true });
+      restoreScrollPosition(savedY);
     } else {
-      await switchMainTab(target.tab || 'home', { skipHistory: true });
+      await switchMainTab(target.tab || 'home', { skipHistory: true, restoreScrollY: savedY });
     }
   } finally {
     popStateDepth = Math.max(0, popStateDepth - 1);
@@ -5310,7 +5700,10 @@ async function boot() {
   if (window.top !== window.self) {
     try { window.top.location = window.location.href; } catch { /* iframe cross-origin */ }
   }
-  replaceAppHistory({ _mpq: 1, view: 'list', tab: 'home', prayerId: '', novenaId: '', lpDepth: 1 });
+  if ('scrollRestoration' in window.history) {
+    try { window.history.scrollRestoration = 'manual'; } catch { /* ignoré */ }
+  }
+  replaceAppHistory({ _mpq: 1, view: 'list', tab: 'home', prayerId: '', novenaId: '', lpDepth: 1, subState: null, scrollY: 0 });
   applyTheme();
   applyLiturgicalSeason();
   applyPrayerFontSize();

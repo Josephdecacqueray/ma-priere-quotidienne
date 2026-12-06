@@ -899,7 +899,10 @@ async function renderMissalScreen() {
     frag.appendChild(bodySheet);
 
     container.replaceChildren(frag);
-    window.scrollTo({ top: 0, behavior: 'instant' });
+    const y = pendingRestoreScrollY !== null ? pendingRestoreScrollY : 0;
+    pendingRestoreScrollY = null;
+    window.scrollTo({ top: Math.max(0, y), behavior: 'instant' });
+    if (y > 0) requestAnimationFrame(() => window.scrollTo({ top: Math.max(0, y), behavior: 'instant' }));
     prefetchUpcomingWeek(currentDateIso);
   } catch (err) {
     const box = el('div', 'ios-card lp-loading-card');
@@ -960,18 +963,30 @@ function bindEventsOnce() {
   });
 }
 
+let pendingRestoreScrollY = null;
+
+export function getMissalHistoryState() {
+  return { dateIso: currentDateIso, massIdx: currentMassIndex };
+}
+
 export async function openMissalView(callbacks = {}) {
-  const { initialDateIso, ...rest } = callbacks;
+  const { initialDateIso, historySubState, restoreScrollY, ...rest } = callbacks;
   hostCallbacks = { ...hostCallbacks, ...rest };
   bindEventsOnce();
+  pendingRestoreScrollY = Number.isFinite(restoreScrollY) ? restoreScrollY : null;
   try {
     const saved = localStorage.getItem(LANG_MODE_KEY);
     if (saved === 'fr' || saved === 'bi' || saved === 'la') langMode = saved;
   } catch {
     // Ignoré
   }
-  currentDateIso = initialDateIso || toIsoDate(new Date());
-  currentMassIndex = 0;
+  if (historySubState?.dateIso) {
+    currentDateIso = historySubState.dateIso;
+    currentMassIndex = Number(historySubState.massIdx) || 0;
+  } else {
+    currentDateIso = initialDateIso || toIsoDate(new Date());
+    currentMassIndex = 0;
+  }
   await renderMissalScreen();
 }
 

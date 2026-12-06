@@ -252,11 +252,12 @@ function renderBooksListOnly(wrap, idx) {
     card.appendChild(head);
     card.appendChild(el('span', 'module-card-sub', `${b.testament === 'AT' ? 'Ancien Testament' : 'Nouveau Testament'} · ${b.group}`));
     card.addEventListener('click', () => {
-      state.bookId = b.id;
-      state.chapter = 1;
-      state.highlightVerse = 0;
-      state.screen = b.chaptersCount > 1 ? 'chapters' : 'reader';
-      renderBible();
+      navigateBibleForward(() => {
+        state.bookId = b.id;
+        state.chapter = 1;
+        state.highlightVerse = 0;
+        state.screen = b.chaptersCount > 1 ? 'chapters' : 'reader';
+      });
     });
     grid.appendChild(card);
   }
@@ -286,10 +287,11 @@ function renderChaptersPicker(container, idx, bookMeta) {
     const btn = el('button', `module-num-btn${c === state.chapter ? ' active' : ''}`, String(c));
     btn.type = 'button';
     btn.addEventListener('click', () => {
-      state.chapter = c;
-      state.highlightVerse = 0;
-      state.screen = 'reader';
-      renderBible();
+      navigateBibleForward(() => {
+        state.chapter = c;
+        state.highlightVerse = 0;
+        state.screen = 'reader';
+      });
     });
     grid.appendChild(btn);
   }
@@ -394,7 +396,11 @@ async function renderChapterReader(container, idx, bookMeta, seq) {
 
   frag.appendChild(sheet);
   container.replaceChildren(frag);
-  window.scrollTo({ top: 0, behavior: 'instant' });
+  if (pendingRestoreScrollY !== null) {
+    applyScrollRestore(0);
+  } else {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
 
   if (state.highlightVerse > 0) {
     const target = container.querySelector(`[data-verse="${state.highlightVerse}"]`);
@@ -413,6 +419,31 @@ async function renderChapterReader(container, idx, bookMeta, seq) {
   }
 }
 
+const screenScrolls = { books: 0, chapters: 0 };
+let pendingRestoreScrollY = null;
+
+export function getBibleHistoryState() {
+  return { screen: state.screen, bookId: state.bookId || '', chapter: state.chapter || 1 };
+}
+
+function applyScrollRestore(defaultTop = 0) {
+  const y = pendingRestoreScrollY !== null ? pendingRestoreScrollY : defaultTop;
+  pendingRestoreScrollY = null;
+  window.scrollTo({ top: Math.max(0, y), behavior: 'instant' });
+  if (y > 0) {
+    requestAnimationFrame(() => window.scrollTo({ top: Math.max(0, y), behavior: 'instant' }));
+  }
+}
+
+function navigateBibleForward(nextFn) {
+  screenScrolls[state.screen] = Math.round(window.scrollY || 0);
+  hostCallbacks.onBeforeNav?.();
+  nextFn();
+  hostCallbacks.onPushHistory?.();
+  pendingRestoreScrollY = 0;
+  renderBible();
+}
+
 async function renderBible() {
   const container = $('bible-content');
   if (!container) return;
@@ -422,17 +453,18 @@ async function renderBible() {
     if (seq !== renderSeq) return;
     if (state.screen === 'books') {
       renderBooksCatalog(container, idx);
-      window.scrollTo({ top: 0, behavior: 'instant' });
+      applyScrollRestore(0);
       return;
     }
     const bookMeta = idx.books.find((b) => b.id === state.bookId) || idx.books[0];
     if (!bookMeta) {
       renderBooksCatalog(container, idx);
+      applyScrollRestore(0);
       return;
     }
     if (state.screen === 'chapters') {
       renderChaptersPicker(container, idx, bookMeta);
-      window.scrollTo({ top: 0, behavior: 'instant' });
+      applyScrollRestore(0);
     } else {
       await renderChapterReader(container, idx, bookMeta, seq);
     }
@@ -465,9 +497,13 @@ function bindOnce() {
     }
     if (state.screen === 'reader') {
       state.screen = 'chapters';
+      pendingRestoreScrollY = screenScrolls.chapters || 0;
+      hostCallbacks.onReplaceHistory?.();
       renderBible();
     } else if (state.screen === 'chapters') {
       state.screen = 'books';
+      pendingRestoreScrollY = screenScrolls.books || 0;
+      hostCallbacks.onReplaceHistory?.();
       renderBible();
     } else {
       hostCallbacks.onExit?.();
@@ -478,7 +514,13 @@ function bindOnce() {
 export async function openBible(opts = {}) {
   hostCallbacks = { ...hostCallbacks, ...opts, directReturn: Boolean(opts.returnLabel) };
   bindOnce();
-  if (opts.initialBookId) {
+  pendingRestoreScrollY = Number.isFinite(opts.restoreScrollY) ? opts.restoreScrollY : null;
+  if (opts.historySubState) {
+    state.screen = opts.historySubState.screen || 'books';
+    state.bookId = opts.historySubState.bookId || state.bookId;
+    state.chapter = Number(opts.historySubState.chapter) || state.chapter || 1;
+    state.highlightVerse = 0;
+  } else if (opts.initialBookId) {
     state.bookId = opts.initialBookId;
     state.chapter = Number(opts.initialChapter) || 1;
     state.highlightVerse = Number(opts.initialVerse) || 0;
