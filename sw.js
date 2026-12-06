@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ma-priere-v13-0';
+const CACHE_NAME = 'ma-priere-v14-0';
 
 // App Shell léger au démarrage ('./' sert l'HTML racine sans redirection 308 sur Cloudflare Pages ni GitHub Pages)
 const PRECACHE_URLS = [
@@ -142,7 +142,8 @@ async function precacheOfflineCorpus() {
       './data/cec/index.json',
       './data/summa/index.json',
       './data/chants/gregorian/index.json',
-      './data/chants/polyphony/index.json'
+      './data/chants/polyphony/index.json',
+      './data/search/polyphony.json'
     ];
     const allUrls = [
       ...OFFLINE_EXTRA_ASSETS,

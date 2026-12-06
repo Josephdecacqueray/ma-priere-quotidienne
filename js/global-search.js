@@ -89,6 +89,8 @@ function matchesAllTerms(haystackNorm, qNorm, terms) {
 const cache = {
   core: null,
   corePromise: null,
+  polyphony: null,
+  polyphonyPromise: null,
   cec: null,
   cecPromise: null,
   bibleNt: null,
@@ -140,6 +142,27 @@ async function loadCoreIndex() {
     for (const it of d.breviary || []) {
       it._n = normalizeQuery(`${it.title} ${it.t}`);
     }
+    d._normReady = true;
+  }
+  return d;
+}
+
+async function loadPolyphonySearchIndex() {
+  const d = await fetchJsonCached('polyphony', './data/search/polyphony.json');
+  if (d && Array.isArray(d.items) && !d._normReady) {
+    // Each row: [id, title, composer, collection, period, season, voicing, incipit]
+    const n = d.items.length;
+    const nt = new Array(n);
+    const nf = new Array(n);
+    for (let i = 0; i < n; i += 1) {
+      const r = d.items[i];
+      const tNorm = normalizeQuery(`${r[1]} ${r[2]} ${r[3]}`);
+      const rNorm = normalizeQuery(`${r[4]} ${r[5]} ${r[6]} ${r[7]}`);
+      nt[i] = tNorm;
+      nf[i] = `${tNorm} ${rNorm}`;
+    }
+    d._nt = nt;
+    d._nf = nf;
     d._normReady = true;
   }
   return d;
@@ -459,9 +482,10 @@ export async function runGlobalFullTextSearch({
 
   if (!needDeep || isCancelled()) return;
 
-  // Phase 2 : Index plein texte complet (Core + CEC + Bible + Somme théologique)
-  const [core, cec, bibleNt, bibleAt, summaHits] = await Promise.all([
+  // Phase 2 : Index plein texte complet (Core + Polyphonie 5 200+ + CEC + Bible + Somme théologique)
+  const [core, polyIdx, cec, bibleNt, bibleAt, summaHits] = await Promise.all([
     loadCoreIndex(),
+    loadPolyphonySearchIndex(),
     loadCecIndex(),
     loadBiblePart('bibleNt', './data/search/bible-nt.json'),
     qNorm.length >= 3 ? loadBiblePart('bibleAt', './data/search/bible-at.json') : Promise.resolve(null),
@@ -569,16 +593,41 @@ export async function runGlobalFullTextSearch({
     }
     if (lpHits.length) deepGroups.push({ id: 'la-priere', label: 'La prière & Guides', hits: lpHits.slice(0, 8) });
 
-    // Chants sacrés (Polyphonies + Grégorien)
+    // Chants sacrés (5 200+ Polyphonies vérifiées + Grégorien)
     const chantsHits = [];
-    for (const w of core.polyphony || []) {
-      if (matchesAllTerms(w._n, qNorm, terms) > 0) {
-        chantsHits.push({
-          title: w.title,
-          subtitle: `${w.composer} · ${w.voicing}`,
-          action: { type: 'chant-poly', id: w.id }
-        });
-        if (chantsHits.length >= 8) break;
+    if (polyIdx && Array.isArray(polyIdx.items)) {
+      const scored = [];
+      const items = polyIdx.items;
+      const nt = polyIdx._nt || [];
+      const nf = polyIdx._nf || [];
+      for (let i = 0; i < items.length; i += 1) {
+        const scFull = matchesAllTerms(nf[i], qNorm, terms);
+        if (scFull > 0) {
+          const scTitle = matchesAllTerms(nt[i], qNorm, terms);
+          const r = items[i];
+          scored.push({
+            score: scTitle * 4 + scFull,
+            title: r[1],
+            subtitle: `${r[2]} · ${r[6]}${r[7] ? ` · « ${r[7].slice(0, 56)} »` : ''}`,
+            action: { type: 'chant-poly', id: r[0] }
+          });
+          if (scored.length >= 60) break;
+        }
+      }
+      scored.sort((a, b) => b.score - a.score);
+      for (const s of scored.slice(0, 10)) {
+        chantsHits.push({ title: s.title, subtitle: s.subtitle, action: s.action });
+      }
+    } else {
+      for (const w of core.polyphony || []) {
+        if (matchesAllTerms(w._n, qNorm, terms) > 0) {
+          chantsHits.push({
+            title: w.title,
+            subtitle: `${w.composer} · ${w.voicing}`,
+            action: { type: 'chant-poly', id: w.id }
+          });
+          if (chantsHits.length >= 10) break;
+        }
       }
     }
     for (const g of core.gregorian || []) {
@@ -588,10 +637,10 @@ export async function runGlobalFullTextSearch({
           subtitle: `Grégorien · ${g.cat}`,
           action: { type: 'chant-greg', id: g.id }
         });
-        if (chantsHits.length >= 12) break;
+        if (chantsHits.length >= 14) break;
       }
     }
-    if (chantsHits.length) deepGroups.push({ id: 'chants', label: 'Chants sacrés', hits: chantsHits.slice(0, 10) });
+    if (chantsHits.length) deepGroups.push({ id: 'chants', label: 'Chants sacrés', hits: chantsHits.slice(0, 12) });
 
     // Bréviaire / Prière des Heures
     const brevHits = [];

@@ -32,7 +32,10 @@ const gregBucketCache = new Map();
 const missalCalCache = new Map();
 
 let polyIndexCache = null;
+let polyMetaById = null;
 const polyWorkCache = new Map();
+const polyPackCache = new Map();
+const polyPackPromises = new Map();
 
 let initialized = false;
 let listRenderSeq = 0;
@@ -52,8 +55,11 @@ const state = {
   gregSub: 'day', // 'day' | 'kyriale' | 'classics'
   dateIso: '',
   searchQuery: '',
-  composerFilter: 'all', // 'all' | 'mozart' | 'bach' | 'renaissance'
+  periodFilter: 'all',
+  composerFilter: 'all',
   seasonFilter: 'all',
+  voicingFilter: 'all',
+  polyPageLimit: 36,
   activeGregChant: null,
   activePolyWork: null,
   polyMode: 'tutti', // 'tutti' | 'solo' | 'boost'
@@ -185,14 +191,44 @@ async function loadMissalYearCal(year) {
   return missalCalCache.get(y);
 }
 async function ensurePolyIndex() {
-  if (!polyIndexCache) polyIndexCache = await fetchJson(POLY_INDEX_URL);
+  if (!polyIndexCache) {
+    polyIndexCache = await fetchJson(POLY_INDEX_URL);
+    polyMetaById = new Map();
+    for (const w of polyIndexCache.works || []) {
+      polyMetaById.set(w.id, w);
+    }
+  }
   return polyIndexCache;
 }
-async function loadPolyWork(workId) {
-  if (!polyWorkCache.has(workId)) {
-    polyWorkCache.set(workId, await fetchJson(`./data/chants/polyphony/works/${encodeURIComponent(workId)}.json`));
+async function loadPolyPack(packId) {
+  if (polyPackCache.has(packId)) return polyPackCache.get(packId);
+  if (!polyPackPromises.has(packId)) {
+    const p = fetchJson(`./data/chants/polyphony/packs/${encodeURIComponent(packId)}.json`)
+      .then((packObj) => {
+        polyPackCache.set(packId, packObj);
+        for (const [wid, wData] of Object.entries(packObj || {})) {
+          polyWorkCache.set(wid, wData);
+        }
+        return packObj;
+      })
+      .finally(() => { polyPackPromises.delete(packId); });
+    polyPackPromises.set(packId, p);
   }
-  return polyWorkCache.get(workId);
+  return polyPackPromises.get(packId);
+}
+async function loadPolyWork(workId) {
+  if (polyWorkCache.has(workId)) return polyWorkCache.get(workId);
+  await ensurePolyIndex();
+  const meta = polyMetaById?.get(workId);
+  if (meta?.pack) {
+    const packObj = await loadPolyPack(meta.pack);
+    const found = packObj?.[workId] || polyWorkCache.get(workId);
+    if (!found) throw new Error(`Partition introuvable (${workId}).`);
+    return found;
+  }
+  const single = await fetchJson(`./data/chants/polyphony/works/${encodeURIComponent(workId)}.json`);
+  polyWorkCache.set(workId, single);
+  return single;
 }
 
 function updateChantsBackLabel() {
@@ -207,10 +243,28 @@ async function downloadAllChantsOffline(statusEl, btn) {
   btn.disabled = true;
   try {
     const polyIdx = await ensurePolyIndex();
+    const worksAll = polyIdx.works || [];
+    // Si un filtre polyphonique (compositeur/époque/recherche) est actif, télécharger le Grégorien + les packs filtrés ; sinon Grégorien + packs majeurs
+    const hasFilter = state.tab === 'polyphony' && (state.composerFilter !== 'all' || state.periodFilter !== 'all' || state.seasonFilter !== 'all' || Boolean(norm(state.searchQuery)));
+    const q = norm(state.searchQuery);
+    const targetWorks = hasFilter
+      ? worksAll.filter((w) => {
+          if (state.periodFilter !== 'all' && w.period !== state.periodFilter) return false;
+          if (state.composerFilter !== 'all' && w.composerKey !== state.composerFilter) return false;
+          if (state.seasonFilter !== 'all' && w.season !== state.seasonFilter) return false;
+          if (q && !norm(`${w.title} ${w.composer} ${w.collection || ''}`).includes(q)) return false;
+          return true;
+        })
+      : worksAll;
+    const packSet = new Set();
+    for (const w of targetWorks) {
+      if (w.pack) packSet.add(w.pack);
+    }
     const urls = [
       GREG_INDEX_URL, GREG_KYRIALE_URL, GREG_CLASSICS_URL, GREG_PROPERS_MAP_URL, POLY_INDEX_URL,
+      './data/search/polyphony.json',
       ...Array.from({ length: 10 }, (_, i) => `./data/chants/gregorian/propers/b${i}.json`),
-      ...(polyIdx.works || []).map((w) => `./data/chants/polyphony/works/${encodeURIComponent(w.id)}.json`)
+      ...Array.from(packSet).map((pid) => `./data/chants/polyphony/packs/${encodeURIComponent(pid)}.json`)
     ];
     let done = 0;
     let okCount = 0;
@@ -227,13 +281,16 @@ async function downloadAllChantsOffline(statusEl, btn) {
         }
         done += 1;
       }));
-      if (statusEl) statusEl.textContent = `Téléchargement hors ligne : ${done} / ${urls.length} partitions…`;
+      if (statusEl) statusEl.textContent = `Téléchargement hors ligne : ${done} / ${urls.length} packs…`;
     }
     if (failCount === 0) {
-      if (statusEl) statusEl.textContent = 'Répertoire Grégorien 1962 & Polyphonie (Bach, Mozart, Renaissance) prêt hors connexion ✓ (~7,2 Mo)';
-      hostCallbacks.showToast?.('Partitions grégoriennes & polyphoniques prêtes hors ligne ✓');
+      const scopeTxt = hasFilter
+        ? `${targetWorks.length} polyphonies filtrées + Grégorien 1962 prêts hors connexion ✓`
+        : `Grégorien 1962 & ${worksAll.length.toLocaleString('fr-FR')} polyphonies sacrées prêts hors connexion ✓`;
+      if (statusEl) statusEl.textContent = scopeTxt;
+      hostCallbacks.showToast?.('Partitions prêtes hors ligne ✓');
     } else if (okCount > 0) {
-      if (statusEl) statusEl.textContent = `Téléchargement partiel : ${okCount}/${urls.length} partitions (${failCount} indisponibles).`;
+      if (statusEl) statusEl.textContent = `Téléchargement partiel : ${okCount}/${urls.length} packs (${failCount} indisponibles).`;
       hostCallbacks.showToast?.('Téléchargement partiel (vérifiez votre connexion).');
     } else {
       if (statusEl) statusEl.textContent = 'Téléchargement impossible hors connexion.';
@@ -407,18 +464,20 @@ function getPolyShortBadge() {
 function getSiblingMovements(work) {
   const all = polyIndexCache?.works || [];
   if (!work || all.length === 0) return [];
+  const meta = polyMetaById?.get(work.id) || all.find((w) => w.id === work.id);
+  const wg = work.workGroup || meta?.workGroup || '';
+  if (wg) {
+    const byWg = all.filter((w) => w.workGroup === wg);
+    if (byWg.length >= 2) return byWg;
+  }
   const rawTitle = String(work.title || '');
   const dashIdx = rawTitle.indexOf(' — ');
-  if (dashIdx > 2) {
+  if (dashIdx > 3) {
     const prefix = rawTitle.slice(0, dashIdx + 3);
-    const byPrefix = all.filter((w) => String(w.title || '').startsWith(prefix));
-    if (byPrefix.length >= 2) return byPrefix;
-  }
-  const meta = all.find((w) => w.id === work.id);
-  const coll = work.collection || meta?.collection || '';
-  if (coll && !/Renaissance & Baroque|Motets & Hymnes/i.test(coll)) {
-    const byColl = all.filter((w) => w.collection === coll);
-    if (byColl.length >= 2) return byColl;
+    if (!/^(?:Œuvres|Motets|Chorals|Tradition)\b/i.test(prefix)) {
+      const byPrefix = all.filter((w) => w.composerKey === (work.composerKey || meta?.composerKey) && String(w.title || '').startsWith(prefix));
+      if (byPrefix.length >= 2) return byPrefix;
+    }
   }
   return [];
 }
@@ -962,57 +1021,143 @@ async function renderGregorianTab(wrap) {
 async function renderPolyphonyTab(wrap) {
   const idx = await ensurePolyIndex();
   const worksAll = idx.works || [];
-
-  // Filtre compositeur (Tous / W. A. Mozart / J.-S. Bach / Renaissance)
-  const countByComp = { all: worksAll.length, mozart: 0, bach: 0, renaissance: 0 };
-  for (const w of worksAll) {
-    const ck = w.composerKey || 'renaissance';
-    countByComp[ck] = (countByComp[ck] || 0) + 1;
-  }
+  const composersAll = idx.composers || [];
+  const periodsAll = idx.periods || ['Moyen Âge', 'Renaissance', 'Baroque', 'Classique', 'Romantique', 'Moderne sacré'];
+  const seasonsAll = idx.seasons || [];
 
   // Tous les filtres Polyphonie rassemblés derrière un bouton Filtres discret, fermé par défaut (3.3)
   const filterContent = el('div', 'poly-filter-drawer-stack');
-  const compDefs = [
-    { id: 'all', label: `Tout (${countByComp.all})`, short: '' },
-    { id: 'mozart', label: `W. A. Mozart (${countByComp.mozart})`, short: 'Mozart' },
-    { id: 'bach', label: `J.-S. Bach (${countByComp.bach})`, short: 'Bach' },
-    { id: 'renaissance', label: `Renaissance (${countByComp.renaissance})`, short: 'Renaissance' }
+
+  // 1. Filtre Époque
+  const periodPills = el('div', 'module-pills-scroll');
+  periodPills.setAttribute('role', 'group');
+  periodPills.setAttribute('aria-label', 'Filtrer par époque');
+  for (const p of ['all', ...periodsAll]) {
+    const act = state.periodFilter === p;
+    const b = el('button', `pill-btn${act ? ' active' : ''}`, p === 'all' ? 'Toutes époques' : p);
+    b.type = 'button';
+    b.dataset.polyPeriod = p;
+    b.setAttribute('aria-pressed', String(act));
+    b.addEventListener('click', () => { state.periodFilter = p; state.polyPageLimit = 36; renderChants(); });
+    periodPills.appendChild(b);
+  }
+
+  // 2. Filtre Compositeurs majeurs (accès rapide + liste déroulante complète des 900+ compositeurs)
+  const FEATURED_KEYS = [
+    ['all', 'Tous'],
+    ['bach', 'J.-S. Bach'],
+    ['palestrina', 'Palestrina'],
+    ['victoria', 'Victoria'],
+    ['byrd', 'Byrd'],
+    ['lassus', 'Lasso'],
+    ['josquin', 'Josquin'],
+    ['schutz', 'Schütz'],
+    ['mozart', 'Mozart'],
+    ['haydn', 'Haydn'],
+    ['handel', 'Handel'],
+    ['tallis', 'Tallis'],
+    ['morales', 'Morales'],
+    ['monteverdi', 'Monteverdi'],
+    ['gabrieli', 'Gabrieli'],
+    ['mendelssohn', 'Mendelssohn'],
+    ['bruckner', 'Bruckner'],
+    ['brahms', 'Brahms'],
+    ['faure', 'Fauré'],
+    ['rheinberger', 'Rheinberger'],
+    ['praetorius', 'Praetorius'],
+    ['sweelinck', 'Sweelinck'],
+    ['purcell', 'Purcell'],
+    ['dufay', 'Du Fay']
   ];
+  const compCountMap = new Map(composersAll.map((c) => [c.key, c]));
   const compPills = el('div', 'module-pills-scroll');
   compPills.setAttribute('role', 'group');
-  compPills.setAttribute('aria-label', 'Filtrer par compositeur');
-  compDefs.forEach((c) => {
-    const act = state.composerFilter === c.id;
-    const b = el('button', `pill-btn${act ? ' active' : ''}`, c.label);
+  compPills.setAttribute('aria-label', 'Compositeurs majeurs');
+  for (const [ck, shortLbl] of FEATURED_KEYS) {
+    if (ck !== 'all' && !compCountMap.has(ck)) continue;
+    const act = state.composerFilter === ck;
+    const cnt = ck === 'all' ? worksAll.length : compCountMap.get(ck).count;
+    const b = el('button', `pill-btn${act ? ' active' : ''}`, `${shortLbl} (${cnt})`);
     b.type = 'button';
-    b.dataset.polyComp = c.id;
+    b.dataset.polyComp = ck;
     b.setAttribute('aria-pressed', String(act));
-    b.addEventListener('click', () => { state.composerFilter = c.id; renderChants(); });
+    b.addEventListener('click', () => { state.composerFilter = ck; state.polyPageLimit = 36; renderChants(); });
     compPills.appendChild(b);
+  }
+
+  const compSelect = el('select', 'poly-composer-select');
+  compSelect.setAttribute('aria-label', 'Choisir parmi tous les compositeurs');
+  const optAll = el('option', '', `Tous les compositeurs (${composersAll.length} compositeurs · ${worksAll.length.toLocaleString('fr-FR')} œuvres)`);
+  optAll.value = 'all';
+  compSelect.appendChild(optAll);
+  for (const c of composersAll) {
+    const opt = el('option', '', `${c.name} (${c.count})`);
+    opt.value = c.key;
+    if (c.key === state.composerFilter) opt.selected = true;
+    compSelect.appendChild(opt);
+  }
+  compSelect.addEventListener('change', () => {
+    state.composerFilter = compSelect.value || 'all';
+    state.polyPageLimit = 36;
+    renderChants();
   });
 
-  const seasons = ['all', ...(idx.seasons || [])];
-  const pills = el('div', 'module-pills-scroll');
-  pills.setAttribute('role', 'group');
-  pills.setAttribute('aria-label', 'Filtrer par temps liturgique');
-  for (const s of seasons) {
+  // 3. Filtre Temps liturgique
+  const seasonPills = el('div', 'module-pills-scroll');
+  seasonPills.setAttribute('role', 'group');
+  seasonPills.setAttribute('aria-label', 'Filtrer par temps liturgique');
+  for (const s of ['all', ...seasonsAll]) {
     const act = state.seasonFilter === s;
     const b = el('button', `pill-btn${act ? ' active' : ''}`, s === 'all' ? 'Tous les temps' : s);
     b.type = 'button';
     b.setAttribute('aria-pressed', String(act));
-    b.addEventListener('click', () => { state.seasonFilter = s; renderChants(); });
-    pills.appendChild(b);
+    b.addEventListener('click', () => { state.seasonFilter = s; state.polyPageLimit = 36; renderChants(); });
+    seasonPills.appendChild(b);
   }
+
+  // 4. Filtre Effectif vocal
+  const voiceOpts = [
+    ['all', 'Toutes voix'],
+    ['2-3', '2–3 voix'],
+    ['4', '4 voix (SATB)'],
+    ['5-6', '5–6 voix'],
+    ['7+', '7+ voix / Double chœur']
+  ];
+  const voicePills = el('div', 'module-pills-scroll');
+  voicePills.setAttribute('role', 'group');
+  voicePills.setAttribute('aria-label', 'Filtrer par nombre de voix');
+  for (const [vk, vlbl] of voiceOpts) {
+    const act = state.voicingFilter === vk;
+    const b = el('button', `pill-btn${act ? ' active' : ''}`, vlbl);
+    b.type = 'button';
+    b.setAttribute('aria-pressed', String(act));
+    b.addEventListener('click', () => { state.voicingFilter = vk; state.polyPageLimit = 36; renderChants(); });
+    voicePills.appendChild(b);
+  }
+
   filterContent.append(
-    el('span', 'collapsible-filter-group-label', 'Compositeur'),
+    el('span', 'collapsible-filter-group-label', 'Époque'),
+    periodPills,
+    el('span', 'collapsible-filter-group-label', 'Compositeurs'),
     compPills,
+    compSelect,
     el('span', 'collapsible-filter-group-label', 'Temps liturgique'),
-    pills
+    seasonPills,
+    el('span', 'collapsible-filter-group-label', 'Effectif vocal'),
+    voicePills
   );
+
   const activeParts = [];
-  const ac = compDefs.find((c) => c.id === state.composerFilter);
-  if (ac?.short) activeParts.push(ac.short);
+  if (state.periodFilter !== 'all') activeParts.push(state.periodFilter);
+  if (state.composerFilter !== 'all') {
+    const cm = compCountMap.get(state.composerFilter);
+    activeParts.push(cm ? cm.name.split('(')[0].trim() : state.composerFilter);
+  }
   if (state.seasonFilter !== 'all') activeParts.push(state.seasonFilter);
+  if (state.voicingFilter !== 'all') {
+    const vo = voiceOpts.find((x) => x[0] === state.voicingFilter);
+    if (vo) activeParts.push(vo[1]);
+  }
   const polyFilterBar = createCollapsibleFilterBar({
     label: 'Filtres',
     activeSummary: activeParts.join(' · '),
@@ -1021,15 +1166,31 @@ async function renderPolyphonyTab(wrap) {
   wrap.appendChild(polyFilterBar.wrap);
 
   const q = norm(state.searchQuery);
+  const qTerms = q ? q.split(/\s+/).filter(Boolean) : [];
   const filtered = worksAll.filter((w) => {
-    if (state.composerFilter !== 'all' && (w.composerKey || 'renaissance') !== state.composerFilter) return false;
+    if (state.periodFilter !== 'all' && w.period !== state.periodFilter) return false;
+    if (state.composerFilter !== 'all' && w.composerKey !== state.composerFilter) return false;
     if (state.seasonFilter !== 'all' && w.season !== state.seasonFilter) return false;
-    if (!q) return true;
-    return norm(`${w.title} ${w.composer} ${w.collection || ''} ${w.period} ${w.season} ${w.voicing}`).includes(q);
+    if (state.voicingFilter !== 'all') {
+      const vc = Number(w.voiceCount) || 4;
+      if (state.voicingFilter === '2-3' && vc > 3) return false;
+      if (state.voicingFilter === '4' && vc !== 4) return false;
+      if (state.voicingFilter === '5-6' && (vc < 5 || vc > 6)) return false;
+      if (state.voicingFilter === '7+' && vc < 7) return false;
+    }
+    if (qTerms.length === 0) return true;
+    const hay = norm(`${w.title} ${w.composer} ${w.collection || ''} ${w.period} ${w.season} ${w.voicing}`);
+    return qTerms.every((t) => hay.includes(t));
   });
 
+  const metaLine = el('p', 'poly-catalog-meta',
+    `${filtered.length.toLocaleString('fr-FR')} œuvre${filtered.length > 1 ? 's' : ''} vérifiée${filtered.length > 1 ? 's' : ''}`
+    + (activeParts.length || q ? ` (sur ${worksAll.length.toLocaleString('fr-FR')})` : ` · ${composersAll.length} compositeurs · voix séparées & paroles alignées`)
+  );
+  wrap.appendChild(metaLine);
+
   if (filtered.length === 0) {
-    wrap.appendChild(el('p', 'empty-sub', 'Aucune œuvre polyphonique trouvée.'));
+    wrap.appendChild(el('p', 'empty-sub', 'Aucune œuvre polyphonique trouvée pour ces critères.'));
     return;
   }
 
@@ -1046,64 +1207,114 @@ async function renderPolyphonyTab(wrap) {
     }
   };
 
-  // Regroupement élégant par grande œuvre, avec les chefs-d'œuvre majeurs en tête
   const COLLECTION_PRIORITY = [
-    'Requiem en ré mineur (K. 626)',
-    'Messe du Couronnement (K. 317)',
-    'Grande Messe en ut mineur (K. 427)',
-    'Vêpres solennelles d’un confesseur (K. 339)',
-    'Motets & Hymnes sacrés de Mozart',
     'Messe en si mineur (BWV 232)',
     'Passion selon saint Matthieu (BWV 244)',
     'Passion selon saint Jean (BWV 245)',
-    'Motets de Bach (BWV 225–230)',
-    'Magnificat en ré majeur (BWV 243)',
     'Oratorio de Noël (BWV 248)',
-    'Polyphonie de la Renaissance & Baroque'
+    'Magnificat en ré majeur (BWV 243)',
+    'Motets de Bach (BWV 225–230)',
+    'Requiem in D Minor K. 626',
+    'Œuvres sacrées — Giovanni Pierluigi da Palestrina',
+    'Œuvres sacrées — Tomás Luis de Victoria',
+    'Œuvres sacrées — William Byrd',
+    'Œuvres sacrées — Orlando di Lasso',
+    'Motets & Œuvres sacrées de Josquin des Prez',
+    'Œuvres sacrées — Heinrich Schütz',
+    'Kleine geistliche Konzerte (SWV 282–337)',
+    'Œuvres sacrées — Thomas Tallis',
+    'Œuvres sacrées — Anton Bruckner',
+    'Œuvres sacrées — Wolfgang Amadeus Mozart',
+    'Œuvres sacrées — Gabriel Fauré',
+    'Œuvres sacrées — Johannes Brahms',
+    'Œuvres sacrées — Felix Mendelssohn',
+    'Œuvres sacrées — Josef Rheinberger',
+    'Stabat Mater (P. 77)',
+    'Chorals sacrés à 4 voix de Bach (BWV 250–438)'
   ];
+
   const groups = new Map();
   for (const w of filtered) {
     const gKey = w.collection || w.composer || 'Polyphonie sacrée';
     if (!groups.has(gKey)) groups.set(gKey, []);
     groups.get(gKey).push(w);
   }
-  const orderedGroups = Array.from(groups.entries()).sort(([a], [b]) => {
+  const orderedGroups = Array.from(groups.entries()).sort(([a, la], [b, lb]) => {
     const ia = COLLECTION_PRIORITY.indexOf(a);
     const ib = COLLECTION_PRIORITY.indexOf(b);
     if (ia !== -1 && ib !== -1) return ia - ib;
     if (ia !== -1) return -1;
     if (ib !== -1) return 1;
+    if (lb.length !== la.length && !q) return lb.length - la.length;
     return a.localeCompare(b, 'fr');
   });
 
-  let gIdx = 0;
-  for (const [collName, items] of orderedGroups) {
-    const det = el('details', 'poly-collection-group');
-    if (Boolean(q) || groups.size <= 3 || gIdx < 2) {
-      det.open = true;
+  const buildWorkCard = (w) => {
+    const card = el('button', 'module-card-btn');
+    card.type = 'button';
+    card.dataset.polyWork = w.id;
+    const head = el('div', 'module-card-head');
+    head.appendChild(el('span', 'module-card-title', w.title));
+    head.appendChild(el('span', 'missal-badge-pill', `${w.voiceCount} voix`));
+    card.appendChild(head);
+    card.appendChild(el('span', 'module-card-sub', `${w.composer} · ${w.season} · ~${formatSec(w.durationSec)}`));
+    card.addEventListener('click', () => openWorkCard(w));
+    return card;
+  };
+
+  const populateGroupGrid = (grid, items) => {
+    if (grid.dataset.rendered === '1') return;
+    grid.dataset.rendered = '1';
+    const INITIAL_SHOW = q ? 80 : 30;
+    const slice = items.slice(0, INITIAL_SHOW);
+    for (const w of slice) grid.appendChild(buildWorkCard(w));
+    if (items.length > INITIAL_SHOW) {
+      const moreBtn = el('button', 'btn-outline-ios poly-load-more-btn', `Afficher les ${items.length - INITIAL_SHOW} autres œuvres de cette collection`);
+      moreBtn.type = 'button';
+      moreBtn.addEventListener('click', () => {
+        moreBtn.remove();
+        for (const w of items.slice(INITIAL_SHOW)) grid.appendChild(buildWorkCard(w));
+      });
+      grid.appendChild(moreBtn);
     }
+  };
+
+  const visibleGroups = orderedGroups.slice(0, state.polyPageLimit);
+  let gIdx = 0;
+  for (const [collName, items] of visibleGroups) {
+    const det = el('details', 'poly-collection-group');
+    const shouldOpen = (Boolean(q) && gIdx < 6) || orderedGroups.length <= 2 || gIdx < 2;
+    if (shouldOpen) det.open = true;
+
     const sum = el('summary', 'poly-collection-summary');
-    const sumTitle = el('span', 'poly-collection-title', collName);
-    const sumCount = el('span', 'missal-badge-pill', `${items.length}`);
-    sum.append(sumTitle, sumCount);
+    sum.append(
+      el('span', 'poly-collection-title', collName),
+      el('span', 'missal-badge-pill', `${items.length}`)
+    );
     det.appendChild(sum);
 
     const grid = el('div', 'module-grid poly-collection-grid');
-    for (const w of items) {
-      const card = el('button', 'module-card-btn');
-      card.type = 'button';
-      card.dataset.polyWork = w.id;
-      const head = el('div', 'module-card-head');
-      head.appendChild(el('span', 'module-card-title', w.title));
-      head.appendChild(el('span', 'missal-badge-pill', `${w.voiceCount} voix`));
-      card.appendChild(head);
-      card.appendChild(el('span', 'module-card-sub', `${w.composer} · ${w.season} · ~${formatSec(w.durationSec)}`));
-      card.addEventListener('click', () => openWorkCard(w));
-      grid.appendChild(card);
+    if (shouldOpen) {
+      populateGroupGrid(grid, items);
+    } else {
+      det.addEventListener('toggle', () => {
+        if (det.open) populateGroupGrid(grid, items);
+      });
     }
     det.appendChild(grid);
     wrap.appendChild(det);
     gIdx += 1;
+  }
+
+  if (orderedGroups.length > state.polyPageLimit) {
+    const remaining = orderedGroups.length - state.polyPageLimit;
+    const loadMoreColls = el('button', 'btn-outline-ios poly-load-more-btn', `Afficher plus de collections (${remaining} restantes)`);
+    loadMoreColls.type = 'button';
+    loadMoreColls.addEventListener('click', () => {
+      state.polyPageLimit += 48;
+      renderChants();
+    });
+    wrap.appendChild(loadMoreColls);
   }
 }
 
@@ -1183,7 +1394,7 @@ async function renderChants() {
   frag.appendChild(bodyWrap);
 
   const offBar = el('div', 'missal-offline-bar');
-  const dlBtn = el('button', 'btn-outline-ios missal-offline-btn', 'Mode avion : télécharger toutes les partitions (~7,2 Mo)');
+  const dlBtn = el('button', 'btn-outline-ios missal-offline-btn', 'Mode avion : télécharger le répertoire hors ligne');
   dlBtn.type = 'button';
   const dlStatus = el('span', 'field-help missal-offline-status', '');
   dlBtn.addEventListener('click', () => downloadAllChantsOffline(dlStatus, dlBtn));
@@ -1260,7 +1471,7 @@ export async function openChants(opts = {}) {
     state.searchQuery = q;
     state.activeGregChant = null;
     state.activePolyWork = null;
-    if (/palestrina|victoria|josquin|bach|mozart|tallis|allegri|lotti|polyphonie|motet/i.test(q)) {
+    if (/palestrina|victoria|josquin|bach|mozart|tallis|byrd|lasso|lassus|schutz|schuetz|bruckner|brahms|faure|handel|haydn|mendelssohn|monteverdi|rheinberger|allegri|lotti|gabrieli|morales|guerrero|purcell|praetorius|sweelinck|dufay|ockeghem|pergolesi|vivaldi|schubert|polyphonie|motet|requiem|missa|messe/i.test(q)) {
       state.tab = 'polyphony';
     } else {
       state.tab = 'gregorian';
