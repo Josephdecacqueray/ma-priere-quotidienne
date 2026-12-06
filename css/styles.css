@@ -5088,10 +5088,10 @@ html[data-theme="dark"] .profile-icon-wrap {
 .sanctuary-hero-img {
   display: block;
   width: 100%;
-  height: clamp(255px, 34dvh, 330px);
+  height: clamp(315px, 42dvh, 380px);
   margin: 0 auto;
   object-fit: cover;
-  object-position: center 15%;
+  object-position: center 24%;
 }
 
 @media (min-width: 520px) {
@@ -5113,8 +5113,8 @@ html[data-theme="dark"] .profile-icon-wrap {
     180deg,
     rgba(6, 9, 6, 0.40) 0%,
     rgba(6, 9, 6, 0.0) 18%,
-    rgba(6, 9, 6, 0.0) 54%,
-    rgba(12, 18, 42, 0.68) 78%,
+    rgba(6, 9, 6, 0.0) 58%,
+    rgba(12, 18, 42, 0.66) 80%,
     rgba(12, 18, 42, 1) 100%
   );
 }
@@ -5124,8 +5124,8 @@ html[data-theme="dark"] .sanctuary-hero-veil {
     180deg,
     rgba(6, 8, 6, 0.44) 0%,
     rgba(6, 8, 6, 0.0) 18%,
-    rgba(6, 8, 6, 0.0) 54%,
-    rgba(9, 14, 34, 0.72) 78%,
+    rgba(6, 8, 6, 0.0) 58%,
+    rgba(9, 14, 34, 0.70) 80%,
     rgba(9, 14, 34, 1) 100%
   );
 }
