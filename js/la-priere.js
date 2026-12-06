@@ -5,6 +5,7 @@
 
 const INDEX_URL = './data/la-priere/index.json';
 const GUIDES_URL = './data/la-priere/guides.json';
+import { createCollapsibleFilterBar, createCollapsibleToc } from './collapsible-ui.js';
 
 let indexCache = null;
 let guidesCache = null;
@@ -366,16 +367,17 @@ function renderLevel2Theme(container, idxData, entry) {
   head.appendChild(el('p', 'lp-intro-subtitle', theme.subtitle));
   container.appendChild(head);
 
-  // Filtre discret par source si les deux sources sont présentes
+  // Filtre discret rétractable par source (fermé par défaut · 3.3)
   if (theme.cecCount > 0 && theme.thomasCount > 0) {
+    const opts = [
+      { key: 'all', label: `Tous (${allThemeTexts.length})`, short: '' },
+      { key: 'cec', label: `CEC (${theme.cecCount})`, short: 'CEC' },
+      { key: 'thomas', label: `Saint Thomas (${theme.thomasCount})`, short: 'Saint Thomas' }
+    ];
     const pills = el('div', 'filter-pills-scroll lp-filter-row');
     pills.setAttribute('role', 'tablist');
     pills.setAttribute('aria-label', 'Filtrer par source');
-    [
-      { key: 'all', label: `Tous (${allThemeTexts.length})` },
-      { key: 'cec', label: `CEC (${theme.cecCount})` },
-      { key: 'thomas', label: `Saint Thomas (${theme.thomasCount})` }
-    ].forEach((opt) => {
+    opts.forEach((opt) => {
       const isSelected = filter === opt.key;
       const pBtn = el('button', `pill-btn${isSelected ? ' active' : ''}`, opt.label);
       pBtn.type = 'button';
@@ -388,7 +390,13 @@ function renderLevel2Theme(container, idxData, entry) {
       });
       pills.appendChild(pBtn);
     });
-    container.appendChild(pills);
+    const activeOpt = opts.find((o) => o.key === filter);
+    const fb = createCollapsibleFilterBar({
+      label: 'Filtrer par source',
+      activeSummary: activeOpt?.short || '',
+      contentEl: pills
+    });
+    container.appendChild(fb.wrap);
   }
 
   const listWrap = el('div', 'lp-texts-list');
@@ -616,6 +624,18 @@ async function renderGuideDetail(container, idxData, entry, seq) {
     sheet.appendChild(el('h1', 'prayer-cover-title lp-reader-title', guide.title));
     sheet.appendChild(el('p', 'lp-guide-lead', guide.subtitle));
 
+    // Sommaire rétractable des étapes du guide (fermé par défaut · 3.3)
+    if (Array.isArray(guide.steps) && guide.steps.length >= 2) {
+      const toc = createCollapsibleToc({
+        label: 'Sommaire du guide',
+        items: guide.steps.map((st, idx) => ({ idx, label: `${idx + 1}. ${st.title}` })),
+        onSelect: (item) => {
+          sheet.querySelector(`[data-lp-step="${item.idx}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
+      sheet.appendChild(toc.wrap);
+    }
+
     // Compagnon de méditation (Lectures du jour, Imitation, CEC, Bible, Prières & Heures) sans quitter le guide
     const hostNav = {
       openResource: (res) => {
@@ -652,6 +672,7 @@ async function renderGuideDetail(container, idxData, entry, seq) {
     const stepsWrap = el('div', 'lp-steps-list');
     (guide.steps || []).forEach((st, idx) => {
       const card = el('div', 'lp-step-card');
+      card.dataset.lpStep = String(idx);
       const head = el('div', 'lp-step-head');
       const numBadge = el('span', 'lp-step-num', String(idx + 1));
       const titleBox = el('div', 'lp-step-title-wrap');

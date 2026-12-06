@@ -363,6 +363,20 @@ function readLocalSettingsState() {
     } catch {
       enabledModules = null;
     }
+    let navBarItems = null;
+    try {
+      const rawNav = localStorage.getItem('mpq_nav_bar_items');
+      if (rawNav) {
+        const parsed = JSON.parse(rawNav);
+        if (Array.isArray(parsed) && parsed.length > 0) navBarItems = parsed;
+      }
+    } catch {
+      navBarItems = null;
+    }
+    const uiPrefs = {
+      ...(navBarItems ? { navBarItems } : {}),
+      breviaryTutoiement: localStorage.getItem('mpq_breviary_tutoiement') === '1'
+    };
     return {
       themeMode: localStorage.getItem('mpq_theme_mode') || 'auto',
       fontSizePx: Number(localStorage.getItem('mpq_font_size_px')) || 15.5,
@@ -371,6 +385,7 @@ function readLocalSettingsState() {
       missalLang: ['fr', 'bi', 'la'].includes(rawMissal) ? rawMissal : 'fr',
       liturgicalRite: localStorage.getItem('mpq_liturgical_rite') === 'ordinary' ? 'ordinary' : '1962',
       enabledModules,
+      uiPrefs,
       updatedAt: Number(localStorage.getItem('mpq_settings_updated_at')) || 1
     };
   } catch {
@@ -590,6 +605,14 @@ export async function replaceAllFromMergedState(mergedState, { syncStartedAt = 0
         }
         if (mergedState.settings.enabledModules && typeof mergedState.settings.enabledModules === 'object') {
           localStorage.setItem('mpq_enabled_modules', JSON.stringify(mergedState.settings.enabledModules));
+        }
+        if (mergedState.settings.uiPrefs && typeof mergedState.settings.uiPrefs === 'object') {
+          if (Array.isArray(mergedState.settings.uiPrefs.navBarItems) && mergedState.settings.uiPrefs.navBarItems.length > 0) {
+            localStorage.setItem('mpq_nav_bar_items', JSON.stringify(mergedState.settings.uiPrefs.navBarItems));
+          }
+          if (typeof mergedState.settings.uiPrefs.breviaryTutoiement === 'boolean') {
+            localStorage.setItem('mpq_breviary_tutoiement', mergedState.settings.uiPrefs.breviaryTutoiement ? '1' : '0');
+          }
         }
         localStorage.setItem('mpq_drive_sync_enabled', mergedState.settings.driveSyncEnabled ? '1' : '0');
         localStorage.setItem('mpq_settings_updated_at', String(mergedState.settings.updatedAt));

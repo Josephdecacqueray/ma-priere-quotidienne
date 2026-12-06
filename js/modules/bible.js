@@ -8,6 +8,7 @@
 
 const INDEX_URL = './data/bible/index.json';
 const LANG_KEY = 'mpq_bible_lang_mode';
+import { createCollapsibleFilterBar } from '../collapsible-ui.js';
 const LAST_READING_KEY = 'mpq_last_reading_v1';
 
 let indexCache = null;
@@ -182,14 +183,15 @@ function renderBooksCatalog(container, idx) {
   searchRow.append(input, goBtn);
   frag.appendChild(searchRow);
 
-  // Filtres rapides
+  // Filtres rapides rétractables (fermés par défaut · 3.3)
+  const filterOpts = [
+    { id: 'all', label: `Tous (${idx.books.length})`, short: '' },
+    { id: 'AT', label: 'Ancien Testament (46)', short: 'AT' },
+    { id: 'NT', label: 'Nouveau Testament (27)', short: 'NT' },
+    { id: 'gospels', label: 'Évangiles & Psaumes', short: 'Évangiles' }
+  ];
   const pills = el('div', 'module-pills-scroll');
-  [
-    { id: 'all', label: `Tous (${idx.books.length})` },
-    { id: 'AT', label: 'Ancien Testament (46)' },
-    { id: 'NT', label: 'Nouveau Testament (27)' },
-    { id: 'gospels', label: 'Évangiles & Psaumes' }
-  ].forEach((f) => {
+  filterOpts.forEach((f) => {
     const b = el('button', `pill-btn${state.filter === f.id ? ' active' : ''}`, f.label);
     b.type = 'button';
     b.addEventListener('click', () => {
@@ -198,7 +200,13 @@ function renderBooksCatalog(container, idx) {
     });
     pills.appendChild(b);
   });
-  frag.appendChild(pills);
+  const activeOpt = filterOpts.find((f) => f.id === state.filter);
+  const filterBar = createCollapsibleFilterBar({
+    label: 'Filtrer les livres',
+    activeSummary: activeOpt?.short || '',
+    contentEl: pills
+  });
+  frag.appendChild(filterBar.wrap);
 
   const listWrap = el('div', '');
   renderBooksListOnly(listWrap, idx);

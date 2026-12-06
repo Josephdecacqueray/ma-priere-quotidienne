@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ma-priere-v12-4';
+const CACHE_NAME = 'ma-priere-v13-0';
 
 // App Shell léger au démarrage ('./' sert l'HTML racine sans redirection 308 sur Cloudflare Pages ni GitHub Pages)
 const PRECACHE_URLS = [
@@ -25,14 +25,20 @@ const PRECACHE_URLS = [
   './js/modules/meditation-companion.js',
   './js/modules/bible.js',
   './js/modules/breviary.js',
+  './js/modules/breviary-tutoiement.js',
   './js/modules/catechism.js',
   './js/modules/chant-audio-svg.js',
   './js/modules/chants.js',
   './js/modules/imitation.js',
   './js/modules/summa.js',
+  './js/collapsible-ui.js',
+  './js/global-search.js',
+  './js/prayer-pdf.js',
+  './js/prayer-share.js',
   './js/missal.js',
   './js/modules.js',
   './js/classic-prayers.js',
+  './data/recueil/saints-prayers.json',
   './js/tour.js',
   './js/timer.js',
   './fonts/GreatVibes-Regular.woff2',
@@ -47,7 +53,8 @@ const OFFLINE_EXTRA_ASSETS = [
   './vendor/pdf.min.js',
   './vendor/pdf.worker.min.js',
   './data/la-priere/index.json',
-  './data/la-priere/guides.json'
+  './data/la-priere/guides.json',
+  './data/search/core.json'
 ];
 
 let corpusPrecacheRunning = false;

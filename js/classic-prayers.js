@@ -7,13 +7,18 @@
    - 100 % DOM pur (zéro innerHTML)
    ========================================================= */
 
+import { createCollapsibleFilterBar } from './collapsible-ui.js';
+
 export const PRAYER_SECTIONS = [
   { id: 'all', label: 'Toutes' },
   { id: 'Matin', label: 'Matin' },
   { id: 'Avant la Messe', label: 'Avant la Messe' },
   { id: 'Après la Communion', label: 'Après la Communion' },
   { id: 'Confession', label: 'Confession' },
+  { id: 'Jésus-Christ & Passion', label: 'Jésus-Christ & Passion' },
+  { id: 'Esprit Saint & Trinité', label: 'Esprit Saint & Trinité' },
   { id: 'Sainte Vierge', label: 'Sainte Vierge' },
+  { id: 'Confiance & Épreuve', label: 'Confiance & Épreuve' },
   { id: 'Saints & Vertus', label: 'Saints & Vertus' },
   { id: 'Soir & Complies', label: 'Soir & Complies' }
 ];
@@ -791,9 +796,37 @@ function normalizeQuery(str) {
     .toLowerCase();
 }
 
+let allPrayersCache = null;
+let allPrayersPromise = null;
+
+export async function loadAllClassicPrayers() {
+  if (allPrayersCache) return allPrayersCache;
+  if (!allPrayersPromise) {
+    allPrayersPromise = fetch('./data/recueil/saints-prayers.json')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        const extra = Array.isArray(d?.prayers) ? d.prayers : (Array.isArray(d) ? d : []);
+        const seen = new Set(CLASSIC_PRAYERS.map((p) => p.key));
+        const merged = [...CLASSIC_PRAYERS];
+        for (const item of extra) {
+          if (item && item.key && !seen.has(item.key)) {
+            seen.add(item.key);
+            merged.push(item);
+          }
+        }
+        allPrayersCache = merged;
+        return merged;
+      })
+      .catch(() => CLASSIC_PRAYERS)
+      .finally(() => { allPrayersPromise = null; });
+  }
+  return allPrayersPromise;
+}
+
 export function openClassicPrayersLibrary({
   existingTitles = new Set(),
   onAddPrayer,
+  onSharePrayer,
   onToggleWakeLock,
   onSyncWakeLockUi,
   initialSection = 'all',
@@ -806,7 +839,8 @@ export function openClassicPrayersLibrary({
 
   let activeSection = initialSection || 'all';
   let searchTerm = '';
-  let previewItem = initialKey ? (CLASSIC_PRAYERS.find((p) => p.key === initialKey) || null) : null;
+  let allPrayers = allPrayersCache || [...CLASSIC_PRAYERS];
+  let previewItem = initialKey ? (allPrayers.find((p) => p.key === initialKey) || null) : null;
   const addedSet = new Set(existingTitles);
 
   const overlay = el('div', 'tour-overlay');
@@ -835,7 +869,7 @@ export function openClassicPrayersLibrary({
       });
       head.appendChild(backBtn);
     } else {
-      head.appendChild(el('span', 'tour-kicker', `${CLASSIC_PRAYERS.length} prières sourcées · Tradition catholique`));
+      head.appendChild(el('span', 'tour-kicker', `${allPrayers.length} prières sourcées · Tradition catholique`));
     }
     const headRight = el('div', 'tour-top-actions');
     if (previewItem && typeof onToggleWakeLock === 'function') {
@@ -891,6 +925,7 @@ export function openClassicPrayersLibrary({
       }
       card.appendChild(bodyWrap);
 
+      const actionStack = el('div', 'info-btn-stack');
       const already = addedSet.has(item.title.toLowerCase());
       const addBtn = el(
         'button',
@@ -910,7 +945,18 @@ export function openClassicPrayersLibrary({
         addBtn.className = 'btn-outline-ios';
         addBtn.textContent = 'Ajoutée dans votre carnet ✓';
       });
-      card.appendChild(addBtn);
+      actionStack.appendChild(addBtn);
+
+      if (typeof onSharePrayer === 'function') {
+        const shareBtn = el('button', 'btn-secondary-ios', 'Exporter en PDF / Partager');
+        shareBtn.type = 'button';
+        shareBtn.addEventListener('click', () => {
+          closeOverlay();
+          onSharePrayer(item);
+        });
+        actionStack.appendChild(shareBtn);
+      }
+      card.appendChild(actionStack);
       return;
     }
 
@@ -919,15 +965,15 @@ export function openClassicPrayersLibrary({
       el(
         'p',
         'field-help classic-library-intro',
-        'Prières authentiques des saints et de la liturgie romaine, classées selon les temps de la vie chrétienne. Consultez-les sur place ou ajoutez-les librement à votre carnet.'
+        'Prières authentiques des saints et de la Tradition catholique au vouvoiement. Consultez-les sur place, exportez-les en PDF ou ajoutez-les à votre carnet.'
       )
     );
 
-    // Recherche rapide dans la bibliothèque
+    // Recherche rapide dans la bibliothèque (titre, auteur, source, texte)
     const searchInput = el('input', 'ios-input classic-search-input');
     searchInput.type = 'search';
     searchInput.id = 'classic-library-search';
-    searchInput.placeholder = 'Rechercher un saint, un titre, un moment…';
+    searchInput.placeholder = 'Rechercher un saint, un titre, un mot…';
     searchInput.value = searchTerm;
     searchInput.addEventListener('input', (e) => {
       searchTerm = e.currentTarget.value;
@@ -935,13 +981,15 @@ export function openClassicPrayersLibrary({
     });
     card.appendChild(searchInput);
 
-    // Onglets par moment de la vie chrétienne
+    // Filtres par section rétractables (fermés par défaut · 3.3)
     const tabsWrap = el('div', 'classic-sections-scroll');
     tabsWrap.setAttribute('role', 'tablist');
+    let filterBarRef = null;
     for (const sec of PRAYER_SECTIONS) {
       const count = sec.id === 'all'
-        ? CLASSIC_PRAYERS.length
-        : CLASSIC_PRAYERS.filter((p) => p.section === sec.id).length;
+        ? allPrayers.length
+        : allPrayers.filter((p) => p.section === sec.id).length;
+      if (sec.id !== 'all' && count === 0) continue;
       const pill = el(
         'button',
         `pill-btn classic-sec-pill${activeSection === sec.id ? ' active' : ''}`,
@@ -958,11 +1006,17 @@ export function openClassicPrayersLibrary({
           b.classList.toggle('active', isAct);
           b.setAttribute('aria-selected', String(isAct));
         });
+        filterBarRef?.setActiveSummary(activeSection === 'all' ? '' : activeSection);
         renderRows();
       });
       tabsWrap.appendChild(pill);
     }
-    card.appendChild(tabsWrap);
+    filterBarRef = createCollapsibleFilterBar({
+      label: 'Filtrer par thème',
+      activeSummary: activeSection === 'all' ? '' : activeSection,
+      contentEl: tabsWrap
+    });
+    card.appendChild(filterBarRef.wrap);
 
     const list = el('div', 'classic-library-list');
     card.appendChild(list);
@@ -970,10 +1024,10 @@ export function openClassicPrayersLibrary({
     const renderRows = () => {
       list.replaceChildren();
       const q = normalizeQuery(searchTerm.trim());
-      const items = CLASSIC_PRAYERS.filter((item) => {
+      const items = allPrayers.filter((item) => {
         if (activeSection !== 'all' && item.section !== activeSection) return false;
         if (!q) return true;
-        const hay = normalizeQuery(`${item.title} ${item.author} ${item.source} ${item.section} ${item.subtitle}`);
+        const hay = normalizeQuery(`${item.title} ${item.author} ${item.source} ${item.section} ${item.subtitle || ''} ${item.content || ''}`);
         return hay.includes(q);
       });
 
@@ -1034,4 +1088,16 @@ export function openClassicPrayersLibrary({
   overlay.appendChild(card);
   document.body.appendChild(overlay);
   onOpen?.(closeOverlay);
+
+  // Charger les 200 prières de saints complémentaires (total 235) sans bloquer l'ouverture
+  if (!allPrayersCache) {
+    loadAllClassicPrayers().then((merged) => {
+      if (!overlay.isConnected) return;
+      allPrayers = merged;
+      if (initialKey && !previewItem) {
+        previewItem = allPrayers.find((p) => p.key === initialKey) || null;
+      }
+      renderModal();
+    });
+  }
 }

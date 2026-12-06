@@ -7,7 +7,8 @@
    - 100 % DOM pur (zéro innerHTML)
    ========================================================= */
 
-import { getCurrentCanonicalHourInfo } from '../modules.js';
+import { getCurrentCanonicalHourInfo, isBreviaryTutoiementEnabled } from '../modules.js';
+import { convertOfficeTextToTutoiement } from './breviary-tutoiement.js';
 import { getLiturgicalRite } from '../liturgy.js';
 import { getMissalYearCalendar, getOrdinaryYearCalendar } from '../missal.js';
 
@@ -138,11 +139,19 @@ function renderLines(parent, rawText) {
   }
 }
 
-function appendLiturgicalBlock(sheet, title, pairObj) {
-  const fr = pairObj?.fr || '';
+function appendLiturgicalBlock(sheet, title, pairObj, canonicalKey = '', tocEntries = null) {
+  const rawFr = pairObj?.fr || '';
+  const fr = rawFr && isBreviaryTutoiementEnabled()
+    ? convertOfficeTextToTutoiement(rawFr, canonicalKey)
+    : rawFr;
   const la = pairObj?.la || '';
   if (!fr && !la) return;
   const sec = el('section', 'missal-section');
+  if (tocEntries) {
+    const anchorId = `brev-sec-${tocEntries.length}`;
+    sec.id = anchorId;
+    tocEntries.push({ id: anchorId, label: title });
+  }
   const h2 = el('h2', 'missal-section-title');
   h2.appendChild(el('span', '', title));
   sec.appendChild(h2);
@@ -169,7 +178,7 @@ function appendLiturgicalBlock(sheet, title, pairObj) {
   sheet.appendChild(sec);
 }
 
-function appendPsalmBlock(sheet, psalter, psId, labelPrefix, antFr, antLa) {
+function appendPsalmBlock(sheet, psalter, psId, labelPrefix, antFr, antLa, tocEntries = null) {
   const ps = psalter[String(psId)];
   if (!ps) return;
   const antPair = {
@@ -178,7 +187,7 @@ function appendPsalmBlock(sheet, psalter, psId, labelPrefix, antFr, antLa) {
   };
   const bodyFr = [antPair.fr, ps.fr, 'Gloire au Père, et au Fils, et au Saint-Esprit…', antPair.fr].filter(Boolean).join('\n');
   const bodyLa = [antPair.la, ps.la, 'Glória Patri, et Fílio, et Spirítui Sancto…', antPair.la].filter(Boolean).join('\n');
-  appendLiturgicalBlock(sheet, labelPrefix || `Psaume ${psId}`, { fr: bodyFr, la: bodyLa });
+  appendLiturgicalBlock(sheet, labelPrefix || `Psaume ${psId}`, { fr: bodyFr, la: bodyLa }, '', tocEntries);
 }
 
 function pickPair(primary, fallback) {
@@ -298,78 +307,108 @@ async function renderBreviary() {
     }
     frag.appendChild(headSheet);
 
-    // Corps complet de l'Heure sélectionnée
+    // Corps complet de l'Heure sélectionnée + Sommaire rétractable (3.3)
     const bodySheet = el('article', 'prayer-sheet');
+    const tocEntries = [];
+    const tocPlaceholder = el('div', 'collapsible-toc-slot');
+    bodySheet.appendChild(tocPlaceholder);
     const oratioDay = pickPair(proper?.oratio, ord.prayers.complineOratio);
     const marianKey = pickMarianSeasonKey(state.dateIso, calEntry);
     const marianAnt = ord.marianAntiphons[marianKey] || ord.marianAntiphons.ordinary;
 
     if (state.hour === 'matines') {
-      appendLiturgicalBlock(bodySheet, 'Ouverture', ord.prayers.domineLabia);
-      appendLiturgicalBlock(bodySheet, 'Invocation', ord.prayers.deusInAdjutorium);
-      appendPsalmBlock(bodySheet, ps, ord.canticles.invitatory, 'Invitatoire — Psaume 94 (Venite exsultemus)', proper?.invitatory?.fr, proper?.invitatory?.la);
-      appendLiturgicalBlock(bodySheet, 'Hymne', pickPair(proper?.hymnMatines, daySched.matines.hymn));
+      appendLiturgicalBlock(bodySheet, 'Ouverture', ord.prayers.domineLabia, 'domineLabia', tocEntries);
+      appendLiturgicalBlock(bodySheet, 'Invocation', ord.prayers.deusInAdjutorium, 'deusInAdjutorium', tocEntries);
+      appendPsalmBlock(bodySheet, ps, ord.canticles.invitatory, 'Invitatoire — Psaume 94', proper?.invitatory?.fr, proper?.invitatory?.la, tocEntries);
+      appendLiturgicalBlock(bodySheet, 'Hymne', pickPair(proper?.hymnMatines, daySched.matines.hymn), '', tocEntries);
       for (const item of daySched.matines.psalms || []) {
-        appendPsalmBlock(bodySheet, ps, item.ps, `Psaume ${item.ps}`, item.antFr, item.antLa);
+        appendPsalmBlock(bodySheet, ps, item.ps, `Psaume ${item.ps}`, item.antFr, item.antLa, tocEntries);
       }
       for (const lec of proper?.lessons || []) {
-        appendLiturgicalBlock(bodySheet, `Leçon ${lec.num}`, { fr: lec.fr, la: lec.la });
+        appendLiturgicalBlock(bodySheet, `Leçon ${lec.num}`, { fr: lec.fr, la: lec.la }, '', tocEntries);
       }
       if (dow === 0 || (calEntry?.r && calEntry.r <= 3)) {
-        appendLiturgicalBlock(bodySheet, 'Hymne ambrosienne (Te Deum)', ord.prayers.teDeum);
+        appendLiturgicalBlock(bodySheet, 'Hymne ambrosienne (Te Deum)', ord.prayers.teDeum, '', tocEntries);
       }
-      appendLiturgicalBlock(bodySheet, 'Oraison', oratioDay);
+      appendLiturgicalBlock(bodySheet, 'Oraison', oratioDay, '', tocEntries);
     } else if (state.hour === 'laudes') {
-      appendLiturgicalBlock(bodySheet, 'Ouverture', ord.prayers.deusInAdjutorium);
+      appendLiturgicalBlock(bodySheet, 'Ouverture', ord.prayers.deusInAdjutorium, 'deusInAdjutorium', tocEntries);
       for (const item of daySched.laudes.psalms || []) {
         const pLabel = Number(item.ps) >= 200 ? `Cantique biblique (${item.ps})` : `Psaume ${item.ps}`;
-        appendPsalmBlock(bodySheet, ps, item.ps, pLabel, item.antFr, item.antLa);
+        appendPsalmBlock(bodySheet, ps, item.ps, pLabel, item.antFr, item.antLa, tocEntries);
       }
-      appendLiturgicalBlock(bodySheet, 'Capitule', pickPair(proper?.capitulumLaudes, daySched.laudes.capitulum));
-      appendLiturgicalBlock(bodySheet, 'Hymne', pickPair(proper?.hymnLaudes, daySched.laudes.hymn));
+      appendLiturgicalBlock(bodySheet, 'Capitule', pickPair(proper?.capitulumLaudes, daySched.laudes.capitulum), '', tocEntries);
+      appendLiturgicalBlock(bodySheet, 'Hymne', pickPair(proper?.hymnLaudes, daySched.laudes.hymn), '', tocEntries);
       const benAnt = pickPair(proper?.antBenedictus, daySched.laudes.benedictusAnt);
-      appendPsalmBlock(bodySheet, ps, ord.canticles.benedictus, 'Cantique de Zacharie (Benedictus · Lc 1, 68–79)', benAnt.fr, benAnt.la);
-      appendLiturgicalBlock(bodySheet, 'Oraison', oratioDay);
-      appendLiturgicalBlock(bodySheet, 'Conclusion', ord.prayers.benedicamus);
+      appendPsalmBlock(bodySheet, ps, ord.canticles.benedictus, 'Cantique de Zacharie (Benedictus)', benAnt.fr, benAnt.la, tocEntries);
+      appendLiturgicalBlock(bodySheet, 'Oraison', oratioDay, '', tocEntries);
+      appendLiturgicalBlock(bodySheet, 'Conclusion', ord.prayers.benedicamus, '', tocEntries);
     } else if (state.hour === 'vepres') {
-      appendLiturgicalBlock(bodySheet, 'Ouverture', ord.prayers.deusInAdjutorium);
+      appendLiturgicalBlock(bodySheet, 'Ouverture', ord.prayers.deusInAdjutorium, 'deusInAdjutorium', tocEntries);
       for (const item of daySched.vepres.psalms || []) {
-        appendPsalmBlock(bodySheet, ps, item.ps, `Psaume ${item.ps}`, item.antFr, item.antLa);
+        appendPsalmBlock(bodySheet, ps, item.ps, `Psaume ${item.ps}`, item.antFr, item.antLa, tocEntries);
       }
-      appendLiturgicalBlock(bodySheet, 'Capitule', pickPair(proper?.capitulumVepres, daySched.vepres.capitulum));
-      appendLiturgicalBlock(bodySheet, 'Hymne', pickPair(proper?.hymnVepres, daySched.vepres.hymn));
+      appendLiturgicalBlock(bodySheet, 'Capitule', pickPair(proper?.capitulumVepres, daySched.vepres.capitulum), '', tocEntries);
+      appendLiturgicalBlock(bodySheet, 'Hymne', pickPair(proper?.hymnVepres, daySched.vepres.hymn), '', tocEntries);
       const magAnt = pickPair(proper?.antMagnificat, daySched.vepres.magnificatAnt);
-      appendPsalmBlock(bodySheet, ps, ord.canticles.magnificat, 'Cantique de la Sainte Vierge (Magnificat · Lc 1, 46–55)', magAnt.fr, magAnt.la);
-      appendLiturgicalBlock(bodySheet, 'Oraison', oratioDay);
-      appendLiturgicalBlock(bodySheet, 'Conclusion', ord.prayers.benedicamus);
-      appendLiturgicalBlock(bodySheet, 'Antienne finale à la Sainte Vierge', marianAnt);
+      appendPsalmBlock(bodySheet, ps, ord.canticles.magnificat, 'Cantique de la Sainte Vierge (Magnificat)', magAnt.fr, magAnt.la, tocEntries);
+      appendLiturgicalBlock(bodySheet, 'Oraison', oratioDay, '', tocEntries);
+      appendLiturgicalBlock(bodySheet, 'Conclusion', ord.prayers.benedicamus, '', tocEntries);
+      appendLiturgicalBlock(bodySheet, 'Antienne finale à la Sainte Vierge', marianAnt, '', tocEntries);
     } else if (state.hour === 'complies') {
-      appendLiturgicalBlock(bodySheet, 'Confiteor', ord.prayers.confiteor);
-      appendLiturgicalBlock(bodySheet, 'Ouverture', ord.prayers.deusInAdjutorium);
+      appendLiturgicalBlock(bodySheet, 'Confiteor', ord.prayers.confiteor, '', tocEntries);
+      appendLiturgicalBlock(bodySheet, 'Ouverture', ord.prayers.deusInAdjutorium, 'deusInAdjutorium', tocEntries);
       const compInfo = ord.minor.complies;
       const dayPs = compInfo?.byDay?.[String(dow)] || { antFr: '', antLa: '', psalms: ['4', '90', '133'] };
       for (const pid of dayPs.psalms || ['4', '90', '133']) {
-        appendPsalmBlock(bodySheet, ps, pid, `Psaume ${pid}`, dayPs.antFr, dayPs.antLa);
+        appendPsalmBlock(bodySheet, ps, pid, `Psaume ${pid}`, dayPs.antFr, dayPs.antLa, tocEntries);
       }
-      appendLiturgicalBlock(bodySheet, 'Hymne (Te lucis ante terminum)', compInfo?.hymn);
-      appendLiturgicalBlock(bodySheet, 'Capitule', compInfo?.capitulum);
-      appendLiturgicalBlock(bodySheet, 'Répons bref', compInfo?.responsory);
-      appendPsalmBlock(bodySheet, ps, ord.canticles.nuncDimittis, 'Cantique de Syméon (Nunc dimittis · Lc 2, 29–32)', '', '');
-      appendLiturgicalBlock(bodySheet, 'Oraison (Visita, quaesumus)', ord.prayers.complineOratio);
-      appendLiturgicalBlock(bodySheet, 'Antienne finale à la Sainte Vierge', marianAnt);
+      appendLiturgicalBlock(bodySheet, 'Hymne (Te lucis ante terminum)', compInfo?.hymn, '', tocEntries);
+      appendLiturgicalBlock(bodySheet, 'Capitule', compInfo?.capitulum, '', tocEntries);
+      appendLiturgicalBlock(bodySheet, 'Répons bref', compInfo?.responsory, '', tocEntries);
+      appendPsalmBlock(bodySheet, ps, ord.canticles.nuncDimittis, 'Cantique de Syméon (Nunc dimittis)', '', '', tocEntries);
+      appendLiturgicalBlock(bodySheet, 'Oraison (Visita, quaesumus)', ord.prayers.complineOratio, 'complineOratio', tocEntries);
+      appendLiturgicalBlock(bodySheet, 'Antienne finale à la Sainte Vierge', marianAnt, '', tocEntries);
     } else {
       // Petites Heures : Prime, Tierce, Sexte, None
       const minInfo = ord.minor[state.hour] || ord.minor.sexte;
       const dayPs = minInfo?.byDay?.[String(dow)] || { antFr: '', antLa: '', psalms: ['118'] };
-      appendLiturgicalBlock(bodySheet, 'Ouverture', ord.prayers.deusInAdjutorium);
-      appendLiturgicalBlock(bodySheet, 'Hymne', minInfo?.hymn);
+      appendLiturgicalBlock(bodySheet, 'Ouverture', ord.prayers.deusInAdjutorium, 'deusInAdjutorium', tocEntries);
+      appendLiturgicalBlock(bodySheet, 'Hymne', minInfo?.hymn, '', tocEntries);
       for (const pid of dayPs.psalms || []) {
-        appendPsalmBlock(bodySheet, ps, pid, `Psaume ${pid}`, dayPs.antFr, dayPs.antLa);
+        appendPsalmBlock(bodySheet, ps, pid, `Psaume ${pid}`, dayPs.antFr, dayPs.antLa, tocEntries);
       }
-      appendLiturgicalBlock(bodySheet, 'Capitule', minInfo?.capitulum);
-      appendLiturgicalBlock(bodySheet, 'Répons bref', minInfo?.responsory);
-      appendLiturgicalBlock(bodySheet, 'Oraison', oratioDay);
-      appendLiturgicalBlock(bodySheet, 'Conclusion', ord.prayers.benedicamus);
+      appendLiturgicalBlock(bodySheet, 'Capitule', minInfo?.capitulum, '', tocEntries);
+      appendLiturgicalBlock(bodySheet, 'Répons bref', minInfo?.responsory, '', tocEntries);
+      appendLiturgicalBlock(bodySheet, 'Oraison', oratioDay, '', tocEntries);
+      appendLiturgicalBlock(bodySheet, 'Conclusion', ord.prayers.benedicamus, '', tocEntries);
+    }
+
+    if (tocEntries.length >= 3) {
+      const tocWrap = el('div', 'collapsible-toc-wrap');
+      const tocBtn = el('button', 'collapsible-trigger-btn', `Sommaire de l’Office (${tocEntries.length})`);
+      tocBtn.type = 'button';
+      tocBtn.setAttribute('aria-expanded', 'false');
+      const tocPanel = el('div', 'collapsible-drawer collapsible-toc-drawer hidden');
+      for (const entry of tocEntries) {
+        const jBtn = el('button', 'missal-jump-chip', entry.label);
+        jBtn.type = 'button';
+        jBtn.addEventListener('click', () => {
+          document.getElementById(entry.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          tocPanel.classList.add('hidden');
+          tocBtn.setAttribute('aria-expanded', 'false');
+        });
+        tocPanel.appendChild(jBtn);
+      }
+      tocBtn.addEventListener('click', () => {
+        const isOpen = !tocPanel.classList.contains('hidden');
+        tocPanel.classList.toggle('hidden', isOpen);
+        tocBtn.setAttribute('aria-expanded', String(!isOpen));
+      });
+      tocWrap.append(tocBtn, tocPanel);
+      tocPlaceholder.replaceWith(tocWrap);
+    } else {
+      tocPlaceholder.remove();
     }
 
     bodySheet.appendChild(
@@ -406,6 +445,11 @@ function bindOnce() {
     // Ignoré
   }
   $('btn-breviary-back')?.addEventListener('click', () => hostCallbacks.onExit?.());
+  window.addEventListener('mpq:breviary-tutoiement-changed', () => {
+    if (!$('view-breviary')?.classList.contains('hidden')) {
+      renderBreviary();
+    }
+  });
 }
 
 export async function openBreviary(opts = {}) {

@@ -51,7 +51,7 @@
     {
       "name": "Recueil de prières",
       "short_name": "Recueil",
-      "description": "Ouvrir les 35 prières de saints et de la Tradition",
+      "description": "Ouvrir les 235 prières de saints et de la Tradition",
       "url": "./?open=recueil",
       "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },

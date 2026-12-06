@@ -8,6 +8,7 @@
 
 const INDEX_URL = './data/imitation/index.json';
 const LAST_READING_KEY = 'mpq_last_reading_v1';
+import { createCollapsibleFilterBar } from '../collapsible-ui.js';
 
 let indexCache = null;
 const bookCache = new Map();
@@ -155,12 +156,14 @@ function renderCatalog(container, idx) {
   searchForm.append(input, goBtn);
   frag.appendChild(searchForm);
 
-  // Onglets des 4 Livres
+  // Onglets des 4 Livres rétractables (fermés par défaut · 3.3)
   const pills = el('div', 'module-pills-scroll');
   pills.setAttribute('role', 'group');
   pills.setAttribute('aria-label', 'Les quatre Livres de L’Imitation');
+  let activeBookLabel = `Livre ${state.bookNum}`;
   for (const b of idx.books || []) {
     const act = state.bookNum === b.book;
+    if (act) activeBookLabel = b.label;
     const btn = el('button', `pill-btn${act ? ' active' : ''}`, `${b.label} (${b.chapters.length})`);
     btn.type = 'button';
     btn.dataset.imitBook = String(b.book);
@@ -171,7 +174,12 @@ function renderCatalog(container, idx) {
     });
     pills.appendChild(btn);
   }
-  frag.appendChild(pills);
+  const filterBar = createCollapsibleFilterBar({
+    label: 'Choisir un Livre',
+    activeSummary: activeBookLabel,
+    contentEl: pills
+  });
+  frag.appendChild(filterBar.wrap);
 
   const curBook = (idx.books || []).find((b) => b.book === state.bookNum);
   if (curBook && !state.searchQuery.trim()) {

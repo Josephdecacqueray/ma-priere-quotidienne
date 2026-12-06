@@ -6,6 +6,148 @@
    ========================================================= */
 
 export const ENABLED_MODULES_KEY = 'mpq_enabled_modules';
+export const NAV_BAR_ITEMS_KEY = 'mpq_nav_bar_items';
+export const BREVIARY_TUTOIEMENT_KEY = 'mpq_breviary_tutoiement';
+
+export const DEFAULT_NAV_BAR_ITEMS = Object.freeze(['carnet', 'rosary', 'novenas']);
+
+export const APP_SECTIONS_REGISTRY = Object.freeze([
+  {
+    id: 'missal',
+    title: 'Lectures du jour',
+    navLabel: 'Lectures',
+    subtitle: 'Missel & prières du jour',
+    accent: 'gold',
+    moduleReq: null
+  },
+  {
+    id: 'breviary',
+    title: 'Bréviaire',
+    navLabel: 'Bréviaire',
+    subtitle: 'Prière des Heures',
+    accent: 'gold',
+    moduleReq: 'breviary'
+  },
+  {
+    id: 'intentions',
+    title: 'Mes intentions',
+    navLabel: 'Intentions',
+    subtitle: 'Carnet de mes intentions',
+    accent: 'red',
+    moduleReq: null
+  },
+  {
+    id: 'library',
+    title: 'Bibliothèque',
+    navLabel: 'Bibliothèque',
+    subtitle: 'Bible, Imitation, Somme, CEC',
+    accent: 'green',
+    moduleReq: 'anyLibrary'
+  },
+  {
+    id: 'chants',
+    title: 'Chants sacrés',
+    navLabel: 'Chants',
+    subtitle: 'Grégorien & Polyphonie',
+    accent: 'gold',
+    moduleReq: 'chants'
+  },
+  {
+    id: 'carnet',
+    title: 'Carnet',
+    navLabel: 'Carnet',
+    subtitle: 'Mes prières & Recueil',
+    accent: 'navy',
+    moduleReq: null
+  },
+  {
+    id: 'rosary',
+    title: 'Chapelet',
+    navLabel: 'Chapelet',
+    subtitle: 'Mystères du Rosaire',
+    accent: 'gold',
+    moduleReq: null
+  },
+  {
+    id: 'novenas',
+    title: 'Neuvaines',
+    navLabel: 'Neuvaines',
+    subtitle: 'Suivi & rappels quotidiens',
+    accent: 'red',
+    moduleReq: null
+  }
+]);
+
+export const VALID_SECTION_IDS = APP_SECTIONS_REGISTRY.map((s) => s.id);
+
+export function isSectionAvailable(sectionId, enabledMap = getEnabledModules()) {
+  const sec = APP_SECTIONS_REGISTRY.find((s) => s.id === sectionId);
+  if (!sec) return false;
+  if (!sec.moduleReq) return true;
+  if (sec.moduleReq === 'anyLibrary') return getActiveLibraryModules(enabledMap).length > 0;
+  return Boolean(enabledMap[sec.moduleReq]);
+}
+
+export function sanitizeNavBarItems(raw, enabledMap = getEnabledModules()) {
+  const input = Array.isArray(raw) ? raw : [...DEFAULT_NAV_BAR_ITEMS];
+  const out = [];
+  for (const id of input) {
+    if (VALID_SECTION_IDS.includes(id) && !out.includes(id) && isSectionAvailable(id, enabledMap)) {
+      out.push(id);
+      if (out.length >= 4) break;
+    }
+  }
+  if (out.length === 0) {
+    return [...DEFAULT_NAV_BAR_ITEMS];
+  }
+  return out;
+}
+
+export function getNavBarItems(enabledMap = getEnabledModules()) {
+  try {
+    const raw = localStorage.getItem(NAV_BAR_ITEMS_KEY);
+    if (!raw) return sanitizeNavBarItems(DEFAULT_NAV_BAR_ITEMS, enabledMap);
+    return sanitizeNavBarItems(JSON.parse(raw), enabledMap);
+  } catch {
+    return sanitizeNavBarItems(DEFAULT_NAV_BAR_ITEMS, enabledMap);
+  }
+}
+
+export function saveNavBarItems(items) {
+  const clean = sanitizeNavBarItems(items);
+  try {
+    localStorage.setItem(NAV_BAR_ITEMS_KEY, JSON.stringify(clean));
+  } catch {
+    // Stockage indisponible
+  }
+  return clean;
+}
+
+export function resetNavBarItems() {
+  return saveNavBarItems([...DEFAULT_NAV_BAR_ITEMS]);
+}
+
+export function getHomeGridSections(enabledMap = getEnabledModules()) {
+  const navSet = new Set(getNavBarItems(enabledMap));
+  return APP_SECTIONS_REGISTRY.filter((sec) => isSectionAvailable(sec.id, enabledMap) && !navSet.has(sec.id));
+}
+
+export function isBreviaryTutoiementEnabled() {
+  try {
+    return localStorage.getItem(BREVIARY_TUTOIEMENT_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function setBreviaryTutoiementEnabled(enabled) {
+  try {
+    localStorage.setItem(BREVIARY_TUTOIEMENT_KEY, enabled ? '1' : '0');
+  } catch {
+    // Stockage indisponible
+  }
+  return Boolean(enabled);
+}
 
 export const MODULE_REGISTRY = [
   {

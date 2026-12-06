@@ -14,7 +14,7 @@
   <meta property="og:site_name" content="Ma prière quotidienne">
   <meta property="og:url" content="https://ma-priere-quotidienne.pages.dev/">
   <meta property="og:title" content="Ma prière quotidienne">
-  <meta property="og:description" content="Carnet de prières hors connexion (notes, PDF, photos), Missel 1962, Recueil de 35 prières de saints, chapelet, intentions et neuvaines. Gratuit sur iPhone et Android.">
+  <meta property="og:description" content="Carnet de prières hors connexion (notes, PDF, photos), Missel 1962, Recueil de 235 prières de saints, chapelet, intentions et neuvaines. Gratuit sur iPhone et Android.">
   <meta property="og:image" content="https://ma-priere-quotidienne.pages.dev/img/og-vierge-en-priere.jpg">
   <meta property="og:image:secure_url" content="https://ma-priere-quotidienne.pages.dev/img/og-vierge-en-priere.jpg">
   <meta property="og:image:type" content="image/jpeg">
@@ -23,7 +23,7 @@
   <meta property="og:image:alt" content="Ma prière quotidienne — La Vierge en prière">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Ma prière quotidienne">
-  <meta name="twitter:description" content="Carnet de prières hors connexion, Missel 1962, 35 prières de saints, chapelet et neuvaines.">
+  <meta name="twitter:description" content="Carnet de prières hors connexion, Missel 1962, 235 prières de saints, chapelet et neuvaines.">
   <meta name="twitter:image" content="https://ma-priere-quotidienne.pages.dev/img/og-vierge-en-priere.jpg">
 
   <!-- iOS / Android / PWA -->
@@ -51,30 +51,29 @@
     <div id="view-list" class="view view-active">
       <header id="main-list-header" class="ios-header ios-header-large is-home-hero">
         <div class="header-top-row">
-          <button id="sync-status-btn" class="status-pill profile-status-pill" type="button" title="Mon profil, connexion et gestion de compte" aria-label="Profil et gestion de compte">
-            <span class="profile-icon-wrap" aria-hidden="true">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <div class="header-left-group">
+            <button id="sync-status-btn" class="icon-btn profile-icon-btn" type="button" title="Mon compte et synchronisation" aria-label="Mon compte">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.05" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
                 <circle cx="12" cy="7" r="4"></circle>
               </svg>
-            </span>
-            <span class="status-dot" aria-hidden="true"></span>
-            <span id="offline-label">Compte</span>
-          </button>
+            </button>
+            <time id="header-today-date" class="header-date-pill" aria-label="Date du jour">Aujourd’hui</time>
+          </div>
 
           <div class="header-right-actions">
-            <button id="btn-header-search" class="icon-btn" type="button" aria-label="Rechercher dans le carnet" title="Rechercher">
+            <button id="btn-header-search" class="icon-btn" type="button" aria-label="Rechercher dans toute l’application" title="Rechercher">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="11" cy="11" r="8"></circle>
                 <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
               </svg>
             </button>
-            <button id="btn-toggle-theme" class="icon-btn" type="button" aria-label="Changer de thème (Auto, Nuit, Jour)" title="Mode Jour / Nuit">
+            <button id="btn-toggle-theme" class="icon-btn" type="button" aria-label="Changer de thème (Automatique, Sombre, Clair)" title="Thème d’affichage">
               <svg id="theme-icon-svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
               </svg>
             </button>
-            <button id="btn-open-info" class="icon-btn" type="button" aria-label="Paramètres, rite liturgique, modules et sauvegarde" title="Paramètres">
+            <button id="btn-open-info" class="icon-btn" type="button" aria-label="Paramètres" title="Paramètres">
               <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="12" cy="12" r="3"></circle>
                 <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 .99-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51.99H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
@@ -90,7 +89,7 @@
             <circle cx="11" cy="11" r="8"></circle>
             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
           </svg>
-          <input id="search-input" type="search" class="search-input" placeholder="Rechercher prière, intention, CEC…" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Rechercher par mot-clé">
+          <input id="search-input" type="search" class="search-input" placeholder="Rechercher dans toute l’application…" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Rechercher par mot-clé dans toute l’application">
           <span id="search-results-count" class="search-results-count hidden"></span>
           <button id="btn-clear-search" class="search-clear hidden" type="button" aria-label="Effacer la recherche">✕</button>
         </div>
@@ -119,82 +118,148 @@
       <div class="list-content">
         <!-- ONGLET 1 : ACCUEIL AÉRÉ -->
         <div id="panel-home">
-          <!-- Bloc « Aujourd'hui » + Temps liturgique -->
-          <section id="today-card" class="today-card" aria-label="Aujourd'hui">
-            <div class="today-card-top">
-              <span id="today-date-label" class="today-date-label">Aujourd'hui</span>
-              <span id="liturgy-pill" class="liturgy-pill">
-                <span class="liturgy-dot" aria-hidden="true"></span>
-                <span id="liturgy-name">Temps ordinaire</span>
-              </span>
+          <!-- Barre de recherche globale plein texte (toute l’application) -->
+          <div id="home-search-wrap" class="search-wrap home-global-search-wrap">
+            <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input id="home-search-input" type="search" class="search-input" placeholder="Rechercher : prières, Somme, CEC, Bible, Imitation, chants…" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Rechercher dans toute l’application">
+            <span id="home-search-count" class="search-results-count hidden"></span>
+            <button id="btn-clear-home-search" class="search-clear hidden" type="button" aria-label="Effacer la recherche">✕</button>
+          </div>
+          <section id="home-global-search-results" class="global-search-results hidden" aria-label="Résultats de recherche globale"></section>
+
+          <div id="home-main-body">
+            <!-- Bloc « Aujourd'hui » épuré : Temps liturgique + Saint du jour -->
+            <section id="today-card" class="today-card" aria-label="Liturgie et saint du jour">
+              <div class="today-card-top">
+                <span id="liturgy-pill" class="liturgy-pill">
+                  <span class="liturgy-dot" aria-hidden="true"></span>
+                  <span id="liturgy-name">Temps ordinaire</span>
+                </span>
+              </div>
+              <button id="today-saint-btn" class="today-saint-row" type="button" title="Ouvrir les lectures et la messe du jour">
+                <span class="today-saint-dot" aria-hidden="true"></span>
+                <span class="today-saint-meta">
+                  <span id="today-saint-kicker" class="today-saint-kicker">Saint du jour</span>
+                  <span id="today-saint-name" class="today-saint-name">Calendrier liturgique du jour</span>
+                </span>
+                <span class="today-saint-chevron" aria-hidden="true">›</span>
+              </button>
+              <div id="today-pinned-chips" class="today-pinned-chips hidden"></div>
+            </section>
+
+            <!-- Grille dynamique des sections de l’accueil (icône au-dessus du titre, personnalisable ↔ barre du bas) -->
+            <div id="home-shortcuts-group" class="home-shortcuts-grid" aria-label="Sections principales"></div>
+
+            <div class="home-modules-link-wrap">
+              <button id="btn-home-customize-modules" class="home-customize-modules-btn" type="button">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line>
+                  <line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line>
+                  <line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line>
+                  <line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line>
+                  <line x1="17" y1="16" x2="23" y2="16"></line>
+                </svg>
+                <span>Personnaliser l’accueil et la barre du bas</span>
+              </button>
             </div>
-            <button id="today-saint-btn" class="today-saint-row" type="button" title="Ouvrir les lectures et la messe du jour">
-              <span class="today-saint-dot" aria-hidden="true"></span>
-              <span class="today-saint-meta">
-                <span id="today-saint-kicker" class="today-saint-kicker">Saint du jour</span>
-                <span id="today-saint-name" class="today-saint-name">Calendrier liturgique du jour</span>
-              </span>
-              <span class="today-saint-chevron" aria-hidden="true">›</span>
-            </button>
-            <div id="today-summary-links" class="today-summary-links"></div>
-            <div id="today-pinned-chips" class="today-pinned-chips hidden"></div>
-            <button id="today-quote-btn" class="today-quote-btn" type="button" title="Ouvrir cette citation dans La prière">
-              <span id="today-quote-text" class="today-quote-text"></span>
-              <span id="today-quote-ref" class="today-quote-ref"></span>
-            </button>
-          </section>
 
-          <!-- Raccourcis essentiels (Lectures 1962, Mes intentions, La prière) -->
-          <div id="home-shortcuts-group" class="home-shortcuts-group">
-            <button id="btn-open-missal" class="shortcut-row-btn" type="button">
-              <div class="intentions-home-left">
-                <span class="shortcut-icon-pill shortcut-icon-gold" aria-hidden="true">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
-                    <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
-                    <path d="M12 6v7"></path>
-                    <path d="M9.5 8.5h5"></path>
-                  </svg>
-                </span>
-                <div class="intentions-home-text">
-                  <span class="intentions-home-title">Lectures du jour</span>
-                  <span id="missal-home-sub" class="intentions-home-sub">Missel 1962 · Introït à Postcommunion</span>
-                </div>
+            <!-- Accueil serein lorsque le carnet est vierge (nouvel utilisateur) -->
+            <section id="home-welcome-empty" class="ios-card home-welcome-empty-card hidden" aria-label="Commencer votre carnet">
+              <h2 class="section-heading-script home-welcome-title">Votre carnet est prêt</h2>
+              <p class="home-welcome-sub">Cet espace démarre entièrement vierge pour accueillir vos prières (notes, PDF, photos), vos intentions et vos neuvaines.</p>
+              <div class="home-welcome-actions">
+                <button id="btn-welcome-add-prayer" class="btn-primary-ios" type="button">+ Ajouter ma première prière</button>
+                <button id="btn-welcome-classics" class="btn-outline-ios" type="button">Explorer le Recueil de prières (235)</button>
               </div>
-              <div class="intentions-home-right">
-                <span id="missal-home-badge" class="missal-badge-pill">1962</span>
-                <span class="chevron" aria-hidden="true">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="9 18 15 12 9 6"></polyline>
-                  </svg>
-                </span>
-              </div>
-            </button>
+            </section>
 
-            <button id="btn-open-breviary" class="shortcut-row-btn" type="button">
-              <div class="intentions-home-left">
-                <span class="shortcut-icon-pill shortcut-icon-gold" aria-hidden="true">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="12" cy="12" r="9"></circle>
-                    <polyline points="12 7 12 12 15.5 14"></polyline>
+            <!-- Pied de page discret Liquid Glass : Installation, Contact privé, Partage & Témoin sauvegarde -->
+            <div class="home-discrete-footer" aria-label="Installation, assistance, partage et sauvegarde">
+              <div class="home-footer-links">
+                <button id="btn-install-app-home" class="home-footer-btn home-install-btn hidden" type="button">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                    <polyline points="7 10 12 15 17 10"></polyline>
+                    <line x1="12" y1="15" x2="12" y2="3"></line>
                   </svg>
-                </span>
-                <div class="intentions-home-text">
-                  <span class="intentions-home-title">Bréviaire · Prière des Heures</span>
-                  <span id="breviary-home-sub" class="intentions-home-sub">Office divin 1962 · Matines à Complies</span>
-                </div>
-              </div>
-              <div class="intentions-home-right">
-                <span id="breviary-home-badge" class="missal-badge-pill">Office</span>
-                <span class="chevron" aria-hidden="true">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="9 18 15 12 9 6"></polyline>
+                  <span>Installer l’application</span>
+                </button>
+                <button id="btn-open-feedback" class="home-footer-btn" type="button">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
                   </svg>
-                </span>
+                  <span>Signaler un bug ou suggérer une amélioration</span>
+                </button>
+                <button id="btn-share-app" class="home-footer-btn" type="button">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path>
+                    <polyline points="16 6 12 2 8 6"></polyline>
+                    <line x1="12" y1="2" x2="12" y2="15"></line>
+                  </svg>
+                  <span>Partager l’application</span>
+                </button>
               </div>
-            </button>
+              <p id="home-backup-witness" class="home-backup-witness"></p>
+            </div>
+          </div>
+        </div>
 
-            <button id="btn-open-treasury" class="shortcut-row-btn" type="button">
+        <!-- ONGLET 2 : CARNET DE PRIÈRES (FILTRES RÉTRACTABLES + EXPORT/PARTAGE + RECUEIL EN BAS) -->
+        <div id="panel-prayers" class="hidden">
+          <!-- Résultats de recherche globale plein texte -->
+          <section id="global-search-results" class="global-search-results hidden" aria-label="Résultats de recherche globale"></section>
+
+          <div id="carnet-toolbar-row" class="collapsible-toolbar-row">
+            <button id="btn-toggle-carnet-filters" class="collapsible-trigger-btn" type="button" aria-expanded="false" aria-controls="carnet-filter-panel">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+              </svg>
+              <span>Filtres</span>
+              <span id="carnet-filter-active-badge" class="collapsible-active-dot hidden"></span>
+            </button>
+            <button id="btn-carnet-select-mode" class="collapsible-trigger-btn" type="button" aria-pressed="false" title="Sélectionner des prières pour les exporter en PDF ou les partager">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path>
+                <polyline points="16 6 12 2 8 6"></polyline>
+                <line x1="12" y1="2" x2="12" y2="15"></line>
+              </svg>
+              <span>Exporter / Partager</span>
+            </button>
+          </div>
+
+          <div id="carnet-filter-panel" class="collapsible-drawer hidden">
+            <div class="filter-pills-scroll" role="group" aria-label="Filtrer par format ou dossier">
+              <button class="pill-btn active" type="button" data-filter="all">Toutes</button>
+              <button class="pill-btn" type="button" data-filter="pinned">Épinglées</button>
+              <button class="pill-btn" type="button" data-filter="text">Notes</button>
+              <button class="pill-btn" type="button" data-filter="pdf">PDF</button>
+              <button class="pill-btn" type="button" data-filter="image">Photos</button>
+              <span id="folder-filter-pills" class="folder-filter-pills"></span>
+            </div>
+          </div>
+
+          <!-- Barre de sélection multiple pour export PDF ou partage groupé -->
+          <div id="carnet-share-bar" class="carnet-share-bar hidden" role="region" aria-label="Actions de partage et export">
+            <span id="carnet-share-count" class="carnet-share-count">0 sélectionnée</span>
+            <div class="carnet-share-actions">
+              <button id="btn-carnet-export-selected-pdf" class="pill-btn" type="button">PDF</button>
+              <button id="btn-carnet-share-selected-link" class="pill-btn active" type="button">Partager</button>
+              <button id="btn-carnet-select-cancel" class="pill-btn" type="button">Annuler</button>
+            </div>
+          </div>
+
+          <div id="prayers-list" class="notes-group"></div>
+          <div id="prayers-empty" class="empty-state hidden">
+            <p class="empty-title">Aucune prière trouvée</p>
+            <p class="empty-sub">Touchez le bouton + en bas à droite pour rédiger une prière, importer un PDF ou prendre une photo.</p>
+          </div>
+
+          <!-- Recueil de prières déplacé tout en bas du Carnet (5.1) -->
+          <section id="carnet-recueil-section" class="carnet-recueil-section" aria-label="Recueil de prières">
+            <button id="btn-open-treasury" class="shortcut-row-btn carnet-recueil-card" type="button">
               <div class="intentions-home-left">
                 <span class="shortcut-icon-pill shortcut-icon-gold" aria-hidden="true">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -204,11 +269,11 @@
                 </span>
                 <div class="intentions-home-text">
                   <span class="intentions-home-title">Recueil de prières</span>
-                  <span class="intentions-home-sub">Saints, Messe, Communion, Matin &amp; Soir</span>
+                  <span class="intentions-home-sub">235 prières de saints et de la Tradition · vouvoiement</span>
                 </div>
               </div>
               <div class="intentions-home-right">
-                <span class="missal-badge-pill">35</span>
+                <span id="recueil-count-badge" class="missal-badge-pill">235</span>
                 <span class="chevron" aria-hidden="true">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                     <polyline points="9 18 15 12 9 6"></polyline>
@@ -216,171 +281,7 @@
                 </span>
               </div>
             </button>
-
-            <button id="btn-open-intentions" class="shortcut-row-btn" type="button">
-              <div class="intentions-home-left">
-                <span class="shortcut-icon-pill shortcut-icon-red" aria-hidden="true">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
-                  </svg>
-                </span>
-                <div class="intentions-home-text">
-                  <span class="intentions-home-title">Mes intentions</span>
-                  <span id="intentions-home-sub" class="intentions-home-sub">Carnet de toutes mes intentions</span>
-                </div>
-              </div>
-              <div class="intentions-home-right">
-                <span id="count-intentions-badge" class="intentions-count-pill">0</span>
-                <span class="chevron" aria-hidden="true">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="9 18 15 12 9 6"></polyline>
-                  </svg>
-                </span>
-              </div>
-            </button>
-
-            <button id="btn-open-la-priere" class="shortcut-row-btn" type="button">
-              <div class="intentions-home-left">
-                <span class="shortcut-icon-pill shortcut-icon-green" aria-hidden="true">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
-                    <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
-                  </svg>
-                </span>
-                <div class="intentions-home-text">
-                  <span class="intentions-home-title">La prière</span>
-                  <span class="intentions-home-sub">CEC, saint Thomas &amp; guides</span>
-                </div>
-              </div>
-              <div class="intentions-home-right">
-                <span class="lp-count-pill">66</span>
-                <span class="chevron" aria-hidden="true">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="9 18 15 12 9 6"></polyline>
-                  </svg>
-                </span>
-              </div>
-            </button>
-
-            <button id="btn-open-library-hub" class="shortcut-row-btn hidden" type="button">
-              <div class="intentions-home-left">
-                <span class="shortcut-icon-pill shortcut-icon-green" aria-hidden="true">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
-                    <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
-                  </svg>
-                </span>
-                <div class="intentions-home-text">
-                  <span id="library-hub-home-title" class="intentions-home-title">Bibliothèque catholique</span>
-                  <span id="library-hub-home-sub" class="intentions-home-sub">Bible · La prière · Somme · CEC</span>
-                </div>
-              </div>
-              <div class="intentions-home-right">
-                <span id="library-hub-home-badge" class="lp-count-pill">2</span>
-                <span class="chevron" aria-hidden="true">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="9 18 15 12 9 6"></polyline>
-                  </svg>
-                </span>
-              </div>
-            </button>
-
-            <button id="btn-open-chants" class="shortcut-row-btn hidden" type="button">
-              <div class="intentions-home-left">
-                <span class="shortcut-icon-pill shortcut-icon-gold" aria-hidden="true">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M9 18V5l12-2v13"></path>
-                    <circle cx="6" cy="18" r="3"></circle>
-                    <circle cx="18" cy="16" r="3"></circle>
-                  </svg>
-                </span>
-                <div class="intentions-home-text">
-                  <span class="intentions-home-title">Chants sacrés</span>
-                  <span class="intentions-home-sub">Grégorien 1962 · Polyphonie SATB</span>
-                </div>
-              </div>
-              <div class="intentions-home-right">
-                <span class="missal-badge-pill">♪</span>
-                <span class="chevron" aria-hidden="true">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="9 18 15 12 9 6"></polyline>
-                  </svg>
-                </span>
-              </div>
-            </button>
-          </div>
-
-          <div class="home-modules-link-wrap">
-            <button id="btn-home-customize-modules" class="home-customize-modules-btn" type="button">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line>
-                <line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line>
-                <line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line>
-                <line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line>
-                <line x1="17" y1="16" x2="23" y2="16"></line>
-              </svg>
-              <span>Personnaliser les modules affichés</span>
-            </button>
-          </div>
-
-          <!-- Accueil serein lorsque le carnet est vierge (nouvel utilisateur) -->
-          <section id="home-welcome-empty" class="ios-card home-welcome-empty-card hidden" aria-label="Commencer votre carnet">
-            <h2 class="section-heading-script home-welcome-title">Votre carnet est prêt</h2>
-            <p class="home-welcome-sub">Cet espace démarre entièrement vierge pour accueillir vos prières (notes, PDF, photos), vos intentions et vos neuvaines.</p>
-            <div class="home-welcome-actions">
-              <button id="btn-welcome-add-prayer" class="btn-primary-ios" type="button">+ Ajouter ma première prière</button>
-              <button id="btn-welcome-classics" class="btn-outline-ios" type="button">Explorer le Recueil de prières (35)</button>
-            </div>
           </section>
-
-          <!-- Pied de page discret Liquid Glass : Installation, Contact privé, Partage & Témoin sauvegarde -->
-          <div class="home-discrete-footer" aria-label="Installation, assistance, partage et sauvegarde">
-            <div class="home-footer-links">
-              <button id="btn-install-app-home" class="home-footer-btn home-install-btn hidden" type="button">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                  <polyline points="7 10 12 15 17 10"></polyline>
-                  <line x1="12" y1="15" x2="12" y2="3"></line>
-                </svg>
-                <span>Installer l’application</span>
-              </button>
-              <button id="btn-open-feedback" class="home-footer-btn" type="button">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
-                </svg>
-                <span>Signaler un bug ou suggérer une amélioration</span>
-              </button>
-              <button id="btn-share-app" class="home-footer-btn" type="button">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path>
-                  <polyline points="16 6 12 2 8 6"></polyline>
-                  <line x1="12" y1="2" x2="12" y2="15"></line>
-                </svg>
-                <span>Partager l’application</span>
-              </button>
-            </div>
-            <p id="home-backup-witness" class="home-backup-witness"></p>
-          </div>
-        </div>
-
-        <!-- ONGLET 2 : CARNET DE PRIÈRES (FILTRES + RECHERCHE INSTANTANÉE) -->
-        <div id="panel-prayers" class="hidden">
-          <!-- Résultats de recherche globale (intentions + mystères du chapelet) -->
-          <section id="global-search-results" class="global-search-results hidden" aria-label="Autres résultats"></section>
-
-          <div class="filter-pills-scroll" role="group" aria-label="Filtrer par format ou dossier">
-            <button class="pill-btn active" type="button" data-filter="all">Toutes</button>
-            <button class="pill-btn" type="button" data-filter="pinned">Épinglées</button>
-            <button class="pill-btn" type="button" data-filter="text">Notes</button>
-            <button class="pill-btn" type="button" data-filter="pdf">PDF</button>
-            <button class="pill-btn" type="button" data-filter="image">Photos</button>
-            <span id="folder-filter-pills" class="folder-filter-pills"></span>
-          </div>
-          <div id="prayers-list" class="notes-group"></div>
-          <div id="prayers-empty" class="empty-state hidden">
-            <p class="empty-title">Aucune prière trouvée</p>
-            <p class="empty-sub">Touchez le bouton + en bas à droite pour rédiger une prière, importer un PDF ou prendre une photo.</p>
-          </div>
         </div>
 
         <!-- ONGLET 4 : NEUVAINES -->
@@ -422,6 +323,13 @@
                 <polyline points="9 21 3 21 3 15"></polyline>
                 <line x1="21" y1="3" x2="14" y2="10"></line>
                 <line x1="3" y1="21" x2="10" y2="14"></line>
+              </svg>
+            </button>
+            <button id="btn-prayer-share" class="nav-group-icon" type="button" aria-label="Exporter en PDF ou partager cette prière" title="PDF / Partager">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path>
+                <polyline points="16 6 12 2 8 6"></polyline>
+                <line x1="12" y1="2" x2="12" y2="15"></line>
               </svg>
             </button>
             <button id="btn-prayer-to-novena" class="nav-group-btn" type="button" title="Mettre cette prière en neuvaine">Neuvaine</button>
@@ -474,6 +382,7 @@
             </div>
           </div>
           <h1 id="prayer-cover-title" class="prayer-cover-title"></h1>
+          <div id="prayer-toc-slot" class="hidden"></div>
           <div id="prayer-rendered-body" class="prayer-body"></div>
 
           <div class="prayer-quick-intentions-wrap">
@@ -668,7 +577,6 @@
       <div class="prayer-scroll-area intentions-scroll-area">
         <article class="prayer-sheet">
           <h1 class="prayer-cover-title">Mes intentions</h1>
-          <p class="intentions-intro">Toutes vos intentions sont conservées hors connexion sur votre appareil et synchronisées automatiquement dès qu’une connexion est disponible.</p>
 
           <form id="intention-add-form" class="intentions-add-form">
             <textarea id="intention-quick-input" class="ios-input intentions-textarea" rows="2" placeholder="Écrire une nouvelle intention de prière…"></textarea>
@@ -721,12 +629,23 @@
           </div>
         </div>
 
-        <div class="rosary-filter-scroll" role="tablist" aria-label="Filtrer les mystères">
-          <button class="pill-btn rosary-pill active" role="tab" aria-selected="true" type="button" data-rosary-filter="all">Tous</button>
-          <button class="pill-btn rosary-pill" role="tab" aria-selected="false" type="button" data-rosary-filter="joyeux">Joyeux</button>
-          <button class="pill-btn rosary-pill hidden" role="tab" aria-selected="false" type="button" data-rosary-filter="lumineux">Lumineux</button>
-          <button class="pill-btn rosary-pill" role="tab" aria-selected="false" type="button" data-rosary-filter="douloureux">Douloureux</button>
-          <button class="pill-btn rosary-pill" role="tab" aria-selected="false" type="button" data-rosary-filter="glorieux">Glorieux</button>
+        <div class="collapsible-toolbar-row rosary-filter-toolbar">
+          <button id="btn-toggle-rosary-filters" class="collapsible-trigger-btn" type="button" aria-expanded="false" aria-controls="rosary-filter-drawer">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+            </svg>
+            <span>Filtrer les mystères</span>
+            <span id="rosary-filter-active-badge" class="collapsible-active-dot hidden"></span>
+          </button>
+        </div>
+        <div id="rosary-filter-drawer" class="collapsible-drawer hidden">
+          <div class="rosary-filter-scroll" role="tablist" aria-label="Filtrer les mystères">
+            <button class="pill-btn rosary-pill active" role="tab" aria-selected="true" type="button" data-rosary-filter="all">Tous</button>
+            <button class="pill-btn rosary-pill" role="tab" aria-selected="false" type="button" data-rosary-filter="joyeux">Joyeux</button>
+            <button class="pill-btn rosary-pill hidden" role="tab" aria-selected="false" type="button" data-rosary-filter="lumineux">Lumineux</button>
+            <button class="pill-btn rosary-pill" role="tab" aria-selected="false" type="button" data-rosary-filter="douloureux">Douloureux</button>
+            <button class="pill-btn rosary-pill" role="tab" aria-selected="false" type="button" data-rosary-filter="glorieux">Glorieux</button>
+          </div>
         </div>
 
         <div id="rosary-groups-container" class="rosary-groups-container"></div>
@@ -804,17 +723,11 @@
         </div>
       </header>
 
-      <div class="missal-controls-bar">
+      <div class="missal-controls-bar missal-controls-bar-clean">
         <div class="missal-date-nav">
           <button id="btn-missal-prev-day" class="missal-day-btn" type="button" aria-label="Jour précédent">‹</button>
           <input id="missal-date-picker" class="missal-date-input" type="date" min="2025-01-01" max="2035-12-31" aria-label="Choisir une date">
-          <button id="btn-missal-today" class="missal-today-btn" type="button">Auj.</button>
           <button id="btn-missal-next-day" class="missal-day-btn" type="button" aria-label="Jour suivant">›</button>
-        </div>
-        <div class="missal-lang-switch" role="group" aria-label="Langue du Missel">
-          <button type="button" class="pill-btn missal-lang-btn active" data-missal-lang="fr" aria-pressed="true">Français</button>
-          <button type="button" class="pill-btn missal-lang-btn" data-missal-lang="bi" aria-pressed="false">Bilingue</button>
-          <button type="button" class="pill-btn missal-lang-btn" data-missal-lang="la" aria-pressed="false">Latin</button>
         </div>
       </div>
 
@@ -998,7 +911,7 @@
             <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
             <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
           </svg>
-          <span>Recueil de prières (35 prières de saints)</span>
+          <span>Recueil de prières (235 prières de saints)</span>
         </button>
         <button id="act-new-pdf-prayer" class="action-sheet-btn" type="button">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1182,7 +1095,7 @@
       </div>
     </div>
 
-    <!-- Sheet Paramètres : Rite liturgique, Écran allumé, Modules, Hors-ligne, Push & Sauvegarde -->
+    <!-- Sheet Paramètres centralisés et vulgarisés -->
     <div id="sheet-info" class="bottom-sheet hidden" role="dialog" aria-modal="true" aria-labelledby="sheet-info-title">
       <div class="sheet-header">
         <span></span>
@@ -1190,36 +1103,131 @@
         <button type="button" class="sheet-done" data-close-sheet>OK</button>
       </div>
       <div class="sheet-body info-sheet-body">
-        <div id="info-rite-block" class="info-block">
-          <h3>Calendrier, Lectures &amp; Prières du jour</h3>
-          <p class="field-help">Choisissez le rite pour le saint du jour, les lectures de la Messe et la Prière des Heures (100 % hors connexion).</p>
-          <div id="settings-rite-switch" class="segmented-control" role="tablist" aria-label="Choix du rite liturgique">
-            <button type="button" class="segment-btn active" role="tab" aria-selected="true" data-liturgical-rite="1962">Missel 1962</button>
-            <button type="button" class="segment-btn" role="tab" aria-selected="false" data-liturgical-rite="ordinary">Temps ordinaire</button>
+        <!-- 1. Compte & état de synchronisation (déplacé depuis l'accueil) -->
+        <div id="info-sync-block" class="info-block">
+          <h3>Compte et synchronisation</h3>
+          <div class="settings-sync-row">
+            <span id="settings-sync-pill" class="status-pill settings-sync-pill">
+              <span class="status-dot" aria-hidden="true"></span>
+              <span id="offline-label">Compte local</span>
+            </span>
+            <button id="btn-settings-open-account" class="btn-outline-ios btn-compact-glass" type="button">Gérer mon compte</button>
           </div>
-          <p id="settings-rite-desc" class="field-help">Forme extraordinaire (Missel &amp; Bréviaire romains 1962).</p>
+          <p id="settings-sync-desc" class="field-help">Connectez-vous pour retrouver automatiquement vos prières, intentions et neuvaines sur tous vos appareils.</p>
+        </div>
+
+        <!-- 2. Apparence & confort de lecture -->
+        <div id="info-appearance-block" class="info-block">
+          <h3>Apparence et confort de lecture</h3>
+          <p class="field-help">En mode <strong>Automatique</strong>, le site passe tout seul en mode clair ou sombre selon le réglage de votre appareil.</p>
+          <div id="settings-theme-switch" class="segmented-control" role="tablist" aria-label="Thème d’affichage">
+            <button type="button" class="segment-btn active" role="tab" aria-selected="true" data-theme-choice="auto">Automatique</button>
+            <button type="button" class="segment-btn" role="tab" aria-selected="false" data-theme-choice="light">Clair</button>
+            <button type="button" class="segment-btn" role="tab" aria-selected="false" data-theme-choice="dark">Sombre</button>
+          </div>
+
+          <div class="settings-font-row">
+            <span class="settings-inline-label">Taille du texte</span>
+            <div class="settings-font-controls">
+              <button id="btn-settings-font-smaller" class="btn-outline-ios btn-compact-glass" type="button" aria-label="Réduire la taille du texte">A−</button>
+              <span id="settings-font-size-label" class="settings-font-size-label">Normale</span>
+              <button id="btn-settings-font-larger" class="btn-outline-ios btn-compact-glass" type="button" aria-label="Agrandir la taille du texte">A+</button>
+            </div>
+          </div>
+
           <div class="toggle-row settings-auto-wl-row">
-            <label for="toggle-auto-wake-lock">Garder l’écran toujours allumé pendant les prières et lectures</label>
+            <label for="toggle-auto-wake-lock">Empêcher l’écran de s’éteindre pendant mes prières et lectures</label>
             <input id="toggle-auto-wake-lock" type="checkbox" class="ios-switch">
           </div>
         </div>
 
+        <!-- 3. Liturgie, Lectures du jour & Offices -->
+        <div id="info-rite-block" class="info-block">
+          <h3>Liturgie, Lectures et Prière des Heures</h3>
+          <p class="field-help">Choisissez votre calendrier pour le saint du jour, la Messe et les Offices (fonctionne sans connexion).</p>
+          <div id="settings-rite-switch" class="segmented-control" role="tablist" aria-label="Calendrier liturgique">
+            <button type="button" class="segment-btn active" role="tab" aria-selected="true" data-liturgical-rite="1962">Missel 1962</button>
+            <button type="button" class="segment-btn" role="tab" aria-selected="false" data-liturgical-rite="ordinary">Temps ordinaire</button>
+          </div>
+          <p id="settings-rite-desc" class="field-help">Forme extraordinaire (Missel et Bréviaire romains de 1962).</p>
+
+          <span class="settings-sub-label">Langue des Lectures du jour</span>
+          <div id="settings-missal-lang-switch" class="segmented-control" role="tablist" aria-label="Langue des Lectures du jour">
+            <button type="button" class="segment-btn active" role="tab" aria-selected="true" data-settings-missal-lang="fr">Français</button>
+            <button type="button" class="segment-btn" role="tab" aria-selected="false" data-settings-missal-lang="bi">Bilingue</button>
+            <button type="button" class="segment-btn" role="tab" aria-selected="false" data-settings-missal-lang="la">Latin</button>
+          </div>
+          <p class="field-help">Affiche les lectures de la Messe uniquement en français, en français et latin côte à côte, ou en latin.</p>
+
+          <div class="toggle-row settings-auto-wl-row">
+            <label for="toggle-breviary-tutoiement">Tutoyer Dieu dans les Offices des Heures uniquement</label>
+            <input id="toggle-breviary-tutoiement" type="checkbox" class="ios-switch">
+          </div>
+          <p class="field-help">Active le tutoiement (« Tu / Toi ») uniquement dans la Prière des Heures (Bréviaire). Toutes les autres prières du site restent au vouvoiement.</p>
+        </div>
+
+        <!-- 4. Personnalisation de la barre du bas et de la page d'accueil -->
+        <div id="info-nav-block" class="info-block">
+          <h3>Barre du bas et page d’accueil</h3>
+          <p class="field-help">Déplacez librement vos sections entre la barre principale en bas de l’écran (jusqu’à 4 sections avec Accueil) et la grille de la page d’accueil.</p>
+          <div id="nav-customizer-list" class="nav-customizer-list"></div>
+          <div class="info-btn-stack">
+            <button id="btn-reset-nav-bar" class="btn-outline-ios" type="button">Rétablir la barre par défaut</button>
+          </div>
+        </div>
+
+        <!-- 5. Bibliothèques et sections optionnelles -->
         <div id="info-modules-block" class="info-block">
-          <h3>Modules &amp; Sections affichées</h3>
-          <p class="field-help">Activez uniquement les bibliothèques qui vous servent au quotidien. Les modules désactivés restent totalement invisibles et ne chargent aucune donnée.</p>
-          <div id="modules-profiles-row" class="modules-profiles-row" role="group" aria-label="Profils rapides"></div>
+          <h3>Bibliothèques et sections affichées</h3>
+          <p class="field-help">Affichez uniquement les livres et rubriques dont vous avez besoin. Ceux que vous masquez ne prennent aucune place sur votre appareil.</p>
+          <div id="modules-profiles-row" class="modules-profiles-row" role="group" aria-label="Réglages rapides"></div>
           <div id="modules-toggles-list" class="modules-toggles-list"></div>
           <p id="info-storage-meter" class="field-help"></p>
           <div id="info-offline-modules-list" class="info-btn-stack"></div>
         </div>
 
+        <!-- 6. Rappels quotidiens -->
         <div class="info-block">
-          <h3>Installer &amp; Partager</h3>
+          <h3>Rappels de neuvaines</h3>
+          <p id="info-push-status" class="field-help">Recevez une alerte discrète sur votre téléphone pour ne pas oublier un jour de neuvaine, même quand l’application est fermée.</p>
+          <div class="info-btn-stack">
+            <button id="btn-info-push-toggle" class="btn-primary-ios" type="button">Activer les rappels sur mon appareil</button>
+            <button id="btn-info-push-test" class="btn-outline-ios hidden" type="button">Envoyer un rappel d’essai</button>
+          </div>
+        </div>
+
+        <!-- 7. Lecture sans connexion (mode avion) -->
+        <div class="info-block">
+          <h3>Lecture sans connexion (mode avion)</h3>
+          <p id="info-offline-corpus-status" class="field-help">Enregistrement silencieux des guides de prière pour pouvoir prier sans réseau…</p>
+          <p id="info-missal-offline-status" class="field-help">Les lectures de la semaine à venir sont enregistrées automatiquement.</p>
+          <div class="info-btn-stack">
+            <button id="btn-trigger-offline-precache" class="btn-outline-ios" type="button">Télécharger les guides de prière</button>
+            <button id="btn-download-missal-month" class="btn-outline-ios" type="button">Télécharger les lectures du mois</button>
+            <button id="btn-download-missal-year" class="btn-outline-ios" type="button">Télécharger toute l’année liturgique</button>
+          </div>
+        </div>
+
+        <!-- 8. Sauvegarde de secours -->
+        <div class="info-block">
+          <h3>Sauvegarde de mon carnet</h3>
+          <p class="field-help">Enregistrez une copie complète de vos prières, intentions et neuvaines dans un fichier, ou restaurez une copie enregistrée précédemment.</p>
+          <p id="info-backup-witness" class="field-help backup-witness-inline"></p>
+          <div class="info-btn-stack">
+            <button id="btn-export-backup" class="btn-secondary-ios" type="button">Enregistrer une copie de secours</button>
+            <button id="btn-import-backup" class="btn-outline-ios" type="button">Restaurer une copie de secours</button>
+            <input id="backup-file-input" type="file" accept="application/json,.json" class="hidden">
+          </div>
+        </div>
+
+        <!-- 9. Installer, partager et aide -->
+        <div class="info-block">
+          <h3>Installer l’application et aide</h3>
           <p id="info-install-status" class="field-help hidden"></p>
           <ol>
-            <li><strong>Android (Chrome / Edge / Samsung) :</strong> touchez le bouton <strong>« Installer l’application »</strong> ci-dessous, ou ouvrez le menu <strong>⋮</strong> en haut à droite puis <strong>« Installer l’application »</strong> (ou <em>« Ajouter à l’écran d’accueil »</em>).</li>
-            <li><strong>iPhone / iPad (Safari) :</strong> touchez <strong>Partager</strong> en bas de l’écran puis <strong>« Sur l’écran d’accueil »</strong>.</li>
-            <li><strong>Compte persistant :</strong> connectez-vous une seule fois dans l’application installée pour rester connecté 180 jours et tout conserver hors ligne.</li>
+            <li><strong>Sur Android :</strong> touchez <strong>« Installer l’application »</strong> ci-dessous (ou ouvrez le menu <strong>⋮</strong> puis <em>« Ajouter à l’écran d’accueil »</em>).</li>
+            <li><strong>Sur iPhone / iPad (Safari) :</strong> touchez le bouton <strong>Partager</strong> en bas puis <strong>« Sur l’écran d’accueil »</strong>.</li>
+            <li><strong>Connexion durable :</strong> une fois connecté, vous restez identifié pendant 6 mois et tout reste accessible sans réseau.</li>
           </ol>
           <div class="info-btn-stack">
             <button id="btn-info-install-app" class="btn-primary-ios hidden" type="button">Installer l’application sur cet appareil</button>
@@ -1228,47 +1236,37 @@
           </div>
         </div>
 
+        <!-- 10. Confidentialité -->
         <div class="info-block">
-          <h3>Mode hors connexion complet</h3>
-          <p id="info-offline-corpus-status" class="field-help">Préparation silencieuse des 66 textes (CEC &amp; saint Thomas) et des 10 guides pour une lecture 100 % en mode avion…</p>
-          <p id="info-missal-offline-status" class="field-help">Missel 1962 : la semaine à venir se précharge automatiquement à l’ouverture.</p>
-          <div class="info-btn-stack">
-            <button id="btn-trigger-offline-precache" class="btn-outline-ios" type="button">Vérifier / Télécharger La prière</button>
-            <button id="btn-download-missal-month" class="btn-outline-ios" type="button">Télécharger le Missel du mois (mode avion)</button>
-            <button id="btn-download-missal-year" class="btn-outline-ios" type="button">Télécharger toute l’année du Missel 1962</button>
-          </div>
-        </div>
-
-        <div class="info-block">
-          <h3>Notifications Push</h3>
-          <p id="info-push-status" class="field-help">Activez les notifications Push pour recevoir vos rappels de neuvaine même application fermée.</p>
-          <div class="info-btn-stack">
-            <button id="btn-info-push-toggle" class="btn-primary-ios" type="button">Activer les notifications Push</button>
-            <button id="btn-info-push-test" class="btn-outline-ios hidden" type="button">Tester une notification Push</button>
-          </div>
-        </div>
-
-        <div class="info-block">
-          <h3>Sauvegarde &amp; Restauration</h3>
-          <p class="field-help">Exportez tout votre carnet en fichier <code>.json</code> ou importez une sauvegarde existante.</p>
-          <p id="info-backup-witness" class="field-help backup-witness-inline"></p>
-          <div class="info-btn-stack">
-            <button id="btn-export-backup" class="btn-secondary-ios" type="button">Exporter mon carnet (.json)</button>
-            <button id="btn-import-backup" class="btn-outline-ios" type="button">Importer une sauvegarde (.json)</button>
-            <input id="backup-file-input" type="file" accept="application/json,.json" class="hidden">
-          </div>
-        </div>
-
-        <div class="info-block">
-          <h3>Confidentialité &amp; Données</h3>
+          <h3>Respect de votre vie privée</h3>
           <p class="field-help">
-            Aucune publicité, aucun traceur et aucune revente de données. Vos prières, intentions et neuvaines restent strictement privées (sur votre appareil et, si vous créez un compte, dans votre espace isolé). Vous pouvez exporter une sauvegarde <code>.json</code> ou supprimer définitivement votre compte à tout moment dans <strong>Compte</strong>.
+            Aucune publicité, aucun suivi publicitaire et aucune revente de données. Vos prières, intentions et neuvaines restent strictement privées. Vous pouvez les exporter ou supprimer votre compte à tout moment dans <strong>Mon compte</strong>.
           </p>
           <p class="field-help">
             <a href="./privacy.html">Politique de confidentialité</a> · <a href="./terms.html">Conditions d’utilisation</a>
           </p>
         </div>
       </div>
+    </div>
+
+    <!-- Sheet Export PDF & Partage de prière(s) (5.1) -->
+    <div id="sheet-share-prayer" class="bottom-sheet hidden" role="dialog" aria-modal="true" aria-labelledby="sheet-share-prayer-title">
+      <div class="sheet-header">
+        <button type="button" class="sheet-cancel" data-close-sheet>Fermer</button>
+        <h2 id="sheet-share-prayer-title" class="sheet-title">Exporter ou partager</h2>
+        <span></span>
+      </div>
+      <div id="share-prayer-sheet-body" class="sheet-body info-sheet-body"></div>
+    </div>
+
+    <!-- Sheet Lecture d'une ou plusieurs prières partagées via lien (5.1) -->
+    <div id="sheet-shared-reader" class="bottom-sheet hidden" role="dialog" aria-modal="true" aria-labelledby="sheet-shared-reader-title">
+      <div class="sheet-header">
+        <button type="button" class="sheet-cancel" data-close-sheet>Fermer</button>
+        <h2 id="sheet-shared-reader-title" class="sheet-title">Prière partagée</h2>
+        <span></span>
+      </div>
+      <div id="shared-reader-sheet-body" class="sheet-body info-sheet-body"></div>
     </div>
 
     <!-- Sheet Compte, Sessions persistantes & Google Drive 5 Go -->
@@ -1333,42 +1331,10 @@
       </div>
     </div>
 
-    <!-- Barre de navigation fixe Liquid Glass (Accueil / Carnet / Chapelet / Neuvaines + Ajout) -->
+    <!-- Barre de navigation fixe Liquid Glass (personnalisable ↔ accueil + Ajout) -->
     <nav id="bottom-tab-bar" class="bottom-tab-dock" aria-label="Navigation principale">
-      <div class="bottom-nav-capsule" role="tablist">
+      <div id="bottom-nav-capsule" class="bottom-nav-capsule" role="tablist">
         <span id="bottom-tab-bubble" class="tab-glass-bubble" aria-hidden="true"></span>
-        <button type="button" class="bottom-tab-btn active" role="tab" aria-selected="true" data-nav-tab="home">
-          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M3 10.5L12 3l9 7.5"></path>
-            <path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"></path>
-          </svg>
-          <span>Accueil</span>
-        </button>
-        <button type="button" class="bottom-tab-btn" role="tab" aria-selected="false" data-nav-tab="carnet">
-          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
-            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
-          </svg>
-          <span>Carnet</span>
-          <span id="count-prayers-badge" class="tab-mini-badge hidden">0</span>
-        </button>
-        <button type="button" class="bottom-tab-btn" role="tab" aria-selected="false" data-nav-tab="rosary">
-          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 3v18"></path>
-            <path d="M7 8h10"></path>
-          </svg>
-          <span>Chapelet</span>
-        </button>
-        <button type="button" class="bottom-tab-btn" role="tab" aria-selected="false" data-nav-tab="novenas">
-          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-            <line x1="16" y1="2" x2="16" y2="6"></line>
-            <line x1="8" y1="2" x2="8" y2="6"></line>
-            <line x1="3" y1="10" x2="21" y2="10"></line>
-          </svg>
-          <span>Neuvaines</span>
-          <span id="count-novenas-badge" class="tab-mini-badge hidden">0</span>
-        </button>
       </div>
       <button id="btn-add-menu" class="compose-btn bottom-compose-btn" type="button" aria-label="Ajouter une prière, un PDF, une neuvaine ou une intention" title="Ajouter">
         <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

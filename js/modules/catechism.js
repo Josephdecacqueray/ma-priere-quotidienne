@@ -8,6 +8,7 @@
 
 const INDEX_URL = './data/cec/index.json';
 const LAST_READING_KEY = 'mpq_last_reading_v1';
+import { createCollapsibleFilterBar } from '../collapsible-ui.js';
 
 let indexCache = null;
 const sectionCache = new Map();
@@ -174,17 +175,18 @@ function renderCatalog(container, idx) {
   searchForm.append(input, goBtn);
   frag.appendChild(searchForm);
 
-  // Filtres par grande Partie
+  // Filtres par grande Partie rétractables (fermés par défaut · 3.3)
+  const partOpts = [
+    { id: 'all', label: 'Toutes les parties', short: '' },
+    { id: 'p1', label: '1re · Credo', short: 'Credo' },
+    { id: 'p2', label: '2e · Sacrements', short: 'Sacrements' },
+    { id: 'p3', label: '3e · Vie morale', short: 'Vie morale' },
+    { id: 'p4', label: '4e · Prière', short: 'Prière' }
+  ];
   const pills = el('div', 'module-pills-scroll');
   pills.setAttribute('role', 'group');
   pills.setAttribute('aria-label', 'Parties du Catéchisme');
-  [
-    { id: 'all', label: 'Toutes les parties' },
-    { id: 'p1', label: '1re · Credo' },
-    { id: 'p2', label: '2e · Sacrements' },
-    { id: 'p3', label: '3e · Vie morale' },
-    { id: 'p4', label: '4e · Prière' }
-  ].forEach((f) => {
+  partOpts.forEach((f) => {
     const active = state.partFilter === f.id;
     const b = el('button', `pill-btn${active ? ' active' : ''}`, f.label);
     b.type = 'button';
@@ -196,7 +198,13 @@ function renderCatalog(container, idx) {
     });
     pills.appendChild(b);
   });
-  frag.appendChild(pills);
+  const activePart = partOpts.find((f) => f.id === state.partFilter);
+  const filterBar = createCollapsibleFilterBar({
+    label: 'Filtrer par partie',
+    activeSummary: activePart?.short || '',
+    contentEl: pills
+  });
+  frag.appendChild(filterBar.wrap);
 
   const listWrap = el('div', '');
   renderSectionsList(listWrap, idx);

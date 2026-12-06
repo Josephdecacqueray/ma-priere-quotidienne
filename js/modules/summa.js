@@ -8,6 +8,7 @@
 
 const INDEX_URL = './data/summa/index.json';
 const LAST_READING_KEY = 'mpq_last_reading_v1';
+import { createCollapsibleFilterBar, createCollapsibleToc } from '../collapsible-ui.js';
 
 let indexCache = null;
 const questionCache = new Map();
@@ -205,7 +206,7 @@ function renderCatalog(container, idx) {
   searchForm.append(input, goBtn);
   frag.appendChild(searchForm);
 
-  // Onglets des 5 Parties
+  // Onglets des 5 Parties rétractables (fermés par défaut · 3.3)
   const pills = el('div', 'module-pills-scroll');
   pills.setAttribute('role', 'group');
   pills.setAttribute('aria-label', 'Parties de la Somme théologique');
@@ -221,7 +222,12 @@ function renderCatalog(container, idx) {
     });
     pills.appendChild(btn);
   }
-  frag.appendChild(pills);
+  const filterBar = createCollapsibleFilterBar({
+    label: 'Choisir la partie',
+    activeSummary: state.partFilter === 'Suppl' ? 'Supplément' : state.partFilter,
+    contentEl: pills
+  });
+  frag.appendChild(filterBar.wrap);
 
   const curPartMeta = (idx.parts || []).find((p) => p.id === state.partFilter);
   if (curPartMeta && !state.searchQuery.trim()) {
@@ -369,20 +375,22 @@ async function renderQuestionReader(container, idx, seq) {
     sheet.appendChild(introBox);
   }
 
-  // Sommaire rapide des articles si >= 3 articles
+  // Sommaire rétractable des articles (fermé par défaut · 3.3)
   const articles = Array.isArray(qData.articles) ? qData.articles : [];
-  if (articles.length >= 3) {
-    const jumpRow = el('div', 'missal-quick-jump');
-    articles.forEach((art, i) => {
-      const chip = el('button', 'missal-jump-chip', `Art. ${i + 1}`);
-      chip.type = 'button';
-      chip.addEventListener('click', () => {
-        const target = container.querySelector(`[data-summa-art="${i}"]`);
+  if (articles.length >= 2) {
+    const toc = createCollapsibleToc({
+      label: 'Sommaire des articles',
+      items: articles.map((art, i) => ({
+        idx: i,
+        label: `Art. ${i + 1}`,
+        subtitle: art.title ? String(art.title).replace(/^Article\s+\d+\s*[:.-]?\s*/i, '').slice(0, 68) : ''
+      })),
+      onSelect: (item) => {
+        const target = container.querySelector(`[data-summa-art="${item.idx}"]`);
         target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      });
-      jumpRow.appendChild(chip);
+      }
     });
-    sheet.appendChild(jumpRow);
+    sheet.appendChild(toc.wrap);
   }
 
   // Articles
@@ -486,6 +494,7 @@ export async function openSumma(opts = {}) {
   bindOnce();
 
   if (opts.initialQuestionId || opts.initialRef) {
+    state.targetArticleIdx = Number.isInteger(opts.initialArticleIndex) ? opts.initialArticleIndex : -1;
     try {
       const idx = await loadIndex();
       if (opts.initialQuestionId) {
@@ -509,7 +518,17 @@ export async function openSumma(opts = {}) {
     } catch {
       // Le message hors connexion s'affichera proprement dans renderSumma()
     }
+  } else {
+    state.targetArticleIdx = -1;
   }
 
   await renderSumma();
+  if (state.targetArticleIdx >= 0) {
+    const idxToScroll = state.targetArticleIdx;
+    state.targetArticleIdx = -1;
+    requestAnimationFrame(() => {
+      const artEl = document.querySelector(`#summa-content [data-summa-art="${idxToScroll}"]`);
+      artEl?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }
 }

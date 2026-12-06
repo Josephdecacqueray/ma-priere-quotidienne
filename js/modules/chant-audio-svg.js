@@ -818,14 +818,25 @@ function midiToFreq(midi) {
 }
 
 /**
- * Courbe de volume perceptuelle équilibrée (loi de Weber-Fechner / fader audio pro).
- * Évite d'avoir toute la puissance sonore tassée dans les 10 premiers %.
- * 0 % -> 0 | 10 % -> -45 dB | 25 % -> -27 dB | 50 % -> -13.5 dB | 75 % -> -5.6 dB | 100 % -> 0 dB
+ * Courbe de volume perceptuelle logarithmique en décibels (fader audio pro · 6.2).
+ * Progression parfaitement régulière à l'oreille de 0 % à 100 % (+4,8 dB par palier de 10 %),
+ * sans tassement dans les 5–10 premiers pourcents.
+ * 0 % -> 0 (-∞ dB) | 25 % -> -36 dB | 50 % -> -24 dB | 75 % -> -12 dB | 100 % -> 0 dB
  */
 export function sliderPctToGain(pct) {
   const x = Math.max(0, Math.min(1, Number(pct) / 100));
-  if (x <= 0.001) return 0;
-  return Math.pow(x, 2.25);
+  if (x <= 0.005) return 0;
+  const db = (x - 1) * 48; // -48 dB .. 0 dB linéaire en dB
+  const expGain = Math.pow(10, db / 20);
+  const fadeIn = x < 0.05 ? x / 0.05 : 1;
+  return expGain * fadeIn;
+}
+
+export function sliderPctToDbLabel(pct) {
+  const p = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
+  if (p <= 0) return 'Muet';
+  const db = Math.round(((p / 100) - 1) * 48);
+  return db === 0 ? '0 dB' : `${db} dB`;
 }
 
 const WT_SIZE = 2048;
@@ -1111,8 +1122,8 @@ export class ChantAudioEngine {
       }
     }
 
-    // Normalisation douce selon le nombre de voix pour un volume généreux et clair sans jamais saturer
-    const normScale = 0.68 / Math.sqrt(Math.max(1, this.tracks.length));
+    // Normalisation douce fidèle à la loi perceptuelle en dB (sans compresser les bas niveaux)
+    const normScale = 0.72 / Math.sqrt(Math.max(1, this.tracks.length));
     const stemCount = activeStems.length;
 
     if (stemCount > 0) {
@@ -1121,9 +1132,12 @@ export class ChantAudioEngine {
         for (let j = 0; j < stemCount; j++) {
           sum += activeStems[j][0][i] * activeStems[j][1];
         }
-        // Limiteur analogique doux tanh pour un rendu musical chaleureux sur haut-parleur iPhone
-        const shaped = Math.tanh(sum * normScale * 1.25) * 0.92;
-        pcm[i] = Math.round(shaped * 32767);
+        const scaled = sum * normScale;
+        // Protection douce uniquement au-delà de 0,85 pour préserver 100 % la courbe logarithmique
+        const shaped = Math.abs(scaled) <= 0.85
+          ? scaled
+          : Math.sign(scaled) * (0.85 + 0.12 * Math.tanh((Math.abs(scaled) - 0.85) * 3));
+        pcm[i] = Math.max(-32767, Math.min(32767, Math.round(shaped * 32767)));
       }
     }
 

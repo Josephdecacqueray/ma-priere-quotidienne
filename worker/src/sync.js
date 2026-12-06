@@ -86,6 +86,7 @@ function validateNovenaInput(raw) {
 }
 
 const ALLOWED_MODULE_KEYS = ['breviary', 'bible', 'laPriere', 'imitation', 'summa', 'catechism', 'chants'];
+const ALLOWED_NAV_SECTION_KEYS = ['carnet', 'rosary', 'novenas', 'missal', 'breviary', 'intentions', 'library', 'chants'];
 
 function sanitizeEnabledModulesInput(raw) {
   if (!raw || typeof raw !== 'object') return null;
@@ -104,6 +105,40 @@ function parseStoredEnabledModules(jsonStr) {
   if (!jsonStr || typeof jsonStr !== 'string') return null;
   try {
     return sanitizeEnabledModulesInput(JSON.parse(jsonStr));
+  } catch {
+    return null;
+  }
+}
+
+function sanitizeUiPrefsInput(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const clean = {};
+  let hasAny = false;
+  if (Array.isArray(raw.navBarItems)) {
+    const dedup = [];
+    for (const item of raw.navBarItems) {
+      const k = String(item || '').trim();
+      if (ALLOWED_NAV_SECTION_KEYS.includes(k) && !dedup.includes(k)) {
+        dedup.push(k);
+        if (dedup.length >= 4) break;
+      }
+    }
+    if (dedup.length >= 1) {
+      clean.navBarItems = dedup;
+      hasAny = true;
+    }
+  }
+  if (typeof raw.breviaryTutoiement === 'boolean') {
+    clean.breviaryTutoiement = raw.breviaryTutoiement;
+    hasAny = true;
+  }
+  return hasAny ? clean : null;
+}
+
+function parseStoredUiPrefs(jsonStr) {
+  if (!jsonStr || typeof jsonStr !== 'string') return null;
+  try {
+    return sanitizeUiPrefsInput(JSON.parse(jsonStr));
   } catch {
     return null;
   }
@@ -225,6 +260,7 @@ async function readUserState(db, userId) {
           missalLang: ['fr', 'bi', 'la'].includes(settingsRow.missal_lang) ? settingsRow.missal_lang : 'fr',
           liturgicalRite: settingsRow.liturgical_rite === 'ordinary' ? 'ordinary' : '1962',
           enabledModules: parseStoredEnabledModules(settingsRow.enabled_modules_json),
+          uiPrefs: parseStoredUiPrefs(settingsRow.ui_prefs_json),
           updatedAt: settingsRow.updated_at
         }
       : null,
@@ -268,7 +304,7 @@ export async function handlePostSync(request, env, origin, auth) {
     env.DB.prepare('SELECT id, updated_at, deleted_at, LENGTH(CAST(title AS BLOB)) + LENGTH(CAST(content AS BLOB)) + LENGTH(CAST(file_name AS BLOB)) + LENGTH(CAST(drive_file_id AS BLOB)) + 120 AS approx_bytes FROM prayers WHERE user_id = ?').bind(userId).all(),
     env.DB.prepare('SELECT id, updated_at, deleted_at, completed_days_json, LENGTH(CAST(title AS BLOB)) + LENGTH(CAST(intention AS BLOB)) + LENGTH(CAST(completed_days_json AS BLOB)) + 140 AS approx_bytes FROM novenas WHERE user_id = ?').bind(userId).all(),
     env.DB.prepare('SELECT id, updated_at, deleted_at, LENGTH(CAST(text AS BLOB)) + 60 AS approx_bytes FROM intentions WHERE user_id = ?').bind(userId).all(),
-    env.DB.prepare('SELECT theme_mode, font_size_px, drive_sync_enabled, rosary_cycle, missal_lang, liturgical_rite, enabled_modules_json FROM settings WHERE user_id = ?').bind(userId).first()
+    env.DB.prepare('SELECT theme_mode, font_size_px, drive_sync_enabled, rosary_cycle, missal_lang, liturgical_rite, enabled_modules_json, ui_prefs_json FROM settings WHERE user_id = ?').bind(userId).first()
   ]);
 
   const mapP = new Map((exP.results || []).map((r) => [r.id, r]));
@@ -520,15 +556,19 @@ export async function handlePostSync(request, env, origin, auth) {
     const emJson = incomingMods
       ? JSON.stringify(incomingMods)
       : (typeof exSettings?.enabled_modules_json === 'string' ? exSettings.enabled_modules_json : '');
+    const incomingUiPrefs = sanitizeUiPrefsInput(body.settings.uiPrefs);
+    const uiPrefsJson = incomingUiPrefs
+      ? JSON.stringify(incomingUiPrefs)
+      : (typeof exSettings?.ui_prefs_json === 'string' ? exSettings.ui_prefs_json : '');
     const sTs = cleanTs(body.settings.updatedAt);
     statements.push(
       env.DB
         .prepare(
-          'INSERT INTO settings (user_id, theme_mode, font_size_px, drive_sync_enabled, rosary_cycle, missal_lang, liturgical_rite, enabled_modules_json, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ' +
-          'ON CONFLICT(user_id) DO UPDATE SET theme_mode=excluded.theme_mode, font_size_px=excluded.font_size_px, drive_sync_enabled=excluded.drive_sync_enabled, rosary_cycle=excluded.rosary_cycle, missal_lang=excluded.missal_lang, liturgical_rite=excluded.liturgical_rite, enabled_modules_json=excluded.enabled_modules_json, updated_at=excluded.updated_at ' +
+          'INSERT INTO settings (user_id, theme_mode, font_size_px, drive_sync_enabled, rosary_cycle, missal_lang, liturgical_rite, enabled_modules_json, ui_prefs_json, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ' +
+          'ON CONFLICT(user_id) DO UPDATE SET theme_mode=excluded.theme_mode, font_size_px=excluded.font_size_px, drive_sync_enabled=excluded.drive_sync_enabled, rosary_cycle=excluded.rosary_cycle, missal_lang=excluded.missal_lang, liturgical_rite=excluded.liturgical_rite, enabled_modules_json=excluded.enabled_modules_json, ui_prefs_json=excluded.ui_prefs_json, updated_at=excluded.updated_at ' +
           'WHERE excluded.updated_at >= settings.updated_at'
         )
-        .bind(userId, tm, fs, driveOn, rc, ml, lr, emJson, sTs)
+        .bind(userId, tm, fs, driveOn, rc, ml, lr, emJson, uiPrefsJson, sTs)
     );
   }
 

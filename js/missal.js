@@ -7,6 +7,7 @@
    ========================================================= */
 
 import { getLiturgicalRite } from './liturgy.js';
+import { createCollapsibleToc } from './collapsible-ui.js';
 
 const LANG_MODE_KEY = 'mpq_missal_lang_mode';
 const CALENDAR_CACHE = new Map();
@@ -680,15 +681,10 @@ async function renderMissalScreen() {
   const dateInput = $('missal-date-picker');
   if (dateInput) dateInput.value = currentDateIso;
 
-  const todayIso = toIsoDate(new Date());
-  const todayBtn = $('btn-missal-today');
-  if (todayBtn) todayBtn.classList.toggle('active', currentDateIso === todayIso);
-
-  document.querySelectorAll('.missal-lang-btn').forEach((b) => {
-    const active = b.dataset.missalLang === langMode;
-    b.classList.toggle('active', active);
-    b.setAttribute('aria-pressed', String(active));
-  });
+  try {
+    const saved = localStorage.getItem(LANG_MODE_KEY);
+    if (saved === 'fr' || saved === 'bi' || saved === 'la') langMode = saved;
+  } catch { /* ignoré */ }
 
   container.replaceChildren(
     (() => {
@@ -795,18 +791,17 @@ async function renderMissalScreen() {
       headCard.appendChild(mTabs);
     }
 
-    // Sommaire rapide des parties
-    const navStrip = el('div', 'missal-jump-strip');
-    for (const sec of sections) {
-      const chip = el('button', 'missal-jump-chip', sec.label);
-      chip.type = 'button';
-      chip.addEventListener('click', () => {
-        const target = document.getElementById(`missal-sec-${sec.id}`);
-        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // Sommaire rétractable fermé par défaut (3.3)
+    if (sections.length > 0) {
+      const toc = createCollapsibleToc({
+        label: 'Sommaire de la Messe',
+        items: sections.map((sec) => ({ id: sec.id, label: sec.label })),
+        onSelect: (item) => {
+          document.getElementById(`missal-sec-${item.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
       });
-      navStrip.appendChild(chip);
+      headCard.appendChild(toc.wrap);
     }
-    headCard.appendChild(navStrip);
     frag.appendChild(headCard);
 
     // Corps liturgique complet
@@ -942,11 +937,6 @@ function bindEventsOnce() {
     currentMassIndex = 0;
     renderMissalScreen();
   });
-  $('btn-missal-today')?.addEventListener('click', () => {
-    currentDateIso = toIsoDate(new Date());
-    currentMassIndex = 0;
-    renderMissalScreen();
-  });
   $('missal-date-picker')?.addEventListener('change', (e) => {
     const val = e.currentTarget.value;
     if (/^\d{4}-\d{2}-\d{2}$/.test(val)) {
@@ -959,16 +949,14 @@ function bindEventsOnce() {
   $('btn-missal-font-larger')?.addEventListener('click', () => hostCallbacks.adjustFontSize(1));
   $('btn-missal-timer')?.addEventListener('click', () => hostCallbacks.openTimer());
 
-  document.querySelectorAll('.missal-lang-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const m = btn.dataset.missalLang;
-      if (m === 'fr' || m === 'bi' || m === 'la') {
-        langMode = m;
-        try { localStorage.setItem(LANG_MODE_KEY, m); } catch { /* ignoré */ }
-        hostCallbacks.onLangChange?.(m);
+  window.addEventListener('mpq:missal-lang-changed', (ev) => {
+    const m = ev?.detail;
+    if (m === 'fr' || m === 'bi' || m === 'la') {
+      langMode = m;
+      if (!$('view-missal')?.classList.contains('hidden')) {
         renderMissalScreen();
       }
-    });
+    }
   });
 }
 
@@ -1107,25 +1095,6 @@ export function createInlineMissalPanel({ dateIso = '', startOpen = false, hideT
       colPill.append(el('span', 'missal-color-dot'), document.createTextNode(colInfo.label));
       feastMeta.append(colPill, el('span', 'missal-rank-pill', isOrd ? (loadedEntry.g || (loadedEntry.s === 'triduum' ? 'Triduum pascal' : 'Forme ordinaire')) : (RANK_LABELS[loadedEntry.r] || 'Férie')));
       topBar.appendChild(feastMeta);
-
-      const langRow = el('div', 'missal-lang-switch');
-      [
-        { k: 'fr', label: 'Français' },
-        { k: 'bi', label: 'Bilingue' },
-        { k: 'la', label: 'Latin' }
-      ].forEach((opt) => {
-        const b = el('button', `pill-btn missal-lang-btn${localLang === opt.k ? ' active' : ''}`, opt.label);
-        b.type = 'button';
-        b.dataset.inlineMissalLang = opt.k;
-        b.addEventListener('click', () => {
-          localLang = opt.k;
-          try { localStorage.setItem(LANG_MODE_KEY, opt.k); } catch { /* ignoré */ }
-          window.dispatchEvent(new CustomEvent('mpq:missal-lang-changed', { detail: opt.k }));
-          renderInlineBody();
-        });
-        langRow.appendChild(b);
-      });
-      topBar.appendChild(langRow);
       frag.appendChild(topBar);
 
       frag.appendChild(el('h3', 'inline-missal-feast-title', formatLiturgicalTitle(loadedEntry.t || loadedEntry.d || 'Messe du jour')));
@@ -1155,18 +1124,18 @@ export function createInlineMissalPanel({ dateIso = '', startOpen = false, hideT
         frag.appendChild(mTabs);
       }
 
-      // Sommaire rapide des parties
-      const strip = el('div', 'missal-jump-strip inline-missal-jump');
-      for (const sec of sections) {
-        const chip = el('button', 'missal-jump-chip', sec.label);
-        chip.type = 'button';
-        chip.addEventListener('click', () => {
-          const target = panel.querySelector(`[data-inline-sec="${CSS.escape(sec.id)}"]`);
-          if (target) target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      // Sommaire rétractable fermé par défaut (3.3)
+      if (sections.length > 0) {
+        const toc = createCollapsibleToc({
+          label: 'Sommaire',
+          items: sections.map((sec) => ({ id: sec.id, label: sec.label })),
+          onSelect: (item) => {
+            const target = panel.querySelector(`[data-inline-sec="${CSS.escape(item.id)}"]`);
+            if (target) target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
         });
-        strip.appendChild(chip);
+        frag.appendChild(toc.wrap);
       }
-      frag.appendChild(strip);
 
       // Sections complètes
       const sectionsWrap = el('div', 'inline-missal-sections');
