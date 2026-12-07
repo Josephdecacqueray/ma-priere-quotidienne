@@ -8,6 +8,7 @@
 
 import { sha256Hex } from './crypto.js';
 import { SAFE_ID_RE, readJsonBounded, jsonResponse, sanitizeString, checkRateLimit } from './security.js';
+import { resolveEffectiveRole } from './auth.js';
 
 const MAX_PRAYERS = 1000;
 const MAX_NOVENAS = 200;
@@ -289,9 +290,24 @@ async function readUserState(db, userId) {
   return { state, textBytesUsed, contentHash };
 }
 
+async function readSyncUserMeta(db, env, userId) {
+  const u = await db
+    .prepare('SELECT id, email_normalized, role, email_verified FROM users WHERE id = ?')
+    .bind(userId)
+    .first();
+  if (!u) return { userRole: 'user', emailVerified: false };
+  return {
+    userRole: resolveEffectiveRole(u, env),
+    emailVerified: u.email_verified !== 0
+  };
+}
+
 export async function handleGetSync(request, env, origin, auth) {
-  const { state, textBytesUsed, contentHash } = await readUserState(env.DB, auth.userId);
-  return jsonResponse({ ok: true, state, textBytesUsed, contentHash }, 200, origin);
+  const [{ state, textBytesUsed, contentHash }, userMeta] = await Promise.all([
+    readUserState(env.DB, auth.userId),
+    readSyncUserMeta(env.DB, env, auth.userId)
+  ]);
+  return jsonResponse({ ok: true, state, textBytesUsed, contentHash, ...userMeta }, 200, origin);
 }
 
 export async function handlePostSync(request, env, origin, auth) {
@@ -613,11 +629,14 @@ export async function handlePostSync(request, env, origin, auth) {
     await env.DB.batch(statements.slice(i, i + 80));
   }
 
-  const { state, textBytesUsed, contentHash } = await readUserState(env.DB, userId);
+  const [{ state, textBytesUsed, contentHash }, userMeta] = await Promise.all([
+    readUserState(env.DB, userId),
+    readSyncUserMeta(env.DB, env, userId)
+  ]);
   await env.DB
     .prepare('UPDATE users SET text_bytes_used = ?, updated_at = ? WHERE id = ?')
     .bind(textBytesUsed, Date.now(), userId)
     .run();
 
-  return jsonResponse({ ok: true, state, textBytesUsed, contentHash }, 200, origin);
+  return jsonResponse({ ok: true, state, textBytesUsed, contentHash, ...userMeta }, 200, origin);
 }

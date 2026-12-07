@@ -254,10 +254,6 @@ export function initIosSettings(opts = {}) {
     callbacks.onOpenFeedback?.();
   });
 
-  $('btn-ios-open-admin')?.addEventListener('click', () => {
-    window.open('./admin/', '_blank', 'noopener');
-  });
-
   window.addEventListener('mpq:audio-timbre-changed', () => {
     renderAudioTimbrePickerList();
     refreshIosSettingsSummaryValues();

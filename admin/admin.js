@@ -135,10 +135,13 @@ async function apiFetch(path, options = {}) {
   return data;
 }
 
-async function mountAdminTurnstileIfNeeded() {
+let forgotTurnstileToken = '';
+const adminWidgetByContainer = new Map();
+
+async function mountAdminTurnstileIfNeeded(containerId = 'admin-turnstile-wrap', onToken = null) {
   const cfg = await fetchServerConfig().catch(() => ({}));
   const siteKey = cfg?.turnstileSiteKey || '';
-  const wrap = $('admin-turnstile-wrap');
+  const wrap = $(containerId);
   if (!siteKey || !wrap) return;
   wrap.classList.remove('hidden');
   if (!turnstileScriptPromise) {
@@ -155,18 +158,20 @@ async function mountAdminTurnstileIfNeeded() {
   }
   await turnstileScriptPromise.catch(() => {});
   if (!window.turnstile) return;
-  if (adminTurnstileWidgetId !== null) {
-    try { window.turnstile.reset(adminTurnstileWidgetId); } catch {}
-    adminTurnstileToken = '';
+  const assignTok = onToken || ((tok) => { adminTurnstileToken = tok || ''; });
+  if (adminWidgetByContainer.has(containerId)) {
+    try { window.turnstile.reset(adminWidgetByContainer.get(containerId)); } catch {}
+    assignTok('');
     return;
   }
   wrap.replaceChildren();
-  adminTurnstileWidgetId = window.turnstile.render(wrap, {
+  const wid = window.turnstile.render(wrap, {
     sitekey: siteKey,
     theme: 'light',
-    callback: (tok) => { adminTurnstileToken = tok || ''; },
-    'expired-callback': () => { adminTurnstileToken = ''; }
+    callback: (tok) => assignTok(tok || ''),
+    'expired-callback': () => assignTok('')
   });
+  adminWidgetByContainer.set(containerId, wid);
 }
 
 function renderFormattedBlocks(container, text) {
@@ -631,6 +636,95 @@ async function boot() {
       }
       saveSession(null);
       showLoginScreen(err?.message || 'Accès refusé.');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $('btn-admin-forgot-toggle')?.addEventListener('click', () => {
+    const panel = $('admin-forgot-panel');
+    if (!panel) return;
+    const willOpen = panel.classList.contains('hidden');
+    panel.classList.toggle('hidden', !willOpen);
+    if (willOpen) {
+      const em = $('admin-email')?.value?.trim();
+      if (em && $('admin-forgot-email')) $('admin-forgot-email').value = em;
+      mountAdminTurnstileIfNeeded('admin-forgot-turnstile-wrap', (tok) => { forgotTurnstileToken = tok; });
+    }
+  });
+
+  $('admin-forgot-req-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const errEl = $('admin-forgot-err');
+    const msgEl = $('admin-forgot-msg');
+    const btn = $('btn-admin-forgot-send');
+    errEl.classList.add('hidden');
+    msgEl.classList.add('hidden');
+    btn.disabled = true;
+    try {
+      const base = getApiBaseUrl();
+      const resp = await fetch(`${base}/api/auth/forgot-email`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: $('admin-forgot-email').value.trim(),
+          turnstileToken: forgotTurnstileToken || ''
+        })
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(data?.error || 'Impossible d’envoyer le code.');
+      msgEl.textContent = data.message || 'Code envoyé par e-mail (valable 15 minutes).';
+      msgEl.classList.remove('hidden');
+      $('admin-forgot-reset-form')?.classList.remove('hidden');
+    } catch (err) {
+      errEl.textContent = err?.message || 'Erreur lors de la demande.';
+      errEl.classList.remove('hidden');
+      mountAdminTurnstileIfNeeded('admin-forgot-turnstile-wrap', (tok) => { forgotTurnstileToken = tok; });
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $('admin-forgot-reset-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const errEl = $('admin-forgot-err');
+    const msgEl = $('admin-forgot-msg');
+    const btn = $('btn-admin-forgot-confirm');
+    errEl.classList.add('hidden');
+    btn.disabled = true;
+    let candidateSession = null;
+    try {
+      const base = getApiBaseUrl();
+      const resp = await fetch(`${base}/api/auth/reset-email`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: $('admin-forgot-email').value.trim(),
+          code: $('admin-forgot-code').value.trim(),
+          newPassword: $('admin-forgot-newpw').value,
+          deviceLabel: 'Espace Admin'
+        })
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(data?.error || 'Impossible de réinitialiser le mot de passe.');
+      candidateSession = {
+        accessToken: data.accessToken,
+        refreshToken: data.refreshToken,
+        email: data.user?.email || '',
+        role: data.user?.role || 'user'
+      };
+      saveSession(candidateSession);
+      const me = await apiFetch('/api/admin/me');
+      $('admin-forgot-newpw').value = '';
+      $('admin-forgot-panel')?.classList.add('hidden');
+      msgEl.classList.add('hidden');
+      await enterDashboard(me);
+      showToast('Mot de passe mis à jour & connecté ✓');
+    } catch (err) {
+      if (candidateSession) await revokeSessionOnServer(candidateSession);
+      saveSession(null);
+      errEl.textContent = err?.message || 'Erreur lors de la réinitialisation.';
+      errEl.classList.remove('hidden');
     } finally {
       btn.disabled = false;
     }

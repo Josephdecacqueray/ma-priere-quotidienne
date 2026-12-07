@@ -8820,6 +8820,7 @@ html[data-theme="dark"] .poly-composer-select option {
   cursor: pointer;
   font-family: var(--font-ui);
   font-size: 14.5px;
+  text-decoration: none;
   transition: background 0.14s ease;
 }
 

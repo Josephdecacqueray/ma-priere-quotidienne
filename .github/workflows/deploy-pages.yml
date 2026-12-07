@@ -32,6 +32,7 @@ jobs:
           done
           sed -i 's|href="/icons/favicon-64.png?v=3"|href="/ma-priere-quotidienne/icons/favicon-64.png?v=3"|g' _site/404.html
           sed -i 's|href="/"|href="/ma-priere-quotidienne/"|g' _site/404.html
+          sed -i 's|"/admin/|"/ma-priere-quotidienne/admin/|g; s|"/icons/favicon-64.png"|"/ma-priere-quotidienne/icons/favicon-64.png"|g' _site/admin/index.html
 
       - name: Configure Pages
         uses: actions/configure-pages@v5

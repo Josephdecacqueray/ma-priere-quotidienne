@@ -171,6 +171,13 @@ async function runSync({ keepalive = false, force = false, pullOnly = false, onS
     }
 
     const data = await resp.json();
+    if (data?.userRole || typeof data?.emailVerified === 'boolean') {
+      const { updateSessionUserMeta } = await import('./auth.js');
+      await updateSessionUserMeta({
+        role: data.userRole,
+        emailVerified: data.emailVerified
+      });
+    }
     const mergedState = data?.state;
     let preserved = false;
     if (mergedState) {

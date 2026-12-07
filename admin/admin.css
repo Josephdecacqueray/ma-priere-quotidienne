@@ -37,6 +37,7 @@ body {
 
 .admin-app {
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
 }
@@ -299,6 +300,35 @@ textarea { resize: vertical; line-height: 1.5; }
   min-height: 32px;
   padding: 4px 12px;
   font-size: 12.5px;
+}
+
+.btn-link-subtle {
+  background: transparent;
+  border: none;
+  color: var(--accent);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 6px 4px;
+  cursor: pointer;
+  align-self: center;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.admin-forgot-panel {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+@media (max-width: 760px) {
+  input, textarea, select {
+    font-size: 16px;
+  }
 }
 
 .btn-row, .filter-bar {

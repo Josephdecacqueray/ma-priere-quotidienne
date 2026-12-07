@@ -136,6 +136,23 @@ export function isSignedIn() {
   return Boolean(currentSession?.user?.id && currentSession?.refreshToken);
 }
 
+export async function updateSessionUserMeta(patch = {}) {
+  if (!currentSession?.user) return;
+  let changed = false;
+  const nextUser = { ...currentSession.user };
+  if (typeof patch.role === 'string' && patch.role && patch.role !== nextUser.role) {
+    nextUser.role = patch.role;
+    changed = true;
+  }
+  if (typeof patch.emailVerified === 'boolean' && patch.emailVerified !== nextUser.emailVerified) {
+    nextUser.emailVerified = patch.emailVerified;
+    changed = true;
+  }
+  if (changed) {
+    await persistSession({ ...currentSession, user: nextUser });
+  }
+}
+
 function buildSessionFromAuthPayload(data, fallbackUser = null) {
   const user = data.user || fallbackUser;
   const now = Date.now();
