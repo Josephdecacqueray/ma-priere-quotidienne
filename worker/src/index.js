@@ -1,8 +1,9 @@
 /* =========================================================
-   POINT D'ENTRÉE CLOUDFLARE WORKER (ma-priere-api v8)
+   POINT D'ENTRÉE CLOUDFLARE WORKER (ma-priere-api v17)
    - CORS strict liste blanche (jamais *)
    - En-têtes sécurité OWASP sur toutes les réponses
-   - Aucun log de secret, mot de passe, token ou adresse privée
+   - Authentification universelle, Confirmation e-mail, Google OAuth
+   - Nouveautés, Statistiques RGPD, Boîte de réception & Espace Admin strict
    ========================================================= */
 
 import { getAllowedOrigin, buildSecurityHeaders, jsonResponse } from './security.js';
@@ -14,6 +15,9 @@ import {
   handleRecover,
   handleForgotEmail,
   handleResetEmail,
+  handleVerifyEmail,
+  handleResendVerify,
+  handleGoogleAuth,
   handleChangePassword,
   handleDeleteAccount,
   handleListSessions,
@@ -28,6 +32,23 @@ import {
   runDueRemindersCron
 } from './webpush.js';
 import { handleFeedback } from './feedback.js';
+import {
+  requireAdmin,
+  handleGetLatestAnnouncements,
+  handleTrackVisit,
+  handleUnsubscribe,
+  handleAdminMe,
+  handleAdminStats,
+  handleAdminListAnnouncements,
+  handleAdminCreateAnnouncement,
+  handleAdminUpdateAnnouncement,
+  handleAdminDeleteAnnouncement,
+  handleAdminListFeedback,
+  handleAdminUpdateFeedback,
+  handleAdminDeleteFeedback,
+  handleAdminListBroadcasts,
+  handleAdminSendBroadcast
+} from './admin.js';
 
 export default {
   async fetch(request, env) {
@@ -50,15 +71,15 @@ export default {
     try {
       // Santé & configuration publique non sensible
       if (method === 'GET' && pathname === '/health') {
-        return jsonResponse({ ok: true, version: '16.0.0' }, 200, allowedOrigin);
+        return jsonResponse({ ok: true, version: '17.0.0' }, 200, allowedOrigin);
       }
 
       if (method === 'GET' && pathname === '/api/config') {
-        const provider = String(env.EMAIL_RELAY_PROVIDER || 'resend').trim().toLowerCase();
+        const provider = String(env.EMAIL_RELAY_PROVIDER || 'brevo').trim().toLowerCase();
         return jsonResponse(
           {
             ok: true,
-            version: '16.0.0',
+            version: '17.0.0',
             maxUsers: Number(env.MAX_USERS) || 1000,
             maxTextBytes: Number(env.MAX_USER_TEXT_BYTES) || 2097152,
             vapidPublicKey: env.VAPID_PUBLIC_KEY || '',
@@ -70,12 +91,26 @@ export default {
         );
       }
 
-      // Authentification & sessions persistantes
+      // Routes publiques : Nouveautés, Analytics RGPD & Désinscription 1-clic
+      if (method === 'GET' && pathname === '/api/announcements/latest') {
+        return await handleGetLatestAnnouncements(request, env, allowedOrigin);
+      }
+      if (method === 'POST' && pathname === '/api/analytics/visit') {
+        return await handleTrackVisit(request, env, allowedOrigin);
+      }
+      if ((method === 'GET' || method === 'POST') && pathname === '/api/unsubscribe') {
+        return await handleUnsubscribe(request, env);
+      }
+
+      // Authentification universelle & sessions persistantes
       if (method === 'POST' && pathname === '/api/auth/register') {
         return await handleRegister(request, env, allowedOrigin);
       }
       if (method === 'POST' && pathname === '/api/auth/login') {
         return await handleLogin(request, env, allowedOrigin);
+      }
+      if (method === 'POST' && pathname === '/api/auth/google') {
+        return await handleGoogleAuth(request, env, allowedOrigin);
       }
       if (method === 'POST' && pathname === '/api/auth/refresh') {
         return await handleRefresh(request, env, allowedOrigin);
@@ -93,7 +128,7 @@ export default {
         return await handleLogout(request, env, allowedOrigin);
       }
 
-      // Contact bug & suggestion (ouvert avec anti-spam strict)
+      // Contact bug, suggestion & reproche (ouvert avec anti-spam strict)
       if (method === 'POST' && pathname === '/api/feedback') {
         return await handleFeedback(request, env, allowedOrigin);
       }
@@ -103,15 +138,73 @@ export default {
         return jsonResponse({ publicKey: env.VAPID_PUBLIC_KEY || '' }, 200, allowedOrigin);
       }
 
-      // Route de déclenchement manuel du Cron uniquement en développement local pour les tests automatisés
+      // Route de déclenchement manuel du Cron uniquement en développement local
       if (env.ENVIRONMENT === 'development' && method === 'POST' && pathname === '/api/dev/run-cron') {
         const result = await runDueRemindersCron(env);
         return jsonResponse(result, 200, allowedOrigin);
       }
 
+      // === ROUTES ADMIN STRICTEMENT PROTÉGÉES (/api/admin/*) ===
+      if (pathname.startsWith('/api/admin/')) {
+        const admin = await requireAdmin(request, env);
+        if (!admin) {
+          const anyAuth = await requireAuth(request, env);
+          return jsonResponse(
+            {
+              code: anyAuth ? 'FORBIDDEN_ADMIN' : 'UNAUTHORIZED',
+              error: anyAuth ? 'Accès strictement réservé à l’administrateur.' : 'Authentification administrateur requise.'
+            },
+            anyAuth ? 403 : 401,
+            allowedOrigin
+          );
+        }
+
+        if (method === 'GET' && pathname === '/api/admin/me') {
+          return await handleAdminMe(env, allowedOrigin, admin);
+        }
+        if (method === 'GET' && pathname === '/api/admin/stats') {
+          return await handleAdminStats(env, allowedOrigin);
+        }
+        if (method === 'GET' && pathname === '/api/admin/announcements') {
+          return await handleAdminListAnnouncements(env, allowedOrigin);
+        }
+        if (method === 'POST' && pathname === '/api/admin/announcements') {
+          return await handleAdminCreateAnnouncement(request, env, allowedOrigin, admin);
+        }
+        const annMatch = pathname.match(/^\/api\/admin\/announcements\/([a-zA-Z0-9_-]{4,80})$/);
+        if (annMatch && method === 'PUT') {
+          return await handleAdminUpdateAnnouncement(request, env, allowedOrigin, annMatch[1]);
+        }
+        if (annMatch && method === 'DELETE') {
+          return await handleAdminDeleteAnnouncement(env, allowedOrigin, annMatch[1]);
+        }
+        if (method === 'GET' && pathname === '/api/admin/feedback') {
+          return await handleAdminListFeedback(request, env, allowedOrigin);
+        }
+        const fbMatch = pathname.match(/^\/api\/admin\/feedback\/([a-zA-Z0-9_-]{4,80})$/);
+        if (fbMatch && method === 'PATCH') {
+          return await handleAdminUpdateFeedback(request, env, allowedOrigin, fbMatch[1]);
+        }
+        if (fbMatch && method === 'DELETE') {
+          return await handleAdminDeleteFeedback(env, allowedOrigin, fbMatch[1]);
+        }
+        if (method === 'GET' && pathname === '/api/admin/broadcasts') {
+          return await handleAdminListBroadcasts(env, allowedOrigin);
+        }
+        if (method === 'POST' && pathname === '/api/admin/broadcasts/test') {
+          return await handleAdminSendBroadcast(request, env, allowedOrigin, admin, { isTest: true });
+        }
+        if (method === 'POST' && pathname === '/api/admin/broadcasts/send') {
+          return await handleAdminSendBroadcast(request, env, allowedOrigin, admin, { isTest: false });
+        }
+        return jsonResponse({ error: 'Route admin introuvable.' }, 404, allowedOrigin);
+      }
+
       const sesMatch = pathname.match(/^\/api\/auth\/sessions\/([a-zA-Z0-9_-]{4,80})$/);
       const isProtectedRoute =
         (method === 'GET' && pathname === '/api/auth/sessions') ||
+        (method === 'POST' && pathname === '/api/auth/verify-email') ||
+        (method === 'POST' && pathname === '/api/auth/resend-verify') ||
         (method === 'POST' && pathname === '/api/auth/change-password') ||
         (method === 'DELETE' && pathname === '/api/auth/account') ||
         (method === 'DELETE' && Boolean(sesMatch)) ||
@@ -122,7 +215,7 @@ export default {
         return jsonResponse({ error: 'Route introuvable.' }, 404, allowedOrigin);
       }
 
-      // Routes protégées : exigent un JWT HS256 valide + session active non révoquée
+      // Routes protégées utilisateur : exigent un JWT HS256 valide + session active
       const auth = await requireAuth(request, env);
       if (!auth) {
         return jsonResponse({ code: 'UNAUTHORIZED', error: 'Authentification requise.' }, 401, allowedOrigin);
@@ -130,6 +223,12 @@ export default {
 
       if (method === 'GET' && pathname === '/api/auth/sessions') {
         return await handleListSessions(request, env, allowedOrigin, auth);
+      }
+      if (method === 'POST' && pathname === '/api/auth/verify-email') {
+        return await handleVerifyEmail(request, env, allowedOrigin, auth);
+      }
+      if (method === 'POST' && pathname === '/api/auth/resend-verify') {
+        return await handleResendVerify(request, env, allowedOrigin, auth);
       }
       if (method === 'POST' && pathname === '/api/auth/change-password') {
         return await handleChangePassword(request, env, allowedOrigin, auth);
@@ -168,7 +267,6 @@ export default {
       if (err?.status === 400 || err?.message === 'INVALID_JSON') {
         return jsonResponse({ error: 'Format de données invalide.' }, 400, allowedOrigin);
       }
-      // Journalisation minimale sans aucune donnée personnelle ni secret
       console.error('Worker unhandled error:', err?.message || 'INTERNAL');
       return jsonResponse({ error: 'Erreur interne temporaire.' }, 500, allowedOrigin);
     }

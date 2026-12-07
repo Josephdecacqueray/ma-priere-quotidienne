@@ -79,7 +79,7 @@ export function buildSecurityHeaders(allowedOrigin) {
   });
   if (allowedOrigin) {
     headers.set('Access-Control-Allow-Origin', allowedOrigin);
-    headers.set('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+    headers.set('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
     headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
     headers.set('Access-Control-Max-Age', '600');
   }

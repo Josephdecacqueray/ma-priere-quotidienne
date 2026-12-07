@@ -181,19 +181,30 @@ export async function handleRegister(request, env, origin) {
   const recoveryHash = await sha256Hex(normalizeRecoveryKey(recoveryKey));
   const userId = makeId('usr');
   const now = Date.now();
-  const isOwner = Boolean(
-    env.OWNER_MIGRATION_CODE &&
-    body.ownerCode &&
-    timingSafeEqual(String(body.ownerCode), String(env.OWNER_MIGRATION_CODE))
-  );
+  const verifyCode = generateSixDigitCode();
+  const verifyHash = await sha256Hex(`verify:${userId}:${verifyCode}`);
+  const verifyExpires = now + 24 * 60 * 60 * 1000;
+  const unsubToken = randomToken(24);
+  // Sécurité stricte : jamais d'élévation automatique sur ADMIN_EMAIL sans preuve e-mail !
+  // OWNER_MIGRATION_CODE n'est accepté que s'il n'existe encore aucun compte owner en base.
+  let isOwner = false;
+  if (env.OWNER_MIGRATION_CODE && body.ownerCode && timingSafeEqual(String(body.ownerCode), String(env.OWNER_MIGRATION_CODE))) {
+    const ownerCountRow = await env.DB.prepare("SELECT COUNT(*) AS cnt FROM users WHERE role = 'owner'").first();
+    isOwner = Number(ownerCountRow?.cnt || 0) === 0;
+  }
 
   try {
     await env.DB
       .prepare(
-        'INSERT INTO users (id, email_normalized, password_hash, password_salt, recovery_key_hash, role, created_at, updated_at) ' +
-        'VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+        'INSERT INTO users (id, email_normalized, password_hash, password_salt, recovery_key_hash, role, email_verified, email_verify_code_hash, email_verify_expires_at, marketing_opt_out, unsubscribe_token, created_at, updated_at) ' +
+        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)'
       )
-      .bind(userId, email, hash, salt, recoveryHash, isOwner ? 'owner' : 'user', now, now)
+      .bind(
+        userId, email, hash, salt, recoveryHash,
+        isOwner ? 'owner' : 'user',
+        isOwner ? 1 : 0,
+        verifyHash, verifyExpires, unsubToken, now, now
+      )
       .run();
   } catch (err) {
     if (String(err?.message || '').toLowerCase().includes('unique')) {
@@ -209,13 +220,34 @@ export async function handleRegister(request, env, origin) {
     throw err;
   }
 
+  let verificationSent = false;
+  if (!isOwner) {
+    verificationSent = await sendTransactionalEmail(env, {
+      toEmail: email,
+      subject: 'Confirmez votre adresse e-mail — Ma prière quotidienne',
+      textBody: [
+        'Bonjour,',
+        '',
+        'Bienvenue sur Ma prière quotidienne !',
+        'Voici votre code de confirmation à 6 chiffres pour sécuriser votre compte :',
+        '',
+        `    ${verifyCode}`,
+        '',
+        'Ce code est valable 24 heures.',
+        'Si vous n’êtes pas à l’origine de cette inscription, vous pouvez ignorer cet e-mail.'
+      ].join('\n')
+    }).catch(() => false);
+  }
+
   const tokens = await createSessionPair(env.DB, env, userId, deviceLabel);
 
   return jsonResponse(
     {
       ok: true,
-      user: { id: userId, email, role: isOwner ? 'owner' : 'user' },
+      user: { id: userId, email, role: isOwner ? 'owner' : 'user', emailVerified: isOwner },
       recoveryKey,
+      verificationSent,
+      ...(env.ENVIRONMENT === 'development' && !isOwner ? { devVerifyCode: verifyCode } : {}),
       ...tokens
     },
     201,
@@ -246,7 +278,7 @@ export async function handleLogin(request, env, origin) {
 
   const user = await env.DB
     .prepare(
-      'SELECT id, email_normalized, password_hash, password_salt, role, failed_login_count, locked_until ' +
+      'SELECT id, email_normalized, password_hash, password_salt, role, email_verified, failed_login_count, locked_until ' +
       'FROM users WHERE email_normalized = ?'
     )
     .bind(email)
@@ -325,11 +357,17 @@ export async function handleLogin(request, env, origin) {
       .run();
   }
 
+  const effectiveRole = resolveEffectiveRole(user, env);
   const tokens = await createSessionPair(env.DB, env, user.id, deviceLabel);
   return jsonResponse(
     {
       ok: true,
-      user: { id: user.id, email: user.email_normalized, role: user.role },
+      user: {
+        id: user.id,
+        email: user.email_normalized,
+        role: effectiveRole,
+        emailVerified: user.email_verified !== 0
+      },
       ...tokens
     },
     200,
@@ -438,14 +476,16 @@ export async function handleRefresh(request, env, origin) {
   );
 
   const user = await env.DB
-    .prepare('SELECT id, email_normalized, role FROM users WHERE id = ?')
+    .prepare('SELECT id, email_normalized, role, email_verified FROM users WHERE id = ?')
     .bind(session.user_id)
     .first();
 
   return jsonResponse(
     {
       ok: true,
-      user: user ? { id: user.id, email: user.email_normalized, role: user.role } : null,
+      user: user
+        ? { id: user.id, email: user.email_normalized, role: resolveEffectiveRole(user, env), emailVerified: user.email_verified !== 0 }
+        : null,
       ...tokens
     },
     200,
@@ -482,7 +522,7 @@ export async function handleRecover(request, env, origin) {
   }
 
   const user = await env.DB
-    .prepare('SELECT id, email_normalized, recovery_key_hash, role FROM users WHERE email_normalized = ?')
+    .prepare('SELECT id, email_normalized, recovery_key_hash, role, email_verified FROM users WHERE email_normalized = ?')
     .bind(email)
     .first();
 
@@ -515,7 +555,7 @@ export async function handleRecover(request, env, origin) {
   return jsonResponse(
     {
       ok: true,
-      user: { id: user.id, email: user.email_normalized, role: user.role },
+      user: { id: user.id, email: user.email_normalized, role: resolveEffectiveRole(user, env), emailVerified: user.email_verified !== 0 },
       recoveryKey: nextRecoveryKey,
       ...tokens
     },
@@ -747,11 +787,61 @@ function generateSixDigitCode() {
   return String(arr[0] % 1000000).padStart(6, '0');
 }
 
-async function sendResetEmailViaRelay(env, toEmail, code, fetchImpl = fetch) {
+export async function sendTransactionalEmail(env, { toEmail, subject, textBody, htmlBody = '', headers = null }, fetchImpl = fetch) {
   const relayKey = String(env.EMAIL_RELAY_KEY || '').trim();
-  const provider = String(env.EMAIL_RELAY_PROVIDER || 'resend').trim().toLowerCase();
-  if (!relayKey) return false;
+  const provider = String(env.EMAIL_RELAY_PROVIDER || 'brevo').trim().toLowerCase();
+  if (!relayKey || !toEmail) return false;
 
+  if (provider === 'resend') {
+    const payload = {
+      from: env.EMAIL_FROM || 'Ma priere quotidienne <onboarding@resend.dev>',
+      to: [toEmail],
+      subject,
+      text: textBody
+    };
+    if (htmlBody) payload.html = htmlBody;
+    if (headers && typeof headers === 'object') payload.headers = headers;
+    const resp = await fetchImpl('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${relayKey}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(payload)
+    });
+    return resp.ok;
+  }
+
+  if (provider === 'brevo') {
+    const fromRaw = String(env.EMAIL_FROM || '').trim();
+    const match = fromRaw.match(/^(.*?)<([^>]+)>$/);
+    const senderEmail = (match ? match[2] : fromRaw || env.CONTACT_TARGET_EMAIL || '').trim();
+    const senderName = (match ? match[1] : 'Ma prière quotidienne').trim() || 'Ma prière quotidienne';
+    if (!senderEmail) return false;
+    const payload = {
+      sender: { name: senderName, email: senderEmail },
+      to: [{ email: toEmail }],
+      subject,
+      textContent: textBody
+    };
+    if (htmlBody) payload.htmlContent = htmlBody;
+    if (headers && typeof headers === 'object') payload.headers = headers;
+    const resp = await fetchImpl('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        'api-key': relayKey,
+        'Content-Type': 'application/json',
+        Accept: 'application/json'
+      },
+      body: JSON.stringify(payload)
+    });
+    return resp.ok;
+  }
+
+  return false;
+}
+
+async function sendResetEmailViaRelay(env, toEmail, code, fetchImpl = fetch) {
   const subject = 'Code de réinitialisation — Ma prière quotidienne';
   const textBody = [
     'Bonjour,',
@@ -763,48 +853,7 @@ async function sendResetEmailViaRelay(env, toEmail, code, fetchImpl = fetch) {
     'Ce code est valable 15 minutes et ne peut être utilisé qu’une seule fois.',
     'Si vous n’êtes pas à l’origine de cette demande, vous pouvez simplement ignorer cet e-mail.'
   ].join('\n');
-
-  if (provider === 'resend') {
-    const resp = await fetchImpl('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${relayKey}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        from: env.EMAIL_FROM || 'Ma priere quotidienne <onboarding@resend.dev>',
-        to: [toEmail],
-        subject,
-        text: textBody
-      })
-    });
-    return resp.ok;
-  }
-
-  if (provider === 'brevo') {
-    const fromRaw = String(env.EMAIL_FROM || '').trim();
-    const match = fromRaw.match(/^(.*?)<([^>]+)>$/);
-    const senderEmail = (match ? match[2] : fromRaw || env.CONTACT_TARGET_EMAIL || '').trim();
-    const senderName = (match ? match[1] : 'Ma prière quotidienne').trim() || 'Ma prière quotidienne';
-    if (!senderEmail) return false;
-    const resp = await fetchImpl('https://api.brevo.com/v3/smtp/email', {
-      method: 'POST',
-      headers: {
-        'api-key': relayKey,
-        'Content-Type': 'application/json',
-        Accept: 'application/json'
-      },
-      body: JSON.stringify({
-        sender: { name: senderName, email: senderEmail },
-        to: [{ email: toEmail }],
-        subject,
-        textContent: textBody
-      })
-    });
-    return resp.ok;
-  }
-
-  return false;
+  return sendTransactionalEmail(env, { toEmail, subject, textBody }, fetchImpl);
 }
 
 export async function handleForgotEmail(request, env, origin, fetchImpl = fetch) {
@@ -952,7 +1001,9 @@ export async function handleResetEmail(request, env, origin) {
 
   await env.DB.batch([
     env.DB
-      .prepare('UPDATE users SET password_hash = ?, password_salt = ?, recovery_key_hash = ?, failed_login_count = 0, locked_until = 0, updated_at = ? WHERE id = ?')
+      .prepare(
+        "UPDATE users SET password_hash = ?, password_salt = ?, recovery_key_hash = ?, email_verified = 1, email_verify_code_hash = '', email_verify_expires_at = 0, failed_login_count = 0, locked_until = 0, updated_at = ? WHERE id = ?"
+      )
       .bind(hash, salt, nextRecoveryHash, now, user.id),
     env.DB
       .prepare('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL')
@@ -960,14 +1011,189 @@ export async function handleResetEmail(request, env, origin) {
   ]);
 
   const tokens = await createSessionPair(env.DB, env, user.id, deviceLabel);
+  const verifiedUser = { ...user, email_verified: 1 };
   return jsonResponse(
     {
       ok: true,
-      user: { id: user.id, email: user.email_normalized, role: user.role },
+      user: { id: user.id, email: user.email_normalized, role: resolveEffectiveRole(verifiedUser, env), emailVerified: true },
       recoveryKey: nextRecoveryKey,
       ...tokens
     },
     200,
+    origin
+  );
+}
+
+export async function handleVerifyEmail(request, env, origin, auth) {
+  const rl = await checkRateLimit(env.DB, `vem:${auth.userId}`, 10, 3600);
+  if (!rl.allowed) {
+    return jsonResponse({ error: 'Trop de tentatives. Réessayez plus tard.' }, 429, origin, { 'Retry-After': rl.retryAfterSec });
+  }
+  const body = await readJsonBounded(request, 2048);
+  const code = String(body.code || '').replace(/\s+/g, '');
+  if (!/^\d{6}$/.test(code)) {
+    return jsonResponse({ error: 'Saisissez le code de confirmation à 6 chiffres.' }, 400, origin);
+  }
+  const user = await env.DB
+    .prepare('SELECT id, email_verified, email_verify_code_hash, email_verify_expires_at FROM users WHERE id = ?')
+    .bind(auth.userId)
+    .first();
+  if (!user) return jsonResponse({ error: 'Compte introuvable.' }, 404, origin);
+  if (user.email_verified === 1) return jsonResponse({ ok: true, alreadyVerified: true }, 200, origin);
+
+  const now = Date.now();
+  const expected = await sha256Hex(`verify:${user.id}:${code}`);
+  if (!user.email_verify_code_hash || user.email_verify_expires_at < now || !timingSafeEqual(expected, user.email_verify_code_hash)) {
+    return jsonResponse({ error: 'Code de confirmation invalide ou expiré.' }, 400, origin);
+  }
+
+  await env.DB
+    .prepare("UPDATE users SET email_verified = 1, email_verify_code_hash = '', email_verify_expires_at = 0, updated_at = ? WHERE id = ?")
+    .bind(now, user.id)
+    .run();
+
+  return jsonResponse({ ok: true, emailVerified: true }, 200, origin);
+}
+
+export async function handleResendVerify(request, env, origin, auth) {
+  const rl = await checkRateLimit(env.DB, `rve:${auth.userId}`, 4, 3600);
+  if (!rl.allowed) {
+    return jsonResponse({ error: 'Trop de demandes. Patientez quelques minutes.' }, 429, origin, { 'Retry-After': rl.retryAfterSec });
+  }
+  const user = await env.DB
+    .prepare('SELECT id, email_normalized, email_verified FROM users WHERE id = ?')
+    .bind(auth.userId)
+    .first();
+  if (!user) return jsonResponse({ error: 'Compte introuvable.' }, 404, origin);
+  if (user.email_verified === 1) return jsonResponse({ ok: true, alreadyVerified: true }, 200, origin);
+
+  const now = Date.now();
+  const code = generateSixDigitCode();
+  const hash = await sha256Hex(`verify:${user.id}:${code}`);
+  await env.DB
+    .prepare('UPDATE users SET email_verify_code_hash = ?, email_verify_expires_at = ?, updated_at = ? WHERE id = ?')
+    .bind(hash, now + 24 * 60 * 60 * 1000, now, user.id)
+    .run();
+
+  const sent = await sendTransactionalEmail(env, {
+    toEmail: user.email_normalized,
+    subject: 'Votre code de confirmation — Ma prière quotidienne',
+    textBody: `Bonjour,\n\nVoici votre nouveau code de confirmation à 6 chiffres :\n\n    ${code}\n\nCe code est valable 24 heures.`
+  }).catch(() => false);
+
+  return jsonResponse(
+    {
+      ok: true,
+      sent,
+      ...(env.ENVIRONMENT === 'development' ? { devVerifyCode: code } : {})
+    },
+    200,
+    origin
+  );
+}
+
+const DEFAULT_GOOGLE_AUD = '1074191293598-vmenhjkdjmnpjb57nad3gdfpkh22ere9.apps.googleusercontent.com';
+
+export function resolveEffectiveRole(user, env) {
+  if (!user) return 'user';
+  if (user.role === 'owner' || user.role === 'admin') {
+    return user.email_verified !== 0 ? user.role : 'user';
+  }
+  const envAdmin = env?.ADMIN_EMAIL ? normalizeEmail(env.ADMIN_EMAIL) : null;
+  if (envAdmin && user.email_verified !== 0 && user.email_normalized === envAdmin) {
+    return 'owner';
+  }
+  return 'user';
+}
+
+export async function handleGoogleAuth(request, env, origin, fetchImpl = fetch) {
+  const ipHash = await hashClientIp(request, env);
+  const rl = await checkRateLimit(env.DB, `gauth:${ipHash}`, 20, 900);
+  if (!rl.allowed) {
+    return jsonResponse({ error: 'Trop de tentatives. Patientez quelques minutes.' }, 429, origin, { 'Retry-After': rl.retryAfterSec });
+  }
+
+  const body = await readJsonBounded(request, 8192);
+  const idToken = String(body.idToken || '').trim();
+  const deviceLabel = sanitizeString(body.deviceLabel || 'Appareil', 80);
+  if (!idToken || idToken.length < 40) {
+    return jsonResponse({ error: 'Jeton Google invalide.' }, 400, origin);
+  }
+
+  const resp = await fetchImpl(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`);
+  if (!resp.ok) {
+    return jsonResponse({ error: 'Vérification Google échouée.' }, 401, origin);
+  }
+  const info = await resp.json().catch(() => null);
+  const expectedAud = String(env.GOOGLE_CLIENT_ID || DEFAULT_GOOGLE_AUD).trim();
+  const validIss = info && (info.iss === 'https://accounts.google.com' || info.iss === 'accounts.google.com');
+  const validExp = info && Number(info.exp) > Math.floor(Date.now() / 1000);
+  const validEmail = info && (info.email_verified === 'true' || info.email_verified === true);
+  if (!info || info.aud !== expectedAud || !validIss || !validExp || !validEmail) {
+    return jsonResponse({ error: 'Jeton Google non autorisé ou e-mail non vérifié.' }, 401, origin);
+  }
+
+  const email = normalizeEmail(info.email);
+  if (!email) return jsonResponse({ error: 'Adresse e-mail Google invalide.' }, 400, origin);
+
+  let user = await env.DB
+    .prepare('SELECT id, email_normalized, role, email_verified FROM users WHERE email_normalized = ?')
+    .bind(email)
+    .first();
+
+  let isNew = false;
+  let recoveryKey = '';
+  const now = Date.now();
+
+  if (!user) {
+    const maxUsers = Math.max(1, Number(env.MAX_USERS) || 1000);
+    const countRow = await env.DB.prepare('SELECT COUNT(*) AS total FROM users').first();
+    if ((countRow?.total || 0) >= maxUsers) {
+      return jsonResponse({ code: 'MAX_USERS_REACHED', error: 'Le nombre maximal de comptes gratuits est atteint.' }, 403, origin);
+    }
+    const { salt, hash } = await hashPassword(randomToken(32));
+    recoveryKey = generateRecoveryKey();
+    const recoveryHash = await sha256Hex(normalizeRecoveryKey(recoveryKey));
+    const userId = makeId('usr');
+    const unsubToken = randomToken(24);
+    const role = env.ADMIN_EMAIL && email === normalizeEmail(env.ADMIN_EMAIL) ? 'owner' : 'user';
+    await env.DB
+      .prepare(
+        'INSERT INTO users (id, email_normalized, password_hash, password_salt, recovery_key_hash, role, email_verified, marketing_opt_out, unsubscribe_token, created_at, updated_at) ' +
+        'VALUES (?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?)'
+      )
+      .bind(userId, email, hash, salt, recoveryHash, role, unsubToken, now, now)
+      .run();
+    user = { id: userId, email_normalized: email, role, email_verified: 1 };
+    isNew = true;
+  } else if (user.email_verified === 0) {
+    // Protection anti Pre-ATO : si un tiers avait pré-créé ce compte sans vérifier l'e-mail,
+    // on invalide son mot de passe, sa clé de secours, ses codes et TOUTES ses sessions actives.
+    const { salt, hash } = await hashPassword(randomToken(32));
+    recoveryKey = generateRecoveryKey();
+    const recoveryHash = await sha256Hex(normalizeRecoveryKey(recoveryKey));
+    await env.DB.batch([
+      env.DB
+        .prepare(
+          "UPDATE users SET password_hash = ?, password_salt = ?, recovery_key_hash = ?, email_verified = 1, email_verify_code_hash = '', email_verify_expires_at = 0, failed_login_count = 0, locked_until = 0, updated_at = ? WHERE id = ?"
+        )
+        .bind(hash, salt, recoveryHash, now, user.id),
+      env.DB.prepare('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL').bind(now, user.id),
+      env.DB.prepare('DELETE FROM password_reset_codes WHERE user_id = ?').bind(user.id)
+    ]);
+    user = { ...user, email_verified: 1 };
+  }
+
+  const tokens = await createSessionPair(env.DB, env, user.id, deviceLabel);
+  return jsonResponse(
+    {
+      ok: true,
+      isNew,
+      ...(recoveryKey ? { recoveryKey } : {}),
+      user: { id: user.id, email: user.email_normalized, role: resolveEffectiveRole(user, env), emailVerified: true },
+      ...tokens
+    },
+    isNew ? 201 : 200,
     origin
   );
 }

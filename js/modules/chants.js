@@ -12,7 +12,9 @@ import {
   renderGregorianInteractiveScore,
   renderPolyphonyInteractiveScore,
   ChantAudioEngine,
-  sliderPctToDbLabel
+  sliderPctToDbLabel,
+  AUDIO_TIMBRES,
+  getSavedAudioTimbre
 } from './chant-audio-svg.js';
 import { createCollapsibleFilterBar, createCollapsibleToc } from '../collapsible-ui.js';
 
@@ -65,11 +67,28 @@ function applyScrollRestore(defaultTop = 0) {
   }
 }
 
-export function stopChantsAudio() {
-  audioEngine.releaseResources();
+function setScoreChromeMode(isOpen) {
+  if (typeof document === 'undefined') return;
+  document.body.classList.toggle('is-chant-score-open', Boolean(isOpen));
+  const bottomBar = document.getElementById('bottom-tab-bar');
+  if (bottomBar) {
+    if (isOpen) bottomBar.setAttribute('aria-hidden', 'true');
+    else bottomBar.removeAttribute('aria-hidden');
+  }
 }
 
-const TEMPO_STEPS = [0.75, 0.88, 1.0, 1.15];
+export function stopChantsAudio() {
+  audioEngine.releaseResources();
+  setScoreChromeMode(false);
+}
+
+export function setChantsAudioTimbre(timbreId) {
+  audioEngine.setTimbre(timbreId);
+}
+
+export function getChantsAudioEngine() {
+  return audioEngine;
+}
 
 const state = {
   tab: 'gregorian', // 'gregorian' | 'polyphony'
@@ -85,10 +104,12 @@ const state = {
   activePolyWork: null,
   polyMode: 'tutti', // 'tutti' | 'solo' | 'boost'
   polyFocusVoice: '',
-  polyTempoIdx: 2, // 1.0x
+  polyBpm: null,
   polyLoop: false,
   polyMixerOpen: false,
-  gregTempoIdx: 2 // 1.0x
+  polyTempoOpen: false,
+  gregBpm: null,
+  gregTempoOpen: false
 };
 
 const $ = (id) => document.getElementById(id);
@@ -141,8 +162,167 @@ function makeIconSvg(kind) {
       ln.setAttribute('x1', x1); ln.setAttribute('y1', y1); ln.setAttribute('x2', x2); ln.setAttribute('y2', y2);
       svg.appendChild(ln);
     }
+  } else if (kind === 'share') {
+    const p1 = document.createElementNS(ns, 'path');
+    p1.setAttribute('d', 'M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8');
+    const p2 = document.createElementNS(ns, 'polyline');
+    p2.setAttribute('points', '16 6 12 2 8 6');
+    const p3 = document.createElementNS(ns, 'line');
+    p3.setAttribute('x1', '12'); p3.setAttribute('y1', '2'); p3.setAttribute('x2', '12'); p3.setAttribute('y2', '15');
+    svg.append(p1, p2, p3);
   }
   return svg;
+}
+
+function buildChantShareUrl(kind, id) {
+  const base = `${window.location.origin}${window.location.pathname}`;
+  const u = new URL(base);
+  u.searchParams.set('chant', `${kind}:${id}`);
+  return u.toString();
+}
+
+async function copyTextFallback(text) {
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch { /* fallback */ }
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+async function shareChantScore({ kind, id, title, subtitle = '' }) {
+  const url = buildChantShareUrl(kind, id);
+  const text = subtitle ? `${title} — ${subtitle}` : title;
+  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    try {
+      await navigator.share({ title: `${title} — Ma prière quotidienne`, text, url });
+      hostCallbacks.showToast?.('Partition partagée ✓');
+      return url;
+    } catch (err) {
+      if (err?.name === 'AbortError') return url;
+    }
+  }
+  const copied = await copyTextFallback(url);
+  hostCallbacks.showToast?.(copied ? 'Lien direct de la partition copié ✓' : url);
+  return url;
+}
+
+function createTempoPopoverPanel({ baseTempo, initialBpm, onChangeBpm, onClose }) {
+  const panel = el('section', 'satb-popover-panel tempo-popover-panel hidden');
+  panel.setAttribute('aria-label', 'Réglage précis du tempo en BPM');
+
+  let curBpm = Math.max(30, Math.min(220, Math.round(initialBpm || baseTempo)));
+
+  const head = el('div', 'satb-popover-head');
+  const titleGroup = el('div', 'tempo-head-title-group');
+  titleGroup.appendChild(el('strong', '', 'Tempo'));
+  const badge = el('span', 'missal-badge-pill tempo-live-badge', `${curBpm} BPM · ${Math.round((curBpm / baseTempo) * 100)} %`);
+  titleGroup.appendChild(badge);
+  head.appendChild(titleGroup);
+
+  const headRight = el('div', 'satb-head-actions');
+  const resetBtn = el('button', 'pill-btn tempo-reset-btn', `Origine (${baseTempo})`);
+  resetBtn.type = 'button';
+  resetBtn.dataset.tempoReset = '1';
+  const closeBtn = el('button', 'missal-jump-chip', 'Fermer');
+  closeBtn.type = 'button';
+  closeBtn.addEventListener('click', () => onClose?.());
+  headRight.append(resetBtn, closeBtn);
+  head.appendChild(headRight);
+  panel.appendChild(head);
+
+  // Ligne de réglage fin (-5 / -1 / saisie directe BPM / +1 / +5)
+  const stepRow = el('div', 'tempo-stepper-row');
+  const makeStep = (delta, label) => {
+    const b = el('button', 'pill-btn tempo-step-btn', label);
+    b.type = 'button';
+    b.dataset.tempoStep = String(delta);
+    b.addEventListener('click', () => applyBpm(curBpm + delta));
+    return b;
+  };
+  const numInput = el('input', 'ios-input tempo-bpm-input');
+  numInput.type = 'number';
+  numInput.min = '30';
+  numInput.max = '220';
+  numInput.step = '1';
+  numInput.value = String(curBpm);
+  numInput.dataset.tempoInput = '1';
+  numInput.setAttribute('aria-label', 'Tempo en battements par minute (BPM)');
+  numInput.addEventListener('change', () => {
+    const v = parseInt(numInput.value, 10);
+    if (Number.isFinite(v)) applyBpm(v);
+    else numInput.value = String(curBpm);
+  });
+  stepRow.append(
+    makeStep(-5, '−5'),
+    makeStep(-1, '−1'),
+    numInput,
+    makeStep(1, '+1'),
+    makeStep(5, '+5')
+  );
+  panel.appendChild(stepRow);
+
+  // Curseur fluide 30..220 BPM
+  const slider = el('input', 'satb-voice-slider tempo-bpm-slider');
+  slider.type = 'range';
+  slider.min = '30';
+  slider.max = '220';
+  slider.step = '1';
+  slider.value = String(curBpm);
+  slider.dataset.tempoSlider = '1';
+  slider.setAttribute('aria-label', 'Curseur de tempo en BPM');
+  const updateSliderBg = (v) => {
+    const pct = Math.round(((v - 30) / (220 - 30)) * 100);
+    slider.style.setProperty('--slider-pct', `${pct}%`);
+  };
+  updateSliderBg(curBpm);
+  slider.addEventListener('input', () => applyBpm(Number(slider.value)));
+  panel.appendChild(slider);
+
+  // Paliers de répétition confortables
+  const presetsRow = el('div', 'satb-compact-row tempo-presets-row');
+  const presetBtns = [];
+  for (const pctVal of [50, 75, 90, 100, 120, 140]) {
+    const targetBpm = Math.max(30, Math.min(220, Math.round((baseTempo * pctVal) / 100)));
+    const pb = el('button', `pill-btn${curBpm === targetBpm ? ' active' : ''}`, `${pctVal} %`);
+    pb.type = 'button';
+    pb.dataset.tempoPreset = String(pctVal);
+    pb.addEventListener('click', () => applyBpm(targetBpm));
+    presetsRow.appendChild(pb);
+    presetBtns.push({ btn: pb, targetBpm });
+  }
+  panel.appendChild(presetsRow);
+
+  function applyBpm(nextVal) {
+    curBpm = Math.max(30, Math.min(220, Math.round(Number(nextVal) || baseTempo)));
+    const pct = Math.round((curBpm / baseTempo) * 100);
+    badge.textContent = `${curBpm} BPM · ${pct} %`;
+    numInput.value = String(curBpm);
+    slider.value = String(curBpm);
+    updateSliderBg(curBpm);
+    resetBtn.classList.toggle('active', curBpm === baseTempo);
+    presetBtns.forEach(({ btn, targetBpm }) => btn.classList.toggle('active', curBpm === targetBpm));
+    onChangeBpm?.(curBpm);
+  }
+
+  resetBtn.addEventListener('click', () => applyBpm(baseTempo));
+  resetBtn.classList.toggle('active', curBpm === baseTempo);
+
+  return { panel, applyBpm, getBpm: () => curBpm };
 }
 
 function norm(s) {
@@ -198,11 +378,13 @@ async function ensureGregPropersMap() {
   return gregPropersMapCache;
 }
 async function loadGregProperChant(chantId) {
-  const b = `b${Number(chantId) % 10}`;
+  const cleanId = String(chantId || '').trim();
+  if (!/^\d+$/.test(cleanId)) return null;
+  const b = `b${Number(cleanId) % 10}`;
   if (!gregBucketCache.has(b)) {
     gregBucketCache.set(b, await fetchJson(`./data/chants/gregorian/propers/${b}.json`));
   }
-  return gregBucketCache.get(b)?.[String(chantId)] || null;
+  return gregBucketCache.get(b)?.[cleanId] || null;
 }
 async function loadMissalYearCal(year) {
   const y = Math.max(2025, Math.min(2035, Number(year) || new Date().getFullYear()));
@@ -330,27 +512,47 @@ async function downloadAllChantsOffline(statusEl, btn) {
    ========================================================= */
 function renderGregorianDetail(container, chant) {
   audioEngine.stop();
+  setScoreChromeMode(true);
   updateChantsBackLabel();
 
   const seq = gabcToAudioSequence(chant.gabc);
   const baseTempo = 104;
+  state.gregBpm = baseTempo;
+  state.gregTempoOpen = false;
   audioEngine.load([{ id: 'G', notes: seq.notes }], seq.totalBeats, baseTempo, {
     title: chant.title || 'Chant grégorien',
     artist: chant.frLabel ? `Grégorien · ${chant.frLabel}` : 'Chant grégorien (1962)'
   });
-  audioEngine.setTempoMultiplier(TEMPO_STEPS[state.gregTempoIdx]);
 
   const frag = document.createDocumentFragment();
   const sheet = el('article', 'prayer-sheet chant-sheet-with-dock');
 
+  const topMetaRow = el('div', 'chant-score-top-row');
   const kickerParts = [];
   if (chant.frLabel) kickerParts.push(chant.frLabel);
   if (chant.category && chant.category !== chant.frLabel) kickerParts.push(chant.category);
   if (chant.mode) kickerParts.push(`Mode ${chant.mode}`);
-  sheet.appendChild(el('span', 'module-kicker', kickerParts.join(' · ') || 'Chant grégorien'));
+  topMetaRow.appendChild(el('span', 'module-kicker', kickerParts.join(' · ') || 'Chant grégorien'));
+
+  const gregKind = chant._gregKind || 'classics';
+  const shareBtn = el('button', 'pill-btn chant-share-score-btn');
+  shareBtn.type = 'button';
+  shareBtn.dataset.chantShare = '1';
+  shareBtn.setAttribute('aria-label', 'Partager cette partition');
+  shareBtn.append(makeIconSvg('share'), el('span', '', 'Partager'));
+  shareBtn.addEventListener('click', () => {
+    shareChantScore({
+      kind: `greg:${gregKind}`,
+      id: String(chant.id || ''),
+      title: chant.title || 'Chant grégorien',
+      subtitle: kickerParts.join(' · ')
+    });
+  });
+  topMetaRow.appendChild(shareBtn);
+  sheet.appendChild(topMetaRow);
   sheet.appendChild(el('h1', 'prayer-cover-title chant-compact-title', chant.title));
 
-  // Partition SVG interactive en premier plan (systèmes défilants + illumination temps réel)
+  // Partition SVG interactive en premier plan
   const scoreBox = el('div', 'chant-score-box');
   const interactive = renderGregorianInteractiveScore(chant.gabc, {
     parsed: seq.parsed,
@@ -368,10 +570,10 @@ function renderGregorianDetail(container, chant) {
     latSec.appendChild(el('p', 'missal-body-text missal-col-latin', chant.latin));
     sheet.appendChild(latSec);
   }
-  sheet.appendChild(el('p', 'missal-source-credit', `Source : ${chant.source || 'GregoBase (CC0 / domaine public)'} · Touchez une note pour y aller · Lecture active même écran verrouillé.`));
+  sheet.appendChild(el('p', 'missal-source-credit', `Source : ${chant.source || 'GregoBase (CC0 / domaine public)'} · Touchez une note pour y aller.`));
   frag.appendChild(sheet);
 
-  // === BARRE DE LECTURE COMPACTE LIQUID GLASS iOS 26 (DOCKÉE EN BAS) ===
+  // === BARRE DE LECTURE COMPACTE LIQUID GLASS + POPOVER TEMPO BPM ===
   const dockWrap = el('div', 'chant-player-dock-wrap');
   const dock = el('div', 'chant-player-dock');
   dock.setAttribute('role', 'region');
@@ -385,7 +587,7 @@ function renderGregorianDetail(container, chant) {
 
   const centerCol = el('div', 'chant-dock-center');
   const metaLine = el('div', 'chant-dock-meta');
-  const timeText = el('span', '', `0:00 / ${formatSec((seq.totalBeats * 60) / (baseTempo * TEMPO_STEPS[state.gregTempoIdx]))}`);
+  const timeText = el('span', '', `0:00 / ${formatSec((seq.totalBeats * 60) / state.gregBpm)}`);
   const statusHint = el('span', '', 'Suivi auto');
   metaLine.append(timeText, statusHint);
 
@@ -405,16 +607,36 @@ function renderGregorianDetail(container, chant) {
   });
   centerCol.append(metaLine, progWrap);
 
-  const tempoBtn = el('button', 'chant-dock-pill-btn', formatTempoShort(TEMPO_STEPS[state.gregTempoIdx]));
+  const tempoBtn = el('button', 'chant-dock-pill-btn', `${state.gregBpm} BPM`);
   tempoBtn.type = 'button';
-  tempoBtn.title = 'Changer la vitesse (tempo)';
-  tempoBtn.setAttribute('aria-label', 'Vitesse de lecture');
-  tempoBtn.addEventListener('click', () => {
-    state.gregTempoIdx = (state.gregTempoIdx + 1) % TEMPO_STEPS.length;
-    const m = TEMPO_STEPS[state.gregTempoIdx];
-    audioEngine.setTempoMultiplier(m);
-    tempoBtn.textContent = formatTempoShort(m);
+  tempoBtn.dataset.tempoToggle = '1';
+  tempoBtn.title = 'Régler le tempo (BPM)';
+  tempoBtn.setAttribute('aria-label', 'Réglage du tempo en BPM');
+  tempoBtn.setAttribute('aria-expanded', 'false');
+
+  const tempoPop = createTempoPopoverPanel({
+    baseTempo,
+    initialBpm: state.gregBpm,
+    onChangeBpm: (nextBpm) => {
+      state.gregBpm = nextBpm;
+      audioEngine.setTempoBpm(nextBpm);
+      tempoBtn.textContent = `${nextBpm} BPM`;
+      const liveB = audioEngine.getLiveBeat();
+      const bps = nextBpm / 60;
+      timeText.textContent = `${formatSec(liveB / bps)} / ${formatSec(seq.totalBeats / bps)}`;
+    },
+    onClose: () => {
+      state.gregTempoOpen = false;
+      tempoPop.panel.classList.add('hidden');
+      tempoBtn.setAttribute('aria-expanded', 'false');
+    }
   });
+  tempoBtn.addEventListener('click', () => {
+    state.gregTempoOpen = !state.gregTempoOpen;
+    tempoPop.panel.classList.toggle('hidden', !state.gregTempoOpen);
+    tempoBtn.setAttribute('aria-expanded', String(state.gregTempoOpen));
+  });
+  dockWrap.appendChild(tempoPop.panel);
 
   const pitchBtn = el('button', 'chant-dock-icon-btn');
   pitchBtn.type = 'button';
@@ -454,7 +676,7 @@ function renderGregorianDetail(container, chant) {
     const pct = total > 0 ? Math.min(100, Math.round((beat / total) * 100)) : 0;
     progFill.style.width = `${pct}%`;
     progWrap.setAttribute('aria-valuenow', String(pct));
-    const bps = (baseTempo * TEMPO_STEPS[state.gregTempoIdx]) / 60;
+    const bps = (state.gregBpm || baseTempo) / 60;
     timeText.textContent = `${formatSec(beat / bps)} / ${formatSec(total / bps)}`;
   };
 
@@ -525,15 +747,19 @@ async function openPolyWorkById(workId) {
 
 function renderPolyphonyDetail(container, work) {
   audioEngine.stop();
+  setScoreChromeMode(true);
   updateChantsBackLabel();
 
   const tracks = (work.voices || []).map((v) => ({ id: v.id, notes: v.notes || [] }));
-  const baseTempo = work.tempo || 82;
+  const baseTempo = Math.max(36, Math.min(180, Math.round(work.tempo || 82)));
+  state.polyBpm = baseTempo;
+  state.polyMixerOpen = false;
+  state.polyTempoOpen = false;
+
   audioEngine.load(tracks, work.totalBeats, baseTempo, {
     title: work.title || 'Polyphonie sacrée',
     artist: work.composer || 'Polyphonie sacrée (SATB)'
   });
-  audioEngine.setTempoMultiplier(TEMPO_STEPS[state.polyTempoIdx]);
   audioEngine.setLoop(state.polyLoop, 0, work.totalBeats);
   const initialPcts = applyPolyphonyPreset(work);
 
@@ -541,12 +767,28 @@ function renderPolyphonyDetail(container, work) {
   const frag = document.createDocumentFragment();
   const sheet = el('article', 'prayer-sheet chant-sheet-with-dock');
 
-  // En-tête sobre & compact (la partition commence tout de suite!)
-  sheet.appendChild(el('span', 'module-kicker', `${work.period} · ${work.season} · ${work.voicing}`));
+  // En-tête sobre & compact + bouton Partager direct
+  const topMetaRow = el('div', 'chant-score-top-row');
+  topMetaRow.appendChild(el('span', 'module-kicker', `${work.period} · ${work.season} · ${work.voicing}`));
+  const shareBtn = el('button', 'pill-btn chant-share-score-btn');
+  shareBtn.type = 'button';
+  shareBtn.dataset.chantShare = '1';
+  shareBtn.setAttribute('aria-label', 'Partager cette partition');
+  shareBtn.append(makeIconSvg('share'), el('span', '', 'Partager'));
+  shareBtn.addEventListener('click', () => {
+    shareChantScore({
+      kind: 'poly',
+      id: String(work.id || ''),
+      title: work.title || 'Polyphonie sacrée',
+      subtitle: work.composer || ''
+    });
+  });
+  topMetaRow.appendChild(shareBtn);
+  sheet.appendChild(topMetaRow);
   sheet.appendChild(el('h1', 'prayer-cover-title chant-compact-title', work.title));
   sheet.appendChild(el('p', 'chant-composer-line', work.composer));
 
-  // Sommaire interactif rétractable des mouvements pour toutes les longues œuvres (6.3 + 3.3)
+  // Sommaire interactif rétractable des mouvements pour les longues œuvres
   const siblings = getSiblingMovements(work);
   if (siblings.length >= 2) {
     const curIdx = siblings.findIndex((s) => s.id === work.id);
@@ -582,31 +824,7 @@ function renderPolyphonyDetail(container, work) {
     sheet.appendChild(movWrap);
   }
 
-  // Barres de volume pratiques et indépendantes voix par voix (courbe logarithmique dB · 6.2)
-  const inlineMixer = el('section', 'satb-inline-mixer-card');
-  inlineMixer.setAttribute('aria-label', 'Volumes des voix');
-  const inlineHead = el('div', 'satb-inline-mixer-head');
-  const voiceCount = (work.voices || []).length;
-  const inlineTitleRow = el('div', 'satb-inline-title-row');
-  inlineTitleRow.appendChild(el('strong', '', `Volume par voix (${voiceCount})`));
-  const inlineToggleBtn = el('button', 'pill-btn satb-inline-toggle-btn', 'Réduire');
-  inlineToggleBtn.type = 'button';
-  inlineToggleBtn.setAttribute('aria-expanded', 'true');
-  inlineTitleRow.appendChild(inlineToggleBtn);
-  inlineHead.appendChild(inlineTitleRow);
-  const inlineQuickModes = el('div', 'satb-inline-modes');
-  inlineHead.appendChild(inlineQuickModes);
-  inlineMixer.appendChild(inlineHead);
-  const inlineGrid = el('div', 'satb-inline-sliders-grid');
-  inlineToggleBtn.addEventListener('click', () => {
-    const collapsed = inlineGrid.classList.toggle('hidden');
-    inlineToggleBtn.textContent = collapsed ? 'Afficher' : 'Réduire';
-    inlineToggleBtn.setAttribute('aria-expanded', String(!collapsed));
-  });
-  inlineMixer.appendChild(inlineGrid);
-  sheet.appendChild(inlineMixer);
-
-  // Partition multi-portées continue (auto-scroll + playhead + notes illuminées)
+  // Partition multi-portées continue immédiatement visible (le volume des voix est exclusivement sous le bouton « Tutti »)
   const scoreBox = el('div', 'chant-score-box');
   const interactive = renderPolyphonyInteractiveScore(work, {
     onSeek: (beat) => audioEngine.seek(beat)
@@ -637,18 +855,18 @@ function renderPolyphonyDetail(container, work) {
     txtSec.appendChild(grid);
     sheet.appendChild(txtSec);
   }
-  sheet.appendChild(el('p', 'missal-source-credit', `Édition : ${work.source || 'Domaine public'} · Touchez une mesure pour y sauter · Lecture active écran verrouillé.`));
+  sheet.appendChild(el('p', 'missal-source-credit', `Édition : ${work.source || 'Domaine public'} · Touchez une mesure pour y sauter.`));
   frag.appendChild(sheet);
 
-  // === DOCK FLOTTANT LIQUID GLASS + POPOVER MIXEUR SATB COMPACT ===
+  // === DOCK FLOTTANT LIQUID GLASS + POPOVER TUTTI (MIXEUR VOIX) + POPOVER TEMPO BPM ===
   const dockWrap = el('div', 'chant-player-dock-wrap');
 
-  // Popover Mixeur SATB (dépliable au-dessus de la barre, compact & harmonieux)
-  const popover = el('section', `satb-popover-panel${state.polyMixerOpen ? '' : ' hidden'}`);
-  popover.setAttribute('aria-label', 'Mixeur polyphonique SATB');
+  // Popover Mixeur SATB : accessible EXCLUSIVEMENT en cliquant sur « Tutti »
+  const popover = el('section', 'satb-popover-panel hidden');
+  popover.setAttribute('aria-label', 'Mixeur et volume des voix');
 
   const popHead = el('div', 'satb-popover-head');
-  popHead.appendChild(el('strong', '', 'Mixeur des voix (SATB)'));
+  popHead.appendChild(el('strong', '', `Volume des voix (${(work.voices || []).length})`));
   const loopBtn = el('button', `pill-btn${state.polyLoop ? ' active' : ''}`, '↻ Boucle');
   loopBtn.type = 'button';
   loopBtn.setAttribute('aria-pressed', String(state.polyLoop));
@@ -682,9 +900,11 @@ function renderPolyphonyDetail(container, work) {
       sl.value = String(clean);
       sl.style.setProperty('--slider-pct', `${clean}%`);
     }
-    const labelStr = `${clean} % · ${sliderPctToDbLabel(clean)}`;
+    const labelStr = clean === 0 ? 'Muet' : `${clean} %`;
+    const dbTip = `${clean} % · ${sliderPctToDbLabel(clean)}`;
     for (const lb of pctLabelsByVoice.get(voiceId) || []) {
       lb.textContent = labelStr;
+      lb.title = dbTip;
     }
   }
 
@@ -693,15 +913,11 @@ function renderPolyphonyDetail(container, work) {
     for (const v of work.voices || []) {
       syncVoiceControlPair(v.id, pcts[v.id] ?? 100);
     }
-    const updateModeBtns = (root) => {
-      root.querySelectorAll('[data-satb-mode]').forEach((b) => {
-        const act = b.dataset.satbMode === state.polyMode;
-        b.classList.toggle('active', act);
-        b.setAttribute('aria-pressed', String(act));
-      });
-    };
-    updateModeBtns(modeRow);
-    updateModeBtns(inlineQuickModes);
+    modeRow.querySelectorAll('[data-satb-mode]').forEach((b) => {
+      const act = b.dataset.satbMode === state.polyMode;
+      b.classList.toggle('active', act);
+      b.setAttribute('aria-pressed', String(act));
+    });
     voiceRow.querySelectorAll('[data-satb-voice]').forEach((b) => {
       const act = b.dataset.satbVoice === (state.polyMode === 'tutti' ? '' : state.polyFocusVoice);
       b.classList.toggle('active', act);
@@ -711,27 +927,22 @@ function renderPolyphonyDetail(container, work) {
     interactive.setFocusVoice(state.polyMode === 'tutti' ? '' : state.polyFocusVoice);
   }
 
-  const modeDefs = [
-    { id: 'tutti', label: 'Ensemble', full: 'Ensemble (Tutti)' },
-    { id: 'boost', label: 'Ma voix +', full: 'Ma voix +' },
-    { id: 'solo', label: 'Solo', full: 'Solo' }
-  ];
-  modeDefs.forEach((m) => {
-    const makeModeBtn = (txt) => {
-      const b = el('button', `pill-btn${state.polyMode === m.id ? ' active' : ''}`, txt);
-      b.type = 'button';
-      b.dataset.satbMode = m.id;
-      b.setAttribute('aria-pressed', String(state.polyMode === m.id));
-      b.addEventListener('click', () => {
-        state.polyMode = m.id;
-        if (m.id !== 'tutti' && !state.polyFocusVoice) state.polyFocusVoice = work.voices?.[0]?.id || '';
-        if (m.id === 'tutti') state.polyFocusVoice = '';
-        syncMixerUi();
-      });
-      return b;
-    };
-    modeRow.appendChild(makeModeBtn(m.full));
-    inlineQuickModes.appendChild(makeModeBtn(m.label));
+  [
+    { id: 'tutti', full: 'Ensemble (Tutti)' },
+    { id: 'boost', full: 'Ma voix +' },
+    { id: 'solo', full: 'Solo' }
+  ].forEach((m) => {
+    const b = el('button', `pill-btn${state.polyMode === m.id ? ' active' : ''}`, m.full);
+    b.type = 'button';
+    b.dataset.satbMode = m.id;
+    b.setAttribute('aria-pressed', String(state.polyMode === m.id));
+    b.addEventListener('click', () => {
+      state.polyMode = m.id;
+      if (m.id !== 'tutti' && !state.polyFocusVoice) state.polyFocusVoice = work.voices?.[0]?.id || '';
+      if (m.id === 'tutti') state.polyFocusVoice = '';
+      syncMixerUi();
+    });
+    modeRow.appendChild(b);
   });
   popover.appendChild(modeRow);
 
@@ -751,9 +962,28 @@ function renderPolyphonyDetail(container, work) {
   }
   popover.appendChild(voiceRow);
 
-  // Fabrique un contrôle de volume perceptuel voix par voix (partagé inline + popover)
-  const buildVoiceChannelControl = (v, compact = false) => {
-    const ch = el('div', compact ? 'satb-voice-channel satb-voice-channel-inline' : 'satb-voice-channel');
+  // Sélecteur de timbre sacré (Orgue doux / Chœur sacré / Piano feutré)
+  const timbreRow = el('div', 'satb-compact-row satb-timbre-row');
+  const curTimbre = getSavedAudioTimbre();
+  for (const tm of AUDIO_TIMBRES) {
+    const tb = el('button', `pill-btn${curTimbre === tm.id ? ' active' : ''}`, tm.label);
+    tb.type = 'button';
+    tb.dataset.audioTimbre = tm.id;
+    tb.addEventListener('click', () => {
+      audioEngine.setTimbre(tm.id);
+      timbreRow.querySelectorAll('[data-audio-timbre]').forEach((x) => {
+        x.classList.toggle('active', x.dataset.audioTimbre === tm.id);
+      });
+      window.dispatchEvent(new CustomEvent('mpq:audio-timbre-changed', { detail: { timbre: tm.id } }));
+    });
+    timbreRow.appendChild(tb);
+  }
+  popover.appendChild(timbreRow);
+
+  // Sliders temps réel par pupitre (zéro clic, zéro grésillement) + diapason
+  const vGrid = el('div', 'satb-voice-grid');
+  for (const v of work.voices || []) {
+    const ch = el('div', 'satb-voice-channel');
     const head = el('div', 'satb-voice-head');
     const nameBtn = el('button', 'satb-voice-name-btn', v.name);
     nameBtn.type = 'button';
@@ -765,9 +995,9 @@ function renderPolyphonyDetail(container, work) {
     });
 
     const initPct = Math.round(initialPcts[v.id] ?? 100);
-    const pct = el('span', 'satb-voice-db-readout', `${initPct} % · ${sliderPctToDbLabel(initPct)}`);
-    if (!pctLabelsByVoice.has(v.id)) pctLabelsByVoice.set(v.id, []);
-    pctLabelsByVoice.get(v.id).push(pct);
+    const pct = el('span', 'satb-voice-db-readout', initPct === 0 ? 'Muet' : `${initPct} %`);
+    pct.title = `${initPct} % · ${sliderPctToDbLabel(initPct)}`;
+    pctLabelsByVoice.set(v.id, [pct]);
 
     const diap = el('button', 'missal-jump-chip', '♪');
     diap.type = 'button';
@@ -777,17 +1007,10 @@ function renderPolyphonyDetail(container, work) {
       const f = (v.notes || [])[0];
       if (f) audioEngine.playPitchReference(f[2], v.id);
     });
-    if (compact) {
-      nameBtn.classList.add('satb-voice-label-col');
-      nameBtn.textContent = '';
-      nameBtn.append(el('span', 'satb-voice-name-txt', v.name), pct);
-      head.append(nameBtn, diap);
-    } else {
-      head.appendChild(nameBtn);
-      const headRight = el('div', 'satb-head-actions');
-      headRight.append(pct, diap);
-      head.appendChild(headRight);
-    }
+    head.appendChild(nameBtn);
+    const headRight = el('div', 'satb-head-actions');
+    headRight.append(pct, diap);
+    head.appendChild(headRight);
     ch.appendChild(head);
 
     const slider = el('input', 'satb-voice-slider');
@@ -800,29 +1023,16 @@ function renderPolyphonyDetail(container, work) {
     slider.addEventListener('input', () => {
       const val = Number(slider.value);
       syncVoiceControlPair(v.id, val);
-      audioEngine.setVoiceSlider(v.id, val, { immediate: false });
+      audioEngine.setVoiceSlider(v.id, val);
     });
-    slider.addEventListener('change', () => {
-      const val = Number(slider.value);
-      syncVoiceControlPair(v.id, val);
-      audioEngine.setVoiceSlider(v.id, val, { immediate: true });
-    });
-    if (!slidersByVoice.has(v.id)) slidersByVoice.set(v.id, []);
-    slidersByVoice.get(v.id).push(slider);
+    slidersByVoice.set(v.id, [slider]);
     ch.appendChild(slider);
-    return ch;
-  };
-
-  // Sliders compacts par pupitre + diapason (immédiatement accessibles au-dessus de la partition + dans le popover)
-  const vGrid = el('div', 'satb-voice-grid');
-  for (const v of work.voices || []) {
-    inlineGrid.appendChild(buildVoiceChannelControl(v, true));
-    vGrid.appendChild(buildVoiceChannelControl(v, false));
+    vGrid.appendChild(ch);
   }
   popover.appendChild(vGrid);
   dockWrap.appendChild(popover);
 
-  // Barre principale 1 ligne Liquid Glass
+  // Barre principale 1 ligne Liquid Glass (sans la barre d'accueil derrière)
   const dock = el('div', 'chant-player-dock');
   dock.setAttribute('role', 'region');
   dock.setAttribute('aria-label', 'Contrôles de lecture polyphonique');
@@ -840,7 +1050,7 @@ function renderPolyphonyDetail(container, work) {
   const centerCol = el('div', 'chant-dock-center');
   const metaLine = el('div', 'chant-dock-meta');
   const measLabel = el('span', '', `Mes. 1 / ${interactive.totalMeasures}`);
-  const durLabel = el('span', '', formatSec((work.totalBeats * 60) / (baseTempo * TEMPO_STEPS[state.polyTempoIdx])));
+  const durLabel = el('span', '', formatSec((work.totalBeats * 60) / state.polyBpm));
   metaLine.append(measLabel, durLabel);
 
   const progWrap = el('div', 'chant-progress-bar');
@@ -859,28 +1069,57 @@ function renderPolyphonyDetail(container, work) {
   });
   centerCol.append(metaLine, progWrap);
 
+  const tempoBtn = el('button', 'chant-dock-pill-btn', `${state.polyBpm} BPM`);
+  tempoBtn.type = 'button';
+  tempoBtn.dataset.tempoToggle = '1';
+  tempoBtn.title = 'Régler le tempo (BPM)';
+  tempoBtn.setAttribute('aria-label', 'Réglage du tempo en BPM');
+  tempoBtn.setAttribute('aria-expanded', 'false');
+
+  const tempoPop = createTempoPopoverPanel({
+    baseTempo,
+    initialBpm: state.polyBpm,
+    onChangeBpm: (nextBpm) => {
+      state.polyBpm = nextBpm;
+      audioEngine.setTempoBpm(nextBpm);
+      tempoBtn.textContent = `${nextBpm} BPM`;
+      durLabel.textContent = formatSec((work.totalBeats * 60) / nextBpm);
+    },
+    onClose: () => {
+      state.polyTempoOpen = false;
+      tempoPop.panel.classList.add('hidden');
+      tempoBtn.setAttribute('aria-expanded', 'false');
+    }
+  });
+  dockWrap.appendChild(tempoPop.panel);
+
   const mixBtn = el('button', 'chant-dock-pill-btn');
   mixBtn.type = 'button';
   mixBtn.dataset.satbMixerToggle = '1';
-  mixBtn.setAttribute('aria-expanded', String(state.polyMixerOpen));
+  mixBtn.setAttribute('aria-expanded', 'false');
   mixBtn.appendChild(makeIconSvg('sliders'));
   const mixBtnLabel = el('span', '', getPolyShortBadge());
   mixBtn.appendChild(mixBtnLabel);
   mixBtn.addEventListener('click', () => {
     state.polyMixerOpen = !state.polyMixerOpen;
+    if (state.polyMixerOpen && state.polyTempoOpen) {
+      state.polyTempoOpen = false;
+      tempoPop.panel.classList.add('hidden');
+      tempoBtn.setAttribute('aria-expanded', 'false');
+    }
     popover.classList.toggle('hidden', !state.polyMixerOpen);
     mixBtn.setAttribute('aria-expanded', String(state.polyMixerOpen));
   });
 
-  const tempoBtn = el('button', 'chant-dock-pill-btn', formatTempoShort(TEMPO_STEPS[state.polyTempoIdx]));
-  tempoBtn.type = 'button';
-  tempoBtn.title = 'Vitesse (tempo)';
-  tempoBtn.setAttribute('aria-label', 'Changer le tempo');
   tempoBtn.addEventListener('click', () => {
-    state.polyTempoIdx = (state.polyTempoIdx + 1) % TEMPO_STEPS.length;
-    const m = TEMPO_STEPS[state.polyTempoIdx];
-    audioEngine.setTempoMultiplier(m);
-    tempoBtn.textContent = formatTempoShort(m);
+    state.polyTempoOpen = !state.polyTempoOpen;
+    if (state.polyTempoOpen && state.polyMixerOpen) {
+      state.polyMixerOpen = false;
+      popover.classList.add('hidden');
+      mixBtn.setAttribute('aria-expanded', 'false');
+    }
+    tempoPop.panel.classList.toggle('hidden', !state.polyTempoOpen);
+    tempoBtn.setAttribute('aria-expanded', String(state.polyTempoOpen));
   });
 
   const stopBtn = el('button', 'chant-dock-icon-btn');
@@ -1001,7 +1240,7 @@ async function renderGregorianTab(wrap) {
       card.addEventListener('click', () => {
         catalogScrollY = Math.round(window.scrollY || 0);
         hostCallbacks.onBeforeNav?.();
-        state.activeGregChant = { ...chant, frLabel: label };
+        state.activeGregChant = { ...chant, frLabel: label, _gregKind: 'proper' };
         hostCallbacks.onPushHistory?.();
         pendingRestoreScrollY = 0;
         renderChants();
@@ -1034,7 +1273,7 @@ async function renderGregorianTab(wrap) {
         card.addEventListener('click', () => {
           catalogScrollY = Math.round(window.scrollY || 0);
           hostCallbacks.onBeforeNav?.();
-          state.activeGregChant = full;
+          state.activeGregChant = { ...full, id: it.chantId, _gregKind: 'kyriale' };
           hostCallbacks.onPushHistory?.();
           pendingRestoreScrollY = 0;
           renderChants();
@@ -1069,7 +1308,7 @@ async function renderGregorianTab(wrap) {
     card.addEventListener('click', () => {
       catalogScrollY = Math.round(window.scrollY || 0);
       hostCallbacks.onBeforeNav?.();
-      state.activeGregChant = c;
+      state.activeGregChant = { ...c, _gregKind: 'classics' };
       hostCallbacks.onPushHistory?.();
       pendingRestoreScrollY = 0;
       renderChants();
@@ -1397,6 +1636,7 @@ async function renderChants() {
   }
 
   audioEngine.stop();
+  setScoreChromeMode(false);
   updateChantsBackLabel();
   const frag = document.createDocumentFragment();
 
@@ -1521,10 +1761,14 @@ export async function openChants(opts = {}) {
       try {
         const [classics, kyr] = await Promise.all([ensureGregClassics(), ensureGregKyriale()]);
         const cid = String(sub.activeGregId);
-        state.activeGregChant = (classics.items || []).find((c) => String(c.id) === cid)
+        let found = (classics.items || []).find((c) => String(c.id) === cid)
           || kyr.chants?.[cid]
           || Object.values(kyr.chants || {}).find((c) => String(c.id) === cid)
           || null;
+        if (!found && /^\d+$/.test(cid)) {
+          found = await loadGregProperChant(cid);
+        }
+        state.activeGregChant = found;
       } catch {
         state.activeGregChant = null;
       }
@@ -1547,6 +1791,48 @@ export async function openChants(opts = {}) {
     state.tab = opts.initialTab;
     state.activeGregChant = null;
     state.activePolyWork = null;
+  }
+  if (opts.deepLinkChant) {
+    const raw = String(opts.deepLinkChant || '').trim();
+    if (raw.startsWith('greg:')) {
+      const parts = raw.split(':');
+      const gKind = parts[1] || 'classics';
+      const gid = parts.slice(2).join(':');
+      state.tab = 'gregorian';
+      state.activePolyWork = null;
+      try {
+        if (gKind === 'proper') {
+          const pr = await loadGregProperChant(gid);
+          state.activeGregChant = pr ? { ...pr, _gregKind: 'proper' } : null;
+        } else {
+          const [classics, kyr] = await Promise.all([ensureGregClassics(), ensureGregKyriale()]);
+          const found = (classics.items || []).find((c) => String(c.id) === gid)
+            || kyr.chants?.[gid]
+            || Object.values(kyr.chants || {}).find((c) => String(c.id) === gid)
+            || null;
+          state.activeGregChant = found ? { ...found, _gregKind: gKind } : null;
+        }
+      } catch {
+        state.activeGregChant = null;
+      }
+      await renderChants();
+      return;
+    }
+    const workId = raw.startsWith('poly:') ? raw.slice(5) : raw;
+    state.tab = 'polyphony';
+    state.activeGregChant = null;
+    try {
+      await ensurePolyIndex();
+      state.activePolyWork = await loadPolyWork(workId);
+      state.polyMode = 'tutti';
+      state.polyFocusVoice = '';
+      state.polyMixerOpen = false;
+      state.polyTempoOpen = false;
+    } catch {
+      state.activePolyWork = null;
+    }
+    await renderChants();
+    return;
   }
   if (opts.initialPolyWorkId) {
     state.tab = 'polyphony';

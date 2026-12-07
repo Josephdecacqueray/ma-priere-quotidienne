@@ -1,43 +1,12 @@
 /* =========================================================
    VISITE GUIDÉE DE PREMIÈRE VISITE (LIQUID GLASS)
-   - Chargée dynamiquement uniquement à la première visite ou sur demande
-   - 5 étapes sereines, claires, 100 % DOM pur (zéro innerHTML utilisateur)
+   - Étape 1 : Bienvenue + Choix explicite du Missel
+     (Temps ordinaire vs Missel de 1962), modifiable dans Paramètres
+   - Chargée dynamiquement à la première visite ou sur demande
+   - 100 % DOM pur (zéro innerHTML) · Multilingue FR / EN / ES
    ========================================================= */
 
 const TOUR_SEEN_KEY = 'mpq_tour_seen_v1';
-
-const STEPS = [
-  {
-    kicker: 'Bienvenue',
-    title: 'Votre carnet de prière, sobre et hors connexion',
-    body: 'Votre carnet, vos intentions et vos neuvaines démarrent entièrement vierges. Touchez le bouton « + » pour rédiger une prière, importer un PDF ou explorer le Recueil de 235 prières sourcées des saints.',
-    tip: 'Tout fonctionne même en mode avion, sur mobile comme sur ordinateur.',
-    portrait: './img/vierge-en-priere.webp',
-    accent: 'gold'
-  },
-  {
-    kicker: 'Liturgie & Oraison',
-    title: 'Missel 1962, Chapelet, Catéchisme & saint Thomas',
-    body: 'Retrouvez chaque jour le propre complet du Missel romain 1962 (de l’Introït à la Postcommunion, français et latin), les mystères du Chapelet et 66 textes + 10 plans d’oraison.',
-    tip: 'Dans chaque plan de prière, vous pouvez dérouler les lectures du jour sur place et garder l’écran allumé.',
-    iconShapes: [
-      ['path', { d: 'M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z' }],
-      ['path', { d: 'M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z' }]
-    ],
-    accent: 'green'
-  },
-  {
-    kicker: 'Compte & Continuité',
-    title: 'Retrouvez votre carnet sur tous vos appareils',
-    body: 'Utilisez l’icône de profil en haut à gauche pour vous connecter, changer de compte ou synchroniser vos prières, intentions et neuvaines sur tous vos appareils.',
-    tip: 'Vous pouvez revoir cette présentation à tout moment depuis le bouton (i) en haut à droite.',
-    iconShapes: [
-      ['path', { d: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2' }],
-      ['circle', { cx: '12', cy: '7', r: '4' }]
-    ],
-    accent: 'red'
-  }
-];
 
 let currentStep = 0;
 
@@ -69,6 +38,152 @@ function buildStepSvg(shapes) {
   return svg;
 }
 
+function getTourCopy(lang = 'fr') {
+  const l = ['en', 'es'].includes(lang) ? lang : 'fr';
+  if (l === 'en') {
+    return {
+      stepOf: (i, n) => `Step ${i} / ${n}`,
+      skip: 'Skip',
+      prev: 'Back',
+      next: 'Next',
+      start: 'Get started',
+      chooseMissalLabel: 'Choose your Missal',
+      chooseMissalHint: 'You can change this choice anytime in Settings.',
+      ordinaryTitle: 'Ordinary Time',
+      ordinarySub: 'Ordinary Roman Calendar · Daily Mass & Readings',
+      missal1962Title: '1962 Missal',
+      missal1962Sub: 'Extraordinary Form · Traditional Roman Missal & Breviary',
+      steps: [
+        {
+          kicker: 'Welcome',
+          title: 'Ma prière quotidienne',
+          body: 'Welcome to your sober, offline-ready Catholic prayer companion. Start by choosing the Missal you wish to follow each day:',
+          tip: 'Everything works offline on mobile and desktop.',
+          portrait: './img/vierge-en-priere.webp',
+          accent: 'gold',
+          hasRiteChooser: true
+        },
+        {
+          kicker: 'Liturgy, Sacred Chants & Library',
+          title: 'Daily Readings, Chants & Catholic Classics',
+          body: 'Access daily Mass readings, the Divine Office, Rosary mysteries, over 5,000 sacred polyphonies & Gregorian chants, the Bible, Catechism, Summa Theologiae, and Imitation of Christ.',
+          tip: 'Drop bookmarks anywhere in your readings and share any score in one tap.',
+          iconShapes: [
+            ['path', { d: 'M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z' }],
+            ['path', { d: 'M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z' }]
+          ],
+          accent: 'green'
+        },
+        {
+          kicker: 'Account & Continuity',
+          title: 'Keep your notebook across all your devices',
+          body: 'Tap the profile icon at the top left to sign in or create a free account with any e-mail address and sync your prayers, intentions, novenas, and preferences.',
+          tip: 'You can reopen this introduction anytime from Settings.',
+          iconShapes: [
+            ['path', { d: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2' }],
+            ['circle', { cx: '12', cy: '7', r: '4' }]
+          ],
+          accent: 'red'
+        }
+      ]
+    };
+  }
+  if (l === 'es') {
+    return {
+      stepOf: (i, n) => `Paso ${i} / ${n}`,
+      skip: 'Omitir',
+      prev: 'Anterior',
+      next: 'Siguiente',
+      start: 'Comenzar',
+      chooseMissalLabel: 'Elige tu Misal',
+      chooseMissalHint: 'Podrás cambiar esta opción en cualquier momento en Ajustes.',
+      ordinaryTitle: 'Tiempo ordinario',
+      ordinarySub: 'Calendario romano ordinario · Misa y lecturas del día',
+      missal1962Title: 'Misal de 1962',
+      missal1962Sub: 'Forma extraordinaria · Misal y Breviario romanos de 1962',
+      steps: [
+        {
+          kicker: 'Bienvenido',
+          title: 'Ma prière quotidienne',
+          body: 'Bienvenido a tu cuaderno de oración católica, sobrio y disponible sin conexión. Elige primero el Misal que deseas seguir cada día:',
+          tip: 'Todo funciona incluso en modo avión, en móvil y en ordenador.',
+          portrait: './img/vierge-en-priere.webp',
+          accent: 'gold',
+          hasRiteChooser: true
+        },
+        {
+          kicker: 'Liturgia, Cantos y Biblioteca',
+          title: 'Lecturas del día, Cantos sagrados y Biblioteca',
+          body: 'Encuentra cada día las lecturas de la Misa, el Breviario, el Santo Rosario, más de 5 000 cantos sagrados y polifonías, la Biblia, el Catecismo, la Suma Teológica y la Imitación de Cristo.',
+          tip: 'Coloca marcadores en cualquier lectura y comparte partituras en un toque.',
+          iconShapes: [
+            ['path', { d: 'M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z' }],
+            ['path', { d: 'M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z' }]
+          ],
+          accent: 'green'
+        },
+        {
+          kicker: 'Cuenta y Continuidad',
+          title: 'Tu cuaderno en todos tus dispositivos',
+          body: 'Toca el icono de perfil arriba a la izquierda para iniciar sesión o crear una cuenta gratuita con cualquier correo electrónico y sincronizar tus oraciones, intenciones y novenas.',
+          tip: 'Puedes volver a ver esta presentación desde Ajustes en cualquier momento.',
+          iconShapes: [
+            ['path', { d: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2' }],
+            ['circle', { cx: '12', cy: '7', r: '4' }]
+          ],
+          accent: 'red'
+        }
+      ]
+    };
+  }
+  return {
+    stepOf: (i, n) => `Étape ${i} / ${n}`,
+    skip: 'Passer',
+    prev: 'Précédent',
+    next: 'Suivant',
+    start: 'Commencer',
+    chooseMissalLabel: 'Choisissez votre Missel',
+    chooseMissalHint: 'Modifiable à tout moment dans les Paramètres.',
+    ordinaryTitle: 'Temps ordinaire',
+    ordinarySub: 'Calendrier romain ordinaire · Messe et lectures du jour',
+    missal1962Title: 'Missel de 1962',
+    missal1962Sub: 'Forme extraordinaire · Missel et Bréviaire romains de 1962',
+    steps: [
+      {
+        kicker: 'Bienvenue',
+        title: 'Ma prière quotidienne',
+        body: 'Votre carnet de prière catholique, sobre et disponible hors connexion. Choisissez dès maintenant le Missel que vous souhaitez suivre au quotidien :',
+        tip: 'Tout fonctionne même en mode avion, sur mobile comme sur ordinateur.',
+        portrait: './img/vierge-en-priere.webp',
+        accent: 'gold',
+        hasRiteChooser: true
+      },
+      {
+        kicker: 'Liturgie, Chants & Bibliothèque',
+        title: 'Lectures du jour, Chants sacrés & Bibliothèque',
+        body: 'Retrouvez chaque jour les lectures de la Messe, les Heures du Bréviaire, le Chapelet, les chants grégoriens et polyphoniques, la Bible, le Catéchisme, saint Thomas et l’Imitation de Jésus-Christ.',
+        tip: 'Posez des marque-pages partout dans vos lectures et partagez vos partitions en un geste.',
+        iconShapes: [
+          ['path', { d: 'M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z' }],
+          ['path', { d: 'M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z' }]
+        ],
+        accent: 'green'
+      },
+      {
+        kicker: 'Compte & Continuité',
+        title: 'Retrouvez votre carnet sur tous vos appareils',
+        body: 'Utilisez l’icône de profil en haut à gauche pour créer un compte gratuit avec n’importe quelle adresse e-mail et synchroniser vos prières, intentions, neuvaines et préférences sans jamais rien perdre.',
+        tip: 'Vous pouvez revoir cette présentation à tout moment dans les Paramètres.',
+        iconShapes: [
+          ['path', { d: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2' }],
+          ['circle', { cx: '12', cy: '7', r: '4' }]
+        ],
+        accent: 'red'
+      }
+    ]
+  };
+}
+
 export function hasSeenTour() {
   try {
     return localStorage.getItem(TOUR_SEEN_KEY) === '1';
@@ -85,15 +200,15 @@ export function markTourSeen() {
   }
 }
 
-function renderStep(overlay, onClose) {
-  const step = STEPS[currentStep];
+function renderStep(overlay, state, copy, onClose) {
+  const step = copy.steps[currentStep];
   const card = overlay.querySelector('.tour-card');
   if (!card) return;
   card.replaceChildren();
 
   const topBar = el('div', 'tour-top-bar');
-  topBar.appendChild(el('span', 'tour-step-counter', `Étape ${currentStep + 1} / ${STEPS.length}`));
-  const skipBtn = el('button', 'tour-skip-btn', 'Passer');
+  topBar.appendChild(el('span', 'tour-step-counter', copy.stepOf(currentStep + 1, copy.steps.length)));
+  const skipBtn = el('button', 'tour-skip-btn', copy.skip);
   skipBtn.id = 'btn-tour-skip';
   skipBtn.type = 'button';
   skipBtn.addEventListener('click', () => {
@@ -122,30 +237,70 @@ function renderStep(overlay, onClose) {
   card.appendChild(el('span', 'tour-kicker', step.kicker));
   card.appendChild(el('h2', 'tour-title', step.title));
   card.appendChild(el('p', 'tour-body', step.body));
+
+  // Choix explicite du Missel dès la première arrivée (Temps ordinaire vs Missel de 1962)
+  if (step.hasRiteChooser) {
+    const chooserWrap = el('div', 'tour-rite-chooser');
+    chooserWrap.setAttribute('role', 'radiogroup');
+    chooserWrap.setAttribute('aria-label', copy.chooseMissalLabel);
+
+    const options = [
+      { id: 'ordinary', title: copy.ordinaryTitle, sub: copy.ordinarySub },
+      { id: '1962', title: copy.missal1962Title, sub: copy.missal1962Sub }
+    ];
+
+    const grid = el('div', 'tour-rite-grid');
+    options.forEach((opt) => {
+      const selected = state.selectedRite === opt.id;
+      const btn = el('button', `tour-rite-card${selected ? ' is-selected' : ''}`);
+      btn.type = 'button';
+      btn.dataset.tourRite = opt.id;
+      btn.setAttribute('role', 'radio');
+      btn.setAttribute('aria-checked', String(selected));
+
+      const headRow = el('div', 'tour-rite-card-head');
+      headRow.appendChild(el('strong', 'tour-rite-card-title', opt.title));
+      const check = el('span', 'tour-rite-check', selected ? '✓' : '');
+      check.setAttribute('aria-hidden', 'true');
+      headRow.appendChild(check);
+      btn.appendChild(headRow);
+      btn.appendChild(el('span', 'tour-rite-card-sub', opt.sub));
+
+      btn.addEventListener('click', () => {
+        state.selectedRite = opt.id;
+        state.onSelectRite?.(opt.id);
+        renderStep(overlay, state, copy, onClose);
+      });
+      grid.appendChild(btn);
+    });
+    chooserWrap.appendChild(grid);
+    chooserWrap.appendChild(el('p', 'tour-rite-hint', copy.chooseMissalHint));
+    card.appendChild(chooserWrap);
+  }
+
   card.appendChild(el('p', 'tour-tip', step.tip));
 
-  // Indicateurs de progression
   const dots = el('div', 'tour-dots');
   dots.setAttribute('aria-hidden', 'true');
-  STEPS.forEach((_, i) => {
+  copy.steps.forEach((_, i) => {
     dots.appendChild(el('span', `tour-dot${i === currentStep ? ' active' : ''}`));
   });
   card.appendChild(dots);
 
   const actions = el('div', 'tour-actions');
   if (currentStep > 0) {
-    const prevBtn = el('button', 'btn-outline-ios tour-btn-prev', 'Précédent');
+    const prevBtn = el('button', 'btn-outline-ios tour-btn-prev', copy.prev);
     prevBtn.id = 'btn-tour-prev';
     prevBtn.type = 'button';
     prevBtn.addEventListener('click', () => {
       currentStep -= 1;
-      renderStep(overlay, onClose);
+      renderStep(overlay, state, copy, onClose);
     });
     actions.appendChild(prevBtn);
   }
 
-  const isLast = currentStep === STEPS.length - 1;
-  const nextBtn = el('button', 'btn-primary-ios tour-btn-next', isLast ? 'Commencer' : 'Suivant');
+  const isLast = currentStep === copy.steps.length - 1;
+  const nextBtn = el('button', 'btn-primary-ios tour-btn-next', isLast ? copy.start : copy.next);
   nextBtn.id = 'btn-tour-next';
   nextBtn.type = 'button';
   nextBtn.addEventListener('click', () => {
@@ -154,18 +309,28 @@ function renderStep(overlay, onClose) {
       onClose();
     } else {
       currentStep += 1;
-      renderStep(overlay, onClose);
+      renderStep(overlay, state, copy, onClose);
     }
   });
   actions.appendChild(nextBtn);
   card.appendChild(actions);
 }
 
-export function openGuidedTour({ onFinish, onOpen, onClose } = {}) {
+export function openGuidedTour({ currentRite = '1962', onSelectRite, onFinish, onOpen, onClose } = {}) {
   const existing = document.getElementById('guided-tour-overlay');
   if (existing) existing.remove();
 
   currentStep = 0;
+  let lang = 'fr';
+  try {
+    lang = localStorage.getItem('mpq_lang') || document.documentElement.lang || 'fr';
+  } catch { /* ignoré */ }
+  const copy = getTourCopy(lang);
+  const state = {
+    selectedRite: currentRite === 'ordinary' ? 'ordinary' : '1962',
+    onSelectRite
+  };
+
   const overlay = el('div', 'tour-overlay');
   overlay.id = 'guided-tour-overlay';
   overlay.setAttribute('role', 'dialog');
@@ -188,7 +353,7 @@ export function openGuidedTour({ onFinish, onOpen, onClose } = {}) {
     }
   });
 
-  renderStep(overlay, close);
+  renderStep(overlay, state, copy, close);
   document.body.appendChild(overlay);
   onOpen?.(close);
 }

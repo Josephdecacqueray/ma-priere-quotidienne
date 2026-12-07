@@ -27,7 +27,7 @@ jobs:
       - name: Assemble clean public frontend artifact (exclude worker/server/scripts)
         run: |
           mkdir -p _site
-          for item in index.html 404.html privacy.html terms.html manifest.webmanifest sw.js favicon.ico robots.txt sitemap.xml css js data fonts icons img vendor; do
+          for item in index.html 404.html privacy.html terms.html manifest.webmanifest sw.js favicon.ico robots.txt sitemap.xml _headers admin css js data fonts icons img vendor; do
             cp -R "$item" _site/
           done
           sed -i 's|href="/icons/favicon-64.png?v=3"|href="/ma-priere-quotidienne/icons/favicon-64.png?v=3"|g' _site/404.html

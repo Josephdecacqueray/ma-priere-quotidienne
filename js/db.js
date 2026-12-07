@@ -373,9 +373,15 @@ function readLocalSettingsState() {
     } catch {
       navBarItems = null;
     }
+    const savedLang = localStorage.getItem('mpq_lang');
+    const savedTimbre = localStorage.getItem('mpq_audio_timbre');
+    const savedAnn = localStorage.getItem('mpq_last_seen_announcement') || '';
     const uiPrefs = {
       ...(navBarItems ? { navBarItems } : {}),
-      breviaryTutoiement: localStorage.getItem('mpq_breviary_tutoiement') === '1'
+      breviaryTutoiement: localStorage.getItem('mpq_breviary_tutoiement') === '1',
+      lang: ['fr', 'en', 'es'].includes(savedLang) ? savedLang : 'fr',
+      audioTimbre: ['organ', 'choir', 'piano'].includes(savedTimbre) ? savedTimbre : 'organ',
+      ...(savedAnn ? { lastSeenAnnouncementId: savedAnn.slice(0, 80) } : {})
     };
     return {
       themeMode: localStorage.getItem('mpq_theme_mode') || 'auto',
@@ -612,6 +618,15 @@ export async function replaceAllFromMergedState(mergedState, { syncStartedAt = 0
           }
           if (typeof mergedState.settings.uiPrefs.breviaryTutoiement === 'boolean') {
             localStorage.setItem('mpq_breviary_tutoiement', mergedState.settings.uiPrefs.breviaryTutoiement ? '1' : '0');
+          }
+          if (['fr', 'en', 'es'].includes(mergedState.settings.uiPrefs.lang)) {
+            localStorage.setItem('mpq_lang', mergedState.settings.uiPrefs.lang);
+          }
+          if (['organ', 'choir', 'piano'].includes(mergedState.settings.uiPrefs.audioTimbre)) {
+            localStorage.setItem('mpq_audio_timbre', mergedState.settings.uiPrefs.audioTimbre);
+          }
+          if (typeof mergedState.settings.uiPrefs.lastSeenAnnouncementId === 'string' && mergedState.settings.uiPrefs.lastSeenAnnouncementId) {
+            localStorage.setItem('mpq_last_seen_announcement', mergedState.settings.uiPrefs.lastSeenAnnouncementId);
           }
         }
         localStorage.setItem('mpq_drive_sync_enabled', mergedState.settings.driveSyncEnabled ? '1' : '0');

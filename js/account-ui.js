@@ -13,13 +13,17 @@ import {
   recoverAccount,
   requestEmailResetCode,
   confirmEmailResetCode,
+  verifyEmailCode,
+  resendVerificationCode,
+  loginWithGoogleIdToken,
   changePassword,
   deleteAccount,
   listSessions,
   revokeSession,
   logoutAccount
 } from './auth.js';
-import { getApiBaseUrl, fetchServerConfig } from './config.js';
+import { getApiBaseUrl, getGoogleClientId, fetchServerConfig } from './config.js';
+import { t } from './i18n.js';
 import { getLocalStorageStats, getBackupWitness, requestPersistentStorage } from './db.js';
 import { uiConfirm } from './dialogs.js';
 import {
@@ -35,6 +39,8 @@ let activeMode = 'login'; // 'login' | 'register' | 'forgot'
 let forgotMethod = 'email'; // 'email' | 'key'
 let forgotEmailSentTo = '';
 let pendingRecoveryKey = '';
+let pendingDevVerifyCode = '';
+let gisIdScriptPromise = null;
 let turnstileToken = '';
 let turnstileRequired = false;
 let turnstileWidgetId = null;
@@ -190,44 +196,32 @@ async function renderGuestView(body) {
 
   if (activeMode !== 'forgot') {
     const intro = el('div', 'info-block');
-    intro.appendChild(el('h3', '', 'Mon compte gratuit'));
-    intro.appendChild(
-      el(
-        'p',
-        'field-help',
-        'Connectez-vous ou créez un compte en 10 secondes pour retrouver vos prières, neuvaines et intentions sur tous vos appareils. Vos données déjà enregistrées sur cet appareil seront fusionnées sans perte.'
-      )
-    );
-    intro.appendChild(
-      el(
-        'p',
-        'field-help account-pwa-note',
-        'Session persistante 180 jours · utilisable en mode avion sans reconnexion.'
-      )
-    );
+    intro.appendChild(el('h3', '', t('account.freeTitle')));
+    intro.appendChild(el('p', 'field-help', t('account.freeDesc')));
+    intro.appendChild(el('p', 'field-help account-pwa-note', t('account.pwaNote')));
     body.appendChild(intro);
 
     // 2 onglets simples : Connexion | Créer un compte
     const tabs = el('div', 'segmented-control account-tabs-two');
     tabs.setAttribute('role', 'tablist');
     [
-      { id: 'login', label: 'Connexion' },
-      { id: 'register', label: 'Créer un compte' }
-    ].forEach((t) => {
-      const b = el('button', `segment-btn${activeMode === t.id ? ' active' : ''}`, t.label);
+      { id: 'login', label: t('account.tabLogin') },
+      { id: 'register', label: t('account.tabRegister') }
+    ].forEach((tOpt) => {
+      const b = el('button', `segment-btn${activeMode === tOpt.id ? ' active' : ''}`, tOpt.label);
       b.type = 'button';
       b.setAttribute('role', 'tab');
-      b.setAttribute('aria-selected', String(activeMode === t.id));
-      b.dataset.accountTab = t.id;
+      b.setAttribute('aria-selected', String(activeMode === tOpt.id));
+      b.dataset.accountTab = tOpt.id;
       b.addEventListener('click', () => {
-        activeMode = t.id;
+        activeMode = tOpt.id;
         renderAccountSheet();
       });
       tabs.appendChild(b);
     });
     body.appendChild(tabs);
   } else {
-    const backBtn = el('button', 'account-back-link', '← Retour à la connexion');
+    const backBtn = el('button', 'account-back-link', t('account.backLogin'));
     backBtn.id = 'btn-forgot-back';
     backBtn.type = 'button';
     backBtn.addEventListener('click', () => {
@@ -435,7 +429,12 @@ async function renderGuestView(body) {
           turnstileToken
         });
         pendingRecoveryKey = res.recoveryKey || '';
-        hostCallbacks.showToast('Compte créé ✓ Notez votre clé de récupération !');
+        pendingDevVerifyCode = res.devVerifyCode || '';
+        hostCallbacks.showToast(
+          res.verificationSent
+            ? 'Compte créé ✓ Un code de confirmation a été envoyé par e-mail.'
+            : 'Compte créé ✓ Notez votre clé de récupération !'
+        );
       } else if (isForgotEmailStep1) {
         const emailVal = emailInput.value.trim();
         await requestEmailResetCode({ email: emailVal, turnstileToken });
@@ -485,6 +484,95 @@ async function renderGuestView(body) {
   });
 
   card.appendChild(form);
+
+  // Option Google OAuth facultative (zéro dépendance GitHub)
+  const gClientId = getGoogleClientId();
+  if (activeMode !== 'forgot' && gClientId) {
+    const divider = el('div', 'account-oauth-divider');
+    divider.appendChild(el('span', '', 'ou'));
+    card.appendChild(divider);
+
+    const gSlot = el('div', 'account-google-slot');
+    const gBtn = el('button', 'btn-outline-ios account-google-btn', t('account.googleBtn'));
+    gBtn.id = 'btn-google-signin';
+    gBtn.type = 'button';
+    gBtn.addEventListener('click', async () => {
+      if (!navigator.onLine) {
+        errBox.textContent = 'Connexion Internet requise pour se connecter avec Google.';
+        errBox.classList.remove('hidden');
+        return;
+      }
+      gBtn.disabled = true;
+      try {
+        if (!window.google?.accounts?.id) {
+          if (!gisIdScriptPromise) {
+            gisIdScriptPromise = new Promise((resolve, reject) => {
+              const s = document.createElement('script');
+              s.src = 'https://accounts.google.com/gsi/client';
+              s.async = true;
+              s.defer = true;
+              s.onload = () => resolve();
+              s.onerror = () => {
+                gisIdScriptPromise = null;
+                reject(new Error('Google Sign-In indisponible sur ce réseau.'));
+              };
+              document.head.appendChild(s);
+            });
+          }
+          await gisIdScriptPromise;
+        }
+        if (!window.google?.accounts?.id) {
+          throw new Error('Google Sign-In indisponible.');
+        }
+        window.google.accounts.id.initialize({
+          client_id: gClientId,
+          callback: async (resp) => {
+            try {
+              if (!resp?.credential) throw new Error('Jeton Google manquant.');
+              const out = await loginWithGoogleIdToken({ idToken: resp.credential });
+              if (out.recoveryKey) pendingRecoveryKey = out.recoveryKey;
+              await requestPersistentStorage();
+              await hostCallbacks.onSynced();
+              hostCallbacks.showToast('Connecté avec Google ✓');
+              await renderAccountSheet();
+            } catch (e2) {
+              errBox.textContent = e2?.message || 'Connexion Google échouée.';
+              errBox.classList.remove('hidden');
+              gBtn.disabled = false;
+            }
+          }
+        });
+        window.google.accounts.id.prompt((notification) => {
+          // Repli natif officiel pour iOS Safari, Firefox, PWA ou One Tap masqué
+          if (notification?.isNotDisplayed?.() || notification?.isSkippedMoment?.()) {
+            const fallbackHost = el('div', 'account-google-fallback');
+            fallbackHost.style.marginTop = '8px';
+            fallbackHost.style.display = 'flex';
+            fallbackHost.style.justifyContent = 'center';
+            gSlot.replaceChildren(fallbackHost);
+            try {
+              window.google.accounts.id.renderButton(fallbackHost, {
+                theme: 'outline',
+                size: 'large',
+                shape: 'pill',
+                width: 280
+              });
+            } catch {
+              gBtn.disabled = false;
+            }
+          }
+        });
+        setTimeout(() => { gBtn.disabled = false; }, 1800);
+      } catch (gErr) {
+        errBox.textContent = gErr?.message || 'Connexion Google indisponible. Utilisez votre e-mail et mot de passe ci-dessus.';
+        errBox.classList.remove('hidden');
+        gBtn.disabled = false;
+      }
+    });
+    gSlot.appendChild(gBtn);
+    card.appendChild(gSlot);
+  }
+
   body.appendChild(card);
 
   if (activeMode !== 'login' && !isForgotEmailStep2 && apiUrl) {
@@ -582,6 +670,62 @@ async function appendStorageAndDriveCard(body) {
 }
 
 async function renderSignedInView(body, authState) {
+  if (authState.user && authState.user.emailVerified === false) {
+    const vCard = el('div', 'info-block account-verify-card');
+    vCard.id = 'account-verify-banner';
+    vCard.appendChild(el('h3', '', t('account.verifyTitle')));
+    vCard.appendChild(el('p', 'field-help', t('account.verifyDesc')));
+    if (pendingDevVerifyCode) {
+      vCard.appendChild(el('p', 'field-help', `Code de test local : ${pendingDevVerifyCode}`));
+    }
+    const vForm = el('form', 'account-form');
+    const vErr = el('p', 'account-error-msg hidden');
+    const vInput = el('input', 'ios-input account-mono-input');
+    vInput.id = 'acc-verify-code-input';
+    vInput.type = 'text';
+    vInput.inputMode = 'numeric';
+    vInput.maxLength = 6;
+    vInput.placeholder = '000000';
+    vInput.setAttribute('aria-label', 'Code de confirmation à 6 chiffres');
+    const vRow = el('div', 'recovery-key-actions');
+    const vSubmit = el('button', 'btn-primary-ios', t('account.verifyBtn'));
+    vSubmit.id = 'btn-acc-verify-submit';
+    vSubmit.type = 'submit';
+    const vResend = el('button', 'btn-outline-ios', t('account.resendBtn'));
+    vResend.id = 'btn-acc-resend-verify';
+    vResend.type = 'button';
+    vResend.addEventListener('click', async () => {
+      vResend.disabled = true;
+      try {
+        const res = await resendVerificationCode();
+        if (res?.devVerifyCode) pendingDevVerifyCode = res.devVerifyCode;
+        hostCallbacks.showToast('Nouveau code envoyé ✓');
+        await renderAccountSheet();
+      } catch (err) {
+        vErr.textContent = err?.message || 'Impossible de renvoyer le code.';
+        vErr.classList.remove('hidden');
+        vResend.disabled = false;
+      }
+    });
+    vForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      vErr.classList.add('hidden');
+      try {
+        await verifyEmailCode({ code: vInput.value.trim() });
+        pendingDevVerifyCode = '';
+        hostCallbacks.showToast('Adresse e-mail confirmée ✓');
+        await renderAccountSheet();
+      } catch (err) {
+        vErr.textContent = err?.message || 'Code invalide ou expiré.';
+        vErr.classList.remove('hidden');
+      }
+    });
+    vRow.append(vSubmit, vResend);
+    vForm.append(vInput, vErr, vRow);
+    vCard.appendChild(vForm);
+    body.appendChild(vCard);
+  }
+
   if (pendingRecoveryKey) {
     const keyCard = el('div', 'recovery-key-card');
     keyCard.id = 'recovery-key-banner';

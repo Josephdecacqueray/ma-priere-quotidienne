@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://accounts.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: data:; font-src 'self'; connect-src 'self' https://ma-priere-api.ma-priere-quotidienne.workers.dev https://www.googleapis.com https://accounts.google.com https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com https://accounts.google.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://accounts.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src 'self' data: blob:; media-src 'self' blob: data:; font-src 'self'; connect-src 'self' https://ma-priere-api.ma-priere-quotidienne.workers.dev https://www.googleapis.com https://accounts.google.com https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com https://accounts.google.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
   <title>Ma prière quotidienne</title>
   <meta name="description" content="Carnet de prières hors connexion (notes, PDF, photos), Missel 1962, Recueil de prières de saints, chapelet, intentions et neuvaines. Gratuit sur iPhone et Android.">
   <link rel="canonical" href="https://ma-priere-quotidienne.pages.dev/">
@@ -177,8 +177,8 @@
               </div>
             </section>
 
-            <!-- Pied de page discret Liquid Glass : Installation, Contact privé, Partage & Témoin sauvegarde -->
-            <div class="home-discrete-footer" aria-label="Installation, assistance, partage et sauvegarde">
+            <!-- Pied de page discret Liquid Glass : Installation, Contact privé & Partage -->
+            <div class="home-discrete-footer" aria-label="Installation, assistance et partage">
               <div class="home-footer-links">
                 <button id="btn-install-app-home" class="home-footer-btn home-install-btn hidden" type="button">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -203,7 +203,6 @@
                   <span>Partager l’application</span>
                 </button>
               </div>
-              <p id="home-backup-witness" class="home-backup-witness"></p>
             </div>
           </div>
         </div>
@@ -1152,159 +1151,340 @@
       </div>
     </div>
 
-    <!-- Sheet Paramètres centralisés et vulgarisés -->
+    <!-- Sheet Paramètres style Réglages iPhone (iOS) -->
     <div id="sheet-info" class="bottom-sheet hidden" role="dialog" aria-modal="true" aria-labelledby="sheet-info-title">
-      <div class="sheet-header">
-        <span></span>
-        <h2 id="sheet-info-title" class="sheet-title">Paramètres</h2>
-        <button type="button" class="sheet-done" data-close-sheet>OK</button>
+      <div class="sheet-header ios-settings-header">
+        <button id="btn-settings-sub-back" type="button" class="sheet-cancel ios-settings-back-btn hidden">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>
+          <span>Paramètres</span>
+        </button>
+        <h2 id="sheet-info-title" class="sheet-title" data-i18n="settings.title">Paramètres</h2>
+        <button type="button" class="sheet-done" data-close-sheet data-i18n="common.ok">OK</button>
       </div>
-      <div class="sheet-body info-sheet-body">
-        <!-- 1. Compte & état de synchronisation (déplacé depuis l'accueil) -->
-        <div id="info-sync-block" class="info-block">
-          <h3>Compte et synchronisation</h3>
-          <div class="settings-sync-row">
-            <span id="settings-sync-pill" class="status-pill settings-sync-pill">
-              <span class="status-dot" aria-hidden="true"></span>
-              <span id="offline-label">Compte local</span>
+      <div class="sheet-body info-sheet-body ios-settings-body">
+        <!-- === RACINE DES RÉGLAGES STYLE iPHONE === -->
+        <div id="ios-settings-home" class="ios-settings-home">
+          <!-- Carte Compte façon Apple ID -->
+          <button id="ios-settings-account-row" class="ios-settings-profile-card" type="button">
+            <span class="ios-settings-avatar" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                <circle cx="12" cy="7" r="4"></circle>
+              </svg>
             </span>
-            <button id="btn-settings-open-account" class="btn-outline-ios btn-compact-glass" type="button">Gérer mon compte</button>
+            <span class="ios-settings-profile-meta">
+              <strong id="ios-settings-account-title" class="ios-settings-profile-name">Compte local</strong>
+              <span id="ios-settings-account-sub" class="ios-settings-profile-sub">Connexion, création de compte &amp; synchronisation cloud</span>
+              <span id="settings-sync-pill" class="status-pill settings-sync-pill">
+                <span class="status-dot" aria-hidden="true"></span>
+                <span id="offline-label">Compte local</span>
+              </span>
+            </span>
+            <span class="ios-settings-chevron" aria-hidden="true">›</span>
+          </button>
+
+          <!-- Groupe 1 : Liturgie & Prière -->
+          <p class="ios-settings-group-label" data-i18n="settings.groupLiturgy">Liturgie &amp; Prière</p>
+          <div class="ios-settings-group">
+            <button type="button" class="ios-settings-row" data-open-settings-page="liturgy">
+              <span class="ios-settings-ic ios-ic-navy" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
+              </span>
+              <span class="ios-settings-row-title" data-i18n="settings.rowLiturgy">Missel &amp; Liturgie</span>
+              <span id="ios-val-liturgy" class="ios-settings-row-val">Missel 1962</span>
+              <span class="ios-settings-chevron" aria-hidden="true">›</span>
+            </button>
+            <button type="button" class="ios-settings-row" data-open-settings-page="reminders">
+              <span class="ios-settings-ic ios-ic-red" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+              </span>
+              <span class="ios-settings-row-title" data-i18n="settings.rowReminders">Rappels de neuvaines</span>
+              <span class="ios-settings-chevron" aria-hidden="true">›</span>
+            </button>
           </div>
-          <p id="settings-sync-desc" class="field-help">Connectez-vous pour retrouver automatiquement vos prières, intentions et neuvaines sur tous vos appareils.</p>
+
+          <!-- Groupe 2 : Langue & Affichage -->
+          <p class="ios-settings-group-label" data-i18n="settings.groupAppearance">Langue &amp; Affichage</p>
+          <div class="ios-settings-group">
+            <button type="button" class="ios-settings-row" data-open-settings-page="language">
+              <span class="ios-settings-ic ios-ic-teal" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
+              </span>
+              <span class="ios-settings-row-title" data-i18n="settings.rowLanguage">Langue</span>
+              <span id="ios-val-language" class="ios-settings-row-val">Français</span>
+              <span class="ios-settings-chevron" aria-hidden="true">›</span>
+            </button>
+            <button type="button" class="ios-settings-row" data-open-settings-page="appearance">
+              <span class="ios-settings-ic ios-ic-indigo" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line></svg>
+              </span>
+              <span class="ios-settings-row-title" data-i18n="settings.rowAppearance">Affichage &amp; Lecture</span>
+              <span id="ios-val-appearance" class="ios-settings-row-val">Automatique</span>
+              <span class="ios-settings-chevron" aria-hidden="true">›</span>
+            </button>
+            <button type="button" class="ios-settings-row" data-open-settings-page="navigation">
+              <span class="ios-settings-ic ios-ic-slate" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect></svg>
+              </span>
+              <span class="ios-settings-row-title" data-i18n="settings.rowNavigation">Accueil &amp; Barre du bas</span>
+              <span class="ios-settings-chevron" aria-hidden="true">›</span>
+            </button>
+            <button type="button" class="ios-settings-row" data-open-settings-page="modules">
+              <span class="ios-settings-ic ios-ic-green" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg>
+              </span>
+              <span class="ios-settings-row-title" data-i18n="settings.rowModules">Bibliothèques &amp; Sections</span>
+              <span class="ios-settings-chevron" aria-hidden="true">›</span>
+            </button>
+          </div>
+
+          <!-- Groupe 3 : Audio & Partitions -->
+          <p class="ios-settings-group-label" data-i18n="settings.groupAudio">Audio &amp; Partitions</p>
+          <div class="ios-settings-group">
+            <button type="button" class="ios-settings-row" data-open-settings-page="audio">
+              <span class="ios-settings-ic ios-ic-gold" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12.7 15.1 C10.6 15.1 9.5 13.7 9.9 12.0 C10.2 10.3 11.9 9.4 13.7 10.0 C15.6 10.7 16.6 12.7 16.0 14.9 C15.4 17.1 13.1 18.3 10.5 17.7 C7.7 17.1 6.5 14.4 7.4 11.6 C8.3 8.8 11.8 7.0 13.5 4.8 C14.6 3.3 14.5 1.8 13.2 1.8 C11.9 1.8 11.0 3.3 11.3 5.6 L13.1 19.5 C13.3 21.1 12.3 22.2 10.8 22.2 C9.6 22.2 8.8 21.3 9.0 20.2"></path></svg>
+              </span>
+              <span class="ios-settings-row-title" data-i18n="settings.rowAudio">Audio &amp; Chants sacrés</span>
+              <span id="ios-val-audio" class="ios-settings-row-val">Orgue doux</span>
+              <span class="ios-settings-chevron" aria-hidden="true">›</span>
+            </button>
+          </div>
+
+          <!-- Groupe 4 : Sauvegarde & Hors connexion -->
+          <p class="ios-settings-group-label" data-i18n="settings.groupData">Sauvegarde &amp; Hors connexion</p>
+          <div class="ios-settings-group">
+            <button type="button" class="ios-settings-row" data-open-settings-page="backup">
+              <span class="ios-settings-ic ios-ic-blue" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+              </span>
+              <span class="ios-settings-row-title" data-i18n="settings.rowBackup">Sauvegarde &amp; Export</span>
+              <span class="ios-settings-chevron" aria-hidden="true">›</span>
+            </button>
+            <button type="button" class="ios-settings-row" data-open-settings-page="offline">
+              <span class="ios-settings-ic ios-ic-green" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path></svg>
+              </span>
+              <span class="ios-settings-row-title" data-i18n="settings.rowOffline">Mode hors connexion</span>
+              <span class="ios-settings-chevron" aria-hidden="true">›</span>
+            </button>
+          </div>
+
+          <!-- Groupe 5 : Nouveautés, Contact & À propos -->
+          <p class="ios-settings-group-label" data-i18n="settings.groupMore">Nouveautés, Contact &amp; À propos</p>
+          <div class="ios-settings-group">
+            <button id="btn-ios-open-whatsnew" type="button" class="ios-settings-row">
+              <span class="ios-settings-ic ios-ic-gold" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+              </span>
+              <span class="ios-settings-row-title" data-i18n="settings.rowWhatsNew">Nouveautés</span>
+              <span class="ios-settings-chevron" aria-hidden="true">›</span>
+            </button>
+            <button id="btn-ios-open-feedback" type="button" class="ios-settings-row">
+              <span class="ios-settings-ic ios-ic-red" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+              </span>
+              <span class="ios-settings-row-title" data-i18n="settings.rowFeedback">Suggestions &amp; Signaler un bug</span>
+              <span class="ios-settings-chevron" aria-hidden="true">›</span>
+            </button>
+            <button type="button" class="ios-settings-row" data-open-settings-page="help">
+              <span class="ios-settings-ic ios-ic-blue" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+              </span>
+              <span class="ios-settings-row-title" data-i18n="settings.rowHelp">Installer, Partager &amp; Visite guidée</span>
+              <span class="ios-settings-chevron" aria-hidden="true">›</span>
+            </button>
+            <button type="button" class="ios-settings-row" data-open-settings-page="about">
+              <span class="ios-settings-ic ios-ic-slate" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+              </span>
+              <span class="ios-settings-row-title" data-i18n="settings.rowAbout">Confidentialité &amp; À propos</span>
+              <span class="ios-settings-row-val">V17</span>
+              <span class="ios-settings-chevron" aria-hidden="true">›</span>
+            </button>
+            <button id="btn-ios-open-admin" type="button" class="ios-settings-row hidden">
+              <span class="ios-settings-ic ios-ic-navy" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
+              </span>
+              <span class="ios-settings-row-title" data-i18n="settings.rowAdmin">Espace Administrateur</span>
+              <span class="ios-settings-chevron" aria-hidden="true">›</span>
+            </button>
+          </div>
         </div>
 
-        <!-- 2. Apparence & confort de lecture -->
-        <div id="info-appearance-block" class="info-block">
-          <h3>Apparence et confort de lecture</h3>
-          <p class="field-help">En mode <strong>Automatique</strong>, le site passe tout seul en mode clair ou sombre selon le réglage de votre appareil.</p>
-          <div id="settings-theme-switch" class="segmented-control" role="tablist" aria-label="Thème d’affichage">
-            <button type="button" class="segment-btn active" role="tab" aria-selected="true" data-theme-choice="auto">Automatique</button>
-            <button type="button" class="segment-btn" role="tab" aria-selected="false" data-theme-choice="light">Clair</button>
-            <button type="button" class="segment-btn" role="tab" aria-selected="false" data-theme-choice="dark">Sombre</button>
-          </div>
+        <!-- === SOUS-PAGES iOS === -->
 
-          <div class="settings-font-row">
-            <span class="settings-inline-label">Taille du texte</span>
-            <div class="settings-font-controls">
-              <button id="btn-settings-font-smaller" class="btn-outline-ios btn-compact-glass" type="button" aria-label="Réduire la taille du texte">A−</button>
-              <span id="settings-font-size-label" class="settings-font-size-label">Normale</span>
-              <button id="btn-settings-font-larger" class="btn-outline-ios btn-compact-glass" type="button" aria-label="Agrandir la taille du texte">A+</button>
+        <!-- Sous-page : Liturgie & Missel -->
+        <div class="ios-settings-subpage hidden" data-settings-page="liturgy">
+          <div id="info-rite-block" class="info-block">
+            <h3 data-i18n="settings.rowLiturgy">Missel &amp; Liturgie</h3>
+            <p class="field-help" data-i18n="settings.riteChooseHelp">Choisissez votre calendrier pour le saint du jour, la Messe et les Offices (fonctionne sans connexion).</p>
+            <div id="settings-rite-switch" class="segmented-control" role="tablist" aria-label="Calendrier liturgique">
+              <button type="button" class="segment-btn active" role="tab" aria-selected="true" data-liturgical-rite="1962" data-i18n="home.missal1962">Missel 1962</button>
+              <button type="button" class="segment-btn" role="tab" aria-selected="false" data-liturgical-rite="ordinary" data-i18n="home.ordinaryTime">Temps ordinaire</button>
+            </div>
+            <p id="settings-rite-desc" class="field-help">Forme extraordinaire (Missel et Bréviaire romains de 1962).</p>
+
+            <span class="settings-sub-label" data-i18n="settings.missalLangLabel">Langue des Lectures du jour</span>
+            <div id="settings-missal-lang-switch" class="segmented-control" role="tablist" aria-label="Langue des Lectures du jour">
+              <button type="button" class="segment-btn active" role="tab" aria-selected="true" data-settings-missal-lang="fr" data-i18n="settings.missalLangFr">Français</button>
+              <button type="button" class="segment-btn" role="tab" aria-selected="false" data-settings-missal-lang="bi" data-i18n="settings.missalLangBi">Bilingue</button>
+              <button type="button" class="segment-btn" role="tab" aria-selected="false" data-settings-missal-lang="la" data-i18n="settings.missalLangLa">Latin</button>
+            </div>
+
+            <div class="toggle-row settings-auto-wl-row">
+              <label for="toggle-breviary-tutoiement" data-i18n="settings.breviaryTu">Tutoyer Dieu dans les Offices des Heures uniquement</label>
+              <input id="toggle-breviary-tutoiement" type="checkbox" class="ios-switch">
             </div>
           </div>
+        </div>
 
-          <div class="toggle-row settings-auto-wl-row">
-            <label for="toggle-auto-wake-lock">Empêcher l’écran de s’éteindre pendant mes prières et lectures</label>
-            <input id="toggle-auto-wake-lock" type="checkbox" class="ios-switch">
+        <!-- Sous-page : Langue (FR / EN / ES) -->
+        <div class="ios-settings-subpage hidden" data-settings-page="language">
+          <p class="ios-settings-group-label" data-i18n="settings.rowLanguage">Langue</p>
+          <div id="settings-lang-list" class="ios-settings-group"></div>
+        </div>
+
+        <!-- Sous-page : Affichage & Lecture -->
+        <div class="ios-settings-subpage hidden" data-settings-page="appearance">
+          <div id="info-appearance-block" class="info-block">
+            <h3 data-i18n="settings.rowAppearance">Affichage &amp; Lecture</h3>
+            <div id="settings-theme-switch" class="segmented-control" role="tablist" aria-label="Thème d’affichage">
+              <button type="button" class="segment-btn active" role="tab" aria-selected="true" data-theme-choice="auto" data-i18n="settings.themeAuto">Automatique</button>
+              <button type="button" class="segment-btn" role="tab" aria-selected="false" data-theme-choice="light" data-i18n="settings.themeLight">Clair</button>
+              <button type="button" class="segment-btn" role="tab" aria-selected="false" data-theme-choice="dark" data-i18n="settings.themeDark">Sombre</button>
+            </div>
+
+            <div class="settings-font-row">
+              <span class="settings-inline-label" data-i18n="settings.fontSize">Taille du texte</span>
+              <div class="settings-font-controls">
+                <button id="btn-settings-font-smaller" class="btn-outline-ios btn-compact-glass" type="button" aria-label="Réduire la taille du texte">A−</button>
+                <span id="settings-font-size-label" class="settings-font-size-label">Normale</span>
+                <button id="btn-settings-font-larger" class="btn-outline-ios btn-compact-glass" type="button" aria-label="Agrandir la taille du texte">A+</button>
+              </div>
+            </div>
+
+            <div class="toggle-row settings-auto-wl-row">
+              <label for="toggle-auto-wake-lock" data-i18n="settings.keepAwake">Empêcher l’écran de s’éteindre pendant mes prières et lectures</label>
+              <input id="toggle-auto-wake-lock" type="checkbox" class="ios-switch">
+            </div>
           </div>
         </div>
 
-        <!-- 3. Liturgie, Lectures du jour & Offices -->
-        <div id="info-rite-block" class="info-block">
-          <h3>Liturgie, Lectures et Prière des Heures</h3>
-          <p class="field-help">Choisissez votre calendrier pour le saint du jour, la Messe et les Offices (fonctionne sans connexion).</p>
-          <div id="settings-rite-switch" class="segmented-control" role="tablist" aria-label="Calendrier liturgique">
-            <button type="button" class="segment-btn active" role="tab" aria-selected="true" data-liturgical-rite="1962">Missel 1962</button>
-            <button type="button" class="segment-btn" role="tab" aria-selected="false" data-liturgical-rite="ordinary">Temps ordinaire</button>
-          </div>
-          <p id="settings-rite-desc" class="field-help">Forme extraordinaire (Missel et Bréviaire romains de 1962).</p>
-
-          <span class="settings-sub-label">Langue des Lectures du jour</span>
-          <div id="settings-missal-lang-switch" class="segmented-control" role="tablist" aria-label="Langue des Lectures du jour">
-            <button type="button" class="segment-btn active" role="tab" aria-selected="true" data-settings-missal-lang="fr">Français</button>
-            <button type="button" class="segment-btn" role="tab" aria-selected="false" data-settings-missal-lang="bi">Bilingue</button>
-            <button type="button" class="segment-btn" role="tab" aria-selected="false" data-settings-missal-lang="la">Latin</button>
-          </div>
-          <p class="field-help">Affiche les lectures de la Messe uniquement en français, en français et latin côte à côte, ou en latin.</p>
-
-          <div class="toggle-row settings-auto-wl-row">
-            <label for="toggle-breviary-tutoiement">Tutoyer Dieu dans les Offices des Heures uniquement</label>
-            <input id="toggle-breviary-tutoiement" type="checkbox" class="ios-switch">
-          </div>
-          <p class="field-help">Active le tutoiement (« Tu / Toi ») uniquement dans la Prière des Heures (Bréviaire). Toutes les autres prières du site restent au vouvoiement.</p>
-        </div>
-
-        <!-- 4. Personnalisation de la barre du bas et de la page d'accueil -->
-        <div id="info-nav-block" class="info-block">
-          <h3>Barre du bas et page d’accueil</h3>
-          <p class="field-help">Déplacez librement vos sections entre la barre principale en bas de l’écran (jusqu’à 4 sections avec Accueil) et la grille de la page d’accueil.</p>
-          <div id="nav-customizer-list" class="nav-customizer-list"></div>
-          <div class="info-btn-stack">
-            <button id="btn-reset-nav-bar" class="btn-outline-ios" type="button">Rétablir la barre par défaut</button>
+        <!-- Sous-page : Accueil & Barre du bas -->
+        <div class="ios-settings-subpage hidden" data-settings-page="navigation">
+          <div id="info-nav-block" class="info-block">
+            <h3 data-i18n="settings.rowNavigation">Accueil &amp; Barre du bas</h3>
+            <p class="field-help">Déplacez librement vos sections entre la barre principale en bas de l’écran (jusqu’à 4 sections avec Accueil) et la grille de la page d’accueil.</p>
+            <div id="nav-customizer-list" class="nav-customizer-list"></div>
+            <div class="info-btn-stack">
+              <button id="btn-reset-nav-bar" class="btn-outline-ios" type="button">Rétablir la barre par défaut</button>
+            </div>
           </div>
         </div>
 
-        <!-- 5. Bibliothèques et sections optionnelles -->
-        <div id="info-modules-block" class="info-block">
-          <h3>Bibliothèques et sections affichées</h3>
-          <p class="field-help">Affichez uniquement les livres et rubriques dont vous avez besoin. Ceux que vous masquez ne prennent aucune place sur votre appareil.</p>
-          <div id="modules-profiles-row" class="modules-profiles-row" role="group" aria-label="Réglages rapides"></div>
-          <div id="modules-toggles-list" class="modules-toggles-list"></div>
-          <p id="info-storage-meter" class="field-help"></p>
-          <div id="info-offline-modules-list" class="info-btn-stack"></div>
-        </div>
-
-        <!-- 6. Rappels quotidiens -->
-        <div class="info-block">
-          <h3>Rappels de neuvaines</h3>
-          <p id="info-push-status" class="field-help">Recevez une alerte discrète sur votre téléphone pour ne pas oublier un jour de neuvaine, même quand l’application est fermée.</p>
-          <div class="info-btn-stack">
-            <button id="btn-info-push-toggle" class="btn-primary-ios" type="button">Activer les rappels sur mon appareil</button>
-            <button id="btn-info-push-test" class="btn-outline-ios hidden" type="button">Envoyer un rappel d’essai</button>
+        <!-- Sous-page : Bibliothèques & Sections -->
+        <div class="ios-settings-subpage hidden" data-settings-page="modules">
+          <div id="info-modules-block" class="info-block">
+            <h3 data-i18n="settings.rowModules">Bibliothèques &amp; Sections</h3>
+            <p class="field-help">Affichez uniquement les livres et rubriques dont vous avez besoin.</p>
+            <div id="modules-profiles-row" class="modules-profiles-row" role="group" aria-label="Réglages rapides"></div>
+            <div id="modules-toggles-list" class="modules-toggles-list"></div>
+            <p id="info-storage-meter" class="field-help"></p>
+            <div id="info-offline-modules-list" class="info-btn-stack"></div>
           </div>
         </div>
 
-        <!-- 7. Lecture sans connexion (mode avion) -->
-        <div class="info-block">
-          <h3>Lecture sans connexion (mode avion)</h3>
-          <p id="info-offline-corpus-status" class="field-help">Enregistrement silencieux des guides de prière pour pouvoir prier sans réseau…</p>
-          <p id="info-missal-offline-status" class="field-help">Les lectures de la semaine à venir sont enregistrées automatiquement.</p>
-          <div class="info-btn-stack">
-            <button id="btn-trigger-offline-precache" class="btn-outline-ios" type="button">Télécharger les guides de prière</button>
-            <button id="btn-download-missal-month" class="btn-outline-ios" type="button">Télécharger les lectures du mois</button>
-            <button id="btn-download-missal-year" class="btn-outline-ios" type="button">Télécharger toute l’année liturgique</button>
+        <!-- Sous-page : Audio & Partitions -->
+        <div class="ios-settings-subpage hidden" data-settings-page="audio">
+          <p class="ios-settings-group-label" data-i18n="settings.audioTimbreTitle">Instrument des partitions</p>
+          <div id="settings-audio-timbre-list" class="ios-settings-group"></div>
+          <p class="field-help" style="padding: 8px 4px 0;" data-i18n="settings.audioTimbreHelp">Choisissez un timbre chaleureux et propre pour la lecture des chants grégoriens et polyphonies.</p>
+        </div>
+
+        <!-- Sous-page : Rappels de neuvaines -->
+        <div class="ios-settings-subpage hidden" data-settings-page="reminders">
+          <div class="info-block">
+            <h3 data-i18n="settings.rowReminders">Rappels de neuvaines</h3>
+            <p id="info-push-status" class="field-help">Recevez une alerte discrète sur votre téléphone pour ne pas oublier un jour de neuvaine.</p>
+            <div class="info-btn-stack">
+              <button id="btn-info-push-toggle" class="btn-primary-ios" type="button">Activer les rappels sur mon appareil</button>
+              <button id="btn-info-push-test" class="btn-outline-ios hidden" type="button">Envoyer un rappel d’essai</button>
+            </div>
           </div>
         </div>
 
-        <!-- 8. Sauvegarde de secours -->
-        <div class="info-block">
-          <h3>Sauvegarde de mon carnet</h3>
-          <p class="field-help">Enregistrez une copie complète de vos prières, intentions et neuvaines dans un fichier, ou restaurez une copie enregistrée précédemment.</p>
-          <p id="info-backup-witness" class="field-help backup-witness-inline"></p>
-          <div class="info-btn-stack">
-            <button id="btn-export-backup" class="btn-secondary-ios" type="button">Enregistrer une copie de secours</button>
-            <button id="btn-import-backup" class="btn-outline-ios" type="button">Restaurer une copie de secours</button>
-            <input id="backup-file-input" type="file" accept="application/json,.json" class="hidden">
+        <!-- Sous-page : Sauvegarde & Export (déplacée exclusivement ici depuis l'accueil) -->
+        <div class="ios-settings-subpage hidden" data-settings-page="backup">
+          <div id="info-sync-block" class="info-block">
+            <h3>Synchronisation &amp; Sauvegarde</h3>
+            <p id="settings-sync-desc" class="field-help">Connectez-vous pour retrouver automatiquement vos prières, intentions et neuvaines sur tous vos appareils.</p>
+            <p id="info-backup-witness" class="field-help backup-witness-inline"></p>
+            <div class="info-btn-stack">
+              <button id="btn-settings-open-account" class="btn-primary-ios" type="button">Gérer mon compte &amp; synchro cloud</button>
+              <button id="btn-export-backup" class="btn-secondary-ios" type="button" data-i18n="settings.backupExport">Enregistrer une copie de secours (.json)</button>
+              <button id="btn-import-backup" class="btn-outline-ios" type="button" data-i18n="settings.backupImport">Restaurer une copie de secours</button>
+              <input id="backup-file-input" type="file" accept="application/json,.json" class="hidden">
+            </div>
           </div>
         </div>
 
-        <!-- 9. Installer, partager et aide -->
-        <div class="info-block">
-          <h3>Installer l’application et aide</h3>
-          <p id="info-install-status" class="field-help hidden"></p>
-          <ol>
-            <li><strong>Sur Android :</strong> touchez <strong>« Installer l’application »</strong> ci-dessous (ou ouvrez le menu <strong>⋮</strong> puis <em>« Ajouter à l’écran d’accueil »</em>).</li>
-            <li><strong>Sur iPhone / iPad (Safari) :</strong> touchez le bouton <strong>Partager</strong> en bas puis <strong>« Sur l’écran d’accueil »</strong>.</li>
-            <li><strong>Connexion durable :</strong> une fois connecté, vous restez identifié pendant 6 mois et tout reste accessible sans réseau.</li>
-          </ol>
-          <div class="info-btn-stack">
-            <button id="btn-info-install-app" class="btn-primary-ios hidden" type="button">Installer l’application sur cet appareil</button>
-            <button id="btn-info-share-app" class="btn-secondary-ios" type="button">Partager l’application</button>
-            <button id="btn-replay-tour" class="btn-outline-ios" type="button">Revoir la visite guidée</button>
+        <!-- Sous-page : Mode hors connexion -->
+        <div class="ios-settings-subpage hidden" data-settings-page="offline">
+          <div class="info-block">
+            <h3 data-i18n="settings.rowOffline">Mode hors connexion</h3>
+            <p id="info-offline-corpus-status" class="field-help">Enregistrement silencieux des guides de prière pour pouvoir prier sans réseau…</p>
+            <p id="info-missal-offline-status" class="field-help">Les lectures de la semaine à venir sont enregistrées automatiquement.</p>
+            <div class="info-btn-stack">
+              <button id="btn-trigger-offline-precache" class="btn-outline-ios" type="button">Télécharger les guides de prière</button>
+              <button id="btn-download-missal-month" class="btn-outline-ios" type="button">Télécharger les lectures du mois</button>
+              <button id="btn-download-missal-year" class="btn-outline-ios" type="button">Télécharger toute l’année liturgique</button>
+            </div>
           </div>
         </div>
 
-        <!-- 10. Confidentialité -->
-        <div class="info-block">
-          <h3>Respect de votre vie privée</h3>
-          <p class="field-help">
-            Aucune publicité, aucun suivi publicitaire et aucune revente de données. Vos prières, intentions et neuvaines restent strictement privées. Vous pouvez les exporter ou supprimer votre compte à tout moment dans <strong>Mon compte</strong>.
-          </p>
-          <p class="field-help">
-            <a href="./privacy.html">Politique de confidentialité</a> · <a href="./terms.html">Conditions d’utilisation</a>
-          </p>
-          <p id="info-app-version" class="field-help">Ma prière quotidienne · Version V16 (16.0.0)</p>
+        <!-- Sous-page : Installer, Partager & Aide -->
+        <div class="ios-settings-subpage hidden" data-settings-page="help">
+          <div class="info-block">
+            <h3 data-i18n="settings.rowHelp">Installer, Partager &amp; Visite guidée</h3>
+            <p id="info-install-status" class="field-help hidden"></p>
+            <ol>
+              <li><strong>Sur Android :</strong> touchez <strong>« Installer l’application »</strong> ci-dessous (ou ouvrez le menu <strong>⋮</strong> puis <em>« Ajouter à l’écran d’accueil »</em>).</li>
+              <li><strong>Sur iPhone / iPad (Safari) :</strong> touchez le bouton <strong>Partager</strong> en bas puis <strong>« Sur l’écran d’accueil »</strong>.</li>
+              <li><strong>Connexion durable :</strong> une fois connecté, vous restez identifié pendant 6 mois et tout reste accessible sans réseau.</li>
+            </ol>
+            <div class="info-btn-stack">
+              <button id="btn-info-install-app" class="btn-primary-ios hidden" type="button" data-i18n="home.installApp">Installer l’application</button>
+              <button id="btn-info-share-app" class="btn-secondary-ios" type="button" data-i18n="home.shareApp">Partager l’application</button>
+              <button id="btn-replay-tour" class="btn-outline-ios" type="button" data-i18n="settings.replayTour">Revoir la visite guidée &amp; choix du Missel</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sous-page : Confidentialité & À propos -->
+        <div class="ios-settings-subpage hidden" data-settings-page="about">
+          <div class="info-block">
+            <h3 data-i18n="settings.rowAbout">Confidentialité &amp; À propos</h3>
+            <p class="field-help">
+              Aucune publicité, aucun suivi publicitaire et aucune revente de données. Vos prières, intentions et neuvaines restent strictement privées. Vous pouvez les exporter ou supprimer votre compte à tout moment dans <strong>Mon compte</strong>.
+            </p>
+            <p class="field-help">
+              <a href="./privacy.html">Politique de confidentialité</a> · <a href="./terms.html">Conditions d’utilisation</a>
+            </p>
+            <p id="info-app-version" class="field-help">Ma prière quotidienne · Version V17 (17.0.0)</p>
+          </div>
         </div>
       </div>
+    </div>
+
+    <!-- Sheet Nouveautés (Annonces de mise à jour administrées depuis /admin) -->
+    <div id="sheet-announcements" class="bottom-sheet hidden" role="dialog" aria-modal="true" aria-labelledby="sheet-announcements-title">
+      <div class="sheet-header">
+        <span></span>
+        <h2 id="sheet-announcements-title" class="sheet-title" data-i18n="whatsnew.title">Nouveautés</h2>
+        <button type="button" class="sheet-done" data-close-sheet data-i18n="common.close">Fermer</button>
+      </div>
+      <div id="announcements-sheet-body" class="sheet-body info-sheet-body"></div>
     </div>
 
     <!-- Sheet Marque-pages de lecture -->

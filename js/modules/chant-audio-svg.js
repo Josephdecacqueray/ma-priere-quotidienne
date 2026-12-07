@@ -810,29 +810,49 @@ export function renderPolyphonyInteractiveScore(work, options = {}) {
 }
 
 /* =========================================================
-   4. LECTEUR AUDIO LITURGIQUE HTML5 WAV + MEDIASESSION (v12.2)
-   - Synthèse PCM wavetable chœur/orgue de cathédrale -> Blob WAV réel
-   - Joué via <audio playsinline> :
-       * Fonctionne sur iPhone MÊME avec le bouton silencieux activé
-       * Continue de jouer ÉCRAN ÉTEINT / VERROUILLÉ et en arrière-plan
-       * Contrôles natifs sur l'écran verrouillé iPhone (MediaSession API)
-   - Courbe de volume perceptuelle logarithmique équilibrée sur 0–100 %
-   - Synchronisation 60 ips exacte (audio.currentTime) sans dérive
+   4. MOTEUR AUDIO SACRÉ WEB AUDIO HAUTE FIDÉLITÉ (v17)
+   - Synthèse temps réel Web Audio 44,1 / 48 kHz sans aliasing (PeriodicWave)
+   - 3 timbres sacrés chaleureux : Orgue doux · Chœur sacré · Piano feutré
+   - Réverbération cathédrale veloutée (ConvolverNode stéréo hors ligne)
+   - Enveloppes ADSR douces + rampes de volume sans clic ni pop numérique
+   - Gain staging strict par pupitre + Compresseur / Limiteur Master double étage
+     (DynamicsCompressorNode) : 0 saturation, 0 grésillement même en Tutti 8 voix
+   - Ordonnanceur haute précision (Lookahead 220 ms) : tempo BPM libre 30–220 BPM
+     sans aucun artefact de time-stretching ni dégradation de hauteur
    ========================================================= */
 function midiToFreq(midi) {
   return 440 * Math.pow(2, (midi - 69) / 12);
 }
 
+export const AUDIO_TIMBRE_KEY = 'mpq_audio_timbre';
+export const AUDIO_TIMBRES = [
+  { id: 'organ', label: 'Orgue doux' },
+  { id: 'choir', label: 'Chœur sacré' },
+  { id: 'piano', label: 'Piano feutré' }
+];
+
+export function getSavedAudioTimbre() {
+  try {
+    const v = localStorage.getItem(AUDIO_TIMBRE_KEY);
+    if (v === 'organ' || v === 'choir' || v === 'piano') return v;
+  } catch { /* ignoré */ }
+  return 'organ';
+}
+
+export function saveAudioTimbre(timbreId) {
+  const clean = (timbreId === 'choir' || timbreId === 'piano') ? timbreId : 'organ';
+  try { localStorage.setItem(AUDIO_TIMBRE_KEY, clean); } catch { /* ignoré */ }
+  return clean;
+}
+
 /**
- * Courbe de volume perceptuelle logarithmique en décibels (fader audio pro · 6.2).
- * Progression parfaitement régulière à l'oreille de 0 % à 100 % (+4,8 dB par palier de 10 %),
- * sans tassement dans les 5–10 premiers pourcents.
+ * Courbe de volume perceptuelle logarithmique en décibels (fader audio pro).
  * 0 % -> 0 (-∞ dB) | 25 % -> -36 dB | 50 % -> -24 dB | 75 % -> -12 dB | 100 % -> 0 dB
  */
 export function sliderPctToGain(pct) {
   const x = Math.max(0, Math.min(1, Number(pct) / 100));
   if (x <= 0.005) return 0;
-  const db = (x - 1) * 48; // -48 dB .. 0 dB linéaire en dB
+  const db = (x - 1) * 48;
   const expGain = Math.pow(10, db / 20);
   const fadeIn = x < 0.05 ? x / 0.05 : 1;
   return expGain * fadeIn;
@@ -845,94 +865,354 @@ export function sliderPctToDbLabel(pct) {
   return db === 0 ? '0 dB' : `${db} dB`;
 }
 
-const WT_SIZE = 2048;
-const WT_MASK = WT_SIZE - 1;
-const CHORAL_WAVETABLE = (() => {
-  const tbl = new Float32Array(WT_SIZE);
-  let peak = 0;
-  for (let i = 0; i < WT_SIZE; i++) {
-    const p = (i / WT_SIZE) * Math.PI * 2;
-    // Timbre doux chœur / principal d'orgue d'église (riche, chaud, jamais agressif)
-    const v =
-      0.64 * Math.sin(p) +
-      0.24 * Math.sin(2 * p) +
-      0.09 * Math.sin(3 * p) +
-      0.03 * Math.sin(4 * p);
-    tbl[i] = v;
-    if (Math.abs(v) > peak) peak = Math.abs(v);
-  }
-  if (peak > 0) {
-    for (let i = 0; i < WT_SIZE; i++) tbl[i] /= peak;
-  }
-  return tbl;
-})();
+// Profils harmoniques strictement limités en bande (PeriodicWave Fourier)
+const TIMBRE_HARMONICS = {
+  // Flûte 8' + doux Bourdon + léger Principal 4' : chaleureux, pur, jamais agressif
+  organ: [0, 1.0, 0.38, 0.14, 0.06, 0.024, 0.009],
+  // Chœur sacré « Oo / Ah » doux, riche en fondamentales et 2e/3e harmoniques
+  choir: [0, 1.0, 0.52, 0.28, 0.13, 0.055, 0.02, 0.008],
+  // Piano feutré de répétition : attaque précise et décroissance veloutée
+  piano: [0, 1.0, 0.44, 0.20, 0.095, 0.042, 0.018, 0.007]
+};
 
-function encodeMonoWavBlob(pcm16, sampleRate) {
-  const dataBytes = pcm16.byteLength;
-  const buf = new ArrayBuffer(44 + dataBytes);
-  const view = new DataView(buf);
-  const writeStr = (off, s) => {
-    for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i));
-  };
-  writeStr(0, 'RIFF');
-  view.setUint32(4, 36 + dataBytes, true);
-  writeStr(8, 'WAVE');
-  writeStr(12, 'fmt ');
-  view.setUint32(16, 16, true); // PCM chunk size
-  view.setUint16(20, 1, true); // PCM format
-  view.setUint16(22, 1, true); // mono
-  view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate * 2, true); // byte rate
-  view.setUint16(32, 2, true); // block align
-  view.setUint16(34, 16, true); // bits per sample
-  writeStr(36, 'data');
-  view.setUint32(40, dataBytes, true);
-  new Uint8Array(buf, 44).set(new Uint8Array(pcm16.buffer, pcm16.byteOffset, pcm16.byteLength));
-  return new Blob([buf], { type: 'audio/wav' });
+function createBandLimitedWave(ctx, timbreId) {
+  const coeffs = TIMBRE_HARMONICS[timbreId] || TIMBRE_HARMONICS.organ;
+  const real = new Float32Array(coeffs.length);
+  const imag = new Float32Array(coeffs.length);
+  for (let i = 1; i < coeffs.length; i++) {
+    imag[i] = coeffs[i];
+  }
+  return ctx.createPeriodicWave(real, imag, { disableNormalization: false });
 }
 
-function synthesizePitchWavBlob(midi, durationSec = 1.35, sampleRate = 22050) {
-  const n = Math.floor(durationSec * sampleRate);
-  const pcm = new Int16Array(n);
-  const freq = midiToFreq(midi);
-  const phaseInc = (freq * WT_SIZE) / sampleRate;
-  const att = Math.max(1, Math.floor(0.035 * sampleRate));
-  const rel = Math.max(1, Math.floor(0.28 * sampleRate));
-  let phase = 0;
-  for (let i = 0; i < n; i++) {
-    let env = 1.0;
-    if (i < att) env = i / att;
-    else if (i > n - rel) env = (n - i) / rel;
-    const sample = CHORAL_WAVETABLE[phase & WT_MASK] * env * 0.52;
-    pcm[i] = Math.max(-32767, Math.min(32767, Math.round(sample * 32767)));
-    phase += phaseInc;
+function createCathedralImpulseBuffer(ctx, durationSec = 1.55) {
+  const sr = ctx.sampleRate || 44100;
+  const len = Math.max(1024, Math.floor(sr * durationSec));
+  const buf = ctx.createBuffer(2, len, sr);
+  const preDelay = Math.floor(sr * 0.022);
+  // Générateur pseudo-aléatoire déterministe pour une réverbération soyeuse sans pic brusque
+  let seed = 18641962;
+  const nextRand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return (seed / 0xffffffff) * 2 - 1;
+  };
+  const lpAlpha = Math.exp((-2 * Math.PI * 2400) / sr);
+  for (let ch = 0; ch < 2; ch++) {
+    const data = buf.getChannelData(ch);
+    let lp = 0;
+    let lp2 = 0;
+    let sumSq = 0;
+    for (let i = 0; i < len; i++) {
+      if (i < preDelay) {
+        data[i] = 0;
+        continue;
+      }
+      const t = (i - preDelay) / Math.max(1, len - preDelay);
+      // Enveloppe douce d'attaque (25 ms) + décroissance exponentielle de nef
+      const fadeIn = Math.min(1, (i - preDelay) / Math.max(1, sr * 0.025));
+      const decay = Math.pow(1 - t, 2.75) * Math.exp(-3.1 * t);
+      const raw = nextRand();
+      // Double filtre passe-bas doux : élimine tout souffle/sifflement haute fréquence
+      lp = lpAlpha * lp + (1 - lpAlpha) * raw;
+      lp2 = lpAlpha * lp2 + (1 - lpAlpha) * lp;
+      const sample = lp2 * decay * fadeIn;
+      data[i] = sample;
+      sumSq += sample * sample;
+    }
+    // Normalisation par énergie L2 totale (gain unitaire exact en convolution DSP -> zéro saturation)
+    const energy = Math.sqrt(sumSq);
+    const targetEnergy = 0.62;
+    if (energy > 1e-6) {
+      const gain = targetEnergy / energy;
+      for (let i = 0; i < len; i++) data[i] *= gain;
+    }
   }
-  return encodeMonoWavBlob(pcm, sampleRate);
+  return buf;
+}
+
+function createSoftSafetyCurve() {
+  const n = 2048;
+  const curve = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = (i * 2) / (n - 1) - 1;
+    // Linéaire transparent sous 0.72, arrondissement doux au-dessus -> plafond mathématique strict <= 0.90
+    if (Math.abs(x) <= 0.72) {
+      curve[i] = x;
+    } else {
+      const sign = x < 0 ? -1 : 1;
+      const excess = (Math.abs(x) - 0.72) / 0.28;
+      curve[i] = sign * (0.72 + 0.18 * Math.tanh(excess * 1.45));
+    }
+  }
+  return curve;
+}
+
+function createMasterAudioGraph(ctx) {
+  const voiceMixBus = ctx.createGain();
+  voiceMixBus.gain.value = 1.0;
+
+  // Léger filtre coupe-bas sub-sonique (35 Hz) : évite tout rumble / offset DC
+  const highpass = ctx.createBiquadFilter();
+  highpass.type = 'highpass';
+  highpass.frequency.value = 35;
+  highpass.Q.value = 0.707;
+
+  // Filtre de chaleur global (coupe-haut velouté à 4 800 Hz)
+  const warmLowpass = ctx.createBiquadFilter();
+  warmLowpass.type = 'lowpass';
+  warmLowpass.frequency.value = 4800;
+  warmLowpass.Q.value = 0.65;
+
+  // Chemin Dry / Wet réverbération cathédrale (halo velouté calibré à énergie unitaire)
+  const dryGain = ctx.createGain();
+  dryGain.gain.value = 0.86;
+
+  const wetGain = ctx.createGain();
+  wetGain.gain.value = 0.36;
+
+  const convolver = ctx.createConvolver();
+  convolver.normalize = false;
+  convolver.buffer = createCathedralImpulseBuffer(ctx, 1.6);
+
+  const preCompSum = ctx.createGain();
+  preCompSum.gain.value = 1.0;
+
+  // Étage 1 : Compresseur musical doux (équilibre naturel en Tutti)
+  const busComp = ctx.createDynamicsCompressor();
+  busComp.threshold.value = -14;
+  busComp.knee.value = 18;
+  busComp.ratio.value = 2.6;
+  busComp.attack.value = 0.008;
+  busComp.release.value = 0.18;
+
+  // Étage 2 : Limiteur de sécurité Master
+  const brickLimiter = ctx.createDynamicsCompressor();
+  brickLimiter.threshold.value = -2.8;
+  brickLimiter.knee.value = 3;
+  brickLimiter.ratio.value = 20;
+  brickLimiter.attack.value = 0.001;
+  brickLimiter.release.value = 0.08;
+
+  // Étage 3 : Soft-shaper analogique transparent (garantie mathématique zéro clipping >= 0.90)
+  const safetyShaper = ctx.createWaveShaper();
+  safetyShaper.curve = createSoftSafetyCurve();
+  safetyShaper.oversample = '2x';
+
+  const masterGain = ctx.createGain();
+  masterGain.gain.value = 0.88;
+
+  voiceMixBus.connect(highpass);
+  highpass.connect(warmLowpass);
+
+  warmLowpass.connect(dryGain);
+  dryGain.connect(preCompSum);
+
+  warmLowpass.connect(convolver);
+  convolver.connect(wetGain);
+  wetGain.connect(preCompSum);
+
+  preCompSum.connect(busComp);
+  busComp.connect(brickLimiter);
+  brickLimiter.connect(safetyShaper);
+  safetyShaper.connect(masterGain);
+  masterGain.connect(ctx.destination);
+
+  return {
+    voiceMixBus,
+    masterGain,
+    dryGain,
+    wetGain,
+    busComp,
+    brickLimiter,
+    waves: {
+      organ: createBandLimitedWave(ctx, 'organ'),
+      choir: createBandLimitedWave(ctx, 'choir'),
+      piano: createBandLimitedWave(ctx, 'piano')
+    }
+  };
+}
+
+function scheduleSacredNote(ctx, graph, destNode, { midi, startTime, durSec, amp, timbre = 'organ', activeList = null }) {
+  if (!midi || midi < 24 || midi > 108 || durSec <= 0.015) return;
+  const freq = midiToFreq(midi);
+  const t0 = Math.max(ctx.currentTime + 0.003, startTime);
+  const wave = graph.waves[timbre] || graph.waves.organ;
+
+  const envGain = ctx.createGain();
+  envGain.gain.setValueAtTime(0.0001, t0);
+
+  // Filtre par note pour une couleur chaleureuse (et dynamique pour le piano feutré)
+  const noteFilter = ctx.createBiquadFilter();
+  noteFilter.type = 'lowpass';
+  noteFilter.Q.value = timbre === 'choir' ? 0.9 : 0.65;
+
+  const osc1 = ctx.createOscillator();
+  osc1.setPeriodicWave(wave);
+  osc1.frequency.setValueAtTime(freq, t0);
+
+  let osc2 = null;
+  let osc2Gain = null;
+  let formantFilter = null;
+
+  let attackSec = 0.038;
+  let releaseSec = 0.125;
+  const peakAmp = Math.max(0.0005, Math.min(0.45, amp));
+
+  if (timbre === 'choir') {
+    attackSec = Math.min(0.068, Math.max(0.025, durSec * 0.28));
+    releaseSec = Math.min(0.175, Math.max(0.065, durSec * 0.35));
+    const cutoff = Math.min(2400, Math.max(1150, freq * 3.2));
+    noteFilter.frequency.setValueAtTime(cutoff, t0);
+
+    // Léger formant vocal doux (« Oo/Ah »)
+    formantFilter = ctx.createBiquadFilter();
+    formantFilter.type = 'peaking';
+    formantFilter.frequency.setValueAtTime(Math.min(920, Math.max(460, freq * 1.45)), t0);
+    formantFilter.Q.setValueAtTime(1.5, t0);
+    formantFilter.gain.setValueAtTime(2.6, t0);
+
+    // Chœur doublé légèrement désaccordé (±3.2 cents) pour la chaleur naturelle
+    osc2 = ctx.createOscillator();
+    osc2.setPeriodicWave(wave);
+    osc2.frequency.setValueAtTime(freq, t0);
+    osc2.detune.setValueAtTime(3.2, t0);
+    osc1.detune.setValueAtTime(-3.2, t0);
+    osc2Gain = ctx.createGain();
+    osc2Gain.gain.setValueAtTime(0.42, t0);
+
+    const holdEnd = t0 + Math.max(attackSec + 0.015, durSec);
+    envGain.gain.linearRampToValueAtTime(peakAmp * 0.86, t0 + attackSec);
+    if (holdEnd > t0 + attackSec + 0.04) {
+      envGain.gain.linearRampToValueAtTime(peakAmp * 0.78, holdEnd);
+    }
+    envGain.gain.exponentialRampToValueAtTime(0.0001, holdEnd + releaseSec);
+
+    osc1.connect(noteFilter);
+    osc2.connect(osc2Gain);
+    osc2Gain.connect(noteFilter);
+    noteFilter.connect(formantFilter);
+    formantFilter.connect(envGain);
+    envGain.connect(destNode);
+
+    const stopAt = holdEnd + releaseSec + 0.025;
+    osc1.start(t0);
+    osc2.start(t0);
+    osc1.stop(stopAt);
+    osc2.stop(stopAt);
+
+    if (activeList) {
+      const handle = { oscs: [osc1, osc2], envGain, stopAt };
+      activeList.add(handle);
+      osc1.onended = () => {
+        activeList.delete(handle);
+        try { envGain.disconnect(); noteFilter.disconnect(); formantFilter.disconnect(); osc2Gain.disconnect(); } catch {}
+      };
+    }
+    return;
+  }
+
+  if (timbre === 'piano') {
+    attackSec = 0.014;
+    releaseSec = Math.min(0.18, Math.max(0.08, durSec * 0.35));
+    const startCut = Math.min(3600, Math.max(1600, freq * 5.0));
+    const endCut = Math.min(1400, Math.max(680, freq * 1.9));
+    noteFilter.frequency.setValueAtTime(startCut, t0);
+    noteFilter.frequency.exponentialRampToValueAtTime(endCut, t0 + Math.min(1.4, durSec + 0.2));
+
+    const holdEnd = t0 + Math.max(attackSec + 0.02, durSec);
+    const maxDecay = Math.max(0.015, holdEnd - (t0 + attackSec));
+    const decayTime = Math.min(1.6, maxDecay);
+    envGain.gain.linearRampToValueAtTime(peakAmp * 1.02, t0 + attackSec);
+    envGain.gain.exponentialRampToValueAtTime(Math.max(0.002, peakAmp * 0.38), t0 + attackSec + decayTime);
+    envGain.gain.setTargetAtTime(0.0001, holdEnd, releaseSec * 0.32);
+
+    osc1.connect(noteFilter);
+    noteFilter.connect(envGain);
+    envGain.connect(destNode);
+
+    const stopAt = holdEnd + releaseSec + 0.04;
+    osc1.start(t0);
+    osc1.stop(stopAt);
+
+    if (activeList) {
+      const handle = { oscs: [osc1], envGain, stopAt };
+      activeList.add(handle);
+      osc1.onended = () => {
+        activeList.delete(handle);
+        try { envGain.disconnect(); noteFilter.disconnect(); } catch {}
+      };
+    }
+    return;
+  }
+
+  // Défaut : Orgue doux d'église (Flûte 8' + léger air d'orgue décalé +2 cents)
+  attackSec = Math.min(0.042, Math.max(0.018, durSec * 0.22));
+  releaseSec = Math.min(0.135, Math.max(0.055, durSec * 0.30));
+  const cutoff = Math.min(3100, Math.max(1350, freq * 3.8));
+  noteFilter.frequency.setValueAtTime(cutoff, t0);
+
+  osc2 = ctx.createOscillator();
+  osc2.setPeriodicWave(wave);
+  osc2.frequency.setValueAtTime(freq, t0);
+  osc2.detune.setValueAtTime(2.2, t0);
+  osc2Gain = ctx.createGain();
+  osc2Gain.gain.setValueAtTime(0.26, t0);
+
+  const holdEnd = t0 + Math.max(attackSec + 0.01, durSec);
+  envGain.gain.linearRampToValueAtTime(peakAmp * 0.90, t0 + attackSec);
+  envGain.gain.setValueAtTime(peakAmp * 0.88, holdEnd);
+  envGain.gain.exponentialRampToValueAtTime(0.0001, holdEnd + releaseSec);
+
+  osc1.connect(noteFilter);
+  osc2.connect(osc2Gain);
+  osc2Gain.connect(noteFilter);
+  noteFilter.connect(envGain);
+  envGain.connect(destNode);
+
+  const stopAt = holdEnd + releaseSec + 0.025;
+  osc1.start(t0);
+  osc2.start(t0);
+  osc1.stop(stopAt);
+  osc2.stop(stopAt);
+
+  if (activeList) {
+    const handle = { oscs: [osc1, osc2], envGain, stopAt };
+    activeList.add(handle);
+    osc1.onended = () => {
+      activeList.delete(handle);
+      try { envGain.disconnect(); noteFilter.disconnect(); osc2Gain.disconnect(); } catch {}
+    };
+  }
 }
 
 export class ChantAudioEngine {
   constructor() {
-    this.audioEl = null;
-    this.pitchEl = null;
-    this.currentBlobUrl = null;
-    this.pitchBlobUrl = null;
-    this.voiceSliders = new Map(); // 0..100
-    this.voiceStems = new Map(); // voiceId -> Float32Array
-    this.stemsRendered = false;
-    this.mixDirty = true;
-    this.sampleRate = 22050;
-    this.totalSamples = 0;
-    this.isPlaying = false;
-    this.rafId = null;
-    this.remixTimer = null;
+    this.ctx = null;
+    this.graph = null;
+    this.voiceBuses = new Map(); // voiceId -> { gain, panner }
+    this.activeNotes = new Set();
+    this.voiceSliders = new Map(); // voiceId -> 0..100
+    this.timbre = getSavedAudioTimbre();
+
     this.tracks = [];
+    this.trackCursors = [];
     this.totalBeats = 0;
     this.baseTempo = 84;
+    this.currentBpm = 84;
     this.tempoMultiplier = 1.0;
+
+    this.isPlaying = false;
     this.currentBeat = 0;
+    this.anchorBeat = 0;
+    this.anchorTime = 0;
+
     this.loopEnabled = false;
     this.loopStartBeat = 0;
     this.loopEndBeat = 0;
+
+    this.schedulerTimer = null;
+    this.rafId = null;
+
     this.mediaInfo = { title: 'Chant sacré', artist: 'Ma prière quotidienne' };
     this.onProgress = null;
     this.onVisualFrame = null;
@@ -947,98 +1227,105 @@ export class ChantAudioEngine {
     }
   }
 
-  ensureAudioElements() {
-    if (!this.audioEl && typeof document !== 'undefined') {
-      const a = document.createElement('audio');
-      a.className = 'sr-only-audio';
-      a.setAttribute('playsinline', '');
-      a.setAttribute('webkit-playsinline', '');
-      a.preload = 'auto';
-      a.preservesPitch = true;
-      a.webkitPreservesPitch = true;
-      a.mozPreservesPitch = true;
-      a.addEventListener('play', () => {
-        this.isPlaying = true;
-        this.onStateChange?.(true);
-        this.updateMediaSessionState('playing');
-        this.startVisualLoop();
-      });
-      a.addEventListener('pause', () => {
-        if (!this._swappingSrc) {
-          this.currentBeat = this.getLiveBeat();
-          this.isPlaying = false;
-          if (this.rafId) { cancelAnimationFrame(this.rafId); this.rafId = null; }
-          this.onVisualFrame?.(this.currentBeat, false);
-          this.onStateChange?.(false);
-          this.updateMediaSessionState('paused');
-        }
-      });
-      a.addEventListener('ended', () => {
-        if (this.loopEnabled) return;
-        this.isPlaying = false;
-        if (this.rafId) { cancelAnimationFrame(this.rafId); this.rafId = null; }
-        this.currentBeat = 0;
-        this.onProgress?.(0, this.totalBeats);
-        this.onVisualFrame?.(0, false);
-        this.onStateChange?.(false);
-        this.updateMediaSessionState('none');
-      });
-      document.body.appendChild(a);
-      this.audioEl = a;
+  ensureContext() {
+    if (typeof navigator !== 'undefined' && navigator.audioSession && 'type' in navigator.audioSession) {
+      try { navigator.audioSession.type = 'playback'; } catch {}
     }
-    if (!this.pitchEl && typeof document !== 'undefined') {
-      const p = document.createElement('audio');
-      p.className = 'sr-only-audio';
-      p.setAttribute('playsinline', '');
-      p.setAttribute('webkit-playsinline', '');
-      p.preload = 'auto';
-      document.body.appendChild(p);
-      this.pitchEl = p;
+    if (!this.ctx && typeof window !== 'undefined') {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) throw new Error('Web Audio API indisponible sur ce navigateur.');
+      try {
+        this.ctx = new AudioCtx({ latencyHint: 'playback' });
+      } catch {
+        this.ctx = new AudioCtx();
+      }
+      this.graph = createMasterAudioGraph(this.ctx);
+      this.rebuildVoiceBuses();
     }
-    return this.audioEl;
+    if (this.ctx && (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted')) {
+      this.ctx.resume().catch(() => {});
+    }
+    return this.ctx;
   }
 
-  revokeBlobUrl() {
-    if (this.currentBlobUrl) {
-      try { URL.revokeObjectURL(this.currentBlobUrl); } catch {}
-      this.currentBlobUrl = null;
+  rebuildVoiceBuses() {
+    for (const bus of this.voiceBuses.values()) {
+      try { bus.gain.disconnect(); } catch {}
+      try { bus.panner?.disconnect(); } catch {}
     }
-    if (this.pitchBlobUrl) {
-      try { URL.revokeObjectURL(this.pitchBlobUrl); } catch {}
-      this.pitchBlobUrl = null;
+    this.voiceBuses.clear();
+    if (!this.ctx || !this.graph) return;
+
+    const count = Math.max(1, this.tracks.length);
+    this.tracks.forEach((tr, idx) => {
+      const gain = this.ctx.createGain();
+      const pct = this.voiceSliders.get(tr.id) ?? 100;
+      gain.gain.value = sliderPctToGain(pct);
+
+      let panner = null;
+      if (typeof this.ctx.createStereoPanner === 'function' && count > 1) {
+        panner = this.ctx.createStereoPanner();
+        const normPos = count === 1 ? 0 : (idx / (count - 1)) * 2 - 1; // -1 .. +1
+        panner.pan.value = normPos * 0.24; // Stéréo chorale discrète et naturelle
+        gain.connect(panner);
+        panner.connect(this.graph.voiceMixBus);
+      } else {
+        gain.connect(this.graph.voiceMixBus);
+      }
+      this.voiceBuses.set(tr.id, { gain, panner });
+    });
+  }
+
+  fadeAndClearActiveNotes(fadeSec = 0.028) {
+    if (!this.ctx) {
+      this.activeNotes.clear();
+      return;
     }
+    const now = this.ctx.currentTime;
+    const stopAt = now + fadeSec + 0.01;
+    for (const h of Array.from(this.activeNotes)) {
+      try {
+        h.envGain.gain.cancelScheduledValues(now);
+        h.envGain.gain.setTargetAtTime(0.0001, now, Math.max(0.005, fadeSec * 0.35));
+        for (const osc of h.oscs) {
+          try { osc.stop(stopAt); } catch {}
+        }
+      } catch {}
+    }
+    this.activeNotes.clear();
   }
 
   releaseResources() {
     this.stop();
-    if (this.pitchEl) {
-      try { this.pitchEl.pause(); this.pitchEl.removeAttribute('src'); } catch {}
+    this.fadeAndClearActiveNotes(0.02);
+    for (const bus of this.voiceBuses.values()) {
+      try { bus.gain.disconnect(); } catch {}
+      try { bus.panner?.disconnect(); } catch {}
     }
-    if (this.audioEl) {
-      try { this.audioEl.removeAttribute('src'); } catch {}
+    this.voiceBuses.clear();
+    if (this.ctx) {
+      try { this.ctx.close(); } catch {}
+      this.ctx = null;
+      this.graph = null;
     }
-    this.revokeBlobUrl();
-    this.voiceStems.clear();
-    this.stemsRendered = false;
-    this.mixDirty = true;
   }
 
   load(tracks, totalBeats, baseTempo = 84, mediaInfo = null) {
     this.stop();
-    this.revokeBlobUrl();
-    this.voiceStems.clear();
-    this.stemsRendered = false;
-    this.mixDirty = true;
-
     this.tracks = (tracks || []).map((t) => ({
       id: t.id,
       notes: (t.notes || []).slice().sort((a, b) => a[0] - b[0])
     }));
     this.totalBeats = Math.max(1, Number(totalBeats) || 1);
-    this.baseTempo = Math.max(40, Math.min(160, Number(baseTempo) || 84));
+    this.baseTempo = Math.max(36, Math.min(180, Math.round(Number(baseTempo) || 84)));
+    this.currentBpm = this.baseTempo;
+    this.tempoMultiplier = 1.0;
     this.currentBeat = 0;
+    this.anchorBeat = 0;
     this.loopStartBeat = 0;
     this.loopEndBeat = this.totalBeats;
+    this.timbre = getSavedAudioTimbre();
+
     if (mediaInfo && typeof mediaInfo === 'object') {
       this.mediaInfo = {
         title: String(mediaInfo.title || 'Chant sacré'),
@@ -1046,229 +1333,253 @@ export class ChantAudioEngine {
       };
     }
 
-    const baseDurSec = (this.totalBeats * 60) / this.baseTempo;
-    // Choix intelligent de la fréquence pour rester véloce et léger même sur un Miserere de 18 min
-    this.sampleRate = baseDurSec > 260 ? 16000 : 22050;
-    // Plafond de sécurité 18 min pour éviter toute saturation mémoire mobile
-    const cappedSec = Math.min(1140, baseDurSec + 0.6);
-    this.totalSamples = Math.max(this.sampleRate, Math.ceil(cappedSec * this.sampleRate));
-
     this.voiceSliders.clear();
     for (const t of this.tracks) this.voiceSliders.set(t.id, 100);
-
-    // Pré-rendu doux en arrière-plan afin que l'élément <audio> soit déjà prêt (readyState=4)
-    // au moment exact du toucher « Lecture » sur iPhone (latence 0 ms, déverrouillage garanti).
-    if (this._prewarmTimer) clearTimeout(this._prewarmTimer);
-    this._prewarmTimer = setTimeout(() => {
-      this._prewarmTimer = null;
-      if (!this.tracks.length || this.isPlaying) return;
-      try {
-        const a = this.ensureAudioElements();
-        const url = this.buildMixedBlobUrl();
-        this._swappingSrc = true;
-        a.src = url;
-        a.loop = this.loopEnabled;
-        a.playbackRate = this.tempoMultiplier;
-        a.load();
-        this._swappingSrc = false;
-      } catch {
-        this._swappingSrc = false;
-      }
-    }, 60);
+    if (this.ctx && this.graph) {
+      this.rebuildVoiceBuses();
+    }
   }
 
-  ensureVoiceStems() {
-    if (this.stemsRendered) return;
-    const sr = this.sampleRate;
-    const secPerBeat = 60 / this.baseTempo;
-    const totalLen = this.totalSamples;
-
-    for (const tr of this.tracks) {
-      const buf = new Float32Array(totalLen);
-      for (let ni = 0; ni < tr.notes.length; ni++) {
-        const [nb, ndur, midi] = tr.notes[ni];
-        if (!midi || midi < 24 || midi > 108) continue;
-        const startSec = Math.max(0, nb * secPerBeat);
-        const durSec = Math.max(0.06, Math.min(12.0, ndur * secPerBeat));
-        const s0 = Math.floor(startSec * sr);
-        if (s0 >= totalLen) continue;
-        // Légère résonance legato de cathédrale (+35 ms)
-        const noteLen = Math.min(totalLen - s0, Math.max(16, Math.floor((durSec + 0.035) * sr)));
-        const freq = midiToFreq(midi);
-        const phaseInc = (freq * WT_SIZE) / sr;
-        const att = Math.max(8, Math.min(Math.floor(0.028 * sr), Math.floor(noteLen * 0.25)));
-        const rel = Math.max(12, Math.min(Math.floor(0.085 * sr), Math.floor(noteLen * 0.35)));
-        const relStart = noteLen - rel;
-
-        let phase = 0;
-        for (let k = 0; k < noteLen; k++) {
-          let env = 0.90;
-          if (k < att) env = 0.90 * (k / att);
-          else if (k >= relStart) env = 0.90 * ((noteLen - k) / rel);
-          buf[s0 + k] += CHORAL_WAVETABLE[phase & WT_MASK] * env;
-          phase += phaseInc;
-        }
-      }
-      this.voiceStems.set(tr.id, buf);
-    }
-    this.stemsRendered = true;
+  setTimbre(timbreId) {
+    this.timbre = saveAudioTimbre(timbreId);
   }
 
-  buildMixedBlobUrl() {
-    this.ensureVoiceStems();
-    const n = this.totalSamples;
-    const pcm = new Int16Array(n);
-    const activeStems = [];
-    for (const tr of this.tracks) {
-      const pct = this.voiceSliders.get(tr.id) ?? 100;
-      const g = sliderPctToGain(pct);
-      const stem = this.voiceStems.get(tr.id);
-      if (stem && g > 0.0001) {
-        activeStems.push([stem, g]);
-      }
-    }
-
-    // Normalisation douce fidèle à la loi perceptuelle en dB (sans compresser les bas niveaux)
-    const normScale = 0.72 / Math.sqrt(Math.max(1, this.tracks.length));
-    const stemCount = activeStems.length;
-
-    if (stemCount > 0) {
-      for (let i = 0; i < n; i++) {
-        let sum = 0;
-        for (let j = 0; j < stemCount; j++) {
-          sum += activeStems[j][0][i] * activeStems[j][1];
-        }
-        const scaled = sum * normScale;
-        // Protection douce uniquement au-delà de 0,85 pour préserver 100 % la courbe logarithmique
-        const shaped = Math.abs(scaled) <= 0.85
-          ? scaled
-          : Math.sign(scaled) * (0.85 + 0.12 * Math.tanh((Math.abs(scaled) - 0.85) * 3));
-        pcm[i] = Math.max(-32767, Math.min(32767, Math.round(shaped * 32767)));
-      }
-    }
-
-    const blob = encodeMonoWavBlob(pcm, this.sampleRate);
-    const prevUrl = this.currentBlobUrl;
-    this.currentBlobUrl = URL.createObjectURL(blob);
-    this.mixDirty = false;
-    if (prevUrl) {
-      setTimeout(() => { try { URL.revokeObjectURL(prevUrl); } catch {} }, 1500);
-    }
-    return this.currentBlobUrl;
+  getTimbre() {
+    return this.timbre;
   }
 
-  /**
-   * Définit le volume d'une voix à partir d'une valeur de curseur 0..100 (ou 0..1 rétrocompatible)
-   * en appliquant la courbe perceptuelle équilibrée.
-   */
-  setVoiceSlider(voiceId, sliderPct, { immediate = false } = {}) {
+  setVoiceSlider(voiceId, sliderPct) {
     const pct = Math.max(0, Math.min(100, Number(sliderPct)));
     this.voiceSliders.set(voiceId, pct);
-    this.mixDirty = true;
-    if (this.isPlaying) {
-      this.scheduleRemix(immediate);
+    const bus = this.voiceBuses.get(voiceId);
+    if (bus && this.ctx) {
+      const now = this.ctx.currentTime;
+      const g = sliderPctToGain(pct);
+      bus.gain.gain.cancelScheduledValues(now);
+      bus.gain.gain.setTargetAtTime(g, now, 0.025);
     }
   }
 
   setVoiceVolume(voiceId, vol01) {
-    // Rétrocompatibilité : convertit 0..1 en pourcentage 0..100
     const pct = Math.max(0, Math.min(100, Number(vol01) * 100));
     this.setVoiceSlider(voiceId, pct);
   }
 
-  setAllVoiceSliders(mapObj, { immediate = true } = {}) {
-    for (const [id, pct] of Object.entries(mapObj)) {
-      this.voiceSliders.set(id, Math.max(0, Math.min(100, Number(pct))));
-    }
-    this.mixDirty = true;
-    if (this.isPlaying) {
-      this.scheduleRemix(immediate);
+  setAllVoiceSliders(mapObj) {
+    for (const [id, pct] of Object.entries(mapObj || {})) {
+      this.setVoiceSlider(id, pct);
     }
   }
 
   setAllVolumes(mapObj) {
     const pctMap = {};
-    for (const [id, val] of Object.entries(mapObj)) {
+    for (const [id, val] of Object.entries(mapObj || {})) {
       pctMap[id] = Number(val) <= 1 ? Number(val) * 100 : Number(val);
     }
-    this.setAllVoiceSliders(pctMap, { immediate: true });
+    this.setAllVoiceSliders(pctMap);
   }
 
-  scheduleRemix(immediate = false) {
-    if (this.remixTimer) { clearTimeout(this.remixTimer); this.remixTimer = null; }
-    if (immediate) {
-      this.applyLiveRemix();
-    } else {
-      this.remixTimer = setTimeout(() => {
-        this.remixTimer = null;
-        this.applyLiveRemix();
-      }, 95);
-    }
+  getEffectiveBpm() {
+    return Math.max(30, Math.min(220, Math.round(this.currentBpm || this.baseTempo)));
   }
 
-  applyLiveRemix() {
-    if (!this.audioEl || !this.isPlaying || !this.mixDirty) return;
-    const a = this.audioEl;
-    const resumeSec = Number.isFinite(a.currentTime) ? a.currentTime : 0;
-    const url = this.buildMixedBlobUrl();
-    this._swappingSrc = true;
-    a.src = url;
-    a.loop = this.loopEnabled;
-    a.playbackRate = this.tempoMultiplier;
-    const resumeAtPos = () => {
-      if (!this.isPlaying) {
-        this._swappingSrc = false;
-        return;
-      }
-      try {
-        const dur = Number.isFinite(a.duration) && a.duration > 0 ? a.duration : resumeSec + 1;
-        a.currentTime = Math.max(0, Math.min(resumeSec, Math.max(0, dur - 0.05)));
-      } catch {}
-      const p = a.play();
-      if (p && typeof p.catch === 'function') p.catch(() => {});
-      setTimeout(() => { this._swappingSrc = false; }, 120);
-    };
-    if (a.readyState >= 1) {
-      resumeAtPos();
+  setTempoBpm(bpm) {
+    const nextBpm = Math.max(30, Math.min(220, Math.round(Number(bpm) || this.baseTempo)));
+    if (this.isPlaying && this.ctx) {
+      const liveBeat = this.getLiveBeat();
+      // Évite le double déclenchement des notes déjà planifiées dans la fenêtre lookahead 220 ms
+      this.fadeAndClearActiveNotes(0.018);
+      this.anchorBeat = liveBeat;
+      this.anchorTime = this.ctx.currentTime + 0.02;
+      this.currentBeat = liveBeat;
+      this.currentBpm = nextBpm;
+      this.tempoMultiplier = nextBpm / Math.max(1, this.baseTempo);
+      this.resetCursorsForBeat(liveBeat);
+      this.scheduleAhead();
     } else {
-      a.addEventListener('loadedmetadata', resumeAtPos, { once: true });
-      a.load();
+      this.currentBpm = nextBpm;
+      this.tempoMultiplier = nextBpm / Math.max(1, this.baseTempo);
     }
+    this.updateMediaSessionPosition();
+    return this.currentBpm;
   }
 
   setTempoMultiplier(mult) {
-    this.tempoMultiplier = Math.max(0.55, Math.min(1.35, Number(mult) || 1.0));
-    if (this.audioEl) {
-      this.audioEl.preservesPitch = true;
-      this.audioEl.webkitPreservesPitch = true;
-      this.audioEl.playbackRate = this.tempoMultiplier;
-      this.updateMediaSessionPosition();
-    }
+    const clamped = Math.max(0.35, Math.min(2.2, Number(mult) || 1.0));
+    return this.setTempoBpm(Math.round(this.baseTempo * clamped));
   }
 
   setLoop(enabled, startBeat = 0, endBeat = null) {
     this.loopEnabled = Boolean(enabled);
     this.loopStartBeat = Math.max(0, Number(startBeat) || 0);
     this.loopEndBeat = endBeat && endBeat > this.loopStartBeat ? Math.min(this.totalBeats, endBeat) : this.totalBeats;
-    if (this.audioEl) {
-      this.audioEl.loop = this.loopEnabled;
+  }
+
+  resetCursorsForBeat(beat) {
+    this.trackCursors = this.tracks.map((tr) => {
+      let lo = 0;
+      let hi = tr.notes.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (tr.notes[mid][0] < beat - 0.001) lo = mid + 1;
+        else hi = mid;
+      }
+      return lo;
+    });
+  }
+
+  beatToContextTime(beat) {
+    const secPerBeat = 60 / this.getEffectiveBpm();
+    return this.anchorTime + (beat - this.anchorBeat) * secPerBeat;
+  }
+
+  getLiveBeat() {
+    if (this.isPlaying && this.ctx) {
+      const elapsed = Math.max(0, this.ctx.currentTime - this.anchorTime);
+      const b = this.anchorBeat + elapsed * (this.getEffectiveBpm() / 60);
+      return Math.max(0, Math.min(this.totalBeats, b));
+    }
+    return this.currentBeat;
+  }
+
+  scheduleAhead() {
+    if (!this.isPlaying || !this.ctx || !this.graph) return;
+    const now = this.ctx.currentTime;
+    const horizonTime = now + 0.22; // Lookahead 220 ms anti-craquement
+    const secPerBeat = 60 / this.getEffectiveBpm();
+    const voiceCount = Math.max(1, this.tracks.length);
+    // Gain staging rigoureux : empêche toute saturation même en Tutti 8 voix
+    const perNoteAmp = 0.42 / Math.max(1.25, Math.sqrt(voiceCount * 1.55));
+    const endLimit = this.loopEnabled ? this.loopEndBeat : this.totalBeats;
+
+    for (let ti = 0; ti < this.tracks.length; ti++) {
+      const tr = this.tracks[ti];
+      const bus = this.voiceBuses.get(tr.id);
+      if (!bus) continue;
+      let idx = this.trackCursors[ti] || 0;
+      while (idx < tr.notes.length) {
+        const [nb, ndur, midi] = tr.notes[idx];
+        if (nb >= endLimit) break;
+        const tNote = this.beatToContextTime(nb);
+        if (tNote > horizonTime) break;
+        if (tNote + ndur * secPerBeat > now - 0.02) {
+          const clampedDur = Math.max(0.045, Math.min(10.0, ndur * secPerBeat));
+          const actualStart = Math.max(now + 0.004, tNote);
+          scheduleSacredNote(this.ctx, this.graph, bus.gain, {
+            midi,
+            startTime: actualStart,
+            durSec: clampedDur,
+            amp: perNoteAmp,
+            timbre: this.timbre,
+            activeList: this.activeNotes
+          });
+        }
+        idx += 1;
+      }
+      this.trackCursors[ti] = idx;
+    }
+
+    // Fin de partition ou rebouclage fluide
+    const liveBeat = this.getLiveBeat();
+    if (liveBeat >= endLimit - 0.02) {
+      if (this.loopEnabled) {
+        this.anchorBeat = this.loopStartBeat;
+        this.anchorTime = now + 0.04;
+        this.currentBeat = this.loopStartBeat;
+        this.resetCursorsForBeat(this.loopStartBeat);
+      } else if (this.activeNotes.size === 0 || liveBeat >= this.totalBeats) {
+        this.stop();
+      }
     }
   }
 
   playPitchReference(midi) {
     try {
-      this.ensureAudioElements();
-      const blob = synthesizePitchWavBlob(midi, 1.35, 22050);
-      const prev = this.pitchBlobUrl;
-      this.pitchBlobUrl = URL.createObjectURL(blob);
-      this.pitchEl.src = this.pitchBlobUrl;
-      this.pitchEl.currentTime = 0;
-      const p = this.pitchEl.play();
-      if (p && typeof p.catch === 'function') p.catch(() => {});
-      if (prev) setTimeout(() => { try { URL.revokeObjectURL(prev); } catch {} }, 2500);
-    } catch {
-      // Ignoré
+      const ctx = this.ensureContext();
+      if (!ctx || !this.graph) return;
+      const now = ctx.currentTime;
+      scheduleSacredNote(ctx, this.graph, this.graph.voiceMixBus, {
+        midi,
+        startTime: now + 0.01,
+        durSec: 1.25,
+        amp: 0.34,
+        timbre: this.timbre,
+        activeList: this.activeNotes
+      });
+    } catch { /* ignoré */ }
+  }
+
+  /**
+   * Rendu hors-ligne (OfflineAudioContext) identique au graphe temps réel,
+   * utilisé par la suite de validation DSP pour prouver 0 saturation et 0 clic.
+   */
+  async auditRenderOffline({ durationSec = 4.0, tempoBpm = null } = {}) {
+    const OffCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if (!OffCtx) throw new Error('OfflineAudioContext indisponible');
+    const sr = 44100;
+    const len = Math.max(sr, Math.floor(durationSec * sr));
+    const offCtx = new OffCtx(2, len, sr);
+    const graph = createMasterAudioGraph(offCtx);
+    const bpm = Math.max(30, Math.min(220, Math.round(tempoBpm || this.getEffectiveBpm())));
+    const secPerBeat = 60 / bpm;
+    const voiceCount = Math.max(1, this.tracks.length);
+    const perNoteAmp = 0.42 / Math.max(1.25, Math.sqrt(voiceCount * 1.55));
+
+    this.tracks.forEach((tr, idx) => {
+      const g = offCtx.createGain();
+      g.gain.value = sliderPctToGain(this.voiceSliders.get(tr.id) ?? 100);
+      if (typeof offCtx.createStereoPanner === 'function' && voiceCount > 1) {
+        const pan = offCtx.createStereoPanner();
+        pan.pan.value = ((idx / (voiceCount - 1)) * 2 - 1) * 0.24;
+        g.connect(pan);
+        pan.connect(graph.voiceMixBus);
+      } else {
+        g.connect(graph.voiceMixBus);
+      }
+      for (const [nb, ndur, midi] of tr.notes) {
+        const t0 = 0.03 + nb * secPerBeat;
+        if (t0 >= durationSec - 0.05) break;
+        scheduleSacredNote(offCtx, graph, g, {
+          midi,
+          startTime: t0,
+          durSec: Math.max(0.045, Math.min(8.0, ndur * secPerBeat)),
+          amp: perNoteAmp,
+          timbre: this.timbre
+        });
+      }
+    });
+
+    const rendered = await offCtx.startRendering();
+    let maxPeak = 0;
+    let sumSq = 0;
+    let maxDelta = 0;
+    let nanCount = 0;
+    let totalCount = 0;
+    for (let ch = 0; ch < rendered.numberOfChannels; ch++) {
+      const d = rendered.getChannelData(ch);
+      let prev = 0;
+      for (let i = 0; i < d.length; i++) {
+        const v = d[i];
+        if (!Number.isFinite(v)) { nanCount += 1; continue; }
+        const a = Math.abs(v);
+        if (a > maxPeak) maxPeak = a;
+        const delta = Math.abs(v - prev);
+        if (delta > maxDelta) maxDelta = delta;
+        prev = v;
+        sumSq += v * v;
+        totalCount += 1;
+      }
     }
+    return {
+      bpm,
+      timbre: this.timbre,
+      voiceCount,
+      maxPeak: Number(maxPeak.toFixed(4)),
+      rms: Number(Math.sqrt(sumSq / Math.max(1, totalCount)).toFixed(4)),
+      maxDelta: Number(maxDelta.toFixed(4)),
+      nanCount,
+      clipped: maxPeak >= 0.995
+    };
   }
 
   setupMediaSession() {
@@ -1279,9 +1590,7 @@ export class ChantAudioEngine {
         title: this.mediaInfo.title || 'Chant sacré',
         artist: this.mediaInfo.artist || 'Ma prière quotidienne',
         album: 'Ma prière quotidienne — Chants sacrés',
-        artwork: [
-          { src: iconUrl, sizes: '512x512', type: 'image/png' }
-        ]
+        artwork: [{ src: iconUrl, sizes: '512x512', type: 'image/png' }]
       });
       const safeSet = (action, fn) => {
         try { navigator.mediaSession.setActionHandler(action, fn); } catch {}
@@ -1290,23 +1599,14 @@ export class ChantAudioEngine {
       safeSet('pause', () => this.pause());
       safeSet('stop', () => this.stop());
       safeSet('seekbackward', (d) => {
-        const stepSec = d?.seekOffset || 10;
-        const curSec = this.audioEl ? this.audioEl.currentTime : 0;
-        this.seek(Math.max(0, (curSec - stepSec) * (this.baseTempo / 60)));
+        const stepBeats = ((d?.seekOffset || 10) * this.getEffectiveBpm()) / 60;
+        this.seek(Math.max(0, this.getLiveBeat() - stepBeats));
       });
       safeSet('seekforward', (d) => {
-        const stepSec = d?.seekOffset || 10;
-        const curSec = this.audioEl ? this.audioEl.currentTime : 0;
-        this.seek((curSec + stepSec) * (this.baseTempo / 60));
+        const stepBeats = ((d?.seekOffset || 10) * this.getEffectiveBpm()) / 60;
+        this.seek(Math.min(this.totalBeats, this.getLiveBeat() + stepBeats));
       });
-      safeSet('seekto', (d) => {
-        if (d && typeof d.seekTime === 'number') {
-          this.seek(d.seekTime * (this.baseTempo / 60));
-        }
-      });
-    } catch {
-      // Ignoré
-    }
+    } catch { /* ignoré */ }
   }
 
   updateMediaSessionState(stateStr) {
@@ -1320,27 +1620,14 @@ export class ChantAudioEngine {
 
   updateMediaSessionPosition() {
     try {
-      if (typeof navigator === 'undefined' || !('mediaSession' in navigator) || !this.audioEl) return;
-      const dur = Number.isFinite(this.audioEl.duration) && this.audioEl.duration > 0
-        ? this.audioEl.duration
-        : (this.totalBeats * 60) / this.baseTempo;
-      const pos = Math.max(0, Math.min(dur, this.audioEl.currentTime || 0));
+      if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+      const bpm = this.getEffectiveBpm();
+      const dur = Math.max(1, (this.totalBeats * 60) / bpm);
+      const pos = Math.max(0, Math.min(dur, (this.getLiveBeat() * 60) / bpm));
       if (typeof navigator.mediaSession.setPositionState === 'function') {
-        navigator.mediaSession.setPositionState({
-          duration: dur,
-          playbackRate: this.tempoMultiplier,
-          position: pos
-        });
+        navigator.mediaSession.setPositionState({ duration: dur, playbackRate: 1, position: pos });
       }
     } catch {}
-  }
-
-  getLiveBeat() {
-    if (this.audioEl && this.currentBlobUrl) {
-      const tSec = Number(this.audioEl.currentTime) || 0;
-      return Math.max(0, Math.min(this.totalBeats, tSec * (this.baseTempo / 60)));
-    }
-    return this.currentBeat;
   }
 
   startVisualLoop() {
@@ -1348,14 +1635,10 @@ export class ChantAudioEngine {
     let lastProgAt = 0;
     const step = (ts) => {
       if (!this.isPlaying) return;
-      let liveB = this.getLiveBeat();
-      if (this.loopEnabled && this.loopEndBeat < this.totalBeats - 0.1 && liveB >= this.loopEndBeat) {
-        this.seek(this.loopStartBeat);
-        liveB = this.loopStartBeat;
-      }
+      const liveB = this.getLiveBeat();
       this.currentBeat = liveB;
       this.onVisualFrame?.(liveB, true);
-      if (ts - lastProgAt >= 120) {
+      if (ts - lastProgAt >= 100) {
         lastProgAt = ts;
         this.onProgress?.(liveB, this.totalBeats);
       }
@@ -1366,75 +1649,57 @@ export class ChantAudioEngine {
 
   play() {
     if (!this.tracks.length) return;
-    if (this._prewarmTimer) { clearTimeout(this._prewarmTimer); this._prewarmTimer = null; }
-    const a = this.ensureAudioElements();
+    const ctx = this.ensureContext();
+    if (!ctx || !this.graph) return;
+    if (this.voiceBuses.size !== this.tracks.length) {
+      this.rebuildVoiceBuses();
+    }
     if (this.currentBeat >= this.totalBeats - 0.05) {
       this.currentBeat = this.loopEnabled ? this.loopStartBeat : 0;
     }
 
-    const needSrc = this.mixDirty || !this.currentBlobUrl || a.src !== this.currentBlobUrl;
-    if (needSrc) {
-      const url = this.buildMixedBlobUrl();
-      this._swappingSrc = true;
-      a.src = url;
-    }
-    a.loop = this.loopEnabled;
-    a.preservesPitch = true;
-    a.webkitPreservesPitch = true;
-    a.playbackRate = this.tempoMultiplier;
+    const now = ctx.currentTime;
+    this.graph.masterGain.gain.cancelScheduledValues(now);
+    this.graph.masterGain.gain.setValueAtTime(Math.max(0.0001, this.graph.masterGain.gain.value), now);
+    this.graph.masterGain.gain.linearRampToValueAtTime(0.88, now + 0.025);
 
-    const targetSec = Math.max(0, (this.currentBeat * 60) / this.baseTempo);
-    const applySeek = () => {
-      try {
-        if (Math.abs((a.currentTime || 0) - targetSec) > 0.08) {
-          a.currentTime = targetSec;
-        }
-      } catch {}
-    };
-    if (a.readyState >= 1) applySeek();
-    else a.addEventListener('loadedmetadata', applySeek, { once: true });
-
-    this.setupMediaSession();
+    this.anchorBeat = this.currentBeat;
+    this.anchorTime = now + 0.015;
+    this.resetCursorsForBeat(this.currentBeat);
     this.isPlaying = true;
+    this.setupMediaSession();
     this.onStateChange?.(true);
+    this.updateMediaSessionState('playing');
 
-    // Appel synchrone DANS le geste utilisateur (indispensable sur iOS Safari & PWA)
-    const playPromise = a.play();
-    this._swappingSrc = false;
-    if (playPromise && typeof playPromise.then === 'function') {
-      playPromise.then(() => {
-        this.updateMediaSessionState('playing');
-      }).catch(() => {
-        // Ne pas figer l'état si l'autoplay est bloqué sans geste
-        if (a.paused) {
-          this.isPlaying = false;
-          this.onStateChange?.(false);
-        }
-      });
-    }
+    this.scheduleAhead();
+    if (this.schedulerTimer) clearInterval(this.schedulerTimer);
+    this.schedulerTimer = setInterval(() => this.scheduleAhead(), 25);
     this.startVisualLoop();
   }
 
   pause() {
-    if (this.remixTimer) { clearTimeout(this.remixTimer); this.remixTimer = null; }
-    if (this.audioEl) {
+    if (this.schedulerTimer) {
+      clearInterval(this.schedulerTimer);
+      this.schedulerTimer = null;
+    }
+    if (this.isPlaying) {
       this.currentBeat = this.getLiveBeat();
-      try { this.audioEl.pause(); } catch {}
     }
     this.isPlaying = false;
-    if (this.rafId) { cancelAnimationFrame(this.rafId); this.rafId = null; }
+    if (this.rafId) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    this.fadeAndClearActiveNotes(0.028);
     this.onVisualFrame?.(this.currentBeat, false);
     this.onStateChange?.(false);
     this.updateMediaSessionState('paused');
   }
 
   stop() {
-    if (this._prewarmTimer) { clearTimeout(this._prewarmTimer); this._prewarmTimer = null; }
     this.pause();
     this.currentBeat = 0;
-    if (this.audioEl) {
-      try { this.audioEl.currentTime = 0; } catch {}
-    }
+    this.anchorBeat = 0;
     this.onProgress?.(0, this.totalBeats);
     this.onVisualFrame?.(0, false);
     this.updateMediaSessionState('none');
@@ -1442,18 +1707,14 @@ export class ChantAudioEngine {
 
   seek(beat) {
     const b = Math.max(0, Math.min(this.totalBeats, Number(beat) || 0));
+    const wasPlaying = this.isPlaying;
     this.currentBeat = b;
-    if (this.audioEl && this.currentBlobUrl) {
-      const targetSec = (b * 60) / this.baseTempo;
-      try {
-        if (this.audioEl.readyState >= 1) {
-          this.audioEl.currentTime = targetSec;
-        } else {
-          this.audioEl.addEventListener('loadedmetadata', () => {
-            try { this.audioEl.currentTime = targetSec; } catch {}
-          }, { once: true });
-        }
-      } catch {}
+    if (wasPlaying && this.ctx) {
+      this.fadeAndClearActiveNotes(0.02);
+      this.anchorBeat = b;
+      this.anchorTime = this.ctx.currentTime + 0.025;
+      this.resetCursorsForBeat(b);
+      this.scheduleAhead();
     }
     this.onProgress?.(b, this.totalBeats);
     this.onVisualFrame?.(b, this.isPlaying);

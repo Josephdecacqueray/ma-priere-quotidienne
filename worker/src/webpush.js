@@ -351,7 +351,9 @@ export async function runDueRemindersCron(env, { nowUtc = Date.now(), fetchImpl 
     env.DB.prepare('DELETE FROM novenas WHERE deleted_at > 0 AND deleted_at < ?').bind(oneEightyDaysAgoMs),
     env.DB.prepare('DELETE FROM intentions WHERE deleted_at > 0 AND deleted_at < ?').bind(oneEightyDaysAgoMs),
     // Minimisation RGPD : conservation maximale de 12 mois pour l'archive de secours des messages de contact
-    env.DB.prepare('DELETE FROM feedback_messages WHERE created_at < ?').bind(oneYearAgoMs)
+    env.DB.prepare('DELETE FROM feedback_messages WHERE created_at < ?').bind(oneYearAgoMs),
+    // Purge journalière des empreintes anonymes de visiteurs > 7 jours (les compteurs agrégés dans site_visits_daily restent conservés)
+    env.DB.prepare('DELETE FROM site_visitors_daily WHERE day_iso < ?').bind(sevenDaysAgo)
   ]);
 
   if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY) {

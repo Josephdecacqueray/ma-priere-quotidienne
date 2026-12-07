@@ -77,7 +77,8 @@ function normalizeStoredSession(raw) {
     user: {
       id: String(raw.user.id),
       email: String(raw.user.email || ''),
-      role: String(raw.user.role || 'user')
+      role: String(raw.user.role || 'user'),
+      emailVerified: raw.user.emailVerified !== false
     },
     sessionId: String(raw.sessionId || ''),
     accessToken: String(raw.accessToken || ''),
@@ -342,7 +343,59 @@ export async function registerAccount({ email, password, turnstileToken = '', ow
   const next = buildSessionFromAuthPayload(data);
   await isolateIfDifferentAccount(next?.user?.id);
   await persistSession(next);
-  return { user: next.user, recoveryKey: data.recoveryKey };
+  return {
+    user: next.user,
+    recoveryKey: data.recoveryKey,
+    emailVerified: data.user?.emailVerified !== false,
+    verificationSent: Boolean(data.verificationSent),
+    devVerifyCode: data.devVerifyCode || ''
+  };
+}
+
+export async function verifyEmailCode({ code }) {
+  const resp = await authFetch('/api/auth/verify-email', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code: String(code || '').trim() })
+  });
+  if (!resp.ok) throw await parseErrorResponse(resp);
+  const data = await resp.json();
+  if (currentSession?.user) {
+    await persistSession({
+      ...currentSession,
+      user: { ...currentSession.user, emailVerified: true }
+    });
+  }
+  return data;
+}
+
+export async function resendVerificationCode() {
+  const resp = await authFetch('/api/auth/resend-verify', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({})
+  });
+  if (!resp.ok) throw await parseErrorResponse(resp);
+  return resp.json();
+}
+
+export async function loginWithGoogleIdToken({ idToken }) {
+  const base = getApiBaseUrl();
+  if (!base) throw new Error('Serveur non configuré.');
+  const resp = await fetch(`${base}/api/auth/google`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      idToken: String(idToken || '').trim(),
+      deviceLabel: detectDeviceLabel()
+    })
+  });
+  if (!resp.ok) throw await parseErrorResponse(resp);
+  const data = await resp.json();
+  const next = buildSessionFromAuthPayload(data);
+  await isolateIfDifferentAccount(next?.user?.id);
+  await persistSession(next);
+  return { user: next.user, isNew: Boolean(data.isNew), recoveryKey: data.recoveryKey || '' };
 }
 
 export async function loginAccount({ email, password, turnstileToken = '' }) {

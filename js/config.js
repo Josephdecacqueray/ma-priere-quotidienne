@@ -5,7 +5,7 @@
    - Aucune adresse e-mail personnelle, aucune clé privée ici
    ========================================================= */
 
-export const APP_VERSION = '16.0.0';
+export const APP_VERSION = '17.0.0';
 
 // URL publique du Cloudflare Worker (aucun secret)
 export const DEFAULT_API_BASE_URL = 'https://ma-priere-api.ma-priere-quotidienne.workers.dev';
@@ -44,6 +44,12 @@ export function getApiBaseUrl() {
     if (override) return override;
   } catch {
     // Stockage indisponible
+  }
+  if (typeof window !== 'undefined') {
+    const host = String(window.location?.hostname || '').toLowerCase();
+    if (host === '127.0.0.1' || host === 'localhost') {
+      return window.location.origin;
+    }
   }
   return isSafeApiUrl(DEFAULT_API_BASE_URL);
 }

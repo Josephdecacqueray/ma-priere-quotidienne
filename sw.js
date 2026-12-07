@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ma-priere-v16-3';
+const CACHE_NAME = 'ma-priere-v17-0';
 
 // App Shell léger au démarrage ('./' sert l'HTML racine sans redirection 308 sur Cloudflare Pages ni GitHub Pages)
 const PRECACHE_URLS = [
@@ -34,6 +34,9 @@ const PRECACHE_URLS = [
   './js/modules/summa.js',
   './js/collapsible-ui.js',
   './js/bookmarks.js',
+  './js/i18n.js',
+  './js/ios-settings.js',
+  './js/announcements.js',
   './js/global-search.js',
   './js/prayer-pdf.js',
   './js/prayer-share.js',
@@ -239,8 +242,9 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
-  // Ne jamais intercepter ni mettre en cache les appels API ou externes
+  // Ne jamais intercepter ni mettre en cache les appels API, santé, admin ou externes
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith('/api/') || url.pathname === '/health' || url.pathname.startsWith('/admin')) return;
 
   if (req.mode === 'navigate') {
     const scopePath = new URL(self.registration.scope).pathname;

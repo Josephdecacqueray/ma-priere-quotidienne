@@ -132,6 +132,18 @@ function sanitizeUiPrefsInput(raw) {
     clean.breviaryTutoiement = raw.breviaryTutoiement;
     hasAny = true;
   }
+  if (raw.lang === 'fr' || raw.lang === 'en' || raw.lang === 'es') {
+    clean.lang = raw.lang;
+    hasAny = true;
+  }
+  if (raw.audioTimbre === 'organ' || raw.audioTimbre === 'choir' || raw.audioTimbre === 'piano') {
+    clean.audioTimbre = raw.audioTimbre;
+    hasAny = true;
+  }
+  if (typeof raw.lastSeenAnnouncementId === 'string' && raw.lastSeenAnnouncementId.trim()) {
+    clean.lastSeenAnnouncementId = sanitizeString(raw.lastSeenAnnouncementId.trim(), 80);
+    hasAny = true;
+  }
   return hasAny ? clean : null;
 }
 
@@ -556,9 +568,13 @@ export async function handlePostSync(request, env, origin, auth) {
     const emJson = incomingMods
       ? JSON.stringify(incomingMods)
       : (typeof exSettings?.enabled_modules_json === 'string' ? exSettings.enabled_modules_json : '');
+    const existingUiPrefs = parseStoredUiPrefs(exSettings?.ui_prefs_json);
     const incomingUiPrefs = sanitizeUiPrefsInput(body.settings.uiPrefs);
-    const uiPrefsJson = incomingUiPrefs
-      ? JSON.stringify(incomingUiPrefs)
+    const mergedUiPrefs = incomingUiPrefs
+      ? { ...(existingUiPrefs || {}), ...incomingUiPrefs }
+      : existingUiPrefs;
+    const uiPrefsJson = mergedUiPrefs
+      ? JSON.stringify(mergedUiPrefs)
       : (typeof exSettings?.ui_prefs_json === 'string' ? exSettings.ui_prefs_json : '');
     const sTs = cleanTs(body.settings.updatedAt);
     statements.push(
