@@ -627,7 +627,7 @@ export async function handleListSessions(request, env, origin, auth) {
   }));
 
   const user = await env.DB
-    .prepare('SELECT id, email_normalized, role, text_bytes_used, created_at FROM users WHERE id = ?')
+    .prepare('SELECT id, email_normalized, role, email_verified, text_bytes_used, created_at FROM users WHERE id = ?')
     .bind(auth.userId)
     .first();
 
@@ -638,7 +638,8 @@ export async function handleListSessions(request, env, origin, auth) {
         ? {
             id: user.id,
             email: user.email_normalized,
-            role: user.role,
+            role: resolveEffectiveRole(user, env),
+            emailVerified: user.email_verified !== 0,
             textBytesUsed: user.text_bytes_used || 0,
             maxTextBytes: Number(env.MAX_USER_TEXT_BYTES) || 2097152,
             createdAt: user.created_at
@@ -1093,6 +1094,88 @@ export async function handleResendVerify(request, env, origin, auth) {
 }
 
 const DEFAULT_GOOGLE_AUD = '1074191293598-vmenhjkdjmnpjb57nad3gdfpkh22ere9.apps.googleusercontent.com';
+const GOOGLE_JWKS_URL = 'https://www.googleapis.com/oauth2/v3/certs';
+let cachedGoogleJwks = null;
+let cachedGoogleJwksExpiresAt = 0;
+
+function decodeB64UrlBytes(b64u) {
+  const norm = String(b64u || '').replace(/-/g, '+').replace(/_/g, '/');
+  const pad = norm.length % 4 ? '='.repeat(4 - (norm.length % 4)) : '';
+  const bin = atob(norm + pad);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function fetchGoogleJwks(fetchImpl, forceRefresh = false) {
+  const now = Date.now();
+  if (!forceRefresh && cachedGoogleJwks && now < cachedGoogleJwksExpiresAt) {
+    return cachedGoogleJwks;
+  }
+  const resp = await fetchImpl(GOOGLE_JWKS_URL, { method: 'GET' });
+  if (!resp.ok) return null;
+  const data = await resp.json().catch(() => null);
+  if (!data || !Array.isArray(data.keys)) return null;
+  const cc = String(resp.headers.get('Cache-Control') || '');
+  const maxAgeMatch = cc.match(/max-age=(\d+)/i);
+  const ttlSec = maxAgeMatch ? Math.max(300, Math.min(21600, Number(maxAgeMatch[1]))) : 3600;
+  cachedGoogleJwks = data.keys;
+  cachedGoogleJwksExpiresAt = now + ttlSec * 1000;
+  return cachedGoogleJwks;
+}
+
+/**
+ * Vérification cryptographique locale RS256 d'un Google ID Token via les clés JWKS officielles.
+ * Ne transmet jamais le jeton porteur dans une URL de requête HTTP.
+ */
+async function verifyGoogleIdTokenLocal(idToken, expectedAud, fetchImpl) {
+  const parts = String(idToken || '').split('.');
+  if (parts.length !== 3) return null;
+  let header;
+  let payload;
+  try {
+    header = JSON.parse(new TextDecoder().decode(decodeB64UrlBytes(parts[0])));
+    payload = JSON.parse(new TextDecoder().decode(decodeB64UrlBytes(parts[1])));
+  } catch {
+    return null;
+  }
+  if (!header || header.alg !== 'RS256' || typeof header.kid !== 'string' || !header.kid) {
+    return null;
+  }
+  const nowSec = Math.floor(Date.now() / 1000);
+  const validIss = payload && (payload.iss === 'https://accounts.google.com' || payload.iss === 'accounts.google.com');
+  const validAud = payload && (payload.aud === expectedAud || (Array.isArray(payload.aud) && payload.aud.includes(expectedAud)));
+  const validExp = payload && Number(payload.exp) > nowSec - 30;
+  const validNbf = !payload?.nbf || Number(payload.nbf) <= nowSec + 60;
+  const validEmail = payload && (payload.email_verified === true || payload.email_verified === 'true');
+  if (!validIss || !validAud || !validExp || !validNbf || !validEmail || !payload.email) {
+    return null;
+  }
+
+  let keys = await fetchGoogleJwks(fetchImpl, false);
+  let jwk = keys?.find((k) => k.kid === header.kid && k.kty === 'RSA');
+  if (!jwk) {
+    keys = await fetchGoogleJwks(fetchImpl, true);
+    jwk = keys?.find((k) => k.kid === header.kid && k.kty === 'RSA');
+  }
+  if (!jwk) return null;
+
+  try {
+    const pubKey = await crypto.subtle.importKey(
+      'jwk',
+      { kty: 'RSA', n: jwk.n, e: jwk.e, alg: 'RS256', ext: true },
+      { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+      false,
+      ['verify']
+    );
+    const sigBytes = decodeB64UrlBytes(parts[2]);
+    const dataBytes = new TextEncoder().encode(`${parts[0]}.${parts[1]}`);
+    const ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', pubKey, sigBytes, dataBytes);
+    return ok ? payload : null;
+  } catch {
+    return null;
+  }
+}
 
 export function resolveEffectiveRole(user, env) {
   if (!user) return 'user';
@@ -1120,17 +1203,10 @@ export async function handleGoogleAuth(request, env, origin, fetchImpl = fetch) 
     return jsonResponse({ error: 'Jeton Google invalide.' }, 400, origin);
   }
 
-  const resp = await fetchImpl(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`);
-  if (!resp.ok) {
-    return jsonResponse({ error: 'Vérification Google échouée.' }, 401, origin);
-  }
-  const info = await resp.json().catch(() => null);
   const expectedAud = String(env.GOOGLE_CLIENT_ID || DEFAULT_GOOGLE_AUD).trim();
-  const validIss = info && (info.iss === 'https://accounts.google.com' || info.iss === 'accounts.google.com');
-  const validExp = info && Number(info.exp) > Math.floor(Date.now() / 1000);
-  const validEmail = info && (info.email_verified === 'true' || info.email_verified === true);
-  if (!info || info.aud !== expectedAud || !validIss || !validExp || !validEmail) {
-    return jsonResponse({ error: 'Jeton Google non autorisé ou e-mail non vérifié.' }, 401, origin);
+  const info = await verifyGoogleIdTokenLocal(idToken, expectedAud, fetchImpl);
+  if (!info) {
+    return jsonResponse({ error: 'Jeton Google non autorisé, expiré ou e-mail non vérifié.' }, 401, origin);
   }
 
   const email = normalizeEmail(info.email);

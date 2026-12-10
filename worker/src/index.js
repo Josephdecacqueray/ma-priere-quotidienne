@@ -52,8 +52,19 @@ import {
 
 export default {
   async fetch(request, env) {
+    const url = new URL(request.url);
+    const pathname = url.pathname;
+    const method = request.method;
     const allowedOrigin = getAllowedOrigin(request, env);
     const reqOrigin = request.headers.get('Origin');
+
+    // Route publique de désinscription (formulaire HTML sur le Worker ou RFC 8058 One-Click client mail)
+    if ((method === 'GET' || method === 'POST') && pathname === '/api/unsubscribe') {
+      if (reqOrigin && reqOrigin !== url.origin && !allowedOrigin) {
+        return jsonResponse({ error: 'Origine non autorisée.' }, 403, null);
+      }
+      return await handleUnsubscribe(request, env);
+    }
 
     // Rejet strict CORS si une origine tierce non autorisée tente un appel navigateur
     if (reqOrigin && !allowedOrigin) {
@@ -64,14 +75,10 @@ export default {
       return new Response(null, { status: 204, headers: buildSecurityHeaders(allowedOrigin) });
     }
 
-    const url = new URL(request.url);
-    const pathname = url.pathname;
-    const method = request.method;
-
     try {
       // Santé & configuration publique non sensible
       if (method === 'GET' && pathname === '/health') {
-        return jsonResponse({ ok: true, version: '17.0.0' }, 200, allowedOrigin);
+        return jsonResponse({ ok: true, version: '18.0.0' }, 200, allowedOrigin);
       }
 
       if (method === 'GET' && pathname === '/api/config') {
@@ -79,7 +86,7 @@ export default {
         return jsonResponse(
           {
             ok: true,
-            version: '17.0.0',
+            version: '18.0.0',
             maxUsers: Number(env.MAX_USERS) || 1000,
             maxTextBytes: Number(env.MAX_USER_TEXT_BYTES) || 2097152,
             vapidPublicKey: env.VAPID_PUBLIC_KEY || '',
@@ -91,15 +98,12 @@ export default {
         );
       }
 
-      // Routes publiques : Nouveautés, Analytics RGPD & Désinscription 1-clic
+      // Routes publiques : Nouveautés & Analytics RGPD
       if (method === 'GET' && pathname === '/api/announcements/latest') {
         return await handleGetLatestAnnouncements(request, env, allowedOrigin);
       }
       if (method === 'POST' && pathname === '/api/analytics/visit') {
         return await handleTrackVisit(request, env, allowedOrigin);
-      }
-      if ((method === 'GET' || method === 'POST') && pathname === '/api/unsubscribe') {
-        return await handleUnsubscribe(request, env);
       }
 
       // Authentification universelle & sessions persistantes

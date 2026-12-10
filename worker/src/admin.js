@@ -674,8 +674,36 @@ export async function handleAdminSendBroadcast(request, env, origin, admin, { is
       if (resp && resp.ok) sentCount += slice.length;
       else failedCount += slice.length;
     }
+  } else if (provider === 'resend' && preparedRecipients.length > 1) {
+    // Envoi groupé Resend /emails/batch (jusqu'à 100 destinataires par appel HTTP -> respecte la limite Cloudflare 50 subrequests)
+    const fromAddr = env.EMAIL_FROM || 'Ma priere quotidienne <onboarding@resend.dev>';
+    const CHUNK = 100;
+    for (let i = 0; i < preparedRecipients.length; i += CHUNK) {
+      const slice = preparedRecipients.slice(i, i + CHUNK);
+      const batchPayload = slice.map((r) => ({
+        from: fromAddr,
+        to: [r.email_normalized],
+        subject: finalSubject,
+        text: `${bodyText}\n\n---\nSe désinscrire des actualités : ${r.unsubUrl}`,
+        html: formatBroadcastHtml(finalSubject, bodyText, r.unsubUrl),
+        headers: {
+          'List-Unsubscribe': `<${r.unsubUrl}>`,
+          'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'
+        }
+      }));
+      const resp = await fetch('https://api.resend.com/emails/batch', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${String(env.EMAIL_RELAY_KEY).trim()}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(batchPayload)
+      }).catch(() => null);
+      if (resp && resp.ok) sentCount += slice.length;
+      else failedCount += slice.length;
+    }
   } else {
-    // Envoi unitaire (test ou fournisseur Resend par lots plafonnés à 40 requêtes)
+    // Envoi unitaire (test ou destinataire unique)
     const capped = preparedRecipients.slice(0, 40);
     for (const r of capped) {
       const fullText = `${bodyText}\n\n---\nSe désinscrire des actualités : ${r.unsubUrl}`;

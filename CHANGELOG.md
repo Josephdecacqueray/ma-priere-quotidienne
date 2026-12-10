@@ -1,5 +1,23 @@
 # Changelog — Ma prière quotidienne
 
+## V18 (18.0.0) — 2026-12-10
+- **Catalogue polyphonique sacré dédoublonné, complété, vérifié à 100 % et réorganisé** :
+  - **5 256 œuvres polyphoniques uniques vérifiées** couvrant **943 compositeurs canoniques**, **266 cycles multi-mouvements** et **340 packs** lazy-loading (`0` doublon exact, transposé ou mélodique/harmonique ; `0` défaut sur 100 % des notes, mesures, paroles et encodages).
+  - Restauration de **290 attributions Renaissance** authentiques (Victoria dont *O magnum mysterium*, Lassus, Palestrina, Guerrero, Sermisy, Morales, Gombert…), désambiguïsation de Melchior / César / J.W. Franck, récupération de chefs-d’œuvre sacrés à 2 voix (*Sanctus* du *Requiem* de Fauré, *Panis Angelicus* de César Franck, *Geistliches Lied* de Brahms), unification des grands cycles (*Requiem* de Mozart & Fauré, messes de Palestrina & Victoria).
+  - **Nouveau classement à 4 vues** : *Collections*, *Compositeurs*, *Temps liturgique*, *Messes & Cycles*, avec recherche instantanée anti-rebond et filtres qui ne se referment plus ni ne font sauter le défilement.
+- **Épinglage « Mon répertoire actuel »** :
+  - Section dédiée en tête de *Chants sacrés* pour retrouver en un geste ses polyphonies et chants grégoriens en répétition, avec bouton d’épinglage sur chaque carte et sur la partition ouverte, synchronisé localement et dans le cloud (FR / EN / ES).
+- **Refonte complète du lecteur de partitions et du moteur audio (12 correctifs majeurs)** :
+  - **Gravure SVG haute fidélité** : clés vectorielles (Sol, Sol octavié, Fa — zéro glyphe manquant), armures dièses/bémols, signatures rythmiques, orthographe des bémols corrigée sur près de 500 000 notes, altérations par mesure avec bécarres, liaisons inter-mesures, notes pointées, doubles croches, anti-collision des paroles, alignement mathématique exact barres/notes/curseur, et hydratation paresseuse `IntersectionObserver` sans gel même sur des œuvres de 100 à 500 mesures.
+  - **Moteur Web Audio irréprochable** : élimination des pops/clics initiaux, compatibilité stricte iOS Safari (reprise audio synchrone dans le geste utilisateur, zéro `InvalidStateError` sur arrêt/boucle), changement de tempo en direct sans couper les notes tenues, réverbération cathédrale préservée en fin de pièce, transposition uniforme du grégorien et prise en charge des custodes GABC.
+  - **Ergonomie mobile** : dock de lecture sur 2 lignes sous `480 px` (barre de progression tactile pleine largeur), mixeur SATB scrollable pour 7 à 12+ voix, suivi automatique respectueux avec pilule « Suivre la lecture ».
+- **Fluidité, gestes de swipe, sécurité et recherche globale** :
+  - Gestes de swipe-to-reveal durcis (verrouillage d’axe strict, préservation du bord gauche iOS, vélocité, `touchcancel`, suppression des clics fantômes), bulle Liquid Glass sans bascule accidentelle sur `pointercancel`, fin des appels `history.replaceState` dans `scroll` (limite Safari), pile d’historique cohérente sur tous les boutons Retour et `popNavSeq` anti-race sur double swipe rapide, dé-imbrication des `backdrop-filter` pour un défilement 60/120 fps.
+  - Sécurité & fiabilité : route `/api/unsubscribe` corrigée (CORS RFC 8058), vérification cryptographique locale JWKS RS256 pour Google OAuth, envois groupés Resend `/emails/batch`, protection anti-bombe de décompression sur les liens de prières partagés, recherche globale sans troncature prématurée sur les 5 256 polyphonies / CEC / Bible, isolation complète des données locales à la déconnexion, sync Neuvaines LWW sans résurrection de jours décochés, marque-pages scopés dans *La prière*, et export PDF renforcé.
+
+## V17 (17.0.1) — 2026-12-08
+- Refonte audio chaleureuse (orgue / chœur / piano feutré) avec limiteur master, réglage fin du tempo en BPM, partage direct de partitions (`?chant=...`), Paramètres façon Réglages iPhone (FR/EN/ES), authentification universelle + espace Admin sécurisé (`/admin/`) compatible Safari.
+
 ## V16 (16.0.0) — 2026-12-06
 - **Audit intégral & stabilisation à 100 % (Phase 3)** :
   - **Répertoire polyphonique sacré (5 376 œuvres vérifiées, 879 compositeurs, 341 packs lazy-loading, 269 œuvres multi-mouvements / 1 116 mouvements)** : suppression de 100 % des chevauchements de notes intra-voix sur 4,54 M de notes, suppression de 100 % des tirets orphelins, consolidation des 54 compositeurs indexés sous des années, désambiguïsation des messes anonymes CRIM, rejet des fichiers PDMX incomplets ou hors tessiture vocale.

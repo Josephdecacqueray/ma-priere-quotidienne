@@ -54,11 +54,35 @@ async function decompressUtf8(token) {
     }
     const ds = new DecompressionStream('deflate-raw');
     const writer = ds.writable.getWriter();
-    writer.write(bytes);
-    writer.close();
-    const buf = await new Response(ds.readable).arrayBuffer();
-    if (buf.byteLength > 150000) throw new Error('Contenu partagé trop volumineux.');
-    return new TextDecoder().decode(buf);
+    const writePromise = writer.write(bytes).then(() => writer.close()).catch(() => {});
+    const reader = ds.readable.getReader();
+    const MAX_BYTES = 150000;
+    const chunks = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        if (value && value.byteLength) {
+          total += value.byteLength;
+          if (total > MAX_BYTES) {
+            try { await reader.cancel(); } catch {}
+            try { await writer.abort(); } catch {}
+            throw new Error('Contenu partagé trop volumineux.');
+          }
+          chunks.push(value);
+        }
+      }
+    } finally {
+      await writePromise;
+    }
+    const merged = new Uint8Array(total);
+    let offset = 0;
+    for (const c of chunks) {
+      merged.set(c, offset);
+      offset += c.byteLength;
+    }
+    return new TextDecoder().decode(merged);
   }
   if (s.startsWith('u:')) {
     const bytes = base64UrlToBytes(s.slice(2));

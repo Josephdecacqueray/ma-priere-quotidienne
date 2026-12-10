@@ -255,7 +255,7 @@ export async function handlePushTest(request, env, origin, auth, fetchImpl = fet
 
   let sent = 0;
   let removed = 0;
-  const appUrl = env.APP_URL || 'https://josephdecacqueray.github.io/ma-priere-quotidienne/';
+  const appUrl = env.APP_URL || 'https://ma-priere-quotidienne.pages.dev/';
 
   for (const sub of rows.results || []) {
     try {
@@ -435,7 +435,7 @@ export async function runDueRemindersCron(env, { nowUtc = Date.now(), fetchImpl 
   const batchToSend = fairOrder;
   const remainingDue = Math.max(0, pending.length - batchToSend.length);
 
-  const appUrl = env.APP_URL || 'https://josephdecacqueray.github.io/ma-priere-quotidienne/';
+  const appUrl = env.APP_URL || 'https://ma-priere-quotidienne.pages.dev/';
   let sent = 0;
   let removed = 0;
   let subrequests = 0;

@@ -87,6 +87,8 @@
   --prayer-font-size: 15.5px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
 }
 
 /* =========================================================
@@ -205,16 +207,21 @@ button:active:not(:disabled) {
   position: relative;
 }
 
+body.is-sheet-open {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 @keyframes viewEnter {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 .view {
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  animation: viewEnter 0.22s ease-out;
+  animation: viewEnter 0.18s ease-out;
 }
 
 /* =========================================================
@@ -851,11 +858,9 @@ html[data-theme="dark"] .lp-count-pill {
 }
 
 .notes-group {
-  background: var(--glass-bg);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
+  background: var(--glass-bg-strong);
   border-radius: 22px;
-  border: none;
+  border: 0.5px solid var(--hairline-color);
   overflow: hidden;
   box-shadow: var(--glass-shadow);
 }
@@ -869,6 +874,7 @@ html[data-theme="dark"] .lp-count-pill {
   position: relative;
   overflow: hidden;
   border-bottom: 0.5px solid var(--hairline-color);
+  touch-action: pan-y;
 }
 
 .swipe-row:last-child {
@@ -896,6 +902,8 @@ html[data-theme="dark"] .lp-count-pill {
 
 .swipe-act-btn {
   width: 64px;
+  flex: 0 0 64px;
+  padding: 0 4px;
   border: none;
   color: #fff;
   font-size: 11.5px;
@@ -924,6 +932,11 @@ html[data-theme="dark"] .lp-count-pill {
   transition: transform 0.22s var(--spring-ease);
   display: flex;
   align-items: center;
+  touch-action: pan-y;
+}
+
+.swipe-row.is-swiping .swipe-content {
+  will-change: transform;
 }
 
 .swipe-row.is-swiping .swipe-content,
@@ -1210,7 +1223,7 @@ html[data-theme="dark"] .lp-count-pill {
   background: linear-gradient(180deg, rgba(243, 237, 225, 0.90) 0%, rgba(243, 237, 225, 0.52) 74%, rgba(243, 237, 225, 0) 100%);
   backdrop-filter: blur(14px) saturate(180%);
   -webkit-backdrop-filter: blur(14px) saturate(180%);
-  padding: calc(var(--safe-top) + 10px) 12px 10px;
+  padding: calc(var(--safe-top) + 10px) calc(12px + var(--safe-right)) 10px calc(12px + var(--safe-left));
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1231,9 +1244,7 @@ html[data-theme="dark"] .view-navbar {
   min-width: 0;
   border: 0.5px solid rgba(255, 255, 255, 0.68);
   border-radius: 999px;
-  background: linear-gradient(170deg, rgba(255, 254, 250, 0.78) 0%, rgba(246, 241, 232, 0.62) 100%);
-  backdrop-filter: blur(26px) saturate(215%);
-  -webkit-backdrop-filter: blur(26px) saturate(215%);
+  background: linear-gradient(170deg, rgba(255, 254, 250, 0.86) 0%, rgba(246, 241, 232, 0.76) 100%);
   color: var(--accent-notes);
   font-size: 14.5px;
   font-weight: 600;
@@ -1286,9 +1297,7 @@ html[data-theme="dark"] .nav-back-btn {
   min-height: 40px;
   border-radius: 999px;
   border: 0.5px solid rgba(255, 255, 255, 0.68);
-  background: linear-gradient(170deg, rgba(255, 254, 250, 0.78) 0%, rgba(246, 241, 232, 0.62) 100%);
-  backdrop-filter: blur(26px) saturate(215%);
-  -webkit-backdrop-filter: blur(26px) saturate(215%);
+  background: linear-gradient(170deg, rgba(255, 254, 250, 0.86) 0%, rgba(246, 241, 232, 0.76) 100%);
   box-shadow:
     0 6px 18px rgba(18, 22, 42, 0.09),
     0 1px 3px rgba(18, 22, 42, 0.05),
@@ -2492,6 +2501,7 @@ html[data-theme="dark"] .btn-outline-ios {
 .sheet-body {
   display: block;
   overflow-y: auto;
+  overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   padding: 16px 16px calc(28px + var(--safe-bottom));
 }
@@ -6142,9 +6152,7 @@ html[data-theme="dark"] .home-customize-modules-btn {
   padding: 15px 16px;
   border: 0.5px solid var(--hairline-color);
   border-radius: 18px;
-  background: var(--glass-bg);
-  backdrop-filter: var(--glass-blur-soft);
-  -webkit-backdrop-filter: var(--glass-blur-soft);
+  background: var(--glass-bg-strong);
   box-shadow: var(--glass-card-shadow);
   color: var(--text-primary);
   cursor: pointer;
@@ -6434,7 +6442,16 @@ body.is-chant-score-open #bottom-tab-bar {
 }
 
 .tempo-presets-row {
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.tempo-presets-row .pill-btn {
+  padding: 6px 2px;
+  font-size: 11.5px;
+  justify-content: center;
+  min-width: 0;
 }
 
 .satb-timbre-row {
@@ -6679,10 +6696,8 @@ html[data-theme="dark"] .chant-player-dock {
   border: 0.5px solid rgba(46, 62, 130, 0.22);
   border-radius: 999px;
   background:
-    radial-gradient(120% 95% at 32% 14%, rgba(255, 255, 255, 0.92) 0%, rgba(255, 255, 255, 0.44) 55%, rgba(46, 62, 130, 0.10) 100%),
-    linear-gradient(160deg, rgba(252, 249, 243, 0.88) 0%, rgba(235, 238, 250, 0.72) 100%);
-  backdrop-filter: blur(22px) saturate(200%);
-  -webkit-backdrop-filter: blur(22px) saturate(200%);
+    radial-gradient(120% 95% at 32% 14%, rgba(255, 255, 255, 0.94) 0%, rgba(255, 255, 255, 0.52) 55%, rgba(46, 62, 130, 0.10) 100%),
+    linear-gradient(160deg, rgba(252, 249, 243, 0.92) 0%, rgba(235, 238, 250, 0.80) 100%);
   box-shadow:
     0 4px 12px rgba(24, 34, 80, 0.09),
     inset 0 1.2px 0.6px rgba(255, 255, 255, 0.96),
@@ -6703,7 +6718,7 @@ html[data-theme="dark"] .chant-dock-pill-btn {
   border-color: rgba(180, 198, 255, 0.28);
   background:
     radial-gradient(120% 95% at 32% 14%, rgba(255, 255, 255, 0.18) 0%, rgba(120, 148, 235, 0.12) 55%, rgba(18, 24, 44, 0.34) 100%),
-    linear-gradient(160deg, rgba(42, 52, 86, 0.78) 0%, rgba(22, 28, 48, 0.72) 100%);
+    linear-gradient(160deg, rgba(42, 52, 86, 0.88) 0%, rgba(22, 28, 48, 0.84) 100%);
   box-shadow:
     0 6px 16px rgba(0, 0, 0, 0.38),
     inset 0 1.1px 0.5px rgba(255, 255, 255, 0.22);
@@ -6717,10 +6732,8 @@ html[data-theme="dark"] .chant-dock-pill-btn {
   border: 0.5px solid rgba(46, 62, 130, 0.22);
   border-radius: 50%;
   background:
-    radial-gradient(120% 95% at 32% 14%, rgba(255, 255, 255, 0.92) 0%, rgba(255, 255, 255, 0.44) 55%, rgba(46, 62, 130, 0.10) 100%),
-    linear-gradient(160deg, rgba(252, 249, 243, 0.88) 0%, rgba(235, 238, 250, 0.72) 100%);
-  backdrop-filter: blur(22px) saturate(200%);
-  -webkit-backdrop-filter: blur(22px) saturate(200%);
+    radial-gradient(120% 95% at 32% 14%, rgba(255, 255, 255, 0.94) 0%, rgba(255, 255, 255, 0.52) 55%, rgba(46, 62, 130, 0.10) 100%),
+    linear-gradient(160deg, rgba(252, 249, 243, 0.92) 0%, rgba(235, 238, 250, 0.80) 100%);
   box-shadow:
     0 4px 12px rgba(24, 34, 80, 0.09),
     inset 0 1.2px 0.6px rgba(255, 255, 255, 0.96);
@@ -6736,39 +6749,50 @@ html[data-theme="dark"] .chant-dock-icon-btn {
   border-color: rgba(180, 198, 255, 0.28);
   background:
     radial-gradient(120% 95% at 32% 14%, rgba(255, 255, 255, 0.18) 0%, rgba(120, 148, 235, 0.12) 55%, rgba(18, 24, 44, 0.34) 100%),
-    linear-gradient(160deg, rgba(42, 52, 86, 0.78) 0%, rgba(22, 28, 48, 0.72) 100%);
+    linear-gradient(160deg, rgba(42, 52, 86, 0.88) 0%, rgba(22, 28, 48, 0.84) 100%);
   box-shadow:
     0 6px 16px rgba(0, 0, 0, 0.38),
     inset 0 1.1px 0.5px rgba(255, 255, 255, 0.22);
   color: #F4EFE6;
 }
 
-/* Popover compact Mixeur SATB au-dessus du dock */
+/* Popover compact Mixeur SATB au-dessus du dock (scrollable proprement jusqu'à 12+ voix) */
 .satb-popover-panel {
   pointer-events: auto;
   padding: 12px 14px;
   border-radius: 26px;
   border: 0.5px solid rgba(255, 255, 255, 0.76);
-  background: linear-gradient(170deg, rgba(255, 254, 250, 0.90) 0%, rgba(246, 241, 232, 0.84) 100%);
-  backdrop-filter: blur(28px) saturate(220%);
-  -webkit-backdrop-filter: blur(28px) saturate(220%);
+  background: linear-gradient(170deg, rgba(255, 254, 250, 0.94) 0%, rgba(246, 241, 232, 0.88) 100%);
+  backdrop-filter: blur(24px) saturate(210%);
+  -webkit-backdrop-filter: blur(24px) saturate(210%);
   box-shadow:
     0 14px 40px rgba(18, 22, 46, 0.18),
     inset 0 1.5px 0 rgba(255, 255, 255, 0.96);
   display: flex;
   flex-direction: column;
   gap: 9px;
+  max-height: min(62dvh, 460px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 html[data-theme="dark"] .satb-popover-panel {
   border-color: rgba(255, 255, 255, 0.18);
-  background: linear-gradient(170deg, rgba(32, 38, 56, 0.92) 0%, rgba(18, 22, 34, 0.88) 100%);
+  background: linear-gradient(170deg, rgba(32, 38, 56, 0.95) 0%, rgba(18, 22, 34, 0.92) 100%);
   box-shadow:
     0 16px 44px rgba(0, 0, 0, 0.56),
     inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
 .satb-popover-head {
+  position: sticky;
+  top: -12px;
+  z-index: 3;
+  margin: -12px -14px 0;
+  padding: 12px 14px 8px;
+  background: inherit;
+  border-bottom: 0.5px solid var(--hairline-color);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -6821,6 +6845,7 @@ html[data-theme="dark"] .satb-popover-panel {
   background: transparent;
   outline: none;
   cursor: pointer;
+  touch-action: pan-x;
 }
 
 .satb-voice-slider::-webkit-slider-runnable-track {
@@ -6889,9 +6914,8 @@ html[data-theme="dark"] .satb-popover-panel {
 .poly-collection-group {
   margin-bottom: 12px;
   border-radius: 20px;
-  background: var(--glass-bg);
-  backdrop-filter: var(--glass-blur-soft);
-  -webkit-backdrop-filter: var(--glass-blur-soft);
+  background: var(--glass-bg-strong);
+  border: 0.5px solid var(--hairline-color);
   box-shadow: var(--glass-shadow);
   padding: 10px 12px;
 }
@@ -6936,19 +6960,27 @@ html[data-theme="dark"] .satb-popover-panel {
 }
 
 .chant-progress-bar {
+  position: relative;
   width: 100%;
-  height: 6px;
+  height: 8px;
   border-radius: 999px;
   background: rgba(128, 134, 148, 0.28);
   overflow: hidden;
   cursor: pointer;
+  touch-action: none;
+}
+
+.chant-progress-bar:focus-visible {
+  outline: 2px solid var(--accent-notes);
+  outline-offset: 3px;
 }
 
 .chant-progress-fill {
   height: 100%;
   width: 0%;
   background: var(--accent-notes);
-  transition: width 0.08s linear;
+  border-radius: 999px;
+  transition: width 0.06s linear;
 }
 
 /* Grabber natif iOS 26 sur les feuilles modales (bottom-sheet) */
@@ -9003,5 +9035,204 @@ html[data-theme="dark"] input[type="date"]::-webkit-calendar-picker-indicator {
   body.is-home-screen .home-grid-tile {
     min-height: 96px;
     padding: 13px 12px 12px;
+  }
+}
+
+/* =========================================================
+   V18 — MON RÉPERTOIRE ACTUEL, ÉPINGLAGE, RANGEMENT & DOCK MOBILE
+   ========================================================= */
+.chant-repertoire-host {
+  margin-bottom: 12px;
+}
+
+.chant-repertoire-card {
+  border-radius: 22px;
+  border: 0.5px solid var(--hairline-color);
+  background: var(--glass-bg-strong);
+  box-shadow: var(--glass-shadow);
+  padding: 12px 14px;
+}
+
+.chant-repertoire-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.chant-repertoire-toggle {
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0;
+  cursor: pointer;
+  text-align: left;
+  font-family: var(--font-display);
+  font-size: 16.5px;
+  font-weight: 600;
+}
+
+.chant-repertoire-toggle svg {
+  color: var(--accent-red);
+  flex-shrink: 0;
+}
+
+.chant-repertoire-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.chant-repertoire-body {
+  margin-top: 10px;
+}
+
+.chant-repertoire-empty {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.chant-repertoire-grid {
+  margin-top: 2px;
+}
+
+.chant-card-shell {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.chant-card-with-pin {
+  padding-right: 48px;
+}
+
+.chant-pin-icon-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 0.5px solid var(--hairline-color);
+  background: var(--input-bg);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.18s var(--spring-ease), background 0.18s ease, color 0.18s ease;
+}
+
+.chant-pin-icon-btn:hover {
+  color: var(--accent-red);
+}
+
+.chant-pin-icon-btn.is-pinned {
+  background: var(--glass-gold-bg);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: var(--glass-gold-shadow);
+}
+
+.chant-pin-icon-btn svg,
+.chant-pin-score-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.chant-score-top-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.chant-pin-score-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 5px 11px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.poly-org-bar {
+  margin-bottom: 10px;
+}
+
+.chant-follow-pill {
+  align-self: center;
+  pointer-events: auto;
+  background: var(--glass-gold-bg);
+  color: #fff;
+  border: none;
+  box-shadow: var(--glass-gold-shadow);
+  padding: 7px 14px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.chant-dock-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 480px) {
+  .chant-player-dock-wrap {
+    width: calc(100% - 16px);
+    bottom: calc(10px + var(--safe-bottom));
+  }
+
+  .chant-player-dock {
+    display: grid;
+    grid-template-columns: 42px minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    align-items: center;
+    gap: 8px 10px;
+    padding: 9px 10px;
+    border-radius: 26px;
+  }
+
+  .chant-dock-play-btn {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .chant-dock-center {
+    grid-column: 2;
+    grid-row: 1;
+    padding: 0 2px;
+  }
+
+  .chant-dock-controls {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding-top: 6px;
+    border-top: 0.5px solid var(--hairline-color);
+  }
+
+  .chant-dock-controls .chant-dock-pill-btn {
+    flex: 1 1 auto;
+    justify-content: center;
+    min-height: 34px;
+    padding: 0 10px;
+  }
+
+  .chant-progress-bar {
+    height: 10px;
   }
 }

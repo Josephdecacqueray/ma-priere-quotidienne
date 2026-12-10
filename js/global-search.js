@@ -319,7 +319,6 @@ function searchCecSync(cecItems, qNorm, terms, maxHits = 8) {
           section: it.s,
           score: sc
         });
-        if (hits.length >= 60) break;
       }
     }
   }
@@ -349,24 +348,25 @@ function searchBibleSync(bibleData, qNorm, terms, maxHits = 6) {
     }
   }
 
-  // Recherche plein texte dans les versets
+  // Recherche plein texte dans les versets (scan complet sans troncature avant tri)
   if (qNorm.length >= 3) {
+    let bestPool = [];
     for (let i = 0; i < verses.length; i += 1) {
       const sc = matchesAllTerms(norms[i], qNorm, terms);
       if (sc > 0) {
         const [bi, ch, vs, txt] = verses[i];
         const b = books[bi] || ['GEN', 'Bible', 'Bible'];
-        hits.push({
+        bestPool.push({
           bookId: b[0],
           chapter: ch,
           verse: vs,
           title: `${b[1]} ${ch}, ${vs}`,
           snippet: makeSnippet(txt, qNorm, terms),
-          score: sc
+          score: sc + (norms[i].includes(qNorm) ? 2 : 0)
         });
-        if (hits.length >= 40) break;
       }
     }
+    hits.push(...bestPool);
   }
 
   hits.sort((a, b) => b.score - a.score);
@@ -384,9 +384,11 @@ export async function runGlobalFullTextSearch({
   classicPrayers = [],
   rosaryGroups = [],
   missalCal = [],
+  enabledModules = null,
   isCancelled = () => false,
   onUpdate
 }) {
+  const isModOn = (key) => (!enabledModules || enabledModules[key] !== false);
   const raw = String(query || '').trim();
   const qNorm = normalizeQuery(raw);
   if (!qNorm) {
@@ -482,14 +484,14 @@ export async function runGlobalFullTextSearch({
 
   if (!needDeep || isCancelled()) return;
 
-  // Phase 2 : Index plein texte complet (Core + Polyphonie 5 200+ + CEC + Bible + Somme théologique)
+  // Phase 2 : Index plein texte complet (Core + Polyphonie 5 258 + CEC + Bible + Somme théologique)
   const [core, polyIdx, cec, bibleNt, bibleAt, summaHits] = await Promise.all([
     loadCoreIndex(),
-    loadPolyphonySearchIndex(),
-    loadCecIndex(),
-    loadBiblePart('bibleNt', './data/search/bible-nt.json'),
-    qNorm.length >= 3 ? loadBiblePart('bibleAt', './data/search/bible-at.json') : Promise.resolve(null),
-    qNorm.length >= 2 ? searchSummaFullText(qNorm, terms, 8) : Promise.resolve([])
+    isModOn('chants') ? loadPolyphonySearchIndex() : Promise.resolve(null),
+    isModOn('catechism') ? loadCecIndex() : Promise.resolve(null),
+    isModOn('bible') ? loadBiblePart('bibleNt', './data/search/bible-nt.json') : Promise.resolve(null),
+    (isModOn('bible') && qNorm.length >= 3) ? loadBiblePart('bibleAt', './data/search/bible-at.json') : Promise.resolve(null),
+    (isModOn('summa') && qNorm.length >= 2) ? searchSummaFullText(qNorm, terms, 8) : Promise.resolve([])
   ]);
 
   if (isCancelled()) return;
@@ -517,7 +519,7 @@ export async function runGlobalFullTextSearch({
   }
 
   // Imitation de Jésus-Christ (plein texte, 114 chapitres)
-  if (core?.imitation?.length) {
+  if (isModOn('imitation') && core?.imitation?.length) {
     const imHits = [];
     for (const ch of core.imitation) {
       const sc = matchesAllTerms(ch._n, qNorm, terms);
@@ -572,88 +574,94 @@ export async function runGlobalFullTextSearch({
 
   // La prière (66 textes + 10 guides plein texte)
   if (core) {
-    const lpHits = [];
-    for (const g of core.laPriereGuides || []) {
-      if (matchesAllTerms(g._n, qNorm, terms) > 0) {
-        lpHits.push({
-          title: `Guide : ${g.title}`,
-          subtitle: g.sub || makeSnippet(g.t, qNorm, terms, 110),
-          action: { type: 'lp-guide', id: g.id }
-        });
+    if (isModOn('la-priere')) {
+      const lpHits = [];
+      for (const g of core.laPriereGuides || []) {
+        if (matchesAllTerms(g._n, qNorm, terms) > 0) {
+          lpHits.push({
+            title: `Guide : ${g.title}`,
+            subtitle: g.sub || makeSnippet(g.t, qNorm, terms, 110),
+            action: { type: 'lp-guide', id: g.id }
+          });
+        }
       }
-    }
-    for (const t of core.laPriereTexts || []) {
-      if (matchesAllTerms(t._n, qNorm, terms) > 0) {
-        lpHits.push({
-          title: t.title,
-          subtitle: `${t.ref} · ${makeSnippet(t.t, qNorm, terms, 100)}`,
-          action: { type: 'lp-text', id: t.id }
-        });
+      for (const t of core.laPriereTexts || []) {
+        if (matchesAllTerms(t._n, qNorm, terms) > 0) {
+          lpHits.push({
+            title: t.title,
+            subtitle: `${t.ref} · ${makeSnippet(t.t, qNorm, terms, 100)}`,
+            action: { type: 'lp-text', id: t.id }
+          });
+        }
       }
+      if (lpHits.length) deepGroups.push({ id: 'la-priere', label: 'La prière & Guides', hits: lpHits.slice(0, 8) });
     }
-    if (lpHits.length) deepGroups.push({ id: 'la-priere', label: 'La prière & Guides', hits: lpHits.slice(0, 8) });
 
-    // Chants sacrés (5 200+ Polyphonies vérifiées + Grégorien)
-    const chantsHits = [];
-    if (polyIdx && Array.isArray(polyIdx.items)) {
-      const scored = [];
-      const items = polyIdx.items;
-      const nt = polyIdx._nt || [];
-      const nf = polyIdx._nf || [];
-      for (let i = 0; i < items.length; i += 1) {
-        const scFull = matchesAllTerms(nf[i], qNorm, terms);
-        if (scFull > 0) {
-          const scTitle = matchesAllTerms(nt[i], qNorm, terms);
-          const r = items[i];
-          scored.push({
-            score: scTitle * 4 + scFull,
-            title: r[1],
-            subtitle: `${r[2]} · ${r[6]}${r[7] ? ` · « ${r[7].slice(0, 56)} »` : ''}`,
-            action: { type: 'chant-poly', id: r[0] }
-          });
-          if (scored.length >= 60) break;
+    // Chants sacrés (5 258 Polyphonies vérifiées + Grégorien — scan intégral sans troncature avant tri)
+    if (isModOn('chants')) {
+      const chantsHits = [];
+      if (polyIdx && Array.isArray(polyIdx.items)) {
+        const scored = [];
+        const items = polyIdx.items;
+        const nt = polyIdx._nt || [];
+        const nf = polyIdx._nf || [];
+        for (let i = 0; i < items.length; i += 1) {
+          const scFull = matchesAllTerms(nf[i], qNorm, terms);
+          if (scFull > 0) {
+            const scTitle = matchesAllTerms(nt[i], qNorm, terms);
+            const r = items[i];
+            const exactBoost = normalizeQuery(r[1]) === qNorm ? 25 : (normalizeQuery(r[1]).startsWith(qNorm) ? 10 : 0);
+            scored.push({
+              score: exactBoost + scTitle * 4 + scFull,
+              title: r[1],
+              subtitle: `${r[2]} · ${r[6]}${r[7] ? ` · « ${r[7].slice(0, 56)} »` : ''}`,
+              action: { type: 'chant-poly', id: r[0] }
+            });
+          }
+        }
+        scored.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title, 'fr'));
+        for (const s of scored.slice(0, 10)) {
+          chantsHits.push({ title: s.title, subtitle: s.subtitle, action: s.action });
+        }
+      } else {
+        for (const w of core.polyphony || []) {
+          if (matchesAllTerms(w._n, qNorm, terms) > 0) {
+            chantsHits.push({
+              title: w.title,
+              subtitle: `${w.composer} · ${w.voicing}`,
+              action: { type: 'chant-poly', id: w.id }
+            });
+            if (chantsHits.length >= 10) break;
+          }
         }
       }
-      scored.sort((a, b) => b.score - a.score);
-      for (const s of scored.slice(0, 10)) {
-        chantsHits.push({ title: s.title, subtitle: s.subtitle, action: s.action });
-      }
-    } else {
-      for (const w of core.polyphony || []) {
-        if (matchesAllTerms(w._n, qNorm, terms) > 0) {
+      for (const g of core.gregorian || []) {
+        if (matchesAllTerms(g._n, qNorm, terms) > 0) {
           chantsHits.push({
-            title: w.title,
-            subtitle: `${w.composer} · ${w.voicing}`,
-            action: { type: 'chant-poly', id: w.id }
+            title: g.title,
+            subtitle: `Grégorien · ${g.cat}`,
+            action: { type: 'chant-greg', id: g.id }
           });
-          if (chantsHits.length >= 10) break;
+          if (chantsHits.length >= 14) break;
         }
       }
+      if (chantsHits.length) deepGroups.push({ id: 'chants', label: 'Chants sacrés', hits: chantsHits.slice(0, 12) });
     }
-    for (const g of core.gregorian || []) {
-      if (matchesAllTerms(g._n, qNorm, terms) > 0) {
-        chantsHits.push({
-          title: g.title,
-          subtitle: `Grégorien · ${g.cat}`,
-          action: { type: 'chant-greg', id: g.id }
-        });
-        if (chantsHits.length >= 14) break;
-      }
-    }
-    if (chantsHits.length) deepGroups.push({ id: 'chants', label: 'Chants sacrés', hits: chantsHits.slice(0, 12) });
 
     // Bréviaire / Prière des Heures
-    const brevHits = [];
-    for (const b of core.breviary || []) {
-      if (matchesAllTerms(b._n, qNorm, terms) > 0) {
-        brevHits.push({
-          title: b.title,
-          subtitle: makeSnippet(b.t, qNorm, terms),
-          action: { type: 'breviary', hour: b.hour }
-        });
+    if (isModOn('breviary')) {
+      const brevHits = [];
+      for (const b of core.breviary || []) {
+        if (matchesAllTerms(b._n, qNorm, terms) > 0) {
+          brevHits.push({
+            title: b.title,
+            subtitle: makeSnippet(b.t, qNorm, terms),
+            action: { type: 'breviary', hour: b.hour }
+          });
+        }
       }
+      if (brevHits.length) deepGroups.push({ id: 'breviary', label: 'Bréviaire · Prière des Heures', hits: brevHits.slice(0, 6) });
     }
-    if (brevHits.length) deepGroups.push({ id: 'breviary', label: 'Bréviaire · Prière des Heures', hits: brevHits.slice(0, 6) });
   }
 
   onUpdate(deepGroups, { loadingDeep: false, totalHits: countTotal(deepGroups) });

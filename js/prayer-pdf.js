@@ -41,7 +41,11 @@ function encodePdfText(str) {
     .replace(/\r\n/g, '\n')
     .replace(/\u00A0|\u202F|\u2009/g, ' ')
     .replace(/℣\.?/g, 'V/.')
-    .replace(/℟\.?/g, 'R/.');
+    .replace(/℟\.?/g, 'R/.')
+    .replace(/[✝✟✠]/g, '+')
+    .replace(/→/g, '->')
+    .replace(/←/g, '<-')
+    .replace(/−/g, '-');
   for (let i = 0; i < clean.length; i += 1) {
     const code = clean.charCodeAt(i);
     let byte = 0x3F; // '?'
@@ -85,10 +89,33 @@ function estimateTextWidth(str, fontSize, isBold) {
   return w;
 }
 
+function breakLongToken(word, maxWidthPt, fontSize, isBold) {
+  const parts = [];
+  let chunk = '';
+  for (const ch of word) {
+    if (chunk && estimateTextWidth(chunk + ch, fontSize, isBold) > maxWidthPt) {
+      parts.push(chunk);
+      chunk = ch;
+    } else {
+      chunk += ch;
+    }
+  }
+  if (chunk) parts.push(chunk);
+  return parts.length ? parts : [word];
+}
+
 function wrapLine(text, maxWidthPt, fontSize, isBold = false) {
   const trimmed = String(text || '').trim();
   if (!trimmed) return [''];
-  const words = trimmed.split(/\s+/);
+  const rawWords = trimmed.split(/\s+/);
+  const words = [];
+  for (const w of rawWords) {
+    if (estimateTextWidth(w, fontSize, isBold) > maxWidthPt) {
+      words.push(...breakLongToken(w, maxWidthPt, fontSize, isBold));
+    } else {
+      words.push(w);
+    }
+  }
   const lines = [];
   let cur = '';
   for (const word of words) {
@@ -176,6 +203,7 @@ export function generatePrayersPdfBlob(prayers) {
     if (metaLine) {
       const subLines = wrapLine(metaLine, CONTENT_W, 10, false);
       for (const sl of subLines) {
+        ensureSpace(14);
         drawText(sl, MARGIN_X, y, { font: 'F3', size: 10, rgb: '0.42 0.44 0.49' });
         y -= 14;
       }

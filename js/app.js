@@ -27,6 +27,7 @@ import { getLanguage, getLocaleCode, setLanguage, applyI18nToDom, t } from './i1
 import {
   initIosSettings,
   navigateSettingsPage,
+  getActiveSettingsPage,
   refreshIosSettingsSummaryValues
 } from './ios-settings.js';
 import {
@@ -213,6 +214,26 @@ const $ = (id) => document.getElementById(id);
 
 const routeScrollMemory = new Map();
 let scrollStampTimer = null;
+let popNavSeq = 0;
+let activeScrollRestoreToken = 0;
+let manualScrollInterruptBound = false;
+
+function cancelActiveScrollRestore() {
+  activeScrollRestoreToken += 1;
+}
+
+function bindManualScrollInterrupt() {
+  if (manualScrollInterruptBound) return;
+  manualScrollInterruptBound = true;
+  const onUserInput = () => cancelActiveScrollRestore();
+  window.addEventListener('wheel', onUserInput, { passive: true });
+  window.addEventListener('touchstart', onUserInput, { passive: true });
+  window.addEventListener('keydown', (e) => {
+    if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End', ' '].includes(e.key)) {
+      cancelActiveScrollRestore();
+    }
+  });
+}
 
 function getCurrentModuleHistoryState() {
   if (currentViewName === 'bible') return bibleModuleRef?.getBibleHistoryState?.() || null;
@@ -249,6 +270,15 @@ function getSavedScrollForRoute(view, tab = state.activeTab || 'home', extra = {
   return routeScrollMemory.get(key) || 0;
 }
 
+function rememberCurrentScrollInMemory() {
+  if (popStateDepth > 0) return;
+  const backdropOpen = !$('modal-backdrop')?.classList.contains('hidden');
+  if (backdropOpen || document.querySelector('.tour-overlay')) return;
+  const y = Math.max(0, Math.round(window.scrollY || 0));
+  const snap = getHistorySnapshot();
+  routeScrollMemory.set(routeKeyOf(snap), y);
+}
+
 function stampCurrentScrollInHistory() {
   if (popStateDepth > 0) return;
   const backdropOpen = !$('modal-backdrop')?.classList.contains('hidden');
@@ -267,18 +297,24 @@ function stampCurrentScrollInHistory() {
 }
 
 function restoreScrollPosition(y) {
+  bindManualScrollInterrupt();
   const targetY = Math.max(0, Math.round(Number(y) || 0));
+  const token = ++activeScrollRestoreToken;
   window.scrollTo({ top: targetY, behavior: 'instant' });
-  if (targetY > 0) {
-    requestAnimationFrame(() => {
-      window.scrollTo({ top: targetY, behavior: 'instant' });
-      setTimeout(() => {
-        if (Math.abs(window.scrollY - targetY) > 6 && document.documentElement.scrollHeight >= targetY) {
-          window.scrollTo({ top: targetY, behavior: 'instant' });
-        }
-      }, 70);
-    });
-  }
+  if (targetY <= 0) return;
+
+  const attemptDelays = [0, 65, 175, 360];
+  attemptDelays.forEach((delayMs) => {
+    const run = () => {
+      if (token !== activeScrollRestoreToken) return;
+      if (Math.abs(window.scrollY - targetY) <= 4) return;
+      if (document.documentElement.scrollHeight >= targetY + 20 || delayMs === 0) {
+        window.scrollTo({ top: targetY, behavior: 'instant' });
+      }
+    };
+    if (delayMs === 0) requestAnimationFrame(run);
+    else setTimeout(run, delayMs);
+  });
 }
 
 function sameHistoryRoute(a, b) {
@@ -300,7 +336,8 @@ function pushAppHistory(snapshot = getHistorySnapshot()) {
   try {
     const cur = window.history.state;
     if (sameHistoryRoute(cur, snapshot)) return;
-    window.history.pushState({ ...snapshot, scrollY: 0 }, '');
+    const nextDepth = (Number(cur?._mpqDepth) || 0) + 1;
+    window.history.pushState({ ...snapshot, scrollY: 0, _mpqDepth: nextDepth }, '');
   } catch {
     // Ignoré
   }
@@ -309,27 +346,49 @@ function pushAppHistory(snapshot = getHistorySnapshot()) {
 function replaceAppHistory(snapshot = getHistorySnapshot()) {
   if (popStateDepth > 0) return;
   try {
-    window.history.replaceState(snapshot, '');
+    const curDepth = Number(window.history.state?._mpqDepth) || 0;
+    window.history.replaceState({ ...snapshot, _mpqDepth: snapshot._mpqDepth ?? curDepth }, '');
   } catch {
     // Ignoré
   }
 }
 
+function popAppHistoryOrFallback(fallbackFn) {
+  const depth = Number(window.history.state?._mpqDepth) || 0;
+  if (depth > 0 && !window.history.state?._mpqModal) {
+    try {
+      window.history.back();
+      return true;
+    } catch {
+      // fallback ci-dessous
+    }
+  }
+  fallbackFn?.();
+  return false;
+}
+
+// Ne jamais appeler history.replaceState() dans un listener scroll (limite Safari 100 appels / 30s)
 window.addEventListener('scroll', () => {
   if (popStateDepth > 0) return;
   if (scrollStampTimer) return;
   scrollStampTimer = setTimeout(() => {
     scrollStampTimer = null;
-    stampCurrentScrollInHistory();
-  }, 120);
+    rememberCurrentScrollInMemory();
+  }, 150);
 }, { passive: true });
 
 function pushModalHistory(modalName) {
   if (popStateDepth > 0) return;
   try {
     const cur = window.history.state;
+    const curDepth = Number(cur?._mpqDepth) || 0;
     if (cur?._mpqModal === modalName) return;
-    window.history.pushState({ ...getHistorySnapshot(), _mpqModal: modalName }, '');
+    if (cur?._mpqModal) {
+      // Changement direct de tiroir A -> B : remplacer l'entrée modale en place sans race async
+      window.history.replaceState({ ...getHistorySnapshot(), _mpqDepth: curDepth, _mpqModal: modalName }, '');
+      return;
+    }
+    window.history.pushState({ ...getHistorySnapshot(), _mpqDepth: curDepth, _mpqModal: modalName }, '');
   } catch {
     // Ignoré
   }
@@ -2150,13 +2209,20 @@ async function openChantsView(opts = {}) {
       onBeforeNav: stampCurrentScrollInHistory,
       onPushHistory: () => pushAppHistory(),
       onReplaceHistory: () => replaceAppHistory(),
+      onPinnedChanged: () => {
+        localStorage.setItem(SETTINGS_UPDATED_KEY, String(Date.now()));
+        scheduleServerSync();
+      },
+      onBack: () => popAppHistoryOrFallback(null),
       onExit: () => {
         releaseWakeLock();
-        const y = getSavedScrollForRoute('list', state.activeTab || 'home');
-        showView('list', { skipHistory: true, restoreScrollY: y });
-        renderList();
-        restoreScrollPosition(y);
-        replaceAppHistory();
+        popAppHistoryOrFallback(() => {
+          const y = getSavedScrollForRoute('list', state.activeTab || 'home');
+          showView('list', { skipHistory: true, restoreScrollY: y });
+          renderList();
+          restoreScrollPosition(y);
+          replaceAppHistory();
+        });
       },
       showToast
     });
@@ -2422,6 +2488,7 @@ function initLiquidGlassTabBubble() {
 
   const getTabBtns = () => Array.from(capsule.querySelectorAll('.bottom-tab-btn'));
   let dragging = false;
+  let activePointerId = null;
   let movedEnough = false;
   let startX = 0;
   let lastX = 0;
@@ -2430,6 +2497,10 @@ function initLiquidGlassTabBubble() {
   const getTabAtClientX = (clientX) => {
     const tabBtns = getTabBtns();
     if (!tabBtns.length) return null;
+    for (const btn of tabBtns) {
+      const r = btn.getBoundingClientRect();
+      if (clientX >= r.left && clientX <= r.right) return btn;
+    }
     const rect = capsule.getBoundingClientRect();
     const relX = Math.max(0, Math.min(rect.width - 1, clientX - rect.left));
     const idx = Math.max(0, Math.min(tabBtns.length - 1, Math.floor((relX / Math.max(1, rect.width)) * tabBtns.length)));
@@ -2437,8 +2508,10 @@ function initLiquidGlassTabBubble() {
   };
 
   capsule.addEventListener('pointerdown', (e) => {
+    if (!e.isPrimary) return;
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     dragging = true;
+    activePointerId = e.pointerId;
     movedEnough = false;
     startX = e.clientX;
     lastX = e.clientX;
@@ -2447,7 +2520,7 @@ function initLiquidGlassTabBubble() {
   });
 
   capsule.addEventListener('pointermove', (e) => {
-    if (!dragging) return;
+    if (!dragging || e.pointerId !== activePointerId) return;
     const tabBtns = getTabBtns();
     if (!tabBtns.length) return;
     const dx = Math.abs(e.clientX - startX);
@@ -2462,39 +2535,53 @@ function initLiquidGlassTabBubble() {
     const stretch = Math.min(0.14, Math.abs(vx) * 0.012);
     const rect = capsule.getBoundingClientRect();
     const pad = 5;
-    const bw = tabBtns[0]?.offsetWidth || (rect.width / tabBtns.length);
+    const over = getTabAtClientX(e.clientX);
+    const bw = over?.offsetWidth || tabBtns[0]?.offsetWidth || (rect.width / tabBtns.length);
     const clampedLeft = Math.max(pad, Math.min(rect.width - bw - pad, e.clientX - rect.left - bw / 2));
 
     bubble.classList.add('is-dragging');
     bubble.style.width = `${bw}px`;
     bubble.style.transform = `translate3d(${clampedLeft}px, 0, 0) scale(${(1.07 + stretch).toFixed(3)}, ${(1.08 - stretch * 0.3).toFixed(3)})`;
 
-    const over = getTabAtClientX(e.clientX);
     if (over && over !== hoveredTab) {
       hoveredTab = over;
       tabBtns.forEach((b) => b.classList.toggle('is-lens-hover', b === over));
     }
   });
 
-  const finishDrag = (e) => {
-    if (!dragging) return;
+  const resetVisualDrag = (e) => {
     const tabBtns = getTabBtns();
     dragging = false;
+    activePointerId = null;
     bubble.classList.remove('is-pressed', 'is-dragging');
     tabBtns.forEach((b) => b.classList.remove('is-lens-hover'));
     try { capsule.releasePointerCapture(e.pointerId); } catch {}
-    if (movedEnough && hoveredTab) {
-      const targetKey = hoveredTab.dataset.navTab || 'home';
+  };
+
+  const finishDrag = (e) => {
+    if (!dragging || e.pointerId !== activePointerId) return;
+    const didMove = movedEnough;
+    const targetBtn = hoveredTab;
+    resetVisualDrag(e);
+    if (didMove && targetBtn) {
+      const targetKey = targetBtn.dataset.navTab || 'home';
       switchMainTab(targetKey);
-      capsule.dataset.suppressClickUntil = String(Date.now() + 180);
+      capsule.dataset.suppressClickUntil = String(Date.now() + 260);
     } else {
       const curActive = capsule.querySelector('.bottom-tab-btn.active')?.dataset.navTab || 'home';
       positionBottomTabBubble(curActive, { animate: true });
     }
   };
 
+  const cancelDrag = (e) => {
+    if (!dragging || e.pointerId !== activePointerId) return;
+    resetVisualDrag(e);
+    const curActive = capsule.querySelector('.bottom-tab-btn.active')?.dataset.navTab || 'home';
+    positionBottomTabBubble(curActive, { animate: true });
+  };
+
   capsule.addEventListener('pointerup', finishDrag);
-  capsule.addEventListener('pointercancel', finishDrag);
+  capsule.addEventListener('pointercancel', cancelDrag);
   window.addEventListener('resize', () => {
     const curActive = capsule.querySelector('.bottom-tab-btn.active')?.dataset.navTab || 'home';
     positionBottomTabBubble(curActive, { animate: false });
@@ -2644,9 +2731,10 @@ function revokePhotoPreviewUrl() {
   }
 }
 
-function closeAllSheets() {
+function closeAllSheets({ keepModalHistory = false } = {}) {
   const hadOpenSheet = !$('modal-backdrop')?.classList.contains('hidden');
   $('modal-backdrop').classList.add('hidden');
+  document.body.classList.remove('is-sheet-open');
   $('sheet-add').classList.add('hidden');
   $('btn-add-menu')?.classList.remove('is-sheet-open');
   $('sheet-pdf').classList.add('hidden');
@@ -2663,14 +2751,14 @@ function closeAllSheets() {
   document.querySelectorAll('.bottom-sheet').forEach((s) => s.classList.add('hidden'));
   revokePhotoPreviewUrl();
   setBackgroundInert(false);
-  if (hadOpenSheet && lastFocusedBeforeSheet && typeof lastFocusedBeforeSheet.focus === 'function') {
+  if (!keepModalHistory && hadOpenSheet && lastFocusedBeforeSheet && typeof lastFocusedBeforeSheet.focus === 'function') {
     const toFocus = lastFocusedBeforeSheet;
     lastFocusedBeforeSheet = null;
     requestAnimationFrame(() => {
       try { toFocus.focus({ preventScroll: true }); } catch { /* ignoré */ }
     });
   }
-  if (hadOpenSheet && popStateDepth === 0) {
+  if (!keepModalHistory && hadOpenSheet && popStateDepth === 0) {
     if (window.history.state?._mpqModal) {
       ignoreNextModalPop = true;
       try { window.history.back(); } catch { ignoreNextModalPop = false; }
@@ -2682,13 +2770,15 @@ function closeAllSheets() {
 }
 
 function openSheet(sheetId) {
+  const hadOpenSheet = !$('modal-backdrop')?.classList.contains('hidden');
   const prevActive = document.activeElement;
-  closeAllSheets();
-  if (prevActive && prevActive !== document.body) {
+  closeAllSheets({ keepModalHistory: hadOpenSheet });
+  if (!hadOpenSheet && prevActive && prevActive !== document.body) {
     lastFocusedBeforeSheet = prevActive;
   }
   $('toast').classList.add('hidden');
   $('modal-backdrop').classList.remove('hidden');
+  document.body.classList.add('is-sheet-open');
   const sheet = $(sheetId);
   sheet.classList.remove('hidden');
   if (sheetId === 'sheet-add') $('btn-add-menu')?.classList.add('is-sheet-open');
@@ -3100,6 +3190,7 @@ async function triggerFullTextSearch({ query, boxEl, countEl, excludePrayers = f
     classicPrayers: classics || [],
     rosaryGroups: rosaryMod?.ROSARY_GROUPS || [],
     missalCal: missalCal || [],
+    enabledModules: getEnabledModules(),
     isCancelled: () => seq !== globalSearchSeq,
     onUpdate: (groups, { loadingDeep }) => {
       if (seq !== globalSearchSeq) return;
@@ -3216,73 +3307,135 @@ function renderList() {
   }
 }
 
-/* Swipe-to-reveal helper pour les lignes de prières */
+/* Swipe-to-reveal fluide façon iOS Notes (verrouillage d'axe strict, garde bord iOS, vélocité, touchcancel) */
 function attachSwipeHandlers(rowEl, contentEl) {
   let startX = 0;
   let startY = 0;
-  let dragging = false;
+  let lastX = 0;
+  let lastTime = 0;
+  let velocityX = 0;
+  let axisLocked = null; // null | 'x' | 'y'
   let currentOffset = 0;
-  const maxReveal = -128;
+  let active = false;
+  const getMaxReveal = () => -Math.max(128, Math.round(rowEl.querySelector('.swipe-actions')?.offsetWidth || 128));
 
   const closeOthers = () => {
     document.querySelectorAll('.swipe-row.is-open').forEach((el) => {
       if (el !== rowEl) {
         el.classList.remove('is-open');
         const c = el.querySelector('.swipe-content');
-        if (c) c.style.transform = 'translateX(0px)';
+        if (c) c.style.transform = 'translate3d(0px, 0, 0)';
       }
     });
   };
 
-  const onStart = (x, y) => {
-    startX = x;
-    startY = y;
-    dragging = false;
-    currentOffset = rowEl.classList.contains('is-open') ? maxReveal : 0;
+  const snapTo = (open) => {
+    const maxReveal = getMaxReveal();
+    contentEl.style.transition = '';
+    rowEl.classList.remove('is-swiping');
+    if (open) {
+      rowEl.classList.add('is-open');
+      contentEl.style.transform = `translate3d(${maxReveal}px, 0, 0)`;
+    } else {
+      rowEl.classList.remove('is-open');
+      contentEl.style.transform = 'translate3d(0px, 0, 0)';
+    }
   };
 
-  const onMove = (x, y) => {
-    const dx = x - startX;
-    const dy = y - startY;
-    if (!dragging) {
-      if (Math.abs(dx) < 10 || Math.abs(dy) > Math.abs(dx)) return;
-      dragging = true;
+  contentEl.addEventListener('touchstart', (e) => {
+    if (state.carnetSelectMode || e.touches.length !== 1) {
+      active = false;
+      return;
+    }
+    const t = e.touches[0];
+    // Préserver le geste natif « Retour » depuis le bord gauche sur iOS / Android
+    if (t.clientX < 28) {
+      active = false;
+      return;
+    }
+    active = true;
+    axisLocked = null;
+    startX = t.clientX;
+    startY = t.clientY;
+    lastX = t.clientX;
+    lastTime = performance.now();
+    velocityX = 0;
+    currentOffset = rowEl.classList.contains('is-open') ? getMaxReveal() : 0;
+  }, { passive: true });
+
+  contentEl.addEventListener('touchmove', (e) => {
+    if (!active || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const dx = t.clientX - startX;
+    const dy = t.clientY - startY;
+
+    if (!axisLocked) {
+      if (Math.abs(dx) < 9 && Math.abs(dy) < 9) return;
+      if (Math.abs(dy) > Math.abs(dx) * 1.15) {
+        axisLocked = 'y';
+        active = false;
+        return;
+      }
+      // Si la ligne est fermée et que l'utilisateur glisse vers la droite, ne pas bloquer le geste système
+      if (currentOffset === 0 && dx > 0) {
+        axisLocked = 'y';
+        active = false;
+        return;
+      }
+      axisLocked = 'x';
       closeOthers();
       rowEl.classList.add('is-swiping');
       contentEl.style.transition = 'none';
     }
-    const next = Math.max(maxReveal, Math.min(0, currentOffset + dx));
-    contentEl.style.transform = `translateX(${next}px)`;
-  };
 
-  const onEnd = (x) => {
-    if (!dragging) return;
-    contentEl.style.transition = '';
-    rowEl.classList.remove('is-swiping');
-    const dx = x - startX;
-    const finalOffset = currentOffset + dx;
-    if (finalOffset < maxReveal / 2) {
-      rowEl.classList.add('is-open');
-      contentEl.style.transform = `translateX(${maxReveal}px)`;
-    } else {
-      rowEl.classList.remove('is-open');
-      contentEl.style.transform = 'translateX(0px)';
+    if (axisLocked !== 'x') return;
+    if (e.cancelable) e.preventDefault();
+
+    const now = performance.now();
+    const dt = Math.max(1, now - lastTime);
+    velocityX = (t.clientX - lastX) / dt;
+    lastX = t.clientX;
+    lastTime = now;
+
+    // Résistance élastique douce au-delà des bornes
+    const maxReveal = getMaxReveal();
+    const rawNext = currentOffset + dx;
+    const next = rawNext < maxReveal
+      ? maxReveal + (rawNext - maxReveal) * 0.22
+      : Math.min(0, rawNext);
+    contentEl.style.transform = `translate3d(${next.toFixed(1)}px, 0, 0)`;
+  }, { passive: false });
+
+  const finishSwipe = (cancelled, endX) => {
+    if (!active) return;
+    active = false;
+    if (axisLocked !== 'x') {
+      axisLocked = null;
+      return;
     }
-    dragging = false;
+    axisLocked = null;
+    rowEl.dataset.suppressClickUntil = String(Date.now() + 320);
+    if (cancelled) {
+      snapTo(rowEl.classList.contains('is-open'));
+      return;
+    }
+    const maxReveal = getMaxReveal();
+    const dx = endX - startX;
+    const finalOffset = currentOffset + dx;
+    const shouldOpen = velocityX < -0.32
+      ? true
+      : (velocityX > 0.32 ? false : finalOffset < maxReveal / 2);
+    snapTo(shouldOpen);
   };
 
-  contentEl.addEventListener('touchstart', (e) => {
-    const t = e.touches[0];
-    onStart(t.clientX, t.clientY);
-  }, { passive: true });
-  contentEl.addEventListener('touchmove', (e) => {
-    const t = e.touches[0];
-    onMove(t.clientX, t.clientY);
-  }, { passive: true });
   contentEl.addEventListener('touchend', (e) => {
     const t = e.changedTouches[0];
-    onEnd(t.clientX);
-  });
+    finishSwipe(false, t ? t.clientX : lastX);
+  }, { passive: true });
+
+  contentEl.addEventListener('touchcancel', () => {
+    finishSwipe(true, lastX);
+  }, { passive: true });
 }
 
 async function togglePrayerPinned(id) {
@@ -3404,6 +3557,7 @@ function buildPrayerRowElement(p) {
   mainBtn.appendChild(meta);
 
   mainBtn.addEventListener('click', () => {
+    if (Number(swipeRow.dataset.suppressClickUntil || 0) > Date.now()) return;
     if (state.carnetSelectMode) {
       if (p.type !== 'text') {
         showToast('Seules les prières texte peuvent être incluses dans un export PDF ou lien.');
@@ -3417,7 +3571,7 @@ function buildPrayerRowElement(p) {
     }
     if (swipeRow.classList.contains('is-open')) {
       swipeRow.classList.remove('is-open');
-      content.style.transform = 'translateX(0px)';
+      content.style.transform = 'translate3d(0px, 0, 0)';
       return;
     }
     openPrayer(p.id, 'list');
@@ -5056,11 +5210,13 @@ function bindEvents() {
     showToast(on ? 'Tutoiement activé dans les Offices des Heures uniquement ✓' : 'Vouvoiement rétabli dans les Offices des Heures ✓');
   });
   $('btn-library-back')?.addEventListener('click', () => {
-    const y = getSavedScrollForRoute('list', state.activeTab || 'home');
-    showView('list', { skipHistory: true, restoreScrollY: y });
-    renderList();
-    restoreScrollPosition(y);
-    replaceAppHistory();
+    popAppHistoryOrFallback(() => {
+      const y = getSavedScrollForRoute('list', state.activeTab || 'home');
+      showView('list', { skipHistory: true, restoreScrollY: y });
+      renderList();
+      restoreScrollPosition(y);
+      replaceAppHistory();
+    });
   });
   $('btn-library-manage-modules')?.addEventListener('click', openModulesSettings);
   document.querySelectorAll('[data-open-bookmarks="1"]').forEach((btn) => {
@@ -5105,7 +5261,14 @@ function bindEvents() {
   $('btn-prayer-timer')?.addEventListener('click', openPrayerTimer);
   $('btn-lp-timer')?.addEventListener('click', openPrayerTimer);
   $('floating-timer-pill')?.addEventListener('click', openPrayerTimer);
-  bindGlobalEscapeHandler(closeAllSheets);
+  bindGlobalEscapeHandler(() => {
+    const infoSheet = $('sheet-info');
+    if (infoSheet && !infoSheet.classList.contains('hidden') && getActiveSettingsPage() !== 'root') {
+      navigateSettingsPage('root');
+      return;
+    }
+    closeAllSheets();
+  });
   $('btn-trigger-offline-precache')?.addEventListener('click', () => {
     triggerOfflineCorpusPrecache({ notify: true });
   });
@@ -5307,11 +5470,13 @@ function bindEvents() {
   // Mes intentions
   $('btn-intentions-back').addEventListener('click', () => {
     if (consumePendingReturn()) return;
-    const y = getSavedScrollForRoute('list', state.activeTab || 'home');
-    showView('list', { skipHistory: true, restoreScrollY: y });
-    renderList();
-    restoreScrollPosition(y);
-    replaceAppHistory();
+    popAppHistoryOrFallback(() => {
+      const y = getSavedScrollForRoute('list', state.activeTab || 'home');
+      showView('list', { skipHistory: true, restoreScrollY: y });
+      renderList();
+      restoreScrollPosition(y);
+      replaceAppHistory();
+    });
   });
   $('intention-add-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -5428,18 +5593,20 @@ function bindEvents() {
       await saveEditedPrayer({ exitEdit: false, silent: true });
       state.editingPrayer = false;
     }
-    if (state.returnView === 'novena' && state.currentNovenaId) {
-      const y = getSavedScrollForRoute('novena', state.activeTab, { novenaId: state.currentNovenaId });
-      showView('novena', { skipHistory: true, restoreScrollY: y });
-      await renderCurrentNovena();
-      restoreScrollPosition(y);
-    } else {
-      const y = getSavedScrollForRoute('list', state.activeTab || 'carnet');
-      showView('list', { skipHistory: true, restoreScrollY: y });
-      renderList();
-      restoreScrollPosition(y);
-    }
-    replaceAppHistory();
+    popAppHistoryOrFallback(async () => {
+      if (state.returnView === 'novena' && state.currentNovenaId) {
+        const y = getSavedScrollForRoute('novena', state.activeTab, { novenaId: state.currentNovenaId });
+        showView('novena', { skipHistory: true, restoreScrollY: y });
+        await renderCurrentNovena();
+        restoreScrollPosition(y);
+      } else {
+        const y = getSavedScrollForRoute('list', state.activeTab || 'carnet');
+        showView('list', { skipHistory: true, restoreScrollY: y });
+        renderList();
+        restoreScrollPosition(y);
+      }
+      replaceAppHistory();
+    });
   });
 
   $('btn-prayer-pin').addEventListener('click', async () => {
@@ -5543,11 +5710,13 @@ function bindEvents() {
 
   // Navigation Vue Neuvaine
   $('btn-novena-back').addEventListener('click', () => {
-    const y = getSavedScrollForRoute('list', state.activeTab || 'novenas');
-    showView('list', { skipHistory: true, restoreScrollY: y });
-    renderList();
-    restoreScrollPosition(y);
-    replaceAppHistory();
+    popAppHistoryOrFallback(() => {
+      const y = getSavedScrollForRoute('list', state.activeTab || 'novenas');
+      showView('list', { skipHistory: true, restoreScrollY: y });
+      renderList();
+      restoreScrollPosition(y);
+      replaceAppHistory();
+    });
   });
   $('btn-novena-edit').addEventListener('click', async () => {
     const n = await getNovena(state.currentNovenaId);
@@ -5702,6 +5871,8 @@ async function handlePopStateNavigation(event) {
     ignoreNextModalPop = false;
     return;
   }
+  const mySeq = ++popNavSeq;
+  const isStale = () => mySeq !== popNavSeq;
   popStateDepth += 1;
   try {
     const closedModal = dismissAnyTopOverlay();
@@ -5709,9 +5880,9 @@ async function handlePopStateNavigation(event) {
     if (closedModal && sameHistoryRoute(target, getHistorySnapshot())) {
       return;
     }
-    const savedY = Number.isFinite(target.scrollY)
+    const savedY = Number.isFinite(target.scrollY) && target.scrollY > 0
       ? target.scrollY
-      : (routeScrollMemory.get(routeKeyOf(target)) ?? 0);
+      : (routeScrollMemory.get(routeKeyOf(target)) ?? (Number.isFinite(target.scrollY) ? target.scrollY : 0));
 
     if (target.view === 'la-priere') {
       pendingGuideReturn = null;
@@ -5722,6 +5893,7 @@ async function handlePopStateNavigation(event) {
         showView('la-priere', { skipHistory: true, restoreScrollY: savedY });
         if (!laPriereModulePromise) laPriereModulePromise = import('./la-priere.js');
         const mod = await laPriereModulePromise;
+        if (isStale()) return;
         laPriereModuleRef = mod;
         const fromHub = getActiveLibraryModules().length > 1;
         await mod.openLaPriere({
@@ -5747,20 +5919,20 @@ async function handlePopStateNavigation(event) {
           showToast
         });
       }
-      if (savedY > 0) restoreScrollPosition(savedY);
+      if (!isStale() && savedY > 0) restoreScrollPosition(savedY);
     } else if (target.view === 'prayer' && target.prayerId) {
       state.currentPrayerId = target.prayerId;
       showView('prayer', { skipHistory: true, restoreScrollY: savedY });
       await renderCurrentPrayer();
-      restoreScrollPosition(savedY);
+      if (!isStale()) restoreScrollPosition(savedY);
     } else if (target.view === 'novena' && target.novenaId) {
       state.currentNovenaId = target.novenaId;
       showView('novena', { skipHistory: true, restoreScrollY: savedY });
       await renderCurrentNovena();
-      restoreScrollPosition(savedY);
+      if (!isStale()) restoreScrollPosition(savedY);
     } else if (target.view === 'missal') {
       await openMissalPage('', { skipHistory: true, historySubState: target.subState || null, restoreScrollY: savedY });
-      restoreScrollPosition(savedY);
+      if (!isStale()) restoreScrollPosition(savedY);
     } else if (target.view === 'intentions') {
       showView('intentions', { skipHistory: true, restoreScrollY: savedY });
       renderIntentionsView();
@@ -5769,26 +5941,26 @@ async function handlePopStateNavigation(event) {
       openLibraryHubView({ skipHistory: true, restoreScrollY: savedY });
     } else if (target.view === 'bible') {
       await openBibleView({ skipHistory: true, historySubState: target.subState || null, restoreScrollY: savedY });
-      restoreScrollPosition(savedY);
+      if (!isStale()) restoreScrollPosition(savedY);
     } else if (target.view === 'breviary') {
       await openBreviaryView({ skipHistory: true, historySubState: target.subState || null, restoreScrollY: savedY });
-      restoreScrollPosition(savedY);
+      if (!isStale()) restoreScrollPosition(savedY);
     } else if (target.view === 'summa') {
       await openSummaView({ skipHistory: true, historySubState: target.subState || null, restoreScrollY: savedY });
-      restoreScrollPosition(savedY);
+      if (!isStale()) restoreScrollPosition(savedY);
     } else if (target.view === 'catechism') {
       await openCatechismView({ skipHistory: true, historySubState: target.subState || null, restoreScrollY: savedY });
-      restoreScrollPosition(savedY);
+      if (!isStale()) restoreScrollPosition(savedY);
     } else if (target.view === 'imitation') {
       await openImitationView({ skipHistory: true, historySubState: target.subState || null, restoreScrollY: savedY });
-      restoreScrollPosition(savedY);
+      if (!isStale()) restoreScrollPosition(savedY);
     } else if (target.view === 'chants') {
       await openChantsView({ skipHistory: true, historySubState: target.subState || null, restoreScrollY: savedY });
-      restoreScrollPosition(savedY);
+      if (!isStale()) restoreScrollPosition(savedY);
     } else if (target.view === 'rosary') {
       state.activeTab = 'rosary';
       await openRosaryView(state.rosaryFilter || 'all', { skipHistory: true });
-      restoreScrollPosition(savedY);
+      if (!isStale()) restoreScrollPosition(savedY);
     } else {
       await switchMainTab(target.tab || 'home', { skipHistory: true, restoreScrollY: savedY });
     }

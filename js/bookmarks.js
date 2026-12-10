@@ -273,6 +273,11 @@ export function matchesCurrentContext(bm, viewName, context = {}) {
   if (viewName === 'prayer') {
     return !ct.prayerId || bt.prayerId === ct.prayerId;
   }
+  if (viewName === 'la-priere') {
+    if (ct.guideId) return bt.guideId === ct.guideId;
+    if (ct.textId) return bt.textId === ct.textId;
+    return !bt.guideId && !bt.textId;
+  }
   return true;
 }
 

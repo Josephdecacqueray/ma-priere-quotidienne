@@ -120,7 +120,15 @@ export async function clearUserStoresLocal() {
       'mpq_enabled_modules',
       'mpq_auto_wake_lock',
       'mpq_last_reading_v1',
-      'mpq_bible_lang_mode'
+      'mpq_bible_lang_mode',
+      'mpq_bookmarks_v1',
+      'mpq_pinned_chants',
+      'mpq_nav_bar_items',
+      'mpq_breviary_tutoiement',
+      'mpq_audio_timbre',
+      'mpq_lang',
+      'mpq_last_seen_announcement',
+      'mpq_pdf_night'
     ];
     for (const k of userScopedKeys) {
       localStorage.removeItem(k);
@@ -376,12 +384,28 @@ function readLocalSettingsState() {
     const savedLang = localStorage.getItem('mpq_lang');
     const savedTimbre = localStorage.getItem('mpq_audio_timbre');
     const savedAnn = localStorage.getItem('mpq_last_seen_announcement') || '';
+    let pinnedChants = null;
+    try {
+      const rawPinned = localStorage.getItem('mpq_pinned_chants');
+      if (rawPinned) {
+        const parsed = JSON.parse(rawPinned);
+        if (Array.isArray(parsed)) {
+          pinnedChants = parsed
+            .map((x) => (typeof x === 'string' ? x : String(x?.key || '')))
+            .filter((k) => /^(?:poly:[a-zA-Z0-9._:-]{1,96}|greg:(?:classics|kyriale|proper):[a-zA-Z0-9._:-]{1,80})$/.test(k))
+            .slice(0, 120);
+        }
+      }
+    } catch {
+      pinnedChants = null;
+    }
     const uiPrefs = {
       ...(navBarItems ? { navBarItems } : {}),
       breviaryTutoiement: localStorage.getItem('mpq_breviary_tutoiement') === '1',
       lang: ['fr', 'en', 'es'].includes(savedLang) ? savedLang : 'fr',
       audioTimbre: ['organ', 'choir', 'piano'].includes(savedTimbre) ? savedTimbre : 'organ',
-      ...(savedAnn ? { lastSeenAnnouncementId: savedAnn.slice(0, 80) } : {})
+      ...(savedAnn ? { lastSeenAnnouncementId: savedAnn.slice(0, 80) } : {}),
+      ...(pinnedChants !== null ? { pinnedChants } : {})
     };
     return {
       themeMode: localStorage.getItem('mpq_theme_mode') || 'auto',
@@ -628,6 +652,10 @@ export async function replaceAllFromMergedState(mergedState, { syncStartedAt = 0
           if (typeof mergedState.settings.uiPrefs.lastSeenAnnouncementId === 'string' && mergedState.settings.uiPrefs.lastSeenAnnouncementId) {
             localStorage.setItem('mpq_last_seen_announcement', mergedState.settings.uiPrefs.lastSeenAnnouncementId);
           }
+          if (Array.isArray(mergedState.settings.uiPrefs.pinnedChants)) {
+            localStorage.setItem('mpq_pinned_chants', JSON.stringify(mergedState.settings.uiPrefs.pinnedChants.slice(0, 120)));
+            try { window.dispatchEvent(new CustomEvent('mpq:pinned-chants-changed')); } catch { /* ignoré */ }
+          }
         }
         localStorage.setItem('mpq_drive_sync_enabled', mergedState.settings.driveSyncEnabled ? '1' : '0');
         localStorage.setItem('mpq_settings_updated_at', String(mergedState.settings.updatedAt));
@@ -750,23 +778,27 @@ export async function importBackupData(backup) {
   const preparedNovenas = [];
   const preparedIntentions = [];
 
-  // Phase 1 : validation complète en mémoire AVANT toute écriture IndexedDB (atomicité)
+  // Phase 1 : validation complète en mémoire AVANT toute écriture IndexedDB (atomicité + liste blanche stricte)
   for (const p of Array.isArray(backup.prayers) ? backup.prayers : []) {
     if (!p || typeof p !== 'object' || !p.id) continue;
-    const { embeddedDataUrl, ...rest } = p;
+    const embeddedDataUrl = typeof p.embeddedDataUrl === 'string' ? p.embeddedDataUrl : '';
     const type = ['text', 'pdf', 'image'].includes(p.type) ? p.type : 'text';
     const item = {
-      ...rest,
       id: sanitizeBackupId(p.id, 'prayer'),
       type,
       title: String(p.title || 'Prière sans titre').slice(0, 200),
       content: type === 'text' ? String(p.content || '').slice(0, 100000) : '',
       folder: String(p.folder || '').slice(0, 60),
       pinned: Boolean(p.pinned),
+      ...(p.fileName ? { fileName: String(p.fileName).slice(0, 240) } : {}),
+      ...(p.mimeType ? { mimeType: String(p.mimeType).slice(0, 100) } : {}),
+      ...(Number.isFinite(Number(p.fileSize)) && Number(p.fileSize) > 0 ? { fileSize: Number(p.fileSize) } : {}),
+      ...(p.fileSha256 ? { fileSha256: String(p.fileSha256).slice(0, 128) } : {}),
+      ...(p.driveFileId ? { driveFileId: String(p.driveFileId).slice(0, 160) } : {}),
       createdAt: Number(p.createdAt) || now,
       updatedAt: Number(p.updatedAt) || now
     };
-    if (embeddedDataUrl && typeof embeddedDataUrl === 'string' && embeddedDataUrl.startsWith('data:') && (type === 'pdf' || type === 'image')) {
+    if (embeddedDataUrl && embeddedDataUrl.startsWith('data:') && (type === 'pdf' || type === 'image')) {
       try {
         const blob = dataUrlToBlob(embeddedDataUrl, type);
         if (type === 'image') item.mediaBlob = blob;
@@ -784,13 +816,26 @@ export async function importBackupData(backup) {
 
   for (const n of Array.isArray(backup.novenas) ? backup.novenas : []) {
     if (!n || typeof n !== 'object' || !n.id) continue;
+    const totalDays = Math.max(1, Math.min(365, Math.floor(Number(n.totalDays) || 9)));
+    const completedDays = Array.isArray(n.completedDays)
+      ? [...new Set(n.completedDays.map((d) => Number(d)).filter((d) => Number.isInteger(d) && d >= 1 && d <= totalDays))].sort((a, b) => a - b)
+      : [];
+    const rem = n.reminder && typeof n.reminder === 'object' ? n.reminder : {};
     preparedNovenas.push({
-      ...n,
       id: sanitizeBackupId(n.id, 'novena'),
       title: String(n.title || 'Neuvaine').slice(0, 200),
       prayerId: n.prayerId ? sanitizeBackupId(n.prayerId, 'prayer') : '',
       intention: String(n.intention || '').slice(0, 1500),
-      totalDays: Math.max(1, Math.min(365, Math.floor(Number(n.totalDays) || 9))),
+      totalDays,
+      startDate: /^\d{4}-\d{2}-\d{2}$/.test(String(n.startDate || '')) ? String(n.startDate) : new Date().toISOString().slice(0, 10),
+      completedDays,
+      reminder: {
+        enabled: Boolean(rem.enabled),
+        time: /^\d{2}:\d{2}$/.test(String(rem.time || '')) ? String(rem.time) : '08:00',
+        channel: ['iphone', 'sms', 'email'].includes(rem.channel) ? rem.channel : 'iphone',
+        phone: String(rem.phone || '').slice(0, 40),
+        email: String(rem.email || '').slice(0, 160)
+      },
       createdAt: Number(n.createdAt) || now,
       updatedAt: Number(n.updatedAt) || now
     });
@@ -801,7 +846,6 @@ export async function importBackupData(backup) {
     const text = String(i.text || '').trim().slice(0, 2000);
     if (!text) continue;
     preparedIntentions.push({
-      ...i,
       id: sanitizeBackupId(i.id, 'int'),
       text,
       done: Boolean(i.done ?? i.answered),

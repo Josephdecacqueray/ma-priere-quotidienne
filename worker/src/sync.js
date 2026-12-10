@@ -145,6 +145,19 @@ function sanitizeUiPrefsInput(raw) {
     clean.lastSeenAnnouncementId = sanitizeString(raw.lastSeenAnnouncementId.trim(), 80);
     hasAny = true;
   }
+  if (Array.isArray(raw.pinnedChants)) {
+    const SAFE_CHANT_KEY_RE = /^(?:poly:[a-zA-Z0-9._:-]{1,96}|greg:(?:classics|kyriale|proper):[a-zA-Z0-9._:-]{1,80})$/;
+    const pinned = [];
+    for (const item of raw.pinnedChants) {
+      const k = typeof item === 'string' ? item.trim() : String(item?.key || '').trim();
+      if (SAFE_CHANT_KEY_RE.test(k) && !pinned.includes(k)) {
+        pinned.push(k);
+        if (pinned.length >= 120) break;
+      }
+    }
+    clean.pinnedChants = pinned;
+    hasAny = true;
+  }
   return hasAny ? clean : null;
 }
 
@@ -443,9 +456,10 @@ export async function handlePostSync(request, env, origin, auth) {
       let incDays = [];
       try { prevDays = JSON.parse(prev.completed_days_json || '[]'); } catch { prevDays = []; }
       try { incDays = JSON.parse(n.completedDaysJson || '[]'); } catch { incDays = []; }
-      // Union des jours accomplis sauf remise à zéro explicite plus récente
-      const isExplicitReset = incDays.length === 0 && prevDays.length > 0 && n.updatedAt > (prev.updated_at || 0);
-      if (!isExplicitReset && prevDays.length > 0) {
+      // LWW strict si la modification cliente est plus récente (permet de décocher un jour ou de réinitialiser) ;
+      // union uniquement pour les éditions hors-ligne concurrentes d'un appareil plus ancien.
+      const isNewerClientWrite = n.updatedAt > (prev.updated_at || 0);
+      if (!isNewerClientWrite && prevDays.length > 0) {
         const union = [...new Set([...prevDays, ...incDays])]
           .filter((d) => Number.isInteger(d) && d >= 1 && d <= n.totalDays)
           .sort((a, b) => a - b);
