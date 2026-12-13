@@ -1,0 +1,51 @@
+name: Sauvegarde quotidienne chiffrée des comptes (D1)
+
+on:
+  schedule:
+    # Tous les jours à 03h15 UTC (04h15 / 05h15 heure de Paris)
+    - cron: '15 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup-d1-encrypted:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le dépôt (scripts de sauvegarde uniquement)
+        uses: actions/checkout@v4
+
+      - name: Configurer Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Vérifier la présence des secrets de sauvegarde
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ] || [ -z "$BACKUP_ENCRYPTION_KEY" ]; then
+            echo "::error::Secrets GitHub manquants. Configurez CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID et BACKUP_ENCRYPTION_KEY dans Settings > Secrets and variables > Actions (voir RECOVERY_GUIDE.md)."
+            exit 1
+          fi
+
+      - name: Exporter et chiffrer 100 % des comptes (AES-256-GCM, lecture seule)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_D1_DATABASE_ID: ${{ secrets.CLOUDFLARE_D1_DATABASE_ID }}
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+        run: npm run backup:accounts -- --remote-d1 --out-dir ./backups
+
+      - name: Conserver l'archive chiffrée en artefact privé (rétention 30 jours)
+        uses: actions/upload-artifact@v4
+        with:
+          name: mpq-accounts-encrypted-${{ github.run_id }}
+          path: |
+            backups/*.mpqbak.enc
+            backups/*.manifest.json
+          retention-days: 30
+          if-no-files-found: error

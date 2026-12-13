@@ -1,0 +1,14 @@
+{
+  "name": "ma-priere-quotidienne",
+  "version": "19.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Ma priere quotidienne — Carnet de prieres hors connexion, Missel 1962 / Forme ordinaire, Breviaire, Bible, Imitation, Somme, CEC et 5 653 polyphonies sacrees.",
+  "scripts": {
+    "audit:static": "node scripts/audit-static.mjs",
+    "backup:accounts": "node scripts/backup-accounts.mjs",
+    "restore:accounts": "node scripts/restore-accounts.mjs",
+    "test:dr": "node scripts/test-disaster-recovery.mjs",
+    "test:audit": "node scripts/run-playwright-audit.mjs"
+  }
+}
