@@ -1261,7 +1261,7 @@ function renderPolyphonyDetail(container, work) {
     const curIdx = siblings.findIndex((s) => s.id === work.id);
     const movWrap = el('div', 'poly-movements-bar');
     const toc = createCollapsibleToc({
-      label: `Mouvements de l’œuvre (${siblings.length})`,
+      label: 'Mouvements de l’œuvre',
       items: siblings.map((m) => ({
         id: m.id,
         label: shortMovementLabel(m.title),

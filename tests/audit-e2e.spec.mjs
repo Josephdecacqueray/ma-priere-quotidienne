@@ -1,0 +1,523 @@
+/* =========================================================
+   SUITE PLAYWRIGHT E2E AUDIT TOLÉRANCE ZÉRO (100 % LOCAL ISOLÉ)
+   - Sentinelle globale : échoue immédiatement sur pageerror, console.error ou HTTP >= 400 inattendu
+   - Exécutée sur Desktop (1440x900) ET Mobile (375x812, tactile)
+   - RÈGLE N°0 : tourne EXCLUSIVEMENT contre 127.0.0.1:4174 + sandbox D1 jetable (zéro prod)
+   - Comptes de test préfixés __audit_test_
+   ========================================================= */
+
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const { test, expect } = require('@playwright/test');
+
+const ADMIN_EMAIL = '__audit_test_admin@example.test';
+const ADMIN_PASS = 'AuditAdmin-2026!#99';
+
+function attachStrictSentinel(page, { allowHttpError = () => false, allowConsoleError = () => false } = {}) {
+  const errors = [];
+  page.on('pageerror', (err) => {
+    errors.push(`PAGEERROR: ${err?.message || err}`);
+  });
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') {
+      const txt = msg.text();
+      if (!allowConsoleError(txt, msg.location()?.url || '')) {
+        errors.push(`CONSOLE.ERROR: ${txt}`);
+      }
+    }
+  });
+  page.on('response', (resp) => {
+    const status = resp.status();
+    if (status >= 400) {
+      const url = resp.url();
+      if (!allowHttpError(url, status)) {
+        errors.push(`HTTP_${status}: ${url}`);
+      }
+    }
+  });
+  return {
+    assertZeroErrors() {
+      expect(errors, `Erreurs capturées par la sentinelle:\n${errors.join('\n')}`).toEqual([]);
+    }
+  };
+}
+
+async function assertCleanLayout(page, label) {
+  const metrics = await page.evaluate(() => {
+    const html = document.documentElement;
+    const bodyTextLen = (document.body?.innerText || '').trim().length;
+    const brokenImgs = Array.from(document.querySelectorAll('img'))
+      .filter((img) => img.offsetParent !== null)
+      .filter((img) => !img.complete || img.naturalWidth === 0)
+      .map((img) => img.getAttribute('src') || '(no-src)');
+    return {
+      bodyTextLen,
+      scrollWidth: html.scrollWidth,
+      innerWidth: window.innerWidth,
+      brokenImgs
+    };
+  });
+  expect(metrics.bodyTextLen, `[${label}] rendu vide`).toBeGreaterThan(20);
+  expect(
+    metrics.scrollWidth,
+    `[${label}] débordement horizontal (${metrics.scrollWidth} > ${metrics.innerWidth})`
+  ).toBeLessThanOrEqual(metrics.innerWidth + 1);
+  expect(metrics.brokenImgs, `[${label}] images cassées`).toEqual([]);
+}
+
+async function premarkTourAndEnableAllModules(page) {
+  await page.addInitScript(() => {
+    try {
+      localStorage.setItem('mpq_tour_seen_v1', '1');
+      localStorage.setItem(
+        'mpq_enabled_modules',
+        JSON.stringify({
+          breviary: true,
+          bible: true,
+          laPriere: true,
+          imitation: true,
+          summa: true,
+          catechism: true,
+          chants: true
+        })
+      );
+    } catch { /* ignoré */ }
+  });
+}
+
+test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
+  test('1. Crawl 100 % routes statiques, 404 propre, blocage fichiers internes & F5', async ({ page, request }) => {
+    let testingIntentional404 = false;
+    const sentinel = attachStrictSentinel(page, {
+      allowHttpError: (url, status) => testingIntentional404 && url.includes('route-inexistante-audit-404') && status === 404,
+      allowConsoleError: (txt) => testingIntentional404 && /Failed to load resource:.*404/i.test(txt)
+    });
+
+    await premarkTourAndEnableAllModules(page);
+
+    for (const route of ['/', '/privacy.html', '/terms.html', '/admin/']) {
+      const resp = await page.goto(route, { waitUntil: 'domcontentloaded' });
+      expect(resp?.status(), `Route ${route} statut HTTP`).toBe(200);
+      await page.waitForTimeout(300);
+      await assertCleanLayout(page, route);
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.waitForTimeout(250);
+      await assertCleanLayout(page, `${route} (après F5)`);
+    }
+    // 0 erreur console/page/HTTP sur 100 % des vraies routes avant le test 404 volontaire
+    sentinel.assertZeroErrors();
+
+    // 404 propre sur route inexistante
+    testingIntentional404 = true;
+    const r404 = await page.goto('/route-inexistante-audit-404', { waitUntil: 'domcontentloaded' });
+    expect(r404?.status()).toBe(404);
+    await expect(page.locator('body')).toContainText(/introuvable|404|retour/i);
+    await assertCleanLayout(page, '/route-inexistante-audit-404');
+    testingIntentional404 = false;
+
+    // Sécurité : fichiers internes & sensibles strictement inaccessibles
+    for (const blocked of ['/worker/wrangler.toml', '/backups/', '/AGENTS.md', '/RECOVERY_GUIDE.md', '/.env', '/package.json']) {
+      const res = await request.get(blocked);
+      expect(res.status(), `Le chemin protégé ${blocked} doit renvoyer 404`).toBe(404);
+    }
+
+    sentinel.assertZeroErrors();
+  });
+
+  test('2. Accueil, Onboarding Missel, Modales (Échap & backdrop), i18n FR/EN/ES & persistance F5', async ({ page }) => {
+    const sentinel = attachStrictSentinel(page);
+
+    // Première visite : la visite guidée propose le choix Temps ordinaire / Missel de 1962
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    const tourOverlay = page.locator('.tour-overlay');
+    await expect(tourOverlay).toBeVisible({ timeout: 5000 });
+    await expect(tourOverlay).toContainText(/Temps ordinaire|Missel/i);
+
+    // Choisir Temps ordinaire puis fermer la visite guidée
+    const ordBtn = tourOverlay.locator('button', { hasText: /Temps ordinaire/i }).first();
+    if (await ordBtn.isVisible()) await ordBtn.click();
+    const skipBtn = tourOverlay.locator('.tour-skip-btn').first();
+    await skipBtn.click();
+    await expect(tourOverlay).toHaveCount(0);
+
+    // Vérifier l'accueil propre : date du jour présente, aucune mention Synchro cloud sur l'accueil
+    await expect(page.locator('#header-today-date')).toBeVisible();
+    await expect(page.locator('#view-list')).not.toContainText(/Synchro cloud\s*:/i);
+    await assertCleanLayout(page, 'Accueil');
+
+    // Ouvrir Paramètres -> fermeture par Échap
+    await page.locator('#btn-open-info').click();
+    await expect(page.locator('#sheet-info')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#sheet-info')).toHaveClass(/hidden/);
+
+    // Ouvrir Paramètres -> changer Thème Sombre + Langue EN -> ES -> FR + vérifier persistance F5
+    await page.locator('#btn-open-info').click();
+    await expect(page.locator('#sheet-info')).toBeVisible();
+
+    // Sous-page Affichage & Lecture -> Mode sombre
+    await page.locator('#sheet-info [data-open-settings-page="appearance"]').click();
+    await page.locator('#settings-theme-switch [data-theme-choice="dark"]').click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+
+    // Retour racine Paramètres -> Sous-page Langue -> Anglais -> Espagnol -> Anglais
+    await page.locator('#btn-settings-sub-back').click();
+    await page.locator('#sheet-info [data-open-settings-page="language"]').click();
+    await page.locator('#settings-lang-list [data-lang-choice="es"]').click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+    await page.locator('#settings-lang-list [data-lang-choice="en"]').click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+
+    // Recharger F5 : thème sombre + langue EN doivent persister
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+
+    // Revenir en Français + Mode clair via Paramètres + fermer par clic backdrop
+    await page.locator('#btn-open-info').click();
+    await page.locator('#sheet-info [data-open-settings-page="language"]').click();
+    await page.locator('#settings-lang-list [data-lang-choice="fr"]').click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
+    await page.locator('#btn-settings-sub-back').click();
+    await page.locator('#sheet-info [data-open-settings-page="appearance"]').click();
+    await page.locator('#settings-theme-switch [data-theme-choice="light"]').click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await page.locator('#modal-backdrop').click({ position: { x: 5, y: 5 } });
+    await expect(page.locator('#sheet-info')).toHaveClass(/hidden/);
+
+    sentinel.assertZeroErrors();
+  });
+
+  test('3. CRUD Prière/Neuvaine/Intention, anti-double-clic, PDF & partage #share= (session vierge sans boucle)', async ({ page, browser }) => {
+    const sentinel = attachStrictSentinel(page);
+    await premarkTourAndEnableAllModules(page);
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(300);
+
+    // A. Créer une prière texte dans le Carnet
+    await page.locator('#btn-add-menu').click();
+    await expect(page.locator('#sheet-add')).toBeVisible();
+    await page.locator('#act-new-text-prayer').click();
+    await expect(page.locator('#view-prayer')).toBeVisible();
+
+    const uniqueTitle = `Prière Audit E2E ${Date.now()}`;
+    await page.locator('#edit-prayer-title').fill(uniqueTitle);
+    await page.locator('#edit-prayer-content').fill('Seigneur, donnez-nous la paix et la fidélité.');
+    await page.locator('#btn-prayer-edit-toggle').click();
+    await expect(page.locator('#prayer-cover-title')).toHaveText(uniqueTitle);
+
+    // B. Export PDF + lien de partage #share=
+    await page.locator('#btn-prayer-share').click();
+    await expect(page.locator('#sheet-share-prayer')).toBeVisible();
+
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('#share-prayer-sheet-body button', { hasText: /Télécharger en PDF/i }).click()
+    ]);
+    const pdfFile = await download.path();
+    expect(pdfFile, 'Téléchargement PDF attendu').toBeTruthy();
+    const pdfHead = fs.readFileSync(pdfFile).subarray(0, 5).toString('ascii');
+    expect(pdfHead).toBe('%PDF-');
+
+    // Générer le lien #share= et vérifier son ouverture dans un contexte TOTALEMENT VIERGE
+    await page.locator('#share-prayer-sheet-body button', { hasText: /Copier le lien/i }).click();
+    const shareInput = page.locator('#share-prayer-sheet-body input[readonly]');
+    await expect(shareInput).toBeVisible();
+    const shareUrl = await shareInput.inputValue();
+    expect(shareUrl).toContain('#share=');
+
+    const guestCtx = await browser.newContext({ viewport: page.viewportSize() });
+    const guestPage = await guestCtx.newPage();
+    const guestSentinel = attachStrictSentinel(guestPage);
+    await guestPage.goto(shareUrl, { waitUntil: 'domcontentloaded' });
+    await expect(guestPage.locator('#sheet-shared-reader')).toBeVisible();
+    await expect(guestPage.locator('#shared-reader-sheet-body')).toContainText('donnez-nous la paix');
+    // Fermer la fenêtre de lecture partagée : NE DOIT PAS reboucler !
+    await guestPage.keyboard.press('Escape');
+    await expect(guestPage.locator('#sheet-shared-reader')).toHaveClass(/hidden/);
+    await guestPage.waitForTimeout(350);
+    await expect(guestPage.locator('#sheet-shared-reader')).toHaveClass(/hidden/);
+    expect(guestPage.url()).not.toContain('#share=');
+    guestSentinel.assertZeroErrors();
+    await guestCtx.close();
+
+    // Fermer la feuille de partage côté principal et vérifier persistance F5 dans Carnet
+    await page.keyboard.press('Escape');
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.locator('#bottom-tab-bar [data-nav-tab="carnet"]').click();
+    await expect(page.locator('#prayers-list')).toContainText(uniqueTitle);
+
+    // C. Créer une Neuvaine + valider Jour 1 + vérifier persistance F5
+    await page.locator('#btn-add-menu').click();
+    await page.locator('#act-new-novena').click();
+    await expect(page.locator('#sheet-novena')).toBeVisible();
+    await page.locator('#novena-title-input').fill('Neuvaine Audit E2E');
+    await page.locator('#novena-intention-input').fill('Intention de neuvaine audit');
+    await page.locator('#btn-save-novena').click();
+    await expect(page.locator('#view-novena')).toBeVisible();
+    await expect(page.locator('#novena-detail-title')).toHaveText('Neuvaine Audit E2E');
+    await page.locator('#novena-days-grid .day-cell').first().click();
+    await expect(page.locator('#novena-detail-counter')).toContainText('1 / 9');
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.locator('#bottom-tab-bar [data-nav-tab="novenas"]').click();
+    await expect(page.locator('#novenas-list')).toContainText('Neuvaine Audit E2E');
+
+    // D. Intentions : 0 checkbox, soumission vide bloquée, double-clic rapide protégé + F5
+    await page.locator('#btn-add-menu').click();
+    await page.locator('#act-new-intention').click();
+    await expect(page.locator('#view-intentions')).toBeVisible();
+    expect(await page.locator('#view-intentions input[type="checkbox"]').count()).toBe(0);
+
+    // Soumission vide -> ne doit rien ajouter
+    await page.locator('#intention-add-form button[type="submit"]').click();
+    expect(await page.locator('#intentions-list .intention-item').count()).toBe(0);
+
+    // Soumission valide avec double-clic rapide -> exactement 1 intention créée
+    await page.locator('#intention-quick-input').fill('Intention fidélité E2E');
+    await page.locator('#intention-add-form button[type="submit"]').dblclick();
+    await expect(page.locator('#intentions-list .intention-item')).toHaveCount(1);
+    await expect(page.locator('#intentions-list')).toContainText('Intention fidélité E2E');
+
+    await assertCleanLayout(page, 'Intentions');
+    sentinel.assertZeroErrors();
+  });
+
+  test('4. Authentification multi-compte, accès refusé 401 sans session & étanchéité absolue', async ({ page, request }, testInfo) => {
+    const sentinel = attachStrictSentinel(page);
+    await premarkTourAndEnableAllModules(page);
+
+    // Sans session, /api/sync et /api/admin/me doivent impérativement renvoyer 401
+    expect((await request.get('/api/sync')).status()).toBe(401);
+    expect((await request.get('/api/admin/me')).status()).toBe(401);
+
+    const suffix = `${testInfo.project.name}_${Date.now()}`;
+    const u1Email = `__audit_test_${suffix}_u1@example.test`;
+    const u2Email = `__audit_test_${suffix}_u2@example.test`;
+    const pass = 'AuditE2E-Secret-2026!#';
+
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(300);
+
+    // Inscription Compte 1
+    await page.locator('#sync-status-btn').click();
+    await expect(page.locator('#sheet-account')).toBeVisible();
+    await page.locator('#sheet-account [data-account-tab="register"]').click();
+    await page.locator('#acc-email-input').fill(u1Email);
+    await page.locator('#acc-password-input').fill(pass);
+    await page.locator('#btn-account-submit').click();
+    await expect(page.locator('#btn-account-sync-now')).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    // Créer une prière secrète dans Compte 1 puis synchroniser
+    await page.locator('#btn-add-menu').click();
+    await page.locator('#act-new-text-prayer').click();
+    const u1Prayer = `Secret U1 ${suffix}`;
+    await page.locator('#edit-prayer-title').fill(u1Prayer);
+    await page.locator('#edit-prayer-content').fill('Contenu strictement privé compte 1.');
+    await page.locator('#btn-prayer-edit-toggle').click();
+    await expect(page.locator('#prayer-cover-title')).toHaveText(u1Prayer);
+
+    await page.locator('#btn-prayer-back').click();
+    await page.locator('#sync-status-btn').click();
+    await expect(page.locator('#btn-account-sync-now')).toBeVisible();
+    await page.locator('#btn-account-sync-now').click();
+    await expect(page.locator('#toast')).toContainText(/synchronisé/i);
+
+    // Déconnexion propre Compte 1 (effacement local automatique)
+    await page.locator('#btn-account-logout').click();
+    await expect(page.locator('#btn-dialog-confirm')).toBeVisible();
+    await page.locator('#btn-dialog-confirm').click();
+    await expect(page.locator('#btn-account-submit')).toBeVisible();
+
+    // Inscription Compte 2 sur le même appareil : ZÉRO fuite de Compte 1 !
+    await page.locator('#sheet-account [data-account-tab="register"]').click();
+    await page.locator('#acc-email-input').fill(u2Email);
+    await page.locator('#acc-password-input').fill(pass);
+    await page.locator('#btn-account-submit').click();
+    await expect(page.locator('#btn-account-sync-now')).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    await page.locator('#bottom-tab-bar [data-nav-tab="carnet"]').click();
+    await expect(page.locator('#prayers-list')).not.toContainText(u1Prayer);
+
+    // Déconnexion Compte 2 puis reconnexion Compte 1 : la prière U1 doit revenir intacte !
+    await page.locator('#sync-status-btn').click();
+    await page.locator('#btn-account-logout').click();
+    await page.locator('#btn-dialog-confirm').click();
+    await expect(page.locator('#btn-account-submit')).toBeVisible();
+
+    await page.locator('#acc-email-input').fill(u1Email);
+    await page.locator('#acc-password-input').fill(pass);
+    await page.locator('#btn-account-submit').click();
+    await expect(page.locator('#btn-account-sync-now')).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    await page.locator('#bottom-tab-bar [data-nav-tab="carnet"]').click();
+    await expect(page.locator('#prayers-list')).toContainText(u1Prayer);
+
+    sentinel.assertZeroErrors();
+  });
+
+  test('5. Chants sacrés : Titres Apple Music soulignés rouge, BWV 227 (11/11), Requiem K.626 (14/14) & lecteur', async ({ page }) => {
+    const sentinel = attachStrictSentinel(page);
+    await premarkTourAndEnableAllModules(page);
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(300);
+
+    // Ouvrir Chants sacrés -> onglet Polyphonie
+    await page.locator('#btn-open-chants').click();
+    await expect(page.locator('#view-chants')).toBeVisible();
+    await page.locator('#chants-content button[data-chants-tab="polyphony"]').click();
+    await expect(page.locator('.poly-results-host')).toBeVisible();
+
+    // Ouvrir le tiroir Filtres et vérifier le sélecteur de compositeurs (0 "undefined")
+    await page.locator('#chants-content .collapsible-trigger-btn').first().click();
+    const compOptions = await page.locator('.poly-composer-select option').allTextContents();
+    expect(compOptions.length).toBeGreaterThan(500);
+    expect(compOptions.some((o) => o.includes('undefined'))).toBe(false);
+
+    // Vérifier Bach — Motet « Jesu, meine Freude » (BWV 227) : EXACTEMENT 11 mouvements séparés !
+    const searchInput = page.locator('#chants-content input[type="search"]').first();
+    await searchInput.fill('Jesu, meine Freude');
+    await page.waitForTimeout(300);
+    const bwv227Cards = page.locator('.poly-results-host button[data-poly-work^="tobi-bach-bwv-0227-m"]');
+    await expect(bwv227Cards).toHaveCount(11);
+
+    // Vérifier style Apple Music + soulignement rouge sur les titres musicaux
+    const titleStyle = await bwv227Cards.first().locator('.music-title-apple').evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return {
+        fontFamily: cs.fontFamily,
+        textDecorationLine: cs.textDecorationLine,
+        textDecorationColor: cs.textDecorationColor
+      };
+    });
+    expect(titleStyle.fontFamily).toMatch(/-apple-system|SF Pro|Helvetica Neue|BlinkMacSystemFont/i);
+    expect(titleStyle.textDecorationLine).toContain('underline');
+    expect(titleStyle.textDecorationColor).toBe('rgb(196, 37, 43)');
+
+    // Vérifier Mozart — Requiem en ré mineur (K. 626) : 14 mouvements séparés (incl. Sanctus & Tuba mirum) !
+    await searchInput.fill('Requiem en ré mineur');
+    await page.waitForTimeout(300);
+    const mozReqGroup = page.locator('.poly-collection-group', { hasText: /Requiem en ré mineur \(K\. 626\)/ }).first();
+    await expect(mozReqGroup).toBeVisible();
+    await expect(mozReqGroup.locator('button[data-poly-work]')).toHaveCount(14);
+    await expect(mozReqGroup).toContainText(/Tuba mirum/i);
+    await expect(mozReqGroup).toContainText(/Sanctus/i);
+
+    // Ouvrir une partition (I. Introitus) et vérifier rendu SVG, titre Apple Music souligné rouge, barre d'accueil masquée, Tutti & Audio
+    await mozReqGroup.locator('button[data-poly-work]').first().click();
+    await expect(page.locator('#view-chants .chant-score-box svg').first()).toBeVisible();
+    await expect(page.locator('body')).toHaveClass(/is-chant-score-open/);
+
+    const scoreHeadingStyle = await page.locator('#view-chants h1.music-title-apple').evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return {
+        fontFamily: cs.fontFamily,
+        textDecorationLine: cs.textDecorationLine,
+        textDecorationColor: cs.textDecorationColor
+      };
+    });
+    expect(scoreHeadingStyle.textDecorationLine).toContain('underline');
+    expect(scoreHeadingStyle.textDecorationColor).toBe('rgb(196, 37, 43)');
+    await assertCleanLayout(page, 'Partition Polyphonie');
+
+    // Tester le tiroir Tutti (mixeur voix par voix)
+    const mixerPop = page.locator('#view-chants .satb-popover-panel[aria-label="Mixeur et volume des voix"]');
+    const tuttiBtn = page.locator('#view-chants button[data-satb-mixer-toggle="1"]');
+    await tuttiBtn.click();
+    await expect(mixerPop).toBeVisible();
+    expect(await mixerPop.locator('input[type="range"]').count()).toBeGreaterThanOrEqual(4);
+    await mixerPop.locator('button', { hasText: 'Fermer' }).click();
+    await expect(mixerPop).toHaveClass(/hidden/);
+
+    // Lancer la lecture puis mettre en pause sans erreur Web Audio
+    const playBtn = page.locator('#view-chants .chant-dock-play-btn').first();
+    await playBtn.click();
+    await page.waitForTimeout(350);
+    await playBtn.click();
+
+    // Quitter la partition proprement : la barre d'accueil doit réapparaître
+    await page.locator('#btn-chants-back').click();
+    await expect(page.locator('body')).not.toHaveClass(/is-chant-score-open/);
+
+    sentinel.assertZeroErrors();
+  });
+
+  test('6. Recherche globale plein texte, Espace Admin (/admin/) & Mode hors-ligne PWA', async ({ page, context }) => {
+    let expectingAdminLogin401 = false;
+    const sentinel = attachStrictSentinel(page, {
+      // Le test négatif d'accès admin avec mauvais mot de passe renvoie volontairement 401
+      allowHttpError: (url, status) => expectingAdminLogin401 && url.includes('/api/auth/login') && status === 401,
+      allowConsoleError: (txt) => expectingAdminLogin401 && /Failed to load resource:.*401/i.test(txt)
+    });
+    await premarkTourAndEnableAllModules(page);
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(300);
+
+    // A. Recherche globale plein texte (corpus Somme / CEC / Chants) + titres musicaux soulignés rouge
+    const homeSearch = page.locator('#home-search-input');
+    await homeSearch.fill('Jesu meine Freude');
+    await expect(page.locator('#home-global-search-results')).toBeVisible();
+    const chantHitTitle = page.locator('#home-global-search-results .music-title-apple').first();
+    await expect(chantHitTitle).toBeVisible();
+    const hitDeco = await chantHitTitle.evaluate((el) => getComputedStyle(el).textDecorationColor);
+    expect(hitDeco).toBe('rgb(196, 37, 43)');
+
+    // Recherche Somme / CEC
+    await homeSearch.fill('misericorde');
+    await expect(page.locator('#home-global-search-results')).toContainText(/Catéchisme|Somme|Bible|Imitation/i);
+
+    // B. Mode hors-ligne (PWA) : l'application continue de naviguer sans erreur non gérée
+    await context.setOffline(true);
+    await page.locator('#btn-clear-home-search').click();
+    await page.locator('#bottom-tab-bar [data-nav-tab="carnet"]').click();
+    await expect(page.locator('#panel-prayers')).toBeVisible();
+    await expect(page.locator('#carnet-recueil-section')).toBeVisible();
+    await page.locator('#bottom-tab-bar [data-nav-tab="rosary"]').click();
+    await expect(page.locator('#view-rosary')).toBeVisible();
+    await context.setOffline(false);
+
+    // C. Espace Admin sécurisé (/admin/)
+    await page.goto('/admin/', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#admin-login-view')).toBeVisible();
+
+    // Mauvais mot de passe -> erreur claire et pas d'accès au tableau de bord
+    expectingAdminLogin401 = true;
+    await page.locator('#admin-email').fill(ADMIN_EMAIL);
+    await page.locator('#admin-password').fill('MauvaisMotDePasse123!');
+    await page.locator('#btn-admin-login-submit').click();
+    await expect(page.locator('#admin-login-error')).toBeVisible();
+    await expect(page.locator('#admin-dashboard-view')).toHaveClass(/hidden/);
+    expectingAdminLogin401 = false;
+
+    // Bon mot de passe owner sandbox -> accès complet aux 4 modules Admin
+    await page.locator('#admin-password').fill(ADMIN_PASS);
+    await page.locator('#btn-admin-login-submit').click();
+    await expect(page.locator('#admin-dashboard-view')).toBeVisible();
+    await expect(page.locator('#kpi-users-total')).not.toHaveText('—');
+    await assertCleanLayout(page, '/admin/ Stats');
+
+    // Onglets Nouveautés, Boîte de réception & E-mail aux utilisateurs
+    await page.locator('.admin-tab[data-admin-tab="announcements"]').click();
+    await expect(page.locator('#panel-announcements')).toBeVisible();
+    await page.locator('#ann-title').fill('Nouveautés E2E V19');
+    await page.locator('#ann-version').fill('V19');
+    await page.locator('#ann-body').fill('- Test automatisé E2E réussi.');
+    await page.locator('#btn-ann-save').click();
+    await expect(page.locator('#ann-status-msg')).toBeVisible();
+
+    await page.locator('.admin-tab[data-admin-tab="inbox"]').click();
+    await expect(page.locator('#panel-inbox')).toBeVisible();
+    await page.locator('.admin-tab[data-admin-tab="broadcast"]').click();
+    await expect(page.locator('#panel-broadcast')).toBeVisible();
+
+    // Déconnexion admin propre
+    await page.locator('#btn-admin-logout').click();
+    await expect(page.locator('#admin-login-view')).toBeVisible();
+
+    sentinel.assertZeroErrors();
+  });
+});

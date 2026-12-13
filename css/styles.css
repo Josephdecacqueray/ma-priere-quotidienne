@@ -6394,7 +6394,9 @@ html[data-theme="dark"] .home-customize-modules-btn {
   font-size: clamp(1.36rem, 4.8vw, 1.82rem);
   letter-spacing: -0.025em;
   line-height: 1.26;
-  margin: 4px 0 6px;
+  margin: 4px 0 8px;
+  padding-bottom: 2px;
+  border-bottom: none;
   text-decoration-line: underline;
   text-decoration-style: solid;
   text-decoration-color: var(--music-red-underline, #C4252B);
