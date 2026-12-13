@@ -463,14 +463,17 @@ export async function runGlobalFullTextSearch({
   }
   if (rosaryHits.length) groups.push({ id: 'rosary', label: 'Chapelet', hits: rosaryHits.slice(0, 6) });
 
-  // 6. Lectures du jour (calendrier Missel)
+  // 6. Lectures du jour (calendrier Missel 1962 & Forme ordinaire — clés minifiées t/d/tl/cm)
   const missalHits = [];
   for (const row of missalCal) {
-    const h = normalizeQuery(`${row.entry?.title || ''} ${row.entry?.saint || ''} ${row.iso}`);
+    const e = row.entry || {};
+    const title = e.t || e.title || e.d || row.iso;
+    const extra = [e.d, e.tl, e.saint, Array.isArray(e.cm) ? e.cm.join(' ') : ''].filter(Boolean).join(' ');
+    const h = normalizeQuery(`${title} ${extra} ${row.iso}`);
     if (matchesAllTerms(h, qNorm, terms) > 0) {
       missalHits.push({
-        title: row.entry?.title || row.iso,
-        subtitle: row.iso,
+        title,
+        subtitle: e.d && e.d !== title ? `${row.iso} · ${e.d}` : row.iso,
         action: { type: 'missal', iso: row.iso }
       });
       if (missalHits.length >= 6) break;
@@ -574,7 +577,7 @@ export async function runGlobalFullTextSearch({
 
   // La prière (66 textes + 10 guides plein texte)
   if (core) {
-    if (isModOn('la-priere')) {
+    if (isModOn('laPriere')) {
       const lpHits = [];
       for (const g of core.laPriereGuides || []) {
         if (matchesAllTerms(g._n, qNorm, terms) > 0) {

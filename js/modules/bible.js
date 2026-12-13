@@ -384,12 +384,18 @@ async function renderChapterReader(container, idx, bookMeta, seq) {
   const addCarnetBtn = el('button', 'btn-secondary-ios', '+ Ajouter ce chapitre au Carnet');
   addCarnetBtn.type = 'button';
   addCarnetBtn.addEventListener('click', async () => {
-    const bodyText = verses.map((v) => `${v.v}. ${v.fr || v.la}`).join('\n');
-    await hostCallbacks.onSaveToCarnet?.({
-      title: `${bookMeta.name}, chapitre ${state.chapter}`,
-      content: `${bodyText}\n\n— Sainte Bible (trad. Chanoine Augustin Crampon, 1923)`,
-      folder: 'Écriture'
-    });
+    if (addCarnetBtn.disabled) return;
+    addCarnetBtn.disabled = true;
+    try {
+      const bodyText = verses.map((v) => `${v.v}. ${v.fr || v.la}`).join('\n');
+      await hostCallbacks.onSaveToCarnet?.({
+        title: `${bookMeta.name}, chapitre ${state.chapter}`,
+        content: `${bodyText}\n\n— Sainte Bible (trad. Chanoine Augustin Crampon, 1923)`,
+        folder: 'Écriture'
+      });
+    } finally {
+      addCarnetBtn.disabled = false;
+    }
   });
   navFoot.appendChild(addCarnetBtn);
   sheet.appendChild(navFoot);

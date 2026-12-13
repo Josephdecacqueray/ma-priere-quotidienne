@@ -40,6 +40,8 @@ const MIME = {
   '.xml': 'application/xml; charset=utf-8'
 };
 
+const MAX_PROXY_BODY_BYTES = 10 * 1024 * 1024; // 10 Mo max
+
 function isBlockedPath(pathname) {
   const low = pathname.toLowerCase();
   return (
@@ -49,8 +51,19 @@ function isBlockedPath(pathname) {
     low.startsWith('/.env') ||
     low.includes('/.dev.vars') ||
     low.startsWith('/scripts/') ||
+    low.startsWith('/backups/') ||
+    low === '/backups' ||
+    low.startsWith('/tests/') ||
+    low === '/tests' ||
+    low === '/audit_100_tracker.md' ||
+    low === '/agents.md' ||
+    low === '/recovery_guide.md' ||
+    low === '/package.json' ||
+    low === '/package-lock.json' ||
+    low.startsWith('/playwright.') ||
     low.endsWith('.ps1') ||
-    low.endsWith('.bat')
+    low.endsWith('.bat') ||
+    low.endsWith('.mpqbak.enc')
   );
 }
 
@@ -61,8 +74,22 @@ function proxyToWorker(req, res) {
   delete reqHeaders['transfer-encoding'];
 
   const chunks = [];
-  req.on('data', (c) => chunks.push(c));
+  let totalBytes = 0;
+  let aborted = false;
+  req.on('data', (c) => {
+    if (aborted) return;
+    totalBytes += c.length;
+    if (totalBytes > MAX_PROXY_BODY_BYTES) {
+      aborted = true;
+      res.writeHead(413, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: 'Payload too large' }));
+      req.destroy();
+      return;
+    }
+    chunks.push(c);
+  });
   req.on('end', () => {
+    if (aborted) return;
     const bodyBuf = Buffer.concat(chunks);
     if (bodyBuf.length > 0) {
       reqHeaders['content-length'] = String(bodyBuf.length);
@@ -104,8 +131,16 @@ function proxyToWorker(req, res) {
 }
 
 const server = http.createServer((req, res) => {
-  const url = new URL(req.url || '/', `http://${HOST}:${PORT}`);
-  let pathname = decodeURIComponent(url.pathname);
+  let url;
+  let pathname;
+  try {
+    url = new URL(req.url || '/', `http://${HOST}:${PORT}`);
+    pathname = decodeURIComponent(url.pathname);
+  } catch {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Bad Request');
+    return;
+  }
 
   if (pathname.startsWith('/api/') || pathname === '/health') {
     proxyToWorker(req, res);
@@ -128,7 +163,7 @@ const server = http.createServer((req, res) => {
   const rel = pathname.replace(/^\/+/, '');
   const fullPath = path.resolve(ROOT, rel);
 
-  if (!fullPath.startsWith(ROOT)) {
+  if (fullPath !== ROOT && !fullPath.startsWith(ROOT + path.sep)) {
     res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Forbidden');
     return;
@@ -136,6 +171,17 @@ const server = http.createServer((req, res) => {
 
   fs.stat(fullPath, (err, st) => {
     if (err || !st.isFile()) {
+      const reqExt = path.extname(pathname).toLowerCase();
+      const notFoundHtml = path.join(ROOT, '404.html');
+      if ((!reqExt || reqExt === '.html') && fs.existsSync(notFoundHtml)) {
+        res.writeHead(404, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-cache',
+          'X-Content-Type-Options': 'nosniff'
+        });
+        fs.createReadStream(notFoundHtml).pipe(res);
+        return;
+      }
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Not Found');
       return;

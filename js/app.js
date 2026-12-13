@@ -135,13 +135,63 @@ const STANDARD_FOLDERS = ['Matin', 'Soir', 'Saints', 'Litanies', 'Messe', 'Psaum
 const NEW_FOLDER_SENTINEL = '__new__';
 const TOUR_SEEN_KEY = 'mpq_tour_seen_v1';
 
+function safeLsGet(key, fallback = null) {
+  try {
+    const v = localStorage.getItem(key);
+    return v === null ? fallback : v;
+  } catch {
+    return fallback;
+  }
+}
+
+function safeLsSet(key, value) {
+  try {
+    localStorage.setItem(key, String(value));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+function createSvgNode(tag, attrs = {}) {
+  const n = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    n.setAttribute(k, String(v));
+  }
+  return n;
+}
+
+function buildActionIconSvg(size, strokeWidth, shapes) {
+  const svg = createSvgNode('svg', {
+    width: size,
+    height: size,
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': strokeWidth,
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round'
+  });
+  for (const [tag, attrs] of shapes) {
+    svg.appendChild(createSvgNode(tag, attrs));
+  }
+  return svg;
+}
+
 let missalSearchCalCache = null;
+let missalSearchCalCacheKey = '';
 let missalSearchCalPromise = null;
 let classicSearchListCache = null;
 let classicSearchPromise = null;
 let missalModuleRef = null;
 let laPriereModuleRef = null;
 let chantsModuleRef = null;
+let liturgySeasonSeq = 0;
+let prayerRenderSeq = 0;
+let novenaRenderSeq = 0;
+let photoSelectSeq = 0;
+let wakeLockRequesting = false;
 
 function ensureMissalModule() {
   if (!missalModulePromise) {
@@ -188,8 +238,8 @@ const state = {
   returnView: 'list',
   editingPrayer: false,
   focusMode: false,
-  fontSizePx: Number(localStorage.getItem(FONT_SIZE_KEY)) || 15.5,
-  themeMode: localStorage.getItem(THEME_MODE_KEY) || 'auto',
+  fontSizePx: Number(safeLsGet(FONT_SIZE_KEY)) || 15.5,
+  themeMode: safeLsGet(THEME_MODE_KEY, 'auto') || 'auto',
   pdfScale: 1,
   imageScale: 1,
   pendingPhotoBlob: null,
@@ -377,6 +427,16 @@ window.addEventListener('scroll', () => {
   }, 150);
 }, { passive: true });
 
+function popModalHistoryEntry() {
+  if (popStateDepth === 0 && window.history.state?._mpqModal) {
+    ignoreNextModalPop = true;
+    try { window.history.back(); } catch { ignoreNextModalPop = false; }
+    setTimeout(() => { ignoreNextModalPop = false; }, 160);
+  } else {
+    replaceAppHistory();
+  }
+}
+
 function pushModalHistory(modalName) {
   if (popStateDepth > 0) return;
   try {
@@ -517,9 +577,21 @@ function applyTheme() {
   const iconSvg = $('theme-icon-svg');
   if (iconSvg) {
     if (resolved === 'dark') {
-      iconSvg.innerHTML = '<circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>';
+      iconSvg.replaceChildren(
+        createSvgNode('circle', { cx: 12, cy: 12, r: 5 }),
+        createSvgNode('line', { x1: 12, y1: 1, x2: 12, y2: 3 }),
+        createSvgNode('line', { x1: 12, y1: 21, x2: 12, y2: 23 }),
+        createSvgNode('line', { x1: 4.22, y1: 4.22, x2: 5.64, y2: 5.64 }),
+        createSvgNode('line', { x1: 18.36, y1: 18.36, x2: 19.78, y2: 19.78 }),
+        createSvgNode('line', { x1: 1, y1: 12, x2: 3, y2: 12 }),
+        createSvgNode('line', { x1: 21, y1: 12, x2: 23, y2: 12 }),
+        createSvgNode('line', { x1: 4.22, y1: 19.78, x2: 5.64, y2: 18.36 }),
+        createSvgNode('line', { x1: 18.36, y1: 5.64, x2: 19.78, y2: 4.22 })
+      );
     } else {
-      iconSvg.innerHTML = '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>';
+      iconSvg.replaceChildren(
+        createSvgNode('path', { d: 'M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z' })
+      );
     }
   }
 }
@@ -527,8 +599,8 @@ function applyTheme() {
 function setThemeMode(mode, { announce = true } = {}) {
   const next = ['auto', 'dark', 'light'].includes(mode) ? mode : 'auto';
   state.themeMode = next;
-  localStorage.setItem(THEME_MODE_KEY, next);
-  localStorage.setItem(SETTINGS_UPDATED_KEY, String(Date.now()));
+  safeLsSet(THEME_MODE_KEY, next);
+  safeLsSet(SETTINGS_UPDATED_KEY, Date.now());
   applyTheme();
   scheduleServerSync();
   if (announce) {
@@ -553,6 +625,7 @@ const MISSAL_COLOR_TOKENS = {
 };
 
 function applyLiturgicalSeason() {
+  const seq = ++liturgySeasonSeq;
   const rite = getLiturgicalRite();
   const isOrdinary = rite === 'ordinary';
   const season = getLiturgicalSeason(new Date(), rite);
@@ -596,7 +669,7 @@ function applyLiturgicalSeason() {
   ensureMissalModule()
     .then((m) => m.getTodayMissalSummary(new Date(), rite))
     .then((summary) => {
-      if (!summary) return;
+      if (seq !== liturgySeasonSeq || !summary) return;
       const col = MISSAL_COLOR_TOKENS[summary.color];
       if (col) {
         document.documentElement.style.setProperty('--liturgy-rgb', col.rgb);
@@ -752,7 +825,8 @@ function updateWakeLockButtons() {
 
 async function enableWakeLockQuietly() {
   wakeLockDesired = true;
-  if (wakeLockSentinel || !('wakeLock' in navigator)) return;
+  if (wakeLockSentinel || wakeLockRequesting || !('wakeLock' in navigator)) return;
+  wakeLockRequesting = true;
   try {
     const sentinel = await navigator.wakeLock.request('screen');
     if (!wakeLockDesired) {
@@ -767,6 +841,8 @@ async function enableWakeLockQuietly() {
     updateWakeLockButtons();
   } catch {
     // Silencieux si refusé
+  } finally {
+    wakeLockRequesting = false;
   }
 }
 
@@ -775,14 +851,21 @@ async function toggleWakeLock() {
     showToast("Le maintien d'écran n'est pas supporté sur ce navigateur.");
     return;
   }
+  if (wakeLockRequesting) return;
   if (wakeLockSentinel) {
     await releaseWakeLock();
     showToast('Mise en veille normale rétablie');
     return;
   }
+  wakeLockRequesting = true;
   try {
     wakeLockDesired = true;
-    wakeLockSentinel = await navigator.wakeLock.request('screen');
+    const sentinel = await navigator.wakeLock.request('screen');
+    if (!wakeLockDesired) {
+      try { await sentinel.release(); } catch { /* ignoré */ }
+      return;
+    }
+    wakeLockSentinel = sentinel;
     wakeLockSentinel.addEventListener('release', () => {
       wakeLockSentinel = null;
       updateWakeLockButtons();
@@ -792,6 +875,8 @@ async function toggleWakeLock() {
   } catch {
     wakeLockDesired = false;
     showToast("Impossible de maintenir l'écran allumé.");
+  } finally {
+    wakeLockRequesting = false;
   }
 }
 
@@ -874,6 +959,25 @@ function scheduleServerSync() {
   }, 6000);
 }
 
+async function cleanupStateOnAccountChange() {
+  clearTimeout(autoSaveEditTimer);
+  autoSaveEditTimer = null;
+  clearTimeout(syncDebounceTimer);
+  syncDebounceTimer = null;
+  state.currentPrayerId = null;
+  state.currentNovenaId = null;
+  state.editingPrayer = false;
+  state.carnetSelectMode = false;
+  state.selectedPrayerIds.clear();
+  syncCarnetShareBarUi();
+  releasePrayerMediaResources();
+  if (currentViewName === 'prayer' || currentViewName === 'novena') {
+    showView('list', { skipHistory: true });
+    replaceAppHistory();
+  }
+  await refreshFromDbOnly();
+}
+
 let accountModulePromise = null;
 async function openAccountModal() {
   openSheet('sheet-account');
@@ -893,7 +997,7 @@ async function openAccountModal() {
       },
       onStatusChange: (s) => setSyncStatus(s),
       onLoggedOut: async () => {
-        await refreshFromDbOnly();
+        await cleanupStateOnAccountChange();
       },
       showToast,
       closeSheet: closeAllSheets
@@ -1059,6 +1163,8 @@ async function handleLaunchShortcutQuery() {
     const params = new URLSearchParams(window.location.search);
     const chantParam = (params.get('chant') || '').trim();
     if (chantParam) {
+      const cleanUrl = `${window.location.pathname}${window.location.hash || ''}`;
+      window.history.replaceState(getHistorySnapshot(), '', cleanUrl);
       await openChantsView({ deepLinkChant: chantParam });
       return true;
     }
@@ -1099,9 +1205,9 @@ async function shareApplication() {
 
 function applyPrayerFontSize({ persist = false } = {}) {
   document.documentElement.style.setProperty('--prayer-font-size', `${state.fontSizePx}px`);
-  localStorage.setItem(FONT_SIZE_KEY, String(state.fontSizePx));
+  safeLsSet(FONT_SIZE_KEY, state.fontSizePx);
   if (persist) {
-    localStorage.setItem(SETTINGS_UPDATED_KEY, String(Date.now()));
+    safeLsSet(SETTINGS_UPDATED_KEY, Date.now());
   }
   syncRiteAndWakeLockSettingsUi();
 }
@@ -1534,7 +1640,7 @@ function renderNavCustomizerPanel() {
         saveNavBarItems([...cur, sec.id]);
         showToast(`« ${sec.title} » ajoutée à la barre du bas ✓`);
       }
-      localStorage.setItem(SETTINGS_UPDATED_KEY, String(Date.now()));
+      safeLsSet(SETTINGS_UPDATED_KEY, Date.now());
       renderNavigationAndHomeGrid();
       renderNavCustomizerPanel();
       scheduleServerSync();
@@ -2210,7 +2316,7 @@ async function openChantsView(opts = {}) {
       onPushHistory: () => pushAppHistory(),
       onReplaceHistory: () => replaceAppHistory(),
       onPinnedChanged: () => {
-        localStorage.setItem(SETTINGS_UPDATED_KEY, String(Date.now()));
+        safeLsSet(SETTINGS_UPDATED_KEY, Date.now());
         scheduleServerSync();
       },
       onBack: () => popAppHistoryOrFallback(null),
@@ -2259,7 +2365,7 @@ async function openMissalPage(initialDateIso = '', opts = {}) {
       adjustFontSize: adjustPrayerFontSize,
       openTimer: openPrayerTimer,
       onLangChange: () => {
-        localStorage.setItem(SETTINGS_UPDATED_KEY, String(Date.now()));
+        safeLsSet(SETTINGS_UPDATED_KEY, Date.now());
         scheduleServerSync();
       },
       showToast
@@ -2273,7 +2379,7 @@ async function openMissalPage(initialDateIso = '', opts = {}) {
 
 let classicPrayersModulePromise = null;
 async function openClassicLibraryModal(initialKey = '') {
-  closeAllSheets();
+  closeAllSheets({ keepModalHistory: true });
   try {
     if (!classicPrayersModulePromise) {
       classicPrayersModulePromise = import('./classic-prayers.js');
@@ -2294,7 +2400,7 @@ async function openClassicLibraryModal(initialKey = '') {
       onClose: () => {
         activeOverlayCloser = null;
         if (currentViewName === 'list') releaseWakeLock();
-        replaceAppHistory();
+        popModalHistoryEntry();
       },
       onAddPrayer: async (item) => {
         const now = Date.now();
@@ -2333,7 +2439,7 @@ async function openPrayerTimer() {
       },
       onClose: () => {
         activeOverlayCloser = null;
-        replaceAppHistory();
+        popModalHistoryEntry();
       }
     });
   } catch (err) {
@@ -2405,7 +2511,7 @@ async function openGuidedTourModal() {
       },
       onClose: () => {
         activeOverlayCloser = null;
-        replaceAppHistory();
+        popModalHistoryEntry();
       }
     });
   } catch (err) {
@@ -2582,6 +2688,8 @@ function initLiquidGlassTabBubble() {
 
   capsule.addEventListener('pointerup', finishDrag);
   capsule.addEventListener('pointercancel', cancelDrag);
+  window.addEventListener('pointerup', finishDrag);
+  window.addEventListener('pointercancel', cancelDrag);
   window.addEventListener('resize', () => {
     const curActive = capsule.querySelector('.bottom-tab-btn.active')?.dataset.navTab || 'home';
     positionBottomTabBubble(curActive, { animate: false });
@@ -3058,13 +3166,16 @@ function ensureClassicSearchList() {
 }
 
 function ensureMissalSearchCal() {
-  if (missalSearchCalCache) return Promise.resolve(missalSearchCalCache);
-  if (!missalSearchCalPromise) {
-    const year = new Date().getFullYear();
+  const year = new Date().getFullYear();
+  const rite = getLiturgicalRite();
+  const key = `${rite}:${year}`;
+  if (missalSearchCalCache && missalSearchCalCacheKey === key) return Promise.resolve(missalSearchCalCache);
+  if (!missalSearchCalPromise || missalSearchCalCacheKey !== key) {
+    missalSearchCalCacheKey = key;
     missalSearchCalPromise = ensureMissalModule()
-      .then((m) => m.getMissalYearCalendar(year))
+      .then((m) => (rite === 'ordinary' ? m.getOrdinaryYearCalendar(year) : m.getMissalYearCalendar(year)))
       .then((cal) => {
-        if (cal && Object.keys(cal).length > 0) {
+        if (cal && Object.keys(cal).length > 0 && missalSearchCalCacheKey === key) {
           missalSearchCalCache = Object.entries(cal).map(([iso, entry]) => ({ iso, entry }));
         }
         return missalSearchCalCache;
@@ -3153,6 +3264,7 @@ function renderSearchGroupsDom(box, groups, { loadingDeep = false, excludePrayer
       btn.type = 'button';
       btn.className = 'global-search-hit';
       const strong = document.createElement('strong');
+      if (grp.id === 'chants') strong.className = 'music-title-apple';
       strong.textContent = hit.title;
       const span = document.createElement('span');
       span.textContent = hit.subtitle || '';
@@ -3718,7 +3830,10 @@ function renderNovenasList() {
     delBtn.type = 'button';
     delBtn.className = 'row-delete-btn';
     delBtn.setAttribute('aria-label', `Supprimer ${n.title || 'cette neuvaine'}`);
-    delBtn.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path></svg>`;
+    delBtn.appendChild(buildActionIconSvg(18, 1.8, [
+      ['polyline', { points: '3 6 5 6 21 6' }],
+      ['path', { d: 'M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6' }]
+    ]));
     delBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       confirmAndDeleteNovena(n.id);
@@ -3758,8 +3873,24 @@ async function openPrayer(id, returnView = 'list', startEditing = false) {
 }
 
 async function renderCurrentPrayer() {
+  const seq = ++prayerRenderSeq;
+  if (!state.currentPrayerId) {
+    if (currentViewName === 'prayer') {
+      showView('list', { skipHistory: true });
+      replaceAppHistory();
+    }
+    return;
+  }
   const prayer = await getPrayer(state.currentPrayerId);
-  if (!prayer) return;
+  if (seq !== prayerRenderSeq) return;
+  if (!prayer) {
+    state.currentPrayerId = null;
+    if (currentViewName === 'prayer') {
+      showView('list', { skipHistory: true });
+      replaceAppHistory();
+    }
+    return;
+  }
 
   const pType = prayer.type || 'text';
   const isPdf = pType === 'pdf';
@@ -3774,6 +3905,7 @@ async function renderCurrentPrayer() {
   const linkedNovena = state.returnView === 'novena' && state.currentNovenaId
     ? await getNovena(state.currentNovenaId)
     : state.novenas.find((n) => n.prayerId === prayer.id);
+  if (seq !== prayerRenderSeq) return;
 
   const novBar = $('prayer-novena-bar');
   if (linkedNovena) {
@@ -3822,6 +3954,7 @@ async function renderCurrentPrayer() {
       }
       $('prayer-cover-title').textContent = prayer.title || 'Prière sans titre';
       const fmtMod = await loadFormatter();
+      if (seq !== prayerRenderSeq) return;
       const bodyNode = $('prayer-rendered-body');
       fmtMod.renderPrayerContentToNode(bodyNode, prayer.content || '');
       const tocSlot = $('prayer-toc-slot');
@@ -3881,6 +4014,7 @@ async function renderCurrentPrayer() {
 
     try {
       const pdfMod = await loadPdfViewer();
+      if (seq !== prayerRenderSeq) return;
       await pdfMod.renderPdfIntoContainer(bin, container, {
         scale: state.pdfScale,
         initialPage: savedPage,
@@ -4164,6 +4298,8 @@ const MAX_PDF_IMPORT_BYTES = 30 * 1024 * 1024; // 30 Mo max
 const MAX_PHOTO_IMPORT_BYTES = 25 * 1024 * 1024; // 25 Mo max avant compression
 
 async function handleSavePdf() {
+  const saveBtn = $('btn-save-pdf');
+  if (saveBtn?.disabled) return;
   const file = $('pdf-file-input').files?.[0];
   if (!file) {
     showToast('Veuillez choisir un fichier PDF.');
@@ -4174,36 +4310,43 @@ async function handleSavePdf() {
     $('pdf-file-meta').textContent = `Fichier trop volumineux (${formatBytes(file.size)} — maximum 30 Mo).`;
     return;
   }
-  if (!(await isValidPdfBlob(file))) {
-    showToast('Ce fichier n’est pas un document PDF valide.');
-    $('pdf-file-meta').textContent = 'Signature %PDF- introuvable : veuillez choisir un véritable fichier PDF.';
-    return;
+  if (saveBtn) saveBtn.disabled = true;
+  try {
+    if (!(await isValidPdfBlob(file))) {
+      showToast('Ce fichier n’est pas un document PDF valide.');
+      $('pdf-file-meta').textContent = 'Signature %PDF- introuvable : veuillez choisir un véritable fichier PDF.';
+      return;
+    }
+    const title = $('pdf-title-input').value.trim() || file.name.replace(/\.pdf$/i, '') || 'Prière PDF';
+    const rawFolder = $('pdf-folder-select').value || '';
+    const folder = rawFolder === NEW_FOLDER_SENTINEL ? '' : rawFolder;
+    const now = Date.now();
+    const prayer = {
+      id: generateId('pdf'),
+      type: 'pdf',
+      title,
+      folder,
+      pinned: false,
+      pdfBlob: file,
+      mimeType: 'application/pdf',
+      pdfSynced: false,
+      fileName: file.name,
+      fileSize: file.size,
+      createdAt: now,
+      updatedAt: now
+    };
+    await requestPersistentStorage();
+    await savePrayer(prayer);
+    await reloadData({ sync: true });
+    maybeUploadMediaToDrive(prayer.id);
+    closeAllSheets({ keepModalHistory: true });
+    showToast('PDF ajouté au carnet (prêt hors-ligne)');
+    await openPrayer(prayer.id, 'list', false);
+  } catch (err) {
+    showToast(err?.message || 'Impossible d’enregistrer ce PDF.');
+  } finally {
+    if (saveBtn) saveBtn.disabled = false;
   }
-  const title = $('pdf-title-input').value.trim() || file.name.replace(/\.pdf$/i, '') || 'Prière PDF';
-  const rawFolder = $('pdf-folder-select').value || '';
-  const folder = rawFolder === NEW_FOLDER_SENTINEL ? '' : rawFolder;
-  const now = Date.now();
-  const prayer = {
-    id: generateId('pdf'),
-    type: 'pdf',
-    title,
-    folder,
-    pinned: false,
-    pdfBlob: file,
-    mimeType: 'application/pdf',
-    pdfSynced: false,
-    fileName: file.name,
-    fileSize: file.size,
-    createdAt: now,
-    updatedAt: now
-  };
-  await requestPersistentStorage();
-  await savePrayer(prayer);
-  await reloadData({ sync: true });
-  maybeUploadMediaToDrive(prayer.id);
-  closeAllSheets();
-  showToast('PDF ajouté au carnet (prêt hors-ligne)');
-  await openPrayer(prayer.id, 'list', false);
 }
 
 function openPhotoImportSheet() {
@@ -4253,6 +4396,8 @@ function compressImageFile(file, maxDim = 1600, quality = 0.85) {
 
 async function handlePhotoSelected(file) {
   if (!file) return;
+  const seq = ++photoSelectSeq;
+  const saveBtn = $('btn-save-photo');
   if (file.size > MAX_PHOTO_IMPORT_BYTES) {
     $('photo-file-input').value = '';
     state.pendingPhotoBlob = null;
@@ -4260,8 +4405,11 @@ async function handlePhotoSelected(file) {
     $('photo-file-meta').textContent = `Image trop volumineuse (${formatBytes(file.size)} — maximum 25 Mo).`;
     return;
   }
+  if (saveBtn) saveBtn.disabled = true;
+  $('photo-file-meta').textContent = 'Optimisation de la photo…';
   try {
     const compressed = await compressImageFile(file);
+    if (seq !== photoSelectSeq) return;
     state.pendingPhotoBlob = compressed;
     revokePhotoPreviewUrl();
     currentPhotoPreviewUrl = URL.createObjectURL(compressed);
@@ -4272,6 +4420,7 @@ async function handlePhotoSelected(file) {
     }
     $('photo-file-meta').textContent = `Prête (${formatBytes(compressed.size)})`;
   } catch {
+    if (seq !== photoSelectSeq) return;
     const rawMime = String(file.type || '').trim().toLowerCase();
     if (!SAFE_IMAGE_MIMES.has(rawMime)) {
       $('photo-file-input').value = '';
@@ -4282,40 +4431,60 @@ async function handlePhotoSelected(file) {
     }
     state.pendingPhotoBlob = file;
     $('photo-file-meta').textContent = `${file.name} (${formatBytes(file.size)})`;
+  } finally {
+    if (seq === photoSelectSeq && saveBtn) saveBtn.disabled = false;
   }
 }
 
 async function handleSavePhoto() {
+  const saveBtn = $('btn-save-photo');
+  if (saveBtn?.disabled) return;
   const blob = state.pendingPhotoBlob || $('photo-file-input').files?.[0];
   if (!blob) {
     showToast('Veuillez prendre ou choisir une photo.');
     return;
   }
-  const title = $('photo-title-input').value.trim() || 'Prière en photo';
-  const rawFolder = $('photo-folder-select').value || '';
-  const folder = rawFolder === NEW_FOLDER_SENTINEL ? '' : rawFolder;
-  const now = Date.now();
-  const prayer = {
-    id: generateId('photo'),
-    type: 'image',
-    title,
-    folder,
-    pinned: false,
-    mediaBlob: blob,
-    mimeType: blob.type || 'image/jpeg',
-    pdfSynced: false,
-    fileName: `${title.toLowerCase().replace(/[^a-z0-9]+/gi, '-') || 'priere'}.jpg`,
-    fileSize: blob.size,
-    createdAt: now,
-    updatedAt: now
-  };
-  await requestPersistentStorage();
-  await savePrayer(prayer);
-  await reloadData({ sync: true });
-  maybeUploadMediaToDrive(prayer.id);
-  closeAllSheets();
-  showToast('Photo ajoutée au carnet');
-  await openPrayer(prayer.id, 'list', false);
+  if (blob.size > MAX_PHOTO_IMPORT_BYTES) {
+    showToast('Cette image dépasse la limite de 25 Mo.');
+    return;
+  }
+  const mimeType = String(blob.type || 'image/jpeg').trim().toLowerCase();
+  if (!SAFE_IMAGE_MIMES.has(mimeType)) {
+    showToast('Format d’image non pris en charge (JPEG, PNG, WebP ou GIF requis).');
+    return;
+  }
+  if (saveBtn) saveBtn.disabled = true;
+  try {
+    const title = $('photo-title-input').value.trim() || 'Prière en photo';
+    const rawFolder = $('photo-folder-select').value || '';
+    const folder = rawFolder === NEW_FOLDER_SENTINEL ? '' : rawFolder;
+    const now = Date.now();
+    const prayer = {
+      id: generateId('photo'),
+      type: 'image',
+      title,
+      folder,
+      pinned: false,
+      mediaBlob: blob,
+      mimeType,
+      pdfSynced: false,
+      fileName: `${title.toLowerCase().replace(/[^a-z0-9]+/gi, '-') || 'priere'}.jpg`,
+      fileSize: blob.size,
+      createdAt: now,
+      updatedAt: now
+    };
+    await requestPersistentStorage();
+    await savePrayer(prayer);
+    await reloadData({ sync: true });
+    maybeUploadMediaToDrive(prayer.id);
+    closeAllSheets({ keepModalHistory: true });
+    showToast('Photo ajoutée au carnet');
+    await openPrayer(prayer.id, 'list', false);
+  } catch (err) {
+    showToast(err?.message || 'Impossible d’enregistrer cette photo.');
+  } finally {
+    if (saveBtn) saveBtn.disabled = false;
+  }
 }
 
 /* =========================================================
@@ -4373,37 +4542,46 @@ function syncNovenaSheetFields() {
 }
 
 async function handleSaveNovena() {
-  const editId = $('novena-edit-id').value;
-  const existing = editId ? await getNovena(editId) : null;
-  const title = $('novena-title-input').value.trim() || 'Ma neuvaine';
-  const totalDays = Math.max(1, Math.min(365, Number($('novena-days-input').value) || 9));
-  const now = Date.now();
+  const saveBtn = $('btn-save-novena');
+  if (saveBtn?.disabled) return;
+  if (saveBtn) saveBtn.disabled = true;
+  try {
+    const editId = $('novena-edit-id').value;
+    const existing = editId ? await getNovena(editId) : null;
+    const title = $('novena-title-input').value.trim() || 'Ma neuvaine';
+    const totalDays = Math.max(1, Math.min(365, Number($('novena-days-input').value) || 9));
+    const now = Date.now();
 
-  const novena = {
-    id: existing ? existing.id : generateId('novena'),
-    title,
-    prayerId: $('novena-prayer-select').value,
-    intention: $('novena-intention-input').value.trim(),
-    totalDays,
-    startDate: $('novena-start-input').value || todayIso(),
-    completedDays: (existing?.completedDays || []).filter((d) => d >= 1 && d <= totalDays),
-    reminder: {
-      enabled: $('novena-reminder-enabled').checked,
-      time: $('novena-reminder-time').value || '08:00',
-      channel: 'iphone',
-      phone: '',
-      email: ''
-    },
-    createdAt: existing ? existing.createdAt : now,
-    updatedAt: now
-  };
+    const novena = {
+      id: existing ? existing.id : generateId('novena'),
+      title,
+      prayerId: $('novena-prayer-select').value,
+      intention: $('novena-intention-input').value.trim(),
+      totalDays,
+      startDate: $('novena-start-input').value || todayIso(),
+      completedDays: (existing?.completedDays || []).filter((d) => d >= 1 && d <= totalDays),
+      reminder: {
+        enabled: $('novena-reminder-enabled').checked,
+        time: $('novena-reminder-time').value || '08:00',
+        channel: 'iphone',
+        phone: '',
+        email: ''
+      },
+      createdAt: existing ? existing.createdAt : now,
+      updatedAt: now
+    };
 
-  await saveNovena(novena);
-  await reloadData({ sync: true });
-  closeAllSheets();
-  state.activeTab = 'novenas';
-  await openNovena(novena.id);
-  showToast(existing ? 'Neuvaine mise à jour' : 'Neuvaine créée');
+    await saveNovena(novena);
+    await reloadData({ sync: true });
+    closeAllSheets({ keepModalHistory: true });
+    state.activeTab = 'novenas';
+    await openNovena(novena.id);
+    showToast(existing ? 'Neuvaine mise à jour' : 'Neuvaine créée');
+  } catch (err) {
+    showToast(err?.message || 'Impossible d’enregistrer cette neuvaine.');
+  } finally {
+    if (saveBtn) saveBtn.disabled = false;
+  }
 }
 
 async function openNovena(id) {
@@ -4508,10 +4686,27 @@ async function handlePushTest() {
 }
 
 async function renderCurrentNovena() {
+  const seq = ++novenaRenderSeq;
+  if (!state.currentNovenaId) {
+    if (currentViewName === 'novena') {
+      showView('list', { skipHistory: true });
+      replaceAppHistory();
+    }
+    return;
+  }
   const n = await getNovena(state.currentNovenaId);
-  if (!n) return;
+  if (seq !== novenaRenderSeq) return;
+  if (!n) {
+    state.currentNovenaId = null;
+    if (currentViewName === 'novena') {
+      showView('list', { skipHistory: true });
+      replaceAppHistory();
+    }
+    return;
+  }
 
   const linkedPrayer = n.prayerId ? await getPrayer(n.prayerId) : null;
+  if (seq !== novenaRenderSeq) return;
   const doneSet = new Set(n.completedDays || []);
   const sched = getNovenaScheduleState(n);
   const total = sched.total;
@@ -4542,7 +4737,7 @@ async function renderCurrentNovena() {
   }
 
   const grid = $('novena-days-grid');
-  grid.innerHTML = '';
+  grid.replaceChildren();
   for (let d = 1; d <= total; d += 1) {
     const cell = document.createElement('button');
     cell.type = 'button';
@@ -4708,11 +4903,12 @@ async function checkIncomingSharedPrayers() {
         showToast(items.length > 1 ? `${items.length} prières ajoutées au carnet ✓` : 'Prière ajoutée au carnet ✓');
       }
     });
-    openSheet('sheet-shared-reader');
+    // Nettoyer l'URL AVANT openSheet() pour que la fermeture (history.back) ne retombe pas sur #share=
     try {
       const cleanUrl = `${window.location.pathname}${window.location.search.replace(/([?&])share=[^&]*(&?)/, '$1').replace(/[?&]$/, '')}`;
       window.history.replaceState(window.history.state, '', cleanUrl);
     } catch { /* ignoré */ }
+    openSheet('sheet-shared-reader');
     return true;
   } catch (err) {
     showToast(err?.message || 'Ce lien de partage est invalide ou incomplet.');
@@ -4744,7 +4940,10 @@ function buildIntentionRowElement(item) {
   editBtn.type = 'button';
   editBtn.className = 'intention-mini-btn';
   editBtn.setAttribute('aria-label', "Modifier l'intention");
-  editBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>`;
+  editBtn.appendChild(buildActionIconSvg(16, 1.9, [
+    ['path', { d: 'M12 20h9' }],
+    ['path', { d: 'M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z' }]
+  ]));
   editBtn.addEventListener('click', async () => {
     const updated = await uiPrompt({
       title: 'Modifier l’intention',
@@ -4769,7 +4968,10 @@ function buildIntentionRowElement(item) {
   delBtn.type = 'button';
   delBtn.className = 'intention-mini-btn danger';
   delBtn.setAttribute('aria-label', "Supprimer l'intention");
-  delBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path></svg>`;
+  delBtn.appendChild(buildActionIconSvg(16, 1.9, [
+    ['polyline', { points: '3 6 5 6 21 6' }],
+    ['path', { d: 'M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6' }]
+  ]));
   delBtn.addEventListener('click', async () => {
     const snapshot = { ...item };
     await deleteIntention(item.id);
@@ -4795,7 +4997,7 @@ function buildIntentionRowElement(item) {
 
 function renderIntentionsView() {
   const listEl = $('intentions-list');
-  listEl.innerHTML = '';
+  listEl.replaceChildren();
   $('intentions-empty').classList.toggle('hidden', state.intentions.length > 0);
   for (const item of state.intentions) {
     listEl.appendChild(buildIntentionRowElement(item));
@@ -4804,7 +5006,7 @@ function renderIntentionsView() {
   const novenaWithIntentions = state.novenas.filter((n) => (n.intention || '').trim() !== '');
   const sec = $('novena-intentions-section');
   const novList = $('novena-intentions-list');
-  novList.innerHTML = '';
+  novList.replaceChildren();
   sec.classList.toggle('hidden', novenaWithIntentions.length === 0);
 
   for (const n of novenaWithIntentions) {
@@ -5165,19 +5367,18 @@ function bindEvents() {
   $('btn-share-app')?.addEventListener('click', shareApplication);
   $('btn-info-share-app')?.addEventListener('click', shareApplication);
   $('btn-replay-tour')?.addEventListener('click', () => {
-    closeAllSheets();
+    closeAllSheets({ keepModalHistory: true });
     openGuidedTourModal();
   });
   $('btn-welcome-add-prayer')?.addEventListener('click', () => openSheet('sheet-add'));
   $('btn-welcome-classics')?.addEventListener('click', () => openClassicLibraryModal());
   $('btn-home-customize-modules')?.addEventListener('click', openModulesSettings);
   $('btn-settings-open-account')?.addEventListener('click', () => {
-    closeAllSheets();
     openAccountModal();
   });
   $('btn-reset-nav-bar')?.addEventListener('click', () => {
     resetNavBarItems();
-    localStorage.setItem(SETTINGS_UPDATED_KEY, String(Date.now()));
+    safeLsSet(SETTINGS_UPDATED_KEY, Date.now());
     renderNavigationAndHomeGrid();
     renderNavCustomizerPanel();
     scheduleServerSync();
@@ -5192,8 +5393,8 @@ function bindEvents() {
     btn.addEventListener('click', () => {
       const lang = btn.dataset.settingsMissalLang;
       if (lang !== 'fr' && lang !== 'bi' && lang !== 'la') return;
-      try { localStorage.setItem('mpq_missal_lang_mode', lang); } catch { /* ignoré */ }
-      localStorage.setItem(SETTINGS_UPDATED_KEY, String(Date.now()));
+      safeLsSet('mpq_missal_lang_mode', lang);
+      safeLsSet(SETTINGS_UPDATED_KEY, Date.now());
       syncRiteAndWakeLockSettingsUi();
       window.dispatchEvent(new CustomEvent('mpq:missal-lang-changed', { detail: lang }));
       scheduleServerSync();
@@ -5204,7 +5405,7 @@ function bindEvents() {
   $('toggle-breviary-tutoiement')?.addEventListener('change', (e) => {
     const on = Boolean(e.currentTarget.checked);
     setBreviaryTutoiementEnabled(on);
-    localStorage.setItem(SETTINGS_UPDATED_KEY, String(Date.now()));
+    safeLsSet(SETTINGS_UPDATED_KEY, Date.now());
     window.dispatchEvent(new CustomEvent('mpq:breviary-tutoiement-changed', { detail: on }));
     scheduleServerSync();
     showToast(on ? 'Tutoiement activé dans les Offices des Heures uniquement ✓' : 'Vouvoiement rétabli dans les Offices des Heures ✓');
@@ -5346,15 +5547,13 @@ function bindEvents() {
     getThemeMode: () => state.themeMode,
     getAuthUser: () => getAuthState()?.user || null,
     onOpenAccount: () => {
-      closeAllSheets();
       openAccountModal();
     },
     onOpenFeedback: () => {
-      closeAllSheets();
       openFeedbackModal();
     },
     onOpenAnnouncements: () => {
-      closeAllSheets();
+      closeAllSheets({ keepModalHistory: true });
       openAnnouncementsSheet({ force: true });
     },
     onLangChanged: () => {
@@ -5376,14 +5575,23 @@ function bindEvents() {
   $('modal-backdrop').addEventListener('click', closeAllSheets);
   document.querySelectorAll('[data-close-sheet]').forEach((btn) => btn.addEventListener('click', closeAllSheets));
 
-  // Recherche instantanée dans le Carnet + plein texte global
+  // Recherche instantanée dans le Carnet + plein texte global (debounced 150 ms)
   const searchEl = $('search-input');
+  let carnetSearchTimer = null;
   searchEl.addEventListener('input', () => {
     state.searchQuery = searchEl.value;
     $('btn-clear-search').classList.toggle('hidden', !searchEl.value);
-    renderList();
+    clearTimeout(carnetSearchTimer);
+    if (!searchEl.value.trim()) {
+      renderList();
+      return;
+    }
+    carnetSearchTimer = setTimeout(() => {
+      renderList();
+    }, 150);
   });
   $('btn-clear-search').addEventListener('click', () => {
+    clearTimeout(carnetSearchTimer);
     searchEl.value = '';
     state.searchQuery = '';
     $('btn-clear-search').classList.add('hidden');
@@ -5480,11 +5688,19 @@ function bindEvents() {
   });
   $('intention-add-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    const form = e.currentTarget;
+    const submitBtn = form.querySelector('button[type="submit"]');
+    if (submitBtn?.disabled) return;
     const input = $('intention-quick-input');
-    if (await addIntentionText(input.value)) {
-      input.value = '';
-    } else {
-      showToast("Écrivez votre intention avant de l'ajouter.");
+    if (submitBtn) submitBtn.disabled = true;
+    try {
+      if (await addIntentionText(input.value)) {
+        input.value = '';
+      } else {
+        showToast("Écrivez votre intention avant de l'ajouter.");
+      }
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
     }
   });
   $('btn-intentions-export').addEventListener('click', exportIntentionsFile);
@@ -5493,9 +5709,17 @@ function bindEvents() {
   $('btn-prayer-quick-intentions').addEventListener('click', openQuickIntentionsSheet);
   $('quick-intention-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    const form = e.currentTarget;
+    const submitBtn = form.querySelector('button[type="submit"]');
+    if (submitBtn?.disabled) return;
     const input = $('quick-intention-input');
-    if (await addIntentionText(input.value)) {
-      input.value = '';
+    if (submitBtn) submitBtn.disabled = true;
+    try {
+      if (await addIntentionText(input.value)) {
+        input.value = '';
+      }
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
     }
   });
 
@@ -5548,7 +5772,7 @@ function bindEvents() {
   $('btn-add-menu').addEventListener('click', () => openSheet('sheet-add'));
   $('act-cancel-add').addEventListener('click', closeAllSheets);
   $('act-new-text-prayer').addEventListener('click', () => {
-    closeAllSheets();
+    closeAllSheets({ keepModalHistory: true });
     createNewTextPrayer();
   });
   $('act-classic-prayers')?.addEventListener('click', () => openClassicLibraryModal());
@@ -5556,7 +5780,7 @@ function bindEvents() {
   $('act-new-photo-prayer').addEventListener('click', openPhotoImportSheet);
   $('act-new-novena').addEventListener('click', () => openNovenaSheet());
   $('act-new-intention').addEventListener('click', () => {
-    closeAllSheets();
+    closeAllSheets({ keepModalHistory: true });
     openIntentionsView();
     $('intention-quick-input').focus();
   });
@@ -5777,8 +6001,9 @@ function updateOfflineCorpusUi(status) {
 async function triggerOfflineCorpusPrecache({ notify = false } = {}) {
   if (!('serviceWorker' in navigator)) return;
   try {
-    const reg = await navigator.serviceWorker.ready;
-    const worker = reg.active || navigator.serviceWorker.controller;
+    const pushMod = await loadPush();
+    const reg = await pushMod.getActiveServiceWorkerRegistration(2000);
+    const worker = reg?.active || navigator.serviceWorker.controller;
     if (worker) {
       worker.postMessage({ type: 'PRECACHE_OFFLINE_CORPUS' });
       if (notify) showToast('Vérification du cache hors connexion en cours…');
@@ -5993,7 +6218,13 @@ async function boot() {
   await initDbAndSeed();
   await initAuth();
 
-  onAuthChange(() => {
+  let lastKnownAuthUserId = getAuthState()?.user?.id || '';
+  onAuthChange((nextState) => {
+    const nextUserId = nextState?.user?.id || '';
+    if (lastKnownAuthUserId && nextUserId !== lastKnownAuthUserId) {
+      cleanupStateOnAccountChange().catch(() => {});
+    }
+    lastKnownAuthUserId = nextUserId;
     setSyncStatus(!navigator.onLine ? 'offline' : (isSignedIn() ? 'idle' : 'local'));
     refreshIosSettingsSummaryValues();
   });

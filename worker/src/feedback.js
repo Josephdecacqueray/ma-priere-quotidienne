@@ -41,7 +41,7 @@ function sanitizeContext(ctx) {
 export async function forwardFeedbackEmail(env, record, fetchImpl = fetch) {
   const targetEmail = String(env.CONTACT_TARGET_EMAIL || '').trim();
   const relayKey = String(env.EMAIL_RELAY_KEY || '').trim();
-  const provider = String(env.EMAIL_RELAY_PROVIDER || 'resend').trim().toLowerCase();
+  const provider = String(env.EMAIL_RELAY_PROVIDER || 'brevo').trim().toLowerCase();
 
   if (!targetEmail || !relayKey) {
     return { forwarded: false, status: 'stored_only' };

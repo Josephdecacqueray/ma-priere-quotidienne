@@ -47,6 +47,7 @@ export function uiConfirm({
     okBtn.id = 'btn-dialog-confirm';
     okBtn.type = 'button';
 
+    const prevFocused = document.activeElement;
     let settled = false;
     const finish = (val) => {
       if (settled) return;
@@ -54,6 +55,11 @@ export function uiConfirm({
       if (activeDialogClose === closeCancel) activeDialogClose = null;
       document.removeEventListener('keydown', onKey);
       overlay.remove();
+      if (prevFocused && prevFocused !== document.body && prevFocused.isConnected && !document.querySelector('body > .tour-overlay')) {
+        requestAnimationFrame(() => {
+          try { prevFocused.focus({ preventScroll: true }); } catch { /* ignoré */ }
+        });
+      }
       resolve(val);
     };
     const closeCancel = () => finish(false);
@@ -128,6 +134,7 @@ export function uiPrompt({
     okBtn.id = 'btn-dialog-confirm';
     okBtn.type = 'submit';
 
+    const prevFocused = document.activeElement;
     let settled = false;
     const finish = (val) => {
       if (settled) return;
@@ -135,6 +142,11 @@ export function uiPrompt({
       if (activeDialogClose === closeCancel) activeDialogClose = null;
       document.removeEventListener('keydown', onKey);
       overlay.remove();
+      if (prevFocused && prevFocused !== document.body && prevFocused.isConnected && !document.querySelector('body > .tour-overlay')) {
+        requestAnimationFrame(() => {
+          try { prevFocused.focus({ preventScroll: true }); } catch { /* ignoré */ }
+        });
+      }
       resolve(val);
     };
     const closeCancel = () => finish(null);

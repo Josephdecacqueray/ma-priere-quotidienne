@@ -47,27 +47,61 @@ function el(tag, className, text) {
   return node;
 }
 
+const SVG_NS = 'http://www.w3.org/2000/svg';
+function buildSvg(size, strokeWidth, shapes, ariaHidden = false) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', String(strokeWidth));
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  if (ariaHidden) svg.setAttribute('aria-hidden', 'true');
+  for (const [tag, attrs] of shapes) {
+    const child = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) child.setAttribute(k, String(v));
+    svg.appendChild(child);
+  }
+  return svg;
+}
+
 function createChevronSvg() {
   const span = el('span', 'chevron');
   span.setAttribute('aria-hidden', 'true');
-  span.innerHTML =
-    '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>';
+  span.appendChild(buildSvg(16, 2.2, [['polyline', { points: '9 18 15 12 9 6' }]]));
   return span;
 }
 
 function createThemeIconSvg(themeId) {
   const icons = {
-    'nature-et-necessite': '<circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path>',
-    'formes-et-methodes': '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>',
-    'dispositions-et-attention': '<path d="M12 2L14.8 8.6L22 9.3L16.5 14L18.2 21L12 17.3L5.8 21L7.5 14L2 9.3L9.2 8.6L12 2Z"></path>',
-    'demande-et-intercession': '<path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78z"></path>',
-    'combats-et-perseverance': '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>',
-    'notre-pere': '<path d="M12 3v18"></path><path d="M7 8h10"></path>'
+    'nature-et-necessite': [
+      ['circle', { cx: 12, cy: 12, r: 9 }],
+      ['path', { d: 'M12 7v5l3 2' }]
+    ],
+    'formes-et-methodes': [
+      ['path', { d: 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20' }],
+      ['path', { d: 'M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z' }]
+    ],
+    'dispositions-et-attention': [
+      ['path', { d: 'M12 2L14.8 8.6L22 9.3L16.5 14L18.2 21L12 17.3L5.8 21L7.5 14L2 9.3L9.2 8.6L12 2Z' }]
+    ],
+    'demande-et-intercession': [
+      ['path', { d: 'M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78z' }]
+    ],
+    'combats-et-perseverance': [
+      ['path', { d: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z' }]
+    ],
+    'notre-pere': [
+      ['path', { d: 'M12 3v18' }],
+      ['path', { d: 'M7 8h10' }]
+    ]
   };
-  const path = icons[themeId] || icons['formes-et-methodes'];
+  const shapes = icons[themeId] || icons['formes-et-methodes'];
   const wrap = el('span', 'lp-theme-icon');
   wrap.setAttribute('aria-hidden', 'true');
-  wrap.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">${path}</svg>`;
+  wrap.appendChild(buildSvg(18, 1.85, shapes));
   return wrap;
 }
 
@@ -195,7 +229,7 @@ function updateNavChrome(entry, idxData) {
 
 function renderBreadcrumbs(entry, idxData, extraTitle) {
   const bar = $('lp-breadcrumbs');
-  bar.innerHTML = '';
+  bar.replaceChildren();
 
   if (entry.screen === 'home') {
     bar.classList.add('hidden');
@@ -240,14 +274,14 @@ function renderBreadcrumbs(entry, idxData, extraTitle) {
 }
 
 function renderLoading(container, message = 'Chargement…') {
-  container.innerHTML = '';
+  container.replaceChildren();
   const box = el('div', 'ios-card lp-loading-card');
   box.appendChild(el('p', 'empty-sub', message));
   container.appendChild(box);
 }
 
 function renderError(container, err) {
-  container.innerHTML = '';
+  container.replaceChildren();
   const box = el('div', 'ios-card lp-loading-card');
   box.appendChild(el('p', 'empty-title', 'Texte indisponible'));
   box.appendChild(el('p', 'empty-sub', err?.message || 'Vérifiez votre connexion puis réessayez.'));
@@ -262,7 +296,7 @@ function renderError(container, err) {
    NIVEAU 1 : ACCUEIL DE « LA PRIÈRE » (MÉTHODES + 6 THÈMES)
    ========================================================= */
 function renderLevel1(container, idxData) {
-  container.innerHTML = '';
+  container.replaceChildren();
 
   // En-tête calligraphique
   const heroHeader = el('div', 'lp-header-block');
@@ -284,8 +318,10 @@ function renderLevel1(container, idxData) {
   const methodsLeft = el('div', 'lp-methods-hero-left');
   const methodsIcon = el('span', 'lp-methods-hero-icon');
   methodsIcon.setAttribute('aria-hidden', 'true');
-  methodsIcon.innerHTML =
-    '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon></svg>';
+  methodsIcon.appendChild(buildSvg(20, 1.85, [
+    ['circle', { cx: 12, cy: 12, r: 10 }],
+    ['polygon', { points: '16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76' }]
+  ]));
 
   const methodsText = el('div', 'lp-methods-hero-text');
   const kickerRow = el('div', 'lp-methods-kicker-row');
@@ -370,7 +406,7 @@ function renderLevel2Theme(container, idxData, entry) {
   const filter = entry.sourceFilter || 'all';
   const filtered = filter === 'all' ? allThemeTexts : allThemeTexts.filter((t) => t.source === filter);
 
-  container.innerHTML = '';
+  container.replaceChildren();
 
   const head = el('div', 'lp-header-block');
   head.appendChild(el('h1', 'prayer-cover-title', theme.title));
@@ -444,15 +480,14 @@ async function renderTextReader(container, idxData, entry, seq) {
     const doc = await loadTextDoc(entry.textId);
     if (seq !== lpRenderSeq) return;
     renderBreadcrumbs(entry, idxData, doc.ref);
-    container.innerHTML = '';
+    container.replaceChildren();
 
     // Bannière contextuelle si ouvert depuis un guide de prière
     if (entry.fromGuideTitle) {
       const retBar = el('button', 'lp-return-guide-bar');
       retBar.type = 'button';
       retBar.id = 'btn-lp-return-guide-top';
-      retBar.innerHTML =
-        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>';
+      retBar.appendChild(buildSvg(16, 2.2, [['polyline', { points: '15 18 9 12 15 6' }]], true));
       retBar.appendChild(el('span', '', `Revenir au guide : ${entry.fromGuideTitle}`));
       retBar.addEventListener('click', popScreen);
       container.appendChild(retBar);
@@ -547,6 +582,7 @@ async function renderTextReader(container, idxData, entry, seq) {
     bottomBack.addEventListener('click', popScreen);
     container.appendChild(bottomBack);
   } catch (err) {
+    if (seq !== lpRenderSeq) return;
     renderError(container, err);
   }
 }
@@ -555,7 +591,7 @@ async function renderTextReader(container, idxData, entry, seq) {
    CATALOGUE « MÉTHODES & PLANS DE PRIÈRE »
    ========================================================= */
 async function renderGuidesCatalog(container, idxData) {
-  container.innerHTML = '';
+  container.replaceChildren();
 
   const head = el('div', 'lp-header-block');
   head.appendChild(el('h1', 'prayer-cover-title', 'Méthodes & Plans de prière'));
@@ -621,7 +657,7 @@ async function renderGuideDetail(container, idxData, entry, seq) {
       return;
     }
 
-    container.innerHTML = '';
+    container.replaceChildren();
 
     const sheet = el('article', 'prayer-sheet lp-guide-sheet');
 
@@ -797,6 +833,7 @@ async function renderGuideDetail(container, idxData, entry, seq) {
 
     container.appendChild(sheet);
   } catch (err) {
+    if (seq !== lpRenderSeq) return;
     renderError(container, err);
   }
 }

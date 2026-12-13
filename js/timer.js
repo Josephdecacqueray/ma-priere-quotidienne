@@ -11,6 +11,7 @@ let selectedMinutes = 15;
 let running = false;
 let audioCtx = null;
 let timerWakeLock = null;
+let timerWakeLockRequesting = false;
 let visibilityBound = false;
 
 function unlockAudio() {
@@ -36,7 +37,8 @@ function unlockAudio() {
 }
 
 async function acquireTimerWakeLock() {
-  if (!('wakeLock' in navigator) || timerWakeLock || !running) return;
+  if (!('wakeLock' in navigator) || timerWakeLock || timerWakeLockRequesting || !running) return;
+  timerWakeLockRequesting = true;
   try {
     const sentinel = await navigator.wakeLock.request('screen');
     if (!running) {
@@ -53,6 +55,8 @@ async function acquireTimerWakeLock() {
     if (st && running) st.textContent = 'Écran maintenu allumé · sonnerie prête';
   } catch {
     // Silencieux si refusé
+  } finally {
+    timerWakeLockRequesting = false;
   }
 }
 

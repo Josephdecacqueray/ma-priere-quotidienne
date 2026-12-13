@@ -75,7 +75,7 @@ export async function fetchPublishedAnnouncements() {
       items: Array.isArray(data?.items) ? data.items : []
     };
   } catch {
-    return { latest: null, items: [] };
+    return { latest: null, items: [], offline: true };
   }
 }
 
@@ -107,7 +107,10 @@ export function renderAnnouncementsSheet(container, { items = [], highlightLates
 
   if (!items.length) {
     const empty = el('div', 'info-block');
-    empty.appendChild(el('p', 'field-help', t('whatsnew.empty')));
+    const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
+    empty.appendChild(
+      el('p', 'field-help', isOffline ? 'Connexion Internet requise pour consulter les dernières nouveautés.' : t('whatsnew.empty'))
+    );
     frag.appendChild(empty);
     container.replaceChildren(frag);
     return;

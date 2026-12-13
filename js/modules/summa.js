@@ -318,13 +318,16 @@ async function renderQuestionReader(container, idx, seq) {
     const errBox = el('div', 'info-card');
     errBox.appendChild(el('strong', '', 'Question indisponible hors connexion'));
     errBox.appendChild(el('p', 'field-help', err?.message || 'Connectez-vous une fois ou utilisez le mode avion sur cette partie.'));
+    const retryBtn = el('button', 'btn-primary-soft', 'Réessayer');
+    retryBtn.type = 'button';
+    retryBtn.addEventListener('click', () => renderSumma());
     const backBtn = el('button', 'btn-outline-ios', '← Retour au catalogue');
     backBtn.type = 'button';
     backBtn.addEventListener('click', () => {
       state.screen = 'catalog';
       renderSumma();
     });
-    errBox.appendChild(backBtn);
+    errBox.append(retryBtn, backBtn);
     container.replaceChildren(errBox);
     return;
   }
@@ -484,6 +487,10 @@ async function renderSumma() {
     const box = el('div', 'info-card');
     box.appendChild(el('strong', '', 'Somme théologique indisponible'));
     box.appendChild(el('p', 'field-help', err?.message || 'Erreur de chargement.'));
+    const retryBtn = el('button', 'btn-outline-ios', 'Réessayer');
+    retryBtn.type = 'button';
+    retryBtn.addEventListener('click', () => renderSumma());
+    box.appendChild(retryBtn);
     container.replaceChildren(box);
   }
 }

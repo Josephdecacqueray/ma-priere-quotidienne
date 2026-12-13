@@ -1,4 +1,5 @@
 User-agent: *
 Allow: /
+Disallow: /admin/
 
 Sitemap: https://ma-priere-quotidienne.pages.dev/sitemap.xml

@@ -18,7 +18,10 @@ let toastTimer = null;
 let activeRefreshPromise = null;
 let turnstileScriptPromise = null;
 let adminTurnstileToken = '';
-let adminTurnstileWidgetId = null;
+let statsSeq = 0;
+let announcementsSeq = 0;
+let inboxSeq = 0;
+let broadcastsSeq = 0;
 
 function el(tag, className, text) {
   const n = document.createElement(tag);
@@ -152,7 +155,11 @@ async function mountAdminTurnstileIfNeeded(containerId = 'admin-turnstile-wrap',
       s.async = true;
       s.defer = true;
       s.onload = resolve;
-      s.onerror = () => { turnstileScriptPromise = null; reject(new Error('Turnstile load failed')); };
+      s.onerror = () => {
+        s.remove();
+        turnstileScriptPromise = null;
+        reject(new Error('Turnstile load failed'));
+      };
       document.head.appendChild(s);
     });
   }
@@ -282,7 +289,9 @@ function renderStatsChart(series) {
 }
 
 async function loadStats() {
+  const seq = ++statsSeq;
   const data = await apiFetch('/api/admin/stats');
+  if (seq !== statsSeq) return;
   $('stats-updated-at').textContent = `Mis à jour : ${formatDate(data.generatedAt)}`;
   $('kpi-users-total').textContent = String(data.accounts.total);
   $('kpi-users-sub').textContent = `+${data.accounts.newToday} aujourd’hui · +${data.accounts.newLast7Days} (7 j) · +${data.accounts.newLast30Days} (30 j)`;
@@ -355,7 +364,9 @@ function resetAnnouncementForm() {
 }
 
 async function loadAnnouncements() {
+  const seq = ++announcementsSeq;
   const data = await apiFetch('/api/admin/announcements');
+  if (seq !== announcementsSeq) return;
   const wrap = $('ann-list-wrap');
   wrap.replaceChildren();
   if (!data.items?.length) {
@@ -416,9 +427,11 @@ async function loadAnnouncements() {
    MODULE 3 : BOÎTE DE RÉCEPTION SUGGESTIONS & REPROCHES
    ========================================================= */
 async function loadInbox() {
+  const seq = ++inboxSeq;
   const st = $('inbox-filter-status').value || 'all';
   const cat = $('inbox-filter-cat').value || 'all';
   const data = await apiFetch(`/api/admin/feedback?status=${encodeURIComponent(st)}&category=${encodeURIComponent(cat)}`);
+  if (seq !== inboxSeq) return;
   const wrap = $('inbox-list-wrap');
   wrap.replaceChildren();
   if (!data.items?.length) {
@@ -507,7 +520,9 @@ function updateBroadcastPreview() {
 }
 
 async function loadBroadcasts() {
+  const seq = ++broadcastsSeq;
   const [me, data] = await Promise.all([apiFetch('/api/admin/me'), apiFetch('/api/admin/broadcasts')]);
+  if (seq !== broadcastsSeq) return;
   const relayTxt = me.emailRelay?.configured
     ? `Relais actif : ${me.emailRelay.provider.toUpperCase()}`
     : 'Mode simulation locale (ajoutez EMAIL_RELAY_KEY dans worker/.dev.vars pour un envoi SMTP réel)';
@@ -553,10 +568,11 @@ function switchAdminTab(tab) {
   document.querySelectorAll('[data-admin-panel]').forEach((p) => {
     p.classList.toggle('hidden', p.dataset.adminPanel !== tab);
   });
-  if (tab === 'stats') loadStats().catch(() => {});
-  else if (tab === 'announcements') loadAnnouncements().catch(() => {});
-  else if (tab === 'inbox') loadInbox().catch(() => {});
-  else if (tab === 'broadcast') loadBroadcasts().catch(() => {});
+  const onTabErr = (err) => showToast(err?.message || 'Erreur de chargement.');
+  if (tab === 'stats') loadStats().catch(onTabErr);
+  else if (tab === 'announcements') loadAnnouncements().catch(onTabErr);
+  else if (tab === 'inbox') loadInbox().catch(onTabErr);
+  else if (tab === 'broadcast') loadBroadcasts().catch(onTabErr);
 }
 
 async function enterDashboard(meData) {

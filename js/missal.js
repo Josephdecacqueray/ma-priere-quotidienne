@@ -8,6 +8,7 @@
 
 import { getLiturgicalRite } from './liturgy.js';
 import { createCollapsibleToc } from './collapsible-ui.js';
+import { getActiveServiceWorkerRegistration } from './push.js';
 
 const LANG_MODE_KEY = 'mpq_missal_lang_mode';
 const CALENDAR_CACHE = new Map();
@@ -522,7 +523,7 @@ export async function downloadMissalOffline({ scope = 'month', dateObj = new Dat
 
   // Si le SW n'est pas encore contrôleur, demander aussi au SW actif de peupler CACHE_NAME
   try {
-    const reg = await navigator.serviceWorker?.ready;
+    const reg = await getActiveServiceWorkerRegistration(2000);
     const worker = reg?.active || navigator.serviceWorker?.controller;
     if (worker && !navigator.serviceWorker?.controller && missing.length > 0) {
       worker.postMessage({ type: 'CACHE_URLS', urls: missing });
@@ -605,10 +606,29 @@ function renderFormattedLiturgicalText(parent, rawText) {
   flushPara();
 }
 
+let prefetchTimer = null;
+
 function prefetchUpcomingWeek(baseIso) {
   if (!navigator.onLine) return;
-  setTimeout(async () => {
+  if (prefetchTimer) {
+    clearTimeout(prefetchTimer);
+    prefetchTimer = null;
+  }
+  const riteAtCall = getLiturgicalRite();
+  prefetchTimer = setTimeout(async () => {
+    prefetchTimer = null;
     try {
+      if (riteAtCall === 'ordinary') {
+        const seenYears = new Set();
+        for (let offset = 1; offset <= 7; offset += 1) {
+          const nextIso = shiftIsoDate(baseIso, offset);
+          const y = Number(nextIso.slice(0, 4));
+          if (y < 2025 || y > 2035 || seenYears.has(y)) continue;
+          seenYears.add(y);
+          await loadOrdinaryYearCalendar(y).catch(() => {});
+        }
+        return;
+      }
       const seenSlugs = new Set();
       for (let offset = 1; offset <= 7; offset += 1) {
         const nextIso = shiftIsoDate(baseIso, offset);
@@ -905,6 +925,7 @@ async function renderMissalScreen() {
     if (y > 0) requestAnimationFrame(() => window.scrollTo({ top: Math.max(0, y), behavior: 'instant' }));
     prefetchUpcomingWeek(currentDateIso);
   } catch (err) {
+    if (seq !== missalRenderSeq) return;
     const box = el('div', 'ios-card lp-loading-card');
     box.appendChild(el('p', 'empty-title', 'Lectures indisponibles hors connexion'));
     box.appendChild(
@@ -1067,14 +1088,17 @@ export function createInlineMissalPanel({ dateIso = '', startOpen = false, hideT
 
   // Renseigner discrètement le nom de la fête du jour en arrière-plan
   if (subLabel) {
-    getTodayMissalSummary().then((summary) => {
+    getTodayMissalSummary(parseIsoDate(targetIso)).then((summary) => {
       if (summary?.title && subLabel.isConnected) {
         subLabel.textContent = summary.title;
       }
     }).catch(() => {});
   }
 
+  let inlineRenderSeq = 0;
+
   async function renderInlineBody() {
+    const seq = ++inlineRenderSeq;
     panel.replaceChildren(el('p', 'empty-sub inline-missal-loading', 'Chargement des lectures du jour…'));
     try {
       const year = Number(targetIso.slice(0, 4));
@@ -1082,6 +1106,7 @@ export function createInlineMissalPanel({ dateIso = '', startOpen = false, hideT
       let sections = [];
       if (isOrd) {
         const cal = await loadOrdinaryYearCalendar(year);
+        if (seq !== inlineRenderSeq) return;
         loadedEntry = cal[targetIso];
         if (!loadedEntry) throw new Error('Lectures indisponibles pour cette date.');
         if (!loadedEntry.m || loadedEntry.m.length === 0) {
@@ -1092,6 +1117,7 @@ export function createInlineMissalPanel({ dateIso = '', startOpen = false, hideT
         }
       } else {
         const cal = await loadYearCalendar(year);
+        if (seq !== inlineRenderSeq) return;
         loadedEntry = cal[targetIso];
         if (!loadedEntry || !loadedEntry.m?.length) throw new Error('Lectures indisponibles pour cette date.');
         if (localMassIdx >= loadedEntry.m.length) localMassIdx = 0;
@@ -1099,6 +1125,7 @@ export function createInlineMissalPanel({ dateIso = '', startOpen = false, hideT
         const proper = await loadProper(activeMass.p);
         sections = proper.sections || [];
       }
+      if (seq !== inlineRenderSeq) return;
 
       const frag = document.createDocumentFragment();
 
@@ -1208,6 +1235,7 @@ export function createInlineMissalPanel({ dateIso = '', startOpen = false, hideT
 
       panel.replaceChildren(frag);
     } catch (err) {
+      if (seq !== inlineRenderSeq) return;
       panel.replaceChildren(
         el('p', 'empty-sub inline-missal-loading', err?.message || 'Lectures du jour indisponibles hors connexion.')
       );

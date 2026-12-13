@@ -12,7 +12,8 @@ import {
   updatePrayerDriveMeta,
   attachMediaBlob,
   computeBlobSha256,
-  setMeta
+  setMeta,
+  getAccountEpoch
 } from './db.js';
 import { getGoogleClientId } from './config.js';
 
@@ -23,6 +24,7 @@ const SETTINGS_UPDATED_KEY = 'mpq_settings_updated_at';
 let gisLoadPromise = null;
 let memoryAccessToken = '';
 let memoryTokenExpiresAt = 0;
+let activeDriveSyncPromise = null;
 
 function getMock() {
   return typeof window !== 'undefined' && window.__MPQ_DRIVE_MOCK__ ? window.__MPQ_DRIVE_MOCK__ : null;
@@ -59,6 +61,21 @@ function loadGisScript() {
   if (gisLoadPromise) return gisLoadPromise;
 
   gisLoadPromise = new Promise((resolve, reject) => {
+    const existing = document.querySelector('script[src="https://accounts.google.com/gsi/client"]');
+    if (existing) {
+      let tries = 0;
+      const waitReady = () => {
+        if (window.google?.accounts?.oauth2) resolve(window.google.accounts.oauth2);
+        else if (++tries > 120) {
+          gisLoadPromise = null;
+          reject(new Error('Google Identity Services indisponible.'));
+        } else {
+          setTimeout(waitReady, 80);
+        }
+      };
+      waitReady();
+      return;
+    }
     const script = document.createElement('script');
     script.src = 'https://accounts.google.com/gsi/client';
     script.async = true;
@@ -67,11 +84,13 @@ function loadGisScript() {
       if (window.google?.accounts?.oauth2) resolve(window.google.accounts.oauth2);
       else {
         gisLoadPromise = null;
+        script.remove();
         reject(new Error('Google Identity Services indisponible.'));
       }
     };
     script.onerror = () => {
       gisLoadPromise = null;
+      script.remove();
       reject(new Error('Impossible de charger Google Sign-In (vérifiez votre connexion).'));
     };
     document.head.appendChild(script);
@@ -120,7 +139,7 @@ export async function connectGoogleDrive({ prompt = 'consent' } = {}) {
   });
 }
 
-export function disconnectGoogleDrive() {
+export function disconnectGoogleDrive({ persistSetting = true } = {}) {
   const mock = getMock();
   if (mock) {
     mock.connected = false;
@@ -134,7 +153,11 @@ export function disconnectGoogleDrive() {
   }
   memoryAccessToken = '';
   memoryTokenExpiresAt = 0;
-  setDriveSyncEnabled(false);
+  if (persistSetting) {
+    setDriveSyncEnabled(false);
+  } else {
+    try { localStorage.setItem(DRIVE_SYNC_FLAG_KEY, '0'); } catch { /* ignoré */ }
+  }
 }
 
 async function ensureDriveToken() {
@@ -251,55 +274,76 @@ export async function syncAllMediaWithDrive({ onProgress } = {}) {
   if (!navigator.onLine) {
     return { ok: false, offline: true, uploaded: 0, downloaded: 0, skipped: 0, failed: 0 };
   }
-  await ensureDriveToken();
-  const prayers = await getAllPrayers();
-  const toUpload = [];
-  const toDownload = [];
-  let skipped = 0;
-
-  for (const p of prayers) {
-    if (p.type !== 'pdf' && p.type !== 'image') continue;
-    const hasLocalBin = Boolean(getPrayerBinary(p));
-    if (hasLocalBin && !p.driveFileId) {
-      toUpload.push(p);
-    } else if (!hasLocalBin && p.driveFileId) {
-      toDownload.push(p);
-    } else {
-      skipped += 1;
+  if (activeDriveSyncPromise) {
+    return activeDriveSyncPromise;
+  }
+  const startAuthGen = getAccountEpoch();
+  const run = (async () => {
+    await ensureDriveToken();
+    if (getAccountEpoch() !== startAuthGen) {
+      return { ok: false, aborted: true, uploaded: 0, downloaded: 0, skipped: 0, failed: 0 };
     }
-  }
+    const prayers = await getAllPrayers();
+    const toUpload = [];
+    const toDownload = [];
+    let skipped = 0;
 
-  const totalOps = toUpload.length + toDownload.length;
-  let step = 0;
-  let uploaded = 0;
-  let downloaded = 0;
-  let failed = 0;
-
-  for (const p of toUpload) {
-    step += 1;
-    onProgress?.(step, totalOps, p.title || p.fileName || 'Envoi fichier');
-    try {
-      await uploadPrayerMediaToDrive(p);
-      uploaded += 1;
-    } catch {
-      failed += 1;
+    for (const p of prayers) {
+      if (p.type !== 'pdf' && p.type !== 'image') continue;
+      const hasLocalBin = Boolean(getPrayerBinary(p));
+      if (hasLocalBin && !p.driveFileId) {
+        toUpload.push(p);
+      } else if (!hasLocalBin && p.driveFileId) {
+        toDownload.push(p);
+      } else {
+        skipped += 1;
+      }
     }
-  }
 
-  for (const p of toDownload) {
-    step += 1;
-    onProgress?.(step, totalOps, p.title || p.fileName || 'Récupération fichier');
-    try {
-      await downloadPrayerMediaFromDrive(p);
-      downloaded += 1;
-    } catch {
-      failed += 1;
+    const totalOps = toUpload.length + toDownload.length;
+    let step = 0;
+    let uploaded = 0;
+    let downloaded = 0;
+    let failed = 0;
+
+    for (const p of toUpload) {
+      if (getAccountEpoch() !== startAuthGen) {
+        return { ok: false, aborted: true, uploaded, downloaded, skipped, failed };
+      }
+      step += 1;
+      onProgress?.(step, totalOps, p.title || p.fileName || 'Envoi fichier');
+      try {
+        await uploadPrayerMediaToDrive(p);
+        uploaded += 1;
+      } catch {
+        failed += 1;
+      }
     }
-  }
 
-  if (uploaded > 0 || downloaded > 0) {
-    await setMeta('lastDriveSyncAt', Date.now());
-  }
+    for (const p of toDownload) {
+      if (getAccountEpoch() !== startAuthGen) {
+        return { ok: false, aborted: true, uploaded, downloaded, skipped, failed };
+      }
+      step += 1;
+      onProgress?.(step, totalOps, p.title || p.fileName || 'Récupération fichier');
+      try {
+        await downloadPrayerMediaFromDrive(p);
+        downloaded += 1;
+      } catch {
+        failed += 1;
+      }
+    }
 
-  return { ok: failed === 0, uploaded, downloaded, skipped, failed };
+    if ((uploaded > 0 || downloaded > 0) && getAccountEpoch() === startAuthGen) {
+      await setMeta('lastDriveSyncAt', Date.now());
+    }
+
+    return { ok: failed === 0, uploaded, downloaded, skipped, failed };
+  })();
+  activeDriveSyncPromise = run;
+  try {
+    return await run;
+  } finally {
+    if (activeDriveSyncPromise === run) activeDriveSyncPromise = null;
+  }
 }

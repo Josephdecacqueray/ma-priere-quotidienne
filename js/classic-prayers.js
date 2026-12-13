@@ -806,6 +806,7 @@ export async function loadAllClassicPrayers() {
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         const extra = Array.isArray(d?.prayers) ? d.prayers : (Array.isArray(d) ? d : []);
+        if (extra.length === 0) return CLASSIC_PRAYERS;
         const seen = new Set(CLASSIC_PRAYERS.map((p) => p.key));
         const merged = [...CLASSIC_PRAYERS];
         for (const item of extra) {
@@ -1061,15 +1062,20 @@ export function openClassicPrayersLibrary({
         addBtn.dataset.classicKey = item.key;
         if (already) addBtn.disabled = true;
         addBtn.addEventListener('click', async () => {
+          if (addBtn.disabled) return;
           addBtn.disabled = true;
-          const enriched = {
-            ...item,
-            content: `${item.content}\n\n— ${item.author} (${item.source})`
-          };
-          await onAddPrayer?.(enriched);
-          addedSet.add(item.title.toLowerCase());
-          addBtn.className = 'btn-outline-ios classic-add-btn';
-          addBtn.textContent = 'Ajoutée ✓';
+          try {
+            const enriched = {
+              ...item,
+              content: `${item.content}\n\n— ${item.author} (${item.source})`
+            };
+            await onAddPrayer?.(enriched);
+            addedSet.add(item.title.toLowerCase());
+            addBtn.className = 'btn-outline-ios classic-add-btn';
+            addBtn.textContent = 'Ajoutée ✓';
+          } catch {
+            addBtn.disabled = false;
+          }
         });
 
         row.append(info, addBtn);

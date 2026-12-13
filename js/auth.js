@@ -7,7 +7,7 @@
      ou une révocation serveur explicite (401 TOKEN_REVOKED) ferme la session.
    ========================================================= */
 
-import { getMeta, setMeta, clearUserStoresLocal } from './db.js';
+import { getMeta, setMeta, clearUserStoresLocal, getAccountEpoch, bumpAccountEpoch } from './db.js';
 import { getApiBaseUrl } from './config.js';
 
 const AUTH_META_KEY = 'auth_session_v8';
@@ -17,7 +17,12 @@ const ACCESS_REFRESH_MARGIN_MS = 3 * 60 * 1000; // Rafraîchit 3 min avant expir
 
 let currentSession = null;
 let activeRefreshPromise = null;
+let storageListenerBound = false;
 const listeners = new Set();
+
+export function getAuthGeneration() {
+  return getAccountEpoch();
+}
 
 function notifyListeners() {
   const snapshot = getAuthState();
@@ -52,6 +57,11 @@ export function detectDeviceLabel() {
 }
 
 async function persistSession(session) {
+  const prevUid = currentSession?.user?.id || '';
+  const nextUid = session?.user?.id || '';
+  if (prevUid !== nextUid || Boolean(currentSession) !== Boolean(session)) {
+    bumpAccountEpoch();
+  }
   currentSession = session || null;
   try {
     await setMeta(AUTH_META_KEY, currentSession);
@@ -111,6 +121,28 @@ export async function initAuth() {
   }
 
   currentSession = stored;
+  bumpAccountEpoch();
+  if (!storageListenerBound && typeof window !== 'undefined') {
+    storageListenerBound = true;
+    window.addEventListener('storage', (ev) => {
+      if (ev.key !== AUTH_LS_MIRROR_KEY) return;
+      let next = null;
+      try {
+        next = ev.newValue ? normalizeStoredSession(JSON.parse(ev.newValue)) : null;
+      } catch {
+        next = null;
+      }
+      const prevUid = currentSession?.user?.id || '';
+      const nextUid = next?.user?.id || '';
+      if (prevUid !== nextUid || Boolean(currentSession) !== Boolean(next)) {
+        bumpAccountEpoch();
+        currentSession = next;
+        notifyListeners();
+      } else if (next && currentSession && next.accessToken !== currentSession.accessToken) {
+        currentSession = next;
+      }
+    });
+  }
   notifyListeners();
 
   // Si en ligne et jeton d'accès expiré, rafraîchissement discret en arrière-plan
@@ -193,15 +225,30 @@ export async function refreshAccessToken() {
   if (activeRefreshPromise) return activeRefreshPromise;
 
   const runRefreshCore = async () => {
-    // Re-lire la session au cas où un autre onglet vient tout juste de la rafraîchir via Web Locks
+    const startUserId = currentSession?.user?.id || '';
+    // Re-lire la session au cas où un autre onglet s'est déconnecté, a changé de compte ou vient de la rafraîchir via Web Locks
     try {
       const latest = normalizeStoredSession(await getMeta(AUTH_META_KEY));
-      if (latest && latest.accessToken && latest.accessExpiresAt - Date.now() >= ACCESS_REFRESH_MARGIN_MS) {
+      if (!latest) {
+        if (currentSession) {
+          bumpAccountEpoch();
+          currentSession = null;
+          notifyListeners();
+        }
+        return { ok: false, reason: 'NO_SESSION' };
+      }
+      if (startUserId && latest.user.id !== startUserId) {
+        bumpAccountEpoch();
+        currentSession = latest;
+        notifyListeners();
+        return { ok: false, accountChanged: true };
+      }
+      if (latest.accessToken && latest.accessExpiresAt - Date.now() >= ACCESS_REFRESH_MARGIN_MS) {
         currentSession = latest;
         notifyListeners();
         return { ok: true };
       }
-      if (latest?.refreshToken) {
+      if (latest.refreshToken) {
         currentSession = latest;
       }
     } catch {
@@ -322,21 +369,18 @@ export async function authFetch(path, options = {}) {
 
 async function isolateIfDifferentAccount(nextUserId) {
   if (!nextUserId) return;
-  try {
-    const prevOwner = await getMeta(LAST_OWNER_KEY);
-    if (prevOwner && prevOwner !== nextUserId) {
-      try {
-        const driveMod = await import('./drive-sync.js');
-        driveMod.disconnectGoogleDrive();
-      } catch {
-        // Ignoré
-      }
-      await clearUserStoresLocal();
+  const prevOwner = await getMeta(LAST_OWNER_KEY);
+  if (prevOwner && prevOwner !== nextUserId) {
+    try {
+      const driveMod = await import('./drive-sync.js');
+      driveMod.disconnectGoogleDrive({ persistSetting: false });
+    } catch {
+      // Ignoré si le module Drive n'est pas chargé
     }
-    await setMeta(LAST_OWNER_KEY, nextUserId);
-  } catch {
-    // Ignoré
+    // Ne JAMAIS avaler une erreur d'effacement lors d'un changement de compte : évite toute fuite de données A -> B
+    await clearUserStoresLocal();
   }
+  await setMeta(LAST_OWNER_KEY, nextUserId);
 }
 
 export async function registerAccount({ email, password, turnstileToken = '', ownerCode = '' }) {
@@ -378,9 +422,10 @@ export async function verifyEmailCode({ code }) {
   if (!resp.ok) throw await parseErrorResponse(resp);
   const data = await resp.json();
   if (currentSession?.user) {
+    const nextRole = data?.role || data?.user?.role || currentSession.user.role;
     await persistSession({
       ...currentSession,
-      user: { ...currentSession.user, emailVerified: true }
+      user: { ...currentSession.user, emailVerified: true, role: nextRole }
     });
   }
   return data;

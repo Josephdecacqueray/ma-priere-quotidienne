@@ -79,7 +79,10 @@ function loadTurnstileScript() {
         if (!settled && window.turnstile) finish(true);
       }, 150);
     };
-    s.onerror = () => finish(false);
+    s.onerror = () => {
+      s.remove();
+      finish(false);
+    };
     document.head.appendChild(s);
   });
   return turnstileScriptPromise;
@@ -276,6 +279,7 @@ function bindOnce() {
 
         if (!resp.ok) {
           showFeedbackStatus(data?.error || 'Impossible d’envoyer votre message pour le moment.', true);
+          turnstileToken = '';
           if (window.turnstile && turnstileWidgetId !== null) {
             try { window.turnstile.reset(turnstileWidgetId); } catch { /* ignoré */ }
           }
@@ -288,7 +292,9 @@ function bindOnce() {
         showFeedbackStatus(data?.message || 'Merci ! Votre message a bien été transmis.', false);
         hostCallbacks.showToast('Message envoyé, merci ! ✓');
         setTimeout(() => {
-          hostCallbacks.closeSheet();
+          if (!$('sheet-feedback')?.classList.contains('hidden')) {
+            hostCallbacks.closeSheet();
+          }
         }, 1200);
       } catch {
         if (!signedIn) {
@@ -304,6 +310,9 @@ function bindOnce() {
           createdAt: Date.now(),
           payload: { ...payload, elapsedMs: Math.max(2000, elapsedMs) }
         });
+        if (msgEl) msgEl.value = '';
+        if (replyEl) replyEl.value = '';
+        updateCharCounter();
         showFeedbackStatus('Connexion interrompue : message enregistré sur l’appareil, il partira automatiquement dès le retour d’Internet.', false);
         hostCallbacks.showToast('Enregistré hors connexion ✓');
       } finally {

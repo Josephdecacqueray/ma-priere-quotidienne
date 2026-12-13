@@ -21,10 +21,30 @@ export function isPushSupported() {
   );
 }
 
+export async function getActiveServiceWorkerRegistration(timeoutMs = 1500) {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return null;
+  try {
+    const existing = await navigator.serviceWorker.getRegistration('./');
+    if (!existing) return null;
+    if (existing.active) return existing;
+    return await Promise.race([
+      navigator.serviceWorker.ready.catch(() => null),
+      new Promise((resolve) => setTimeout(() => resolve(existing.active ? existing : null), timeoutMs))
+    ]);
+  } catch {
+    return null;
+  }
+}
+
 export async function getPushSubscription() {
   if (!isPushSupported()) return null;
-  const reg = await navigator.serviceWorker.ready;
-  return reg.pushManager.getSubscription();
+  const reg = await getActiveServiceWorkerRegistration(1500);
+  if (!reg?.pushManager) return null;
+  try {
+    return await reg.pushManager.getSubscription();
+  } catch {
+    return null;
+  }
 }
 
 export async function subscribeToPush() {
@@ -47,7 +67,8 @@ export async function subscribeToPush() {
   const publicKey = cfg.vapidPublicKey;
   if (!publicKey) throw new Error('VAPID_MISSING');
 
-  const reg = await navigator.serviceWorker.ready;
+  const reg = await getActiveServiceWorkerRegistration(4000);
+  if (!reg?.pushManager) throw new Error('SW_NOT_READY');
   let sub = await reg.pushManager.getSubscription();
   if (!sub) {
     sub = await reg.pushManager.subscribe({

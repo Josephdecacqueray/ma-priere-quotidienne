@@ -329,9 +329,15 @@ export function renderSharedReaderSheet({ container, titleEl, prayers, onImportA
     ? `+ Ajouter les ${list.length} prières à mon carnet`
     : '+ Ajouter cette prière à mon carnet';
   btnAdd.addEventListener('click', async () => {
+    if (btnAdd.disabled) return;
     btnAdd.disabled = true;
-    await onImportAll?.(list);
-    btnAdd.textContent = 'Ajoutée au carnet ✓';
+    try {
+      await onImportAll?.(list);
+      btnAdd.textContent = 'Ajoutée au carnet ✓';
+    } catch {
+      btnAdd.disabled = false;
+      showToast?.('Impossible d’ajouter au carnet pour le moment.');
+    }
   });
 
   const btnPdf = document.createElement('button');

@@ -294,12 +294,18 @@ async function renderChapterReader(container, idx, seq) {
   const saveBtn = el('button', 'btn-outline-ios btn-compact-ios', '+ Carnet');
   saveBtn.type = 'button';
   saveBtn.addEventListener('click', async () => {
-    const body = (chap.paragraphs || []).join('\n\n');
-    await hostCallbacks.onSaveToCarnet?.({
-      title: `Imitation ${bookData.label}, ch. ${chap.n} — ${chap.title}`,
-      content: `${body}\n\n— Thomas a Kempis, L’Imitation de Jésus-Christ (trad. Lamennais)`,
-      folder: 'Lectures'
-    });
+    if (saveBtn.disabled) return;
+    saveBtn.disabled = true;
+    try {
+      const body = (chap.paragraphs || []).join('\n\n');
+      await hostCallbacks.onSaveToCarnet?.({
+        title: `Imitation ${bookData.label}, ch. ${chap.n} — ${chap.title}`,
+        content: `${body}\n\n— Thomas a Kempis, L’Imitation de Jésus-Christ (trad. Lamennais)`,
+        folder: 'Lectures'
+      });
+    } finally {
+      saveBtn.disabled = false;
+    }
   });
   topBar.appendChild(saveBtn);
   frag.appendChild(topBar);
@@ -396,6 +402,10 @@ async function renderImitation() {
     const box = el('div', 'info-card');
     box.appendChild(el('strong', '', 'L’Imitation de Jésus-Christ indisponible'));
     box.appendChild(el('p', 'field-help', err?.message || 'Erreur de chargement.'));
+    const retryBtn = el('button', 'btn-outline-ios', 'Réessayer');
+    retryBtn.type = 'button';
+    retryBtn.addEventListener('click', () => renderImitation());
+    box.appendChild(retryBtn);
     container.replaceChildren(box);
   }
 }

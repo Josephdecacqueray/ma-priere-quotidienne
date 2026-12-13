@@ -12,17 +12,34 @@ import {
   replaceAllFromMergedState,
   markSyncDirty,
   isSyncDirty,
+  getLocalMutationSeq,
   getMeta,
   setMeta,
   getFeedbackQueue,
   removeFeedbackQueueItem
 } from './db.js';
 import { getApiBaseUrl } from './config.js';
-import { isSignedIn, authFetch } from './auth.js';
+import { isSignedIn, authFetch, getAuthState, getAuthGeneration, onAuthChange } from './auth.js';
 
 let activeSyncPromise = null;
+let activeSyncAbort = null;
 let backoffUntil = 0;
 let consecutiveFailures = 0;
+let lastKnownSyncUid = '';
+
+// Annule immédiatement toute synchro en vol lors d'une déconnexion ou d'un changement de compte
+onAuthChange((snap) => {
+  const uid = snap?.user?.id || '';
+  if (uid !== lastKnownSyncUid) {
+    lastKnownSyncUid = uid;
+    if (activeSyncAbort) {
+      try { activeSyncAbort.abort(); } catch { /* déjà annulé */ }
+      activeSyncAbort = null;
+    }
+    activeSyncPromise = null;
+    resetBackoff();
+  }
+});
 
 function recordFailure(retryAfterSec = 0) {
   consecutiveFailures = Math.min(6, consecutiveFailures + 1);
@@ -88,16 +105,23 @@ async function runSync({ keepalive = false, force = false, pullOnly = false, onS
     return { ok: false, localOnly: true };
   }
 
+  const startGen = getAuthGeneration();
+  const startUserId = getAuthState().user?.id || '';
+  const isStaleAccount = () => getAuthGeneration() !== startGen || (getAuthState().user?.id || '') !== startUserId;
+
   if (!force && Date.now() < backoffUntil) {
     onStatus?.('error');
     return { ok: false, backedOff: true };
   }
 
   const syncStartedAt = Date.now();
+  const startMutSeq = getLocalMutationSeq();
   const payload = await exportSyncPayload();
+  if (isStaleAccount()) return { ok: false, aborted: true };
   const localFp = await computePayloadFingerprint(payload);
   const lastFp = await getMeta('lastSyncedFingerprint');
   const dirty = await isSyncDirty();
+  if (isStaleAccount()) return { ok: false, aborted: true };
 
   // Économie maximale de requêtes gratuites : si rien n'a changé et qu'on ne force pas un pull
   if (!force && !dirty && !pullOnly && lastFp && localFp === lastFp) {
@@ -118,16 +142,26 @@ async function runSync({ keepalive = false, force = false, pullOnly = false, onS
         body: bodyStr,
         keepalive: true
       });
+      if (isStaleAccount()) return { ok: false, aborted: true };
       if (resp.ok) {
         const data = await resp.json();
+        if (isStaleAccount()) return { ok: false, aborted: true };
         let preserved = false;
         if (data?.state) {
           const r = await replaceAllFromMergedState(data.state, { syncStartedAt });
           preserved = Boolean(r?.preservedLocalEdits);
         }
-        const postFp = await computePayloadFingerprint(await exportSyncPayload());
-        await setMeta('lastSyncedFingerprint', postFp);
-        await markSyncDirty(preserved);
+        if (isStaleAccount()) return { ok: false, aborted: true };
+        const mutatedDuringSync = getLocalMutationSeq() !== startMutSeq;
+        if (!preserved && !mutatedDuringSync) {
+          const postFp = await computePayloadFingerprint(await exportSyncPayload());
+          if (!isStaleAccount()) {
+            await setMeta('lastSyncedFingerprint', postFp);
+            await markSyncDirty(false);
+          }
+        } else {
+          await markSyncDirty(true);
+        }
         resetBackoff();
         onStatus?.('synced');
         return { ok: true };
@@ -139,18 +173,22 @@ async function runSync({ keepalive = false, force = false, pullOnly = false, onS
   }
 
   onStatus?.('syncing');
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  activeSyncAbort = controller;
   try {
     const shouldPost = force || dirty || !lastFp || localFp !== lastFp;
     let resp;
     if (!shouldPost && pullOnly) {
-      resp = await authFetch('/api/sync', { method: 'GET' });
+      resp = await authFetch('/api/sync', { method: 'GET', ...(controller ? { signal: controller.signal } : {}) });
     } else {
       resp = await authFetch('/api/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
+        body: JSON.stringify(payload),
+        ...(controller ? { signal: controller.signal } : {})
       });
     }
+    if (isStaleAccount()) return { ok: false, aborted: true };
 
     if (resp.status === 429) {
       const retryAfter = Number(resp.headers.get('Retry-After')) || 30;
@@ -171,30 +209,45 @@ async function runSync({ keepalive = false, force = false, pullOnly = false, onS
     }
 
     const data = await resp.json();
+    if (isStaleAccount()) return { ok: false, aborted: true };
     if (data?.userRole || typeof data?.emailVerified === 'boolean') {
       const { updateSessionUserMeta } = await import('./auth.js');
+      if (isStaleAccount()) return { ok: false, aborted: true };
       await updateSessionUserMeta({
         role: data.userRole,
         emailVerified: data.emailVerified
       });
     }
+    if (isStaleAccount()) return { ok: false, aborted: true };
     const mergedState = data?.state;
     let preserved = false;
     if (mergedState) {
       const r = await replaceAllFromMergedState(mergedState, { syncStartedAt });
       preserved = Boolean(r?.preservedLocalEdits);
     }
+    if (isStaleAccount()) return { ok: false, aborted: true };
 
-    const postFp = await computePayloadFingerprint(await exportSyncPayload());
-    await setMeta('lastSyncedFingerprint', postFp);
-    if (typeof data?.textBytesUsed === 'number') {
+    const mutatedDuringSync = getLocalMutationSeq() !== startMutSeq;
+    const stillDirty = preserved || mutatedDuringSync;
+    if (!stillDirty) {
+      const postFp = await computePayloadFingerprint(await exportSyncPayload());
+      if (!isStaleAccount()) {
+        await setMeta('lastSyncedFingerprint', postFp);
+      }
+    }
+    if (typeof data?.textBytesUsed === 'number' && !isStaleAccount()) {
       await setMeta('lastTextBytesUsed', data.textBytesUsed);
     }
-    await markSyncDirty(preserved);
+    if (!isStaleAccount()) {
+      await markSyncDirty(stillDirty);
+    }
     resetBackoff();
     onStatus?.('synced');
-    return { ok: true, state: mergedState, textBytesUsed: data?.textBytesUsed, preservedLocalEdits: preserved };
+    return { ok: true, state: mergedState, textBytesUsed: data?.textBytesUsed, preservedLocalEdits: stillDirty };
   } catch (err) {
+    if (err?.name === 'AbortError' || isStaleAccount()) {
+      return { ok: false, aborted: true };
+    }
     if (err?.code === 'TOKEN_REVOKED') {
       onStatus?.('revoked');
       return { ok: false, revoked: true };
@@ -202,6 +255,8 @@ async function runSync({ keepalive = false, force = false, pullOnly = false, onS
     recordFailure();
     onStatus?.(navigator.onLine ? 'error' : 'offline');
     return { ok: false, error: err };
+  } finally {
+    if (activeSyncAbort === controller) activeSyncAbort = null;
   }
 }
 

@@ -435,6 +435,7 @@ async function renderBreviary() {
     window.scrollTo({ top: Math.max(0, y), behavior: 'instant' });
     if (y > 0) requestAnimationFrame(() => window.scrollTo({ top: Math.max(0, y), behavior: 'instant' }));
   } catch (err) {
+    if (seq !== renderSeq) return;
     const box = el('div', 'ios-card lp-loading-card');
     box.appendChild(el('h1', 'prayer-cover-title', 'Bréviaire romain 1962'));
     box.appendChild(el('p', 'empty-sub', err?.message || 'Office indisponible hors connexion.'));

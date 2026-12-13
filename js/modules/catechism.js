@@ -286,13 +286,16 @@ async function renderSectionReader(container, idx, seq) {
     const errBox = el('div', 'info-card');
     errBox.appendChild(el('strong', '', 'Section indisponible hors connexion'));
     errBox.appendChild(el('p', 'field-help', err?.message || 'Téléchargez le CEC complet depuis le catalogue pour le mode avion.'));
+    const retryBtn = el('button', 'btn-primary-soft', 'Réessayer');
+    retryBtn.type = 'button';
+    retryBtn.addEventListener('click', () => renderCatechism());
     const backBtn = el('button', 'btn-outline-ios', '← Toutes les sections');
     backBtn.type = 'button';
     backBtn.addEventListener('click', () => {
       state.screen = 'catalog';
       renderCatechism();
     });
-    errBox.appendChild(backBtn);
+    errBox.append(retryBtn, backBtn);
     container.replaceChildren(errBox);
     return;
   }
@@ -466,6 +469,10 @@ async function renderCatechism() {
     const box = el('div', 'info-card');
     box.appendChild(el('strong', '', 'Catéchisme indisponible'));
     box.appendChild(el('p', 'field-help', err?.message || 'Erreur de chargement.'));
+    const retryBtn = el('button', 'btn-outline-ios', 'Réessayer');
+    retryBtn.type = 'button';
+    retryBtn.addEventListener('click', () => renderCatechism());
+    box.appendChild(retryBtn);
     container.replaceChildren(box);
   }
 }

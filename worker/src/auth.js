@@ -1036,11 +1036,13 @@ export async function handleVerifyEmail(request, env, origin, auth) {
     return jsonResponse({ error: 'Saisissez le code de confirmation à 6 chiffres.' }, 400, origin);
   }
   const user = await env.DB
-    .prepare('SELECT id, email_verified, email_verify_code_hash, email_verify_expires_at FROM users WHERE id = ?')
+    .prepare('SELECT id, email_normalized, role, email_verified, email_verify_code_hash, email_verify_expires_at FROM users WHERE id = ?')
     .bind(auth.userId)
     .first();
   if (!user) return jsonResponse({ error: 'Compte introuvable.' }, 404, origin);
-  if (user.email_verified === 1) return jsonResponse({ ok: true, alreadyVerified: true }, 200, origin);
+  if (user.email_verified === 1) {
+    return jsonResponse({ ok: true, alreadyVerified: true, role: resolveEffectiveRole(user, env) }, 200, origin);
+  }
 
   const now = Date.now();
   const expected = await sha256Hex(`verify:${user.id}:${code}`);
@@ -1053,7 +1055,8 @@ export async function handleVerifyEmail(request, env, origin, auth) {
     .bind(now, user.id)
     .run();
 
-  return jsonResponse({ ok: true, emailVerified: true }, 200, origin);
+  const verifiedUser = { ...user, email_verified: 1 };
+  return jsonResponse({ ok: true, emailVerified: true, role: resolveEffectiveRole(verifiedUser, env) }, 200, origin);
 }
 
 export async function handleResendVerify(request, env, origin, auth) {

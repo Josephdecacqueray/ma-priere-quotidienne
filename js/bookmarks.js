@@ -297,7 +297,9 @@ export function findBookmarkNodeInView(viewName, bm) {
   }
   if (viewName === 'catechism' && bm.target?.paraNum) {
     const pStr = String(bm.target.paraNum);
-    const hit = nodes.find((n) => n.dataset?.cecPara === pStr || new RegExp(`^§?\\s*${pStr}\\b`).test((n.textContent || '').trim()));
+    const escaped = pStr.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const rx = new RegExp(`^§?\\s*${escaped}\\b`);
+    const hit = nodes.find((n) => n.dataset?.cecPara === pStr || rx.test((n.textContent || '').trim()));
     if (hit) return hit;
   }
   // 2. Par texte d'ancre normalisé
@@ -344,6 +346,7 @@ export function scrollToBookmarkInView(viewName, bm) {
   const navH = viewEl?.querySelector('.ios-nav-bar')?.getBoundingClientRect().height || 68;
 
   const tryScroll = (attempt = 0) => {
+    if (!viewEl || viewEl.classList.contains('hidden')) return;
     const node = findBookmarkNodeInView(viewName, bm);
     if (node) {
       const r = node.getBoundingClientRect();

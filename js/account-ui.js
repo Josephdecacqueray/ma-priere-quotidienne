@@ -46,6 +46,8 @@ let turnstileRequired = false;
 let turnstileWidgetId = null;
 let turnstileScriptPromise = null;
 let turnstileMountSeq = 0;
+let accountRenderSeq = 0;
+let signingOut = false;
 let hostCallbacks = {
   onSynced: async () => {},
   onStatusChange: () => {},
@@ -142,7 +144,10 @@ function loadTurnstileScript() {
         if (!settled && window.turnstile) finish(true);
       }, 150);
     };
-    s.onerror = () => finish(false);
+    s.onerror = () => {
+      s.remove();
+      finish(false);
+    };
     document.head.appendChild(s);
   });
   return turnstileScriptPromise;
@@ -191,15 +196,16 @@ async function mountTurnstileIfNeeded(slotEl) {
   }
 }
 
-async function renderGuestView(body) {
+async function renderGuestView(body, seq) {
   const apiUrl = getApiBaseUrl();
+  const frag = document.createDocumentFragment();
 
   if (activeMode !== 'forgot') {
     const intro = el('div', 'info-block');
     intro.appendChild(el('h3', '', t('account.freeTitle')));
     intro.appendChild(el('p', 'field-help', t('account.freeDesc')));
     intro.appendChild(el('p', 'field-help account-pwa-note', t('account.pwaNote')));
-    body.appendChild(intro);
+    frag.appendChild(intro);
 
     // 2 onglets simples : Connexion | Créer un compte
     const tabs = el('div', 'segmented-control account-tabs-two');
@@ -219,7 +225,7 @@ async function renderGuestView(body) {
       });
       tabs.appendChild(b);
     });
-    body.appendChild(tabs);
+    frag.appendChild(tabs);
   } else {
     const backBtn = el('button', 'account-back-link', t('account.backLogin'));
     backBtn.id = 'btn-forgot-back';
@@ -228,13 +234,14 @@ async function renderGuestView(body) {
       activeMode = 'login';
       renderAccountSheet();
     });
-    body.appendChild(backBtn);
+    frag.appendChild(backBtn);
   }
 
   const card = el('div', 'info-block');
   let emailResetReady = false;
   if (activeMode === 'forgot') {
     const cfg = await fetchServerConfig();
+    if (seq !== accountRenderSeq) return;
     emailResetReady = Boolean(cfg.emailResetAvailable);
     if (!emailResetReady) forgotMethod = 'key';
 
@@ -573,7 +580,9 @@ async function renderGuestView(body) {
     card.appendChild(gSlot);
   }
 
-  body.appendChild(card);
+  frag.appendChild(card);
+  if (seq !== accountRenderSeq) return;
+  body.replaceChildren(frag);
 
   if (activeMode !== 'login' && !isForgotEmailStep2 && apiUrl) {
     mountTurnstileIfNeeded(tsSlot);
@@ -669,7 +678,8 @@ async function appendStorageAndDriveCard(body) {
   body.appendChild(driveCard);
 }
 
-async function renderSignedInView(body, authState) {
+async function renderSignedInView(body, authState, seq) {
+  const frag = document.createDocumentFragment();
   if (authState.user && authState.user.emailVerified === false) {
     const vCard = el('div', 'info-block account-verify-card');
     vCard.id = 'account-verify-banner';
@@ -709,7 +719,9 @@ async function renderSignedInView(body, authState) {
     });
     vForm.addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (vSubmit.disabled) return;
       vErr.classList.add('hidden');
+      vSubmit.disabled = true;
       try {
         await verifyEmailCode({ code: vInput.value.trim() });
         pendingDevVerifyCode = '';
@@ -718,12 +730,13 @@ async function renderSignedInView(body, authState) {
       } catch (err) {
         vErr.textContent = err?.message || 'Code invalide ou expiré.';
         vErr.classList.remove('hidden');
+        vSubmit.disabled = false;
       }
     });
     vRow.append(vSubmit, vResend);
     vForm.append(vInput, vErr, vRow);
     vCard.appendChild(vForm);
-    body.appendChild(vCard);
+    frag.appendChild(vCard);
   }
 
   if (pendingRecoveryKey) {
@@ -760,7 +773,7 @@ async function renderSignedInView(body, authState) {
     });
     actions.append(copyBtn, dismissBtn);
     keyCard.appendChild(actions);
-    body.appendChild(keyCard);
+    frag.appendChild(keyCard);
   }
 
   const profileCard = el('div', 'info-block');
@@ -834,78 +847,89 @@ async function renderSignedInView(body, authState) {
   });
 
   const performCleanSignOut = async ({ switchAccount = false } = {}) => {
-    const online = navigator.onLine;
-    let unsyncedMediaCount = 0;
+    if (signingOut) return;
+    signingOut = true;
+    switchBtn.disabled = true;
+    logoutBtn.disabled = true;
     try {
-      const stats = await getLocalStorageStats();
-      unsyncedMediaCount = Math.max(0, (stats.mediaCount || 0) - (stats.driveSyncedCount || 0));
-    } catch {
-      unsyncedMediaCount = 0;
-    }
-
-    const mediaWarning = unsyncedMediaCount > 0
-      ? `\n\nAttention : ${unsyncedMediaCount} document${unsyncedMediaCount > 1 ? 's' : ''} (PDF/photo) n’est pas encore sauvegardé sur Google Drive. Effacer l’appareil les supprimerait définitivement.`
-      : '';
-
-    const ok = await uiConfirm({
-      title: switchAccount ? 'Changer de compte ?' : 'Se déconnecter ?',
-      message: online
-        ? `Vos textes sont synchronisés dans votre compte en ligne et resteront intacts.${mediaWarning}`
-        : 'Vous êtes actuellement hors connexion. La déconnexion fermera votre session sur cet appareil tout en conservant vos prières locales jusqu’à la prochaine connexion.',
-      confirmLabel: switchAccount ? 'Changer de compte' : 'Se déconnecter',
-      danger: !switchAccount || unsyncedMediaCount > 0
-    });
-    if (!ok) return;
-
-    let syncOk = false;
-    if (online) {
+      const online = navigator.onLine;
+      let unsyncedMediaCount = 0;
       try {
-        const syncRes = await hostCallbacks.onSynced({ force: true });
-        syncOk = Boolean(syncRes?.ok);
+        const stats = await getLocalStorageStats();
+        unsyncedMediaCount = Math.max(0, (stats.mediaCount || 0) - (stats.driveSyncedCount || 0));
       } catch {
-        syncOk = false;
+        unsyncedMediaCount = 0;
       }
-    }
 
-    let shouldClearLocal = online && syncOk && unsyncedMediaCount === 0;
-    if (online && (!syncOk || unsyncedMediaCount > 0)) {
-      const reason = !syncOk
-        ? 'La synchronisation finale avec le serveur a échoué : des modifications récentes ne sont peut-être pas encore enregistrées en ligne.'
-        : `${unsyncedMediaCount} PDF ou photo${unsyncedMediaCount > 1 ? 's' : ''} se trouve${unsyncedMediaCount > 1 ? 'nt' : ''} uniquement sur cet appareil (non envoyé${unsyncedMediaCount > 1 ? 's' : ''} sur Google Drive).`;
-      const wipeAnyway = await uiConfirm({
-        title: 'Effacer quand même les données locales ?',
-        message: `${reason}\n\nSouhaitez-vous tout de même vider le carnet sur cet appareil ? Choisissez « Annuler » pour vous déconnecter tout en conservant vos fichiers en sécurité sur l’appareil.`,
-        confirmLabel: 'Vider cet appareil',
-        cancelLabel: 'Conserver sur l’appareil',
-        danger: true
+      const mediaWarning = unsyncedMediaCount > 0
+        ? `\n\nAttention : ${unsyncedMediaCount} document${unsyncedMediaCount > 1 ? 's' : ''} (PDF/photo) n’est pas encore sauvegardé sur Google Drive. Effacer l’appareil les supprimerait définitivement.`
+        : '';
+
+      const ok = await uiConfirm({
+        title: switchAccount ? 'Changer de compte ?' : 'Se déconnecter ?',
+        message: online
+          ? `Vos textes sont synchronisés dans votre compte en ligne et resteront intacts.${mediaWarning}`
+          : 'Vous êtes actuellement hors connexion. La déconnexion fermera votre session sur cet appareil tout en conservant vos prières locales jusqu’à la prochaine connexion.',
+        confirmLabel: switchAccount ? 'Changer de compte' : 'Se déconnecter',
+        danger: !switchAccount || unsyncedMediaCount > 0
       });
-      shouldClearLocal = Boolean(wipeAnyway);
-    }
+      if (!ok) return;
 
-    let pushEndpoint = '';
-    try {
-      const sub = await getPushSubscription();
-      pushEndpoint = sub?.endpoint || '';
-      if (sub) await unsubscribeFromPush();
-    } catch {
-      // Ignoré
-    }
-    disconnectGoogleDrive();
-    pendingRecoveryKey = '';
-    activeMode = 'login';
-    await logoutAccount({ clearLocal: shouldClearLocal, pushEndpoint });
-    hostCallbacks.onStatusChange('local');
-    if (hostCallbacks.onLoggedOut) {
-      await hostCallbacks.onLoggedOut();
-    }
-    hostCallbacks.showToast(
-      shouldClearLocal
-        ? (switchAccount ? 'Prêt pour la connexion à un autre compte' : 'Déconnecté proprement')
-        : 'Déconnecté (données locales conservées sur l’appareil)'
-    );
-    await renderAccountSheet();
-    if (switchAccount) {
-      requestAnimationFrame(() => $('acc-email-input')?.focus());
+      let syncOk = false;
+      if (online) {
+        try {
+          const syncRes = await hostCallbacks.onSynced({ force: true });
+          syncOk = Boolean(syncRes?.ok);
+        } catch {
+          syncOk = false;
+        }
+      }
+
+      let shouldClearLocal = online && syncOk && unsyncedMediaCount === 0;
+      if (online && (!syncOk || unsyncedMediaCount > 0)) {
+        const reason = !syncOk
+          ? 'La synchronisation finale avec le serveur a échoué : des modifications récentes ne sont peut-être pas encore enregistrées en ligne.'
+          : `${unsyncedMediaCount} PDF ou photo${unsyncedMediaCount > 1 ? 's' : ''} se trouve${unsyncedMediaCount > 1 ? 'nt' : ''} uniquement sur cet appareil (non envoyé${unsyncedMediaCount > 1 ? 's' : ''} sur Google Drive).`;
+        const wipeAnyway = await uiConfirm({
+          title: 'Effacer quand même les données locales ?',
+          message: `${reason}\n\nSouhaitez-vous tout de même vider le carnet sur cet appareil ? Choisissez « Annuler » pour vous déconnecter tout en conservant vos fichiers en sécurité sur l’appareil.`,
+          confirmLabel: 'Vider cet appareil',
+          cancelLabel: 'Conserver sur l’appareil',
+          danger: true
+        });
+        shouldClearLocal = Boolean(wipeAnyway);
+      }
+
+      let pushEndpoint = '';
+      try {
+        const sub = await getPushSubscription();
+        pushEndpoint = sub?.endpoint || '';
+        if (sub) await unsubscribeFromPush();
+      } catch {
+        // Ignoré
+      }
+      disconnectGoogleDrive({ persistSetting: false });
+      pendingRecoveryKey = '';
+      pendingDevVerifyCode = '';
+      activeMode = 'login';
+      await logoutAccount({ clearLocal: shouldClearLocal, pushEndpoint });
+      hostCallbacks.onStatusChange('local');
+      if (hostCallbacks.onLoggedOut) {
+        await hostCallbacks.onLoggedOut();
+      }
+      hostCallbacks.showToast(
+        shouldClearLocal
+          ? (switchAccount ? 'Prêt pour la connexion à un autre compte' : 'Déconnecté proprement')
+          : 'Déconnecté (données locales conservées sur l’appareil)'
+      );
+      await renderAccountSheet();
+      if (switchAccount) {
+        requestAnimationFrame(() => $('acc-email-input')?.focus());
+      }
+    } finally {
+      signingOut = false;
+      switchBtn.disabled = false;
+      logoutBtn.disabled = false;
     }
   };
 
@@ -921,9 +945,10 @@ async function renderSignedInView(body, authState) {
 
   btnStack.append(syncNowBtn, switchBtn, logoutBtn);
   profileCard.appendChild(btnStack);
-  body.appendChild(profileCard);
+  frag.appendChild(profileCard);
 
-  await appendStorageAndDriveCard(body);
+  await appendStorageAndDriveCard(frag);
+  if (seq !== accountRenderSeq) return;
 
   const sessionsCard = el('div', 'info-block');
   sessionsCard.appendChild(el('h3', '', 'Appareils connectés'));
@@ -932,7 +957,7 @@ async function renderSignedInView(body, authState) {
     el('p', 'field-help', navigator.onLine ? 'Chargement des appareils actifs…' : 'Consultable dès le retour en ligne.')
   );
   sessionsCard.appendChild(sessionsList);
-  body.appendChild(sessionsCard);
+  frag.appendChild(sessionsCard);
 
   const pwDetails = el('details', 'account-advanced-details');
   pwDetails.appendChild(el('summary', 'account-advanced-summary', 'Changer mon mot de passe'));
@@ -966,7 +991,7 @@ async function renderSignedInView(body, authState) {
     }
   });
   pwDetails.appendChild(pwForm);
-  body.appendChild(pwDetails);
+  frag.appendChild(pwDetails);
 
   // Droit à l'effacement (RGPD) : suppression définitive du compte et de toutes les données
   const delDetails = el('details', 'account-advanced-details account-danger-details');
@@ -1005,9 +1030,10 @@ async function renderSignedInView(body, authState) {
     delSubmit.disabled = true;
     try {
       try { await unsubscribeFromPush(); } catch { /* ignoré */ }
-      disconnectGoogleDrive();
+      disconnectGoogleDrive({ persistSetting: false });
       await deleteAccount({ password: delPw.value });
       pendingRecoveryKey = '';
+      pendingDevVerifyCode = '';
       activeMode = 'login';
       hostCallbacks.onStatusChange('local');
       if (hostCallbacks.onLoggedOut) await hostCallbacks.onLoggedOut();
@@ -1019,11 +1045,14 @@ async function renderSignedInView(body, authState) {
     }
   });
   delDetails.appendChild(delForm);
-  body.appendChild(delDetails);
+  frag.appendChild(delDetails);
+  if (seq !== accountRenderSeq) return;
+  body.replaceChildren(frag);
 
   if (navigator.onLine) {
     try {
       const data = await listSessions();
+      if (seq !== accountRenderSeq) return;
       if (data?.user) {
         const used = Number(data.user.textBytesUsed) || 0;
         const max = Number(data.user.maxTextBytes) || 2097152;
@@ -1087,6 +1116,7 @@ async function renderSignedInView(body, authState) {
 export async function renderAccountSheet() {
   const body = $('account-sheet-body');
   if (!body) return;
+  const seq = ++accountRenderSeq;
   cleanupTurnstileWidget();
   body.replaceChildren();
 
@@ -1097,9 +1127,9 @@ export async function renderAccountSheet() {
   }
 
   if (authState.signedIn) {
-    await renderSignedInView(body, authState);
+    await renderSignedInView(body, authState, seq);
   } else {
-    await renderGuestView(body);
+    await renderGuestView(body, seq);
   }
 }
 

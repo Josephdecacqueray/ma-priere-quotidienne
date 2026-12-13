@@ -30,6 +30,21 @@ et au bien de ses dévoués serviteurs.`
 };
 
 let dbPromise = null;
+let localMutationSeq = 0;
+let accountEpoch = 0;
+
+export function getLocalMutationSeq() {
+  return localMutationSeq;
+}
+
+export function getAccountEpoch() {
+  return accountEpoch;
+}
+
+export function bumpAccountEpoch() {
+  accountEpoch += 1;
+  return accountEpoch;
+}
 
 function openDb() {
   if (dbPromise) return dbPromise;
@@ -56,8 +71,23 @@ function openDb() {
         db.createObjectStore('feedbackQueue', { keyPath: 'id' });
       }
     };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onclose = () => { dbPromise = null; };
+      db.onversionchange = () => {
+        try { db.close(); } catch { /* déjà fermé */ }
+        dbPromise = null;
+      };
+      resolve(db);
+    };
+    req.onerror = () => {
+      dbPromise = null;
+      reject(req.error);
+    };
+    req.onblocked = () => {
+      dbPromise = null;
+      reject(new Error('Base locale IndexedDB bloquée par un autre onglet.'));
+    };
   });
   return dbPromise;
 }
@@ -67,8 +97,17 @@ function txPromise(storeName, mode, operation) {
     const tx = db.transaction(storeName, mode);
     const store = tx.objectStore(storeName);
     const req = operation(store);
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    let result;
+    req.onsuccess = () => {
+      result = req.result;
+      if (mode === 'readonly') resolve(result);
+    };
+    req.onerror = () => reject(req.error || tx.error || new Error('Erreur IndexedDB'));
+    if (mode !== 'readonly') {
+      tx.oncomplete = () => resolve(result);
+      tx.onerror = () => reject(tx.error || req.error || new Error('Échec de la transaction IndexedDB'));
+      tx.onabort = () => reject(tx.error || new Error('Transaction IndexedDB annulée'));
+    }
   }));
 }
 
@@ -94,10 +133,13 @@ export async function initDbAndSeed() {
 export async function clearUserStoresLocal() {
   const db = await openDb();
   await new Promise((resolve, reject) => {
-    const tx = db.transaction(['prayers', 'novenas', 'intentions', 'meta'], 'readwrite');
+    const stores = ['prayers', 'novenas', 'intentions', 'meta'];
+    if (db.objectStoreNames.contains('feedbackQueue')) stores.push('feedbackQueue');
+    const tx = db.transaction(stores, 'readwrite');
     tx.objectStore('prayers').clear();
     tx.objectStore('novenas').clear();
     tx.objectStore('intentions').clear();
+    if (stores.includes('feedbackQueue')) tx.objectStore('feedbackQueue').clear();
     const mStore = tx.objectStore('meta');
     mStore.delete('deletedIds');
     mStore.delete('lastSyncedFingerprint');
@@ -105,9 +147,12 @@ export async function clearUserStoresLocal() {
     mStore.delete('lastSyncAt');
     mStore.delete('lastDriveSyncAt');
     mStore.delete('lastTextBytesUsed');
+    mStore.delete('lastBackupExportAt');
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error('Effacement local interrompu'));
   });
+  localMutationSeq += 1;
   try {
     const userScopedKeys = [
       'mpq_drive_sync_enabled',
@@ -116,6 +161,7 @@ export async function clearUserStoresLocal() {
       'mpq_font_size_px',
       'mpq_rosary_cycle_mode',
       'mpq_missal_lang_mode',
+      'mpq_breviary_lang_mode',
       'mpq_liturgical_rite',
       'mpq_enabled_modules',
       'mpq_auto_wake_lock',
@@ -354,6 +400,7 @@ export async function recordDeletion(kind, id, ts = Date.now()) {
 }
 
 export async function markSyncDirty(flag = true) {
+  if (flag) localMutationSeq += 1;
   await setMeta('syncDirty', Boolean(flag));
 }
 
@@ -854,20 +901,52 @@ export async function importBackupData(backup) {
     });
   }
 
-  // Phase 2 : écriture atomique en une seule transaction IndexedDB
+  // Phase 2 : lever les tombstones des éléments restaurés + écriture atomique en une seule transaction IndexedDB
+  const existingDeleted = await getDeletedIds();
+  const nextDeleted = {
+    prayers: { ...(existingDeleted.prayers || {}) },
+    novenas: { ...(existingDeleted.novenas || {}) },
+    intentions: { ...(existingDeleted.intentions || {}) }
+  };
+  for (const p of preparedPrayers) {
+    const delTs = Number(nextDeleted.prayers[p.id]) || 0;
+    if (delTs > 0) {
+      p.updatedAt = Math.max(Number(p.updatedAt) || now, now, delTs + 1);
+      delete nextDeleted.prayers[p.id];
+    }
+  }
+  for (const n of preparedNovenas) {
+    const delTs = Number(nextDeleted.novenas[n.id]) || 0;
+    if (delTs > 0) {
+      n.updatedAt = Math.max(Number(n.updatedAt) || now, now, delTs + 1);
+      delete nextDeleted.novenas[n.id];
+    }
+  }
+  for (const it of preparedIntentions) {
+    const delTs = Number(nextDeleted.intentions[it.id]) || 0;
+    if (delTs > 0) {
+      it.updatedAt = Math.max(Number(it.updatedAt) || now, now, delTs + 1);
+      delete nextDeleted.intentions[it.id];
+    }
+  }
+
   const db = await openDb();
   await new Promise((resolve, reject) => {
     const tx = db.transaction(['prayers', 'novenas', 'intentions', 'meta'], 'readwrite');
     const pStore = tx.objectStore('prayers');
     const nStore = tx.objectStore('novenas');
     const iStore = tx.objectStore('intentions');
+    const mStore = tx.objectStore('meta');
     for (const p of preparedPrayers) pStore.put(p);
     for (const n of preparedNovenas) nStore.put(n);
     for (const it of preparedIntentions) iStore.put(it);
-    tx.objectStore('meta').put({ key: 'syncDirty', value: true });
+    mStore.put({ key: 'deletedIds', value: nextDeleted });
+    mStore.put({ key: 'syncDirty', value: true });
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error('Importation interrompue'));
   });
+  localMutationSeq += 1;
 
   return preparedPrayers.length + preparedNovenas.length + preparedIntentions.length;
 }

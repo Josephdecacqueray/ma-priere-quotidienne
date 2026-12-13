@@ -1,6 +1,8 @@
 let workerConfigured = false;
 let pdfLibPromise = null;
 let activePdfDoc = null;
+let activeLoadingTask = null;
+const activeRenderTasks = new Set();
 let activeRenderToken = 0;
 let activePageObserver = null;
 let activeScrollCleanup = null;
@@ -72,6 +74,17 @@ export function releasePdfResources(containerEl) {
     activePageObserver = null;
   }
 
+  for (const rt of activeRenderTasks) {
+    try { rt.cancel?.(); } catch { /* ignoré */ }
+  }
+  activeRenderTasks.clear();
+
+  if (activeLoadingTask) {
+    const lt = activeLoadingTask;
+    activeLoadingTask = null;
+    try { lt.destroy?.(); } catch { /* ignoré */ }
+  }
+
   if (activePdfDoc) {
     const doc = activePdfDoc;
     activePdfDoc = null;
@@ -123,8 +136,14 @@ async function paintPageCanvas(pdf, pageNum, availWidth, safeScale, dpr, myToken
   const ctx = canvas.getContext('2d');
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-  await page.render({ canvasContext: ctx, viewport }).promise;
-  page.cleanup?.();
+  const renderTask = page.render({ canvasContext: ctx, viewport });
+  activeRenderTasks.add(renderTask);
+  try {
+    await renderTask.promise;
+  } finally {
+    activeRenderTasks.delete(renderTask);
+    page.cleanup?.();
+  }
 
   if (myToken !== activeRenderToken) {
     zeroOutCanvas(canvas);
@@ -190,7 +209,13 @@ export async function renderPdfIntoContainer(
     isEvalSupported: false,
     enableXfa: false
   });
-  const pdf = await loadingTask.promise;
+  activeLoadingTask = loadingTask;
+  let pdf;
+  try {
+    pdf = await loadingTask.promise;
+  } finally {
+    if (activeLoadingTask === loadingTask) activeLoadingTask = null;
+  }
 
   if (myToken !== activeRenderToken) {
     pdf.destroy?.();

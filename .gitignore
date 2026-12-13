@@ -10,12 +10,21 @@ server/node_modules/
 node_modules/
 
 # Exports de sauvegarde / migration contenant des données privées
+backups/
+*.mpqbak.enc
+*.manifest.json
 *sauvegarde*.json
 *backup*.json
 *migration-v7*.json
 *.pem
 *.key
 *.log
+
+# Artefacts de tests Playwright & trackers d'audit
+playwright-report/
+test-results/
+AUDIT_100_TRACKER.md
+
 .DS_Store
 Thumbs.db
 desktop.ini
