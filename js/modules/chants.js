@@ -840,7 +840,7 @@ async function renderMyRepertoireSection(hostEl, onCatalogRefresh) {
       card.type = 'button';
       card.dataset.pinnedOpen = it.key;
       const cHead = el('div', 'module-card-head');
-      cHead.appendChild(el('span', 'module-card-title', it.title));
+      cHead.appendChild(el('span', 'module-card-title music-title-apple', it.title));
       cHead.appendChild(el('span', 'missal-badge-pill', it.badge));
       card.appendChild(cHead);
       card.appendChild(el('span', 'module-card-sub', it.subtitle));
@@ -976,7 +976,7 @@ function renderGregorianDetail(container, chant) {
   topActions.appendChild(shareBtn);
   topMetaRow.appendChild(topActions);
   sheet.appendChild(topMetaRow);
-  sheet.appendChild(el('h1', 'prayer-cover-title chant-compact-title', chant.title));
+  sheet.appendChild(el('h1', 'prayer-cover-title chant-compact-title music-title-apple', chant.title));
 
   const followPill = el('button', 'pill-btn chant-follow-pill hidden', `↺ ${t('chants.followPlayback') || 'Suivre la lecture'}`);
   followPill.type = 'button';
@@ -1252,7 +1252,7 @@ function renderPolyphonyDetail(container, work) {
   topMetaRow.appendChild(topActions);
   sheet.appendChild(topMetaRow);
 
-  sheet.appendChild(el('h1', 'prayer-cover-title chant-compact-title', work.title));
+  sheet.appendChild(el('h1', 'prayer-cover-title chant-compact-title music-title-apple', work.title));
   sheet.appendChild(el('p', 'chant-composer-line', work.composer));
 
   // Sommaire interactif rétractable des mouvements pour les longues œuvres
@@ -1670,7 +1670,7 @@ function buildGregCardWithPin({ title, subtitle, badge, pinKey, chantId, onOpen,
   card.type = 'button';
   card.dataset.gregChant = String(chantId);
   const head = el('div', 'module-card-head');
-  head.appendChild(el('span', 'module-card-title', title));
+  head.appendChild(el('span', 'module-card-title music-title-apple', title));
   if (badge) head.appendChild(el('span', 'missal-badge-pill', badge));
   card.appendChild(head);
   card.appendChild(el('span', 'module-card-sub', subtitle));
@@ -1780,7 +1780,7 @@ async function renderGregorianTab(wrap, onRepertoireDirty) {
     for (const grp of kyr.groups || []) {
       const h2 = el('h2', 'missal-section-title');
       h2.style.marginTop = '14px';
-      h2.appendChild(el('span', '', grp.title));
+      h2.appendChild(el('span', 'music-title-apple', grp.title));
       wrap.appendChild(h2);
       const grid = el('div', 'module-grid');
       for (const it of grp.items || []) {
@@ -1889,14 +1889,21 @@ const FEATURED_KEYS = [
 ];
 
 const COLLECTION_PRIORITY = [
+  'Requiem en ré mineur (K. 626)',
+  'Motet « Jesu, meine Freude » (BWV 227)',
+  'Motet « Singet dem Herrn » (BWV 225)',
+  'Motet « Der Geist hilft » (BWV 226)',
+  'Motet « Fürchte dich nicht » (BWV 228)',
+  'Motet « Komm, Jesu, komm » (BWV 229)',
   'Messe en si mineur (BWV 232)',
   'Passion selon saint Matthieu (BWV 244)',
   'Passion selon saint Jean (BWV 245)',
   'Oratorio de Noël (BWV 248)',
   'Magnificat en ré majeur (BWV 243)',
-  'Motets de Bach (BWV 225–230)',
-  'Requiem en ré mineur (K. 626)',
+  'Gloria en ré majeur (RV 589)',
   'Requiem (Op. 48)',
+  '9 Adventsmotetten (Op. 176)',
+  'Deutsche Messe (D. 872)',
   'Stabat Mater (P. 77)',
   'Œuvres sacrées — Giovanni Pierluigi da Palestrina',
   'Œuvres sacrées — Tomás Luis de Victoria',
@@ -2167,7 +2174,7 @@ async function renderPolyphonyTab(wrap, onRepertoireDirty) {
     card.type = 'button';
     card.dataset.polyWork = w.id;
     const head = el('div', 'module-card-head');
-    head.appendChild(el('span', 'module-card-title', w.title));
+    head.appendChild(el('span', 'module-card-title music-title-apple', w.title));
     head.appendChild(el('span', 'missal-badge-pill', `${w.voiceCount} voix`));
     card.appendChild(head);
     card.appendChild(el('span', 'module-card-sub', `${w.composer} · ${w.season} · ~${formatSec(w.durationSec)}`));
@@ -2270,7 +2277,7 @@ async function renderPolyphonyTab(wrap, onRepertoireDirty) {
         const sum = el('summary', 'poly-collection-summary');
         const badgeTxt = state.polyGroupBy === 'cycles' ? `${items.length} mouv.` : `${items.length}`;
         sum.append(
-          el('span', 'poly-collection-title', gName),
+          el('span', 'poly-collection-title music-title-apple', gName),
           el('span', 'missal-badge-pill', badgeTxt)
         );
         det.appendChild(sum);

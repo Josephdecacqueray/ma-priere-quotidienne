@@ -18,6 +18,8 @@
   --font-serif: var(--font-display);
   --font-body: Georgia, 'Times New Roman', serif;
   --font-ui: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', sans-serif;
+  --font-apple-music: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', system-ui, sans-serif;
+  --music-red-underline: #C4252B;
 
   /* =========================================================
      DA COLORIMÉTRIQUE « LA VIERGE EN PRIÈRE » (SASSOFERRATO)
@@ -106,6 +108,7 @@ html[data-theme="dark"] {
 
   --accent-notes: #849BE8;
   --accent-red: #DF7B65;
+  --music-red-underline: #FF4D5A;
   --accent-green: #64B486;
   --accent-warm: #C4A48E;
   --danger: #E57468;
@@ -6361,7 +6364,6 @@ html[data-theme="dark"] .home-customize-modules-btn {
   padding-bottom: calc(108px + var(--safe-bottom));
 }
 
-.chant-compact-title,
 .missal-feast-title,
 .lp-reader-title {
   font-family: var(--font-script);
@@ -6369,6 +6371,55 @@ html[data-theme="dark"] .home-customize-modules-btn {
   font-size: clamp(1.8rem, 6.4vw, 2.35rem);
   line-height: 1.28;
   margin: 2px 0 4px;
+}
+
+/* Titres de musiques façon Apple Music (SF Pro Display / Text) + soulignement rouge */
+.music-title-apple {
+  font-family: var(--font-apple-music) !important;
+  font-weight: 600;
+  letter-spacing: -0.018em;
+  line-height: 1.32;
+  text-decoration-line: underline;
+  text-decoration-style: solid;
+  text-decoration-color: var(--music-red-underline, #C4252B);
+  text-decoration-thickness: 1.8px;
+  text-underline-offset: 3.5px;
+  text-decoration-skip-ink: auto;
+}
+
+.chant-compact-title,
+.chant-compact-title.music-title-apple {
+  font-family: var(--font-apple-music) !important;
+  font-weight: 700 !important;
+  font-size: clamp(1.36rem, 4.8vw, 1.82rem);
+  letter-spacing: -0.025em;
+  line-height: 1.26;
+  margin: 4px 0 6px;
+  text-decoration-line: underline;
+  text-decoration-style: solid;
+  text-decoration-color: var(--music-red-underline, #C4252B);
+  text-decoration-thickness: 2.3px;
+  text-underline-offset: 4.5px;
+  text-decoration-skip-ink: auto;
+}
+
+.poly-collection-title.music-title-apple {
+  font-family: var(--font-apple-music) !important;
+  font-weight: 700;
+  font-size: 15.5px;
+  letter-spacing: -0.02em;
+}
+
+.poly-movements-bar .toc-chip-main {
+  font-family: var(--font-apple-music);
+  font-weight: 600;
+  letter-spacing: -0.014em;
+  text-decoration-line: underline;
+  text-decoration-style: solid;
+  text-decoration-color: var(--music-red-underline, #C4252B);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 2.5px;
+  text-decoration-skip-ink: auto;
 }
 
 body.is-chant-score-open #bottom-tab-bar {
