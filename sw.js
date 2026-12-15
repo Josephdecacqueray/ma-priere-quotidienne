@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ma-priere-v19-1';
+const CACHE_NAME = 'ma-priere-v20-0';
 
 // App Shell léger au démarrage ('./' sert l'HTML racine sans redirection 308 sur Cloudflare Pages ni GitHub Pages)
 const PRECACHE_URLS = [
@@ -8,6 +8,7 @@ const PRECACHE_URLS = [
   './css/styles.css',
   './js/theme-init.js',
   './js/app.js',
+  './js/audio-prefs.js',
   './js/config.js',
   './js/auth.js',
   './js/db.js',
@@ -65,10 +66,9 @@ const OFFLINE_EXTRA_ASSETS = [
 let corpusPrecacheRunning = false;
 
 self.addEventListener('install', (event) => {
+  // Ne pas appeler skipWaiting() aveuglément : laisse la bannière de mise à jour (SKIP_WAITING) éviter tout décalage de version en cours de session
   event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(PRECACHE_URLS))
-      .then(() => self.skipWaiting())
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(PRECACHE_URLS))
   );
 });
 
@@ -138,18 +138,23 @@ async function precacheOfflineCorpus() {
     }
 
     const idx = await idxResp.clone().json();
-    const curYear = new Date().getFullYear();
-    const missalYearUrl = (curYear >= 2025 && curYear <= 2035)
-      ? [`./data/missel-1962/cal/${curYear}.json`, `./data/ordinaire/cal/${curYear}.json`]
-      : [];
+    const nowDate = new Date();
+    const curYear = nowDate.getFullYear();
+    const yearsToCache = [];
+    if (curYear >= 2025 && curYear <= 2035) yearsToCache.push(curYear);
+    // En décembre, précharger aussi l'année suivante pour éviter toute rupture hors-ligne au 1er janvier
+    if (nowDate.getMonth() === 11 && curYear + 1 <= 2035) yearsToCache.push(curYear + 1);
+    const missalYearUrl = yearsToCache.flatMap((y) => [
+      `./data/missel-1962/cal/${y}.json`,
+      `./data/ordinaire/cal/${y}.json`
+    ]);
+    // Index légers uniquement (les 4,5 Mo d'index polyphonie sont mis en cache à la demande lors de la visite de Chants)
     const optionalModuleIndexes = [
       './data/bible/index.json',
       './data/imitation/index.json',
       './data/cec/index.json',
       './data/summa/index.json',
-      './data/chants/gregorian/index.json',
-      './data/chants/polyphony/index.json',
-      './data/search/polyphony.json'
+      './data/chants/gregorian/index.json'
     ];
     const allUrls = [
       ...OFFLINE_EXTRA_ASSETS,
@@ -243,17 +248,22 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
-  // Ne jamais intercepter ni mettre en cache les appels API, santé, admin ou externes
+  // Ne jamais intercepter ni mettre en cache les appels API, santé, admin (y compris sous sous-chemin GitHub Pages) ou externes
   if (url.origin !== self.location.origin) return;
+  const scopePath = new URL(self.registration.scope).pathname;
+  const relPath = url.pathname.startsWith(scopePath)
+    ? `/${url.pathname.slice(scopePath.length)}`
+    : url.pathname;
   if (
     url.pathname.startsWith('/api/') ||
     url.pathname === '/health' ||
     url.pathname === '/admin' ||
-    url.pathname.startsWith('/admin/')
+    url.pathname.startsWith('/admin/') ||
+    relPath === '/admin' ||
+    relPath.startsWith('/admin/')
   ) return;
 
   if (req.mode === 'navigate') {
-    const scopePath = new URL(self.registration.scope).pathname;
     const isRootShell =
       url.pathname === scopePath ||
       url.pathname === scopePath.replace(/\/$/, '') ||
@@ -268,7 +278,7 @@ self.addEventListener('fetch', (event) => {
             const resp = cleanRedirectedResponse(rawResp);
             if (resp && resp.ok && (resp.headers.get('Content-Type') || '').includes('text/html')) {
               const copy = resp.clone();
-              caches.open(CACHE_NAME).then((cache) => cache.put(req.url, copy));
+              event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put(req.url, copy)));
             }
             return resp;
           })
@@ -287,14 +297,18 @@ self.addEventListener('fetch', (event) => {
           const resp = cleanRedirectedResponse(rawResp);
           if (resp && resp.ok && (resp.headers.get('Content-Type') || '').includes('text/html')) {
             const copy = resp.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put('./', copy));
+            event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put('./', copy)));
           }
           return resp;
         }).catch(() => safeCached || caches.match('./').then((m) => m || new Response('Application hors connexion.', {
           status: 503,
           headers: { 'Content-Type': 'text/plain; charset=utf-8' }
         })));
-        return safeCached || networkFetch;
+        if (safeCached) {
+          event.waitUntil(networkFetch.catch(() => {}));
+          return safeCached;
+        }
+        return networkFetch;
       })
     );
     return;
@@ -307,10 +321,16 @@ self.addEventListener('fetch', (event) => {
         if (resp && resp.ok) {
           const ctype = (resp.headers.get('Content-Type') || '').toLowerCase();
           const expectsJson = url.pathname.endsWith('.json') || url.pathname.endsWith('.webmanifest');
-          // Empêche la mise en cache d'un fallback HTML SPA sous une clé .json/.ico
-          if (!expectsJson || ctype.includes('json')) {
+          const expectsJs = url.pathname.endsWith('.js') || url.pathname.endsWith('.mjs');
+          const expectsCss = url.pathname.endsWith('.css');
+          // Empêche la mise en cache d'un fallback HTML SPA sous une clé .json/.js/.css
+          const validMime =
+            (!expectsJson || ctype.includes('json')) &&
+            (!expectsJs || ctype.includes('javascript') || ctype.includes('ecmascript')) &&
+            (!expectsCss || ctype.includes('text/css'));
+          if (validMime) {
             const copy = resp.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+            event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)));
           }
         }
         return resp;

@@ -14,7 +14,7 @@ import {
   setLanguage,
   t
 } from './i18n.js';
-import { AUDIO_TIMBRES, getSavedAudioTimbre, saveAudioTimbre } from './modules/chant-audio-svg.js';
+import { AUDIO_TIMBRES, getSavedAudioTimbre, saveAudioTimbre } from './audio-prefs.js';
 
 let currentPage = 'root';
 let callbacks = {

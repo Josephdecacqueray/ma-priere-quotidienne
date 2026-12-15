@@ -83,38 +83,69 @@ async function main() {
   }
   fs.mkdirSync(D1_PERSIST_DIR, { recursive: true });
 
-  // 1. Appliquer les 7 migrations localement sur la sandbox jetable
+  // 1. Générer un wrangler.toml isolé dans SANDBOX_DIR (garantit que worker/.dev.vars n'est JAMAIS chargé)
+  const workerMainPosix = path.join(WORKER_DIR, 'src', 'index.js').replace(/\\/g, '/');
+  const workerMigPosix = path.join(WORKER_DIR, 'migrations').replace(/\\/g, '/');
+  const sandboxConfigPath = path.join(SANDBOX_DIR, 'wrangler.sandbox.toml');
+  fs.writeFileSync(
+    sandboxConfigPath,
+    [
+      'name = "ma-priere-api-audit-sandbox"',
+      `main = "${workerMainPosix}"`,
+      'compatibility_date = "2025-02-01"',
+      '[[d1_databases]]',
+      'binding = "DB"',
+      'database_name = "ma_priere_db"',
+      'database_id = "00000000-0000-0000-0000-000000000000"',
+      `migrations_dir = "${workerMigPosix}"`,
+      '[vars]',
+      'ENVIRONMENT = "development"',
+      `APP_ORIGIN = "http://127.0.0.1:${WEB_PORT},http://localhost:${WEB_PORT}"`,
+      `APP_URL = "http://127.0.0.1:${WEB_PORT}/"`,
+      'MAX_USERS = "1000"',
+      'MAX_USER_TEXT_BYTES = "2097152"',
+      'MAX_PUSH_PER_CRON = "40"',
+      'EMAIL_RELAY_PROVIDER = "brevo"',
+      'VAPID_SUBJECT = "mailto:noreply@ma-priere-quotidienne.app"'
+    ].join('\n'),
+    'utf8'
+  );
+
+  // Appliquer les 7 migrations localement sur la sandbox jetable
   const mig = spawnSync(
     process.execPath,
-    [WRANGLER_JS, 'd1', 'migrations', 'apply', 'ma_priere_db', '--local', '--persist-to', D1_PERSIST_DIR],
-    { cwd: WORKER_DIR, encoding: 'utf8', input: 'y\n' }
+    [WRANGLER_JS, 'd1', 'migrations', 'apply', 'ma_priere_db', '--config', sandboxConfigPath, '--local', '--persist-to', D1_PERSIST_DIR],
+    { cwd: SANDBOX_DIR, encoding: 'utf8', input: 'y\n' }
   );
   if (mig.status !== 0) {
     throw new Error(`Migrations E2E locales échouées:\n${mig.stdout}\n${mig.stderr}`);
   }
 
-  // 2. Démarrer le Worker local isolé (0 secret de production, 0 relais externe)
+  // 2. Démarrer le Worker local isolé (0 secret de production, 0 .dev.vars, 0 relais externe)
   workerProc = spawn(
     process.execPath,
     [
       WRANGLER_JS,
       'dev',
+      '--config', sandboxConfigPath,
       '--local',
       '--persist-to', D1_PERSIST_DIR,
       '--ip', '127.0.0.1',
       '--port', String(API_PORT),
       '--inspector-port', String(INSPECTOR_PORT),
-      '--var', 'JWT_SECRET:audit_e2e_local_jwt_secret_isolated_only_32chars_min',
+      '--var', 'ENVIRONMENT:development',
+      '--var', 'JWT_SIGNING_KEY:audit_e2e_local_jwt_signing_key_isolated_32chars_min',
       '--var', `ADMIN_EMAIL:${ADMIN_EMAIL}`,
       '--var', `OWNER_MIGRATION_CODE:${OWNER_CODE}`,
-      '--var', 'DEV_ALLOW_RESET_CODE_IN_RESPONSE:true',
       '--var', 'EMAIL_RELAY_KEY:',
       '--var', 'CONTACT_TARGET_EMAIL:',
       '--var', 'TURNSTILE_SECRET_KEY:',
       '--var', 'TURNSTILE_SITE_KEY:'
     ],
-    { cwd: WORKER_DIR, stdio: ['ignore', 'pipe', 'pipe'] }
+    { cwd: SANDBOX_DIR, stdio: ['ignore', 'pipe', 'pipe'] }
   );
+  workerProc.stdout?.resume();
+  workerProc.stderr?.resume();
   workerProc.on('exit', (code) => {
     if (!shuttingDown && code !== 0) {
       console.error(`[audit-webserver] Worker exited unexpectedly (${code})`);
@@ -159,6 +190,8 @@ async function main() {
       stdio: ['ignore', 'pipe', 'pipe']
     }
   );
+  webProc.stdout?.resume();
+  webProc.stderr?.resume();
   webProc.on('exit', (code) => {
     if (!shuttingDown && code !== 0) {
       console.error(`[audit-webserver] Web server exited unexpectedly (${code})`);

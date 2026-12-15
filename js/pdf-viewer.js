@@ -120,11 +120,18 @@ async function paintPageCanvas(pdf, pageNum, availWidth, safeScale, dpr, myToken
 
   const cssWidth = Math.round(viewport.width);
   const cssHeight = Math.round(viewport.height);
+  // Plafond mémoire canvas iOS Safari (<= 14 Mpx pour éviter les pages blanches / OOM sur fort zoom)
+  const MAX_CANVAS_PIXELS = 14_000_000;
+  let safeDpr = dpr;
+  const rawPx = viewport.width * viewport.height * safeDpr * safeDpr;
+  if (rawPx > MAX_CANVAS_PIXELS) {
+    safeDpr = Math.max(0.75, Math.sqrt(MAX_CANVAS_PIXELS / Math.max(1, viewport.width * viewport.height)));
+  }
 
   const canvas = document.createElement('canvas');
   canvas.className = 'pdf-page-canvas';
-  canvas.width = Math.round(viewport.width * dpr);
-  canvas.height = Math.round(viewport.height * dpr);
+  canvas.width = Math.max(1, Math.round(viewport.width * safeDpr));
+  canvas.height = Math.max(1, Math.round(viewport.height * safeDpr));
   // Ratio d'aspect strictement préservé à tous les niveaux de zoom (aucun max-width limitant)
   canvas.style.width = `${cssWidth}px`;
   canvas.style.height = `${cssHeight}px`;
@@ -134,7 +141,7 @@ async function paintPageCanvas(pdf, pageNum, availWidth, safeScale, dpr, myToken
   canvas.dataset.pageNum = String(pageNum);
 
   const ctx = canvas.getContext('2d');
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.setTransform(safeDpr, 0, 0, safeDpr, 0, 0);
 
   const renderTask = page.render({ canvasContext: ctx, viewport });
   activeRenderTasks.add(renderTask);

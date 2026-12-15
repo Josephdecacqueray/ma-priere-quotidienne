@@ -265,6 +265,15 @@ export function syncWithServer(options = {}) {
     return runSync(options);
   }
   if (activeSyncPromise) {
+    // Ne jamais coalescer un push forcé (ex. avant déconnexion) sur un pullOnly en cours !
+    if (options.force && !options.pullOnly) {
+      return activeSyncPromise.finally(() => {}).then(() => {
+        activeSyncPromise = runSync(options).finally(() => {
+          activeSyncPromise = null;
+        });
+        return activeSyncPromise;
+      });
+    }
     return activeSyncPromise;
   }
   activeSyncPromise = runSync(options).finally(() => {

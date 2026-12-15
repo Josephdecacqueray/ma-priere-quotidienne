@@ -26,12 +26,22 @@ let hostCallbacks = {
 };
 let missalModPromise = null;
 function loadMissalMod() {
-  if (!missalModPromise) missalModPromise = import('./missal.js');
+  if (!missalModPromise) {
+    missalModPromise = import('./missal.js').catch((err) => {
+      missalModPromise = null;
+      throw err;
+    });
+  }
   return missalModPromise;
 }
 let companionModPromise = null;
 function loadMeditationCompanionMod() {
-  if (!companionModPromise) companionModPromise = import('./modules/meditation-companion.js');
+  if (!companionModPromise) {
+    companionModPromise = import('./modules/meditation-companion.js').catch((err) => {
+      companionModPromise = null;
+      throw err;
+    });
+  }
   return companionModPromise;
 }
 

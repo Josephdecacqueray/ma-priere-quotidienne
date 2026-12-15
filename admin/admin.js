@@ -59,8 +59,11 @@ function loadSavedSession() {
   return null;
 }
 
+let sessionEpoch = 0;
+
 function saveSession(next) {
   session = next || null;
+  if (!session) sessionEpoch += 1;
   try {
     if (session) sessionStorage.setItem(ADMIN_TOKEN_KEY, JSON.stringify(session));
     else sessionStorage.removeItem(ADMIN_TOKEN_KEY);
@@ -84,6 +87,7 @@ async function revokeSessionOnServer(sess) {
 async function refreshAdminTokenOnce() {
   if (activeRefreshPromise) return activeRefreshPromise;
   if (!session?.refreshToken) return false;
+  const epochAtStart = sessionEpoch;
   const base = getApiBaseUrl();
   activeRefreshPromise = fetch(`${base}/api/auth/refresh`, {
     method: 'POST',
@@ -91,9 +95,9 @@ async function refreshAdminTokenOnce() {
     body: JSON.stringify({ refreshToken: session.refreshToken, deviceLabel: 'Espace Admin' })
   })
     .then(async (r) => {
-      if (!r.ok) return false;
+      if (!r.ok || epochAtStart !== sessionEpoch || !session) return false;
       const refData = await r.json().catch(() => null);
-      if (!refData?.accessToken) return false;
+      if (!refData?.accessToken || epochAtStart !== sessionEpoch || !session) return false;
       saveSession({
         ...session,
         accessToken: refData.accessToken,
@@ -454,9 +458,9 @@ async function loadInbox() {
 
     const actions = el('div', 'btn-row');
     const cleanReplyEmail = String(item.replyContact || '').trim();
-    if (/^[^\s@<>,"']+@[^\s@<>,"']+\.[^\s@<>,"']+$/.test(cleanReplyEmail)) {
+    if (/^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(cleanReplyEmail) && !/[?&#\r\n]/.test(cleanReplyEmail)) {
       const mailLink = el('a', 'btn-outline btn-sm', 'Répondre');
-      mailLink.href = `mailto:${cleanReplyEmail}?subject=${encodeURIComponent('Re : Ma prière quotidienne')}`;
+      mailLink.href = `mailto:${encodeURIComponent(cleanReplyEmail)}?subject=${encodeURIComponent('Re : Ma prière quotidienne')}`;
       actions.appendChild(mailLink);
     }
     const toggleBtn = el('button', 'btn-outline btn-sm', item.adminStatus === 'handled' ? 'Marquer non lu' : 'Marquer traité');

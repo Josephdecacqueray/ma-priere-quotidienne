@@ -249,7 +249,7 @@ export async function handlePushTest(request, env, origin, auth, fetchImpl = fet
   }
 
   const rows = await env.DB
-    .prepare('SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ? LIMIT 5')
+    .prepare('SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ? ORDER BY updated_at DESC LIMIT 5')
     .bind(auth.userId)
     .all();
 
@@ -369,30 +369,36 @@ export async function runDueRemindersCron(env, { nowUtc = Date.now(), fetchImpl 
       'FROM novenas n ' +
       'INNER JOIN push_subscriptions s ON s.user_id = n.user_id ' +
       'LEFT JOIN prayers p ON p.user_id = n.user_id AND p.id = n.prayer_id AND p.deleted_at = 0 ' +
-      'WHERE n.reminder_enabled = 1 AND n.deleted_at = 0'
+      'WHERE n.reminder_enabled = 1 AND n.deleted_at = 0 LIMIT 2000'
     )
     .all();
 
   const due = [];
   for (const row of candidates.results || []) {
     const { localDate, localMinutes } = getLocalDateAndMinutes(nowUtc, row.timezone, row.tz_offset_minutes);
+
+    const [hh, mm] = String(row.reminder_time || '08:00').split(':');
+    const hhNum = /^\d{1,2}$/.test(hh || '') ? Math.max(0, Math.min(23, Number(hh))) : 8;
+    const mmNum = /^\d{1,2}$/.test(mm || '') ? Math.max(0, Math.min(59, Number(mm))) : 0;
+    const remMinutes = hhNum * 60 + mmNum;
+    // Fenêtre généreuse de 45 min (avec gestion exacte du passage de minuit 23:16–23:59 sans dérive au jour suivant)
+    const diffMin = (localMinutes - remMinutes + 1440) % 1440;
+    if (diffMin < 0 || diffMin >= 45) continue;
+
+    // Si on vient de passer minuit (ex. rappel 23:30 vérifié à 00:05), la date liturgique du rappel est celle de la veille !
+    const effectiveLocalDate = localMinutes < remMinutes
+      ? getLocalDateAndMinutes(nowUtc - 86400000, row.timezone, row.tz_offset_minutes).localDate
+      : localDate;
+
     const totalDays = Math.max(1, Number(row.total_days) || 9);
-    const dayIdx = computeDayIndex(row.start_date, localDate);
+    const dayIdx = computeDayIndex(row.start_date, effectiveLocalDate);
     if (dayIdx < 1 || dayIdx > totalDays) continue;
 
     let completed = [];
     try { completed = JSON.parse(row.completed_days_json || '[]'); } catch { completed = []; }
     if (completed.includes(dayIdx)) continue;
 
-    const [hh, mm] = String(row.reminder_time || '08:00').split(':');
-    const hhNum = /^\d{1,2}$/.test(hh || '') ? Math.max(0, Math.min(23, Number(hh))) : 8;
-    const mmNum = /^\d{1,2}$/.test(mm || '') ? Math.max(0, Math.min(59, Number(mm))) : 0;
-    const remMinutes = hhNum * 60 + mmNum;
-    // Fenêtre généreuse de 45 min (y compris passage de minuit 23:30–00:15)
-    const diffMin = (localMinutes - remMinutes + 1440) % 1440;
-    if (diffMin < 0 || diffMin >= 45) continue;
-
-    due.push({ ...row, localDate, dayIdx, totalDays });
+    due.push({ ...row, localDate: effectiveLocalDate, dayIdx, totalDays });
   }
 
   if (due.length === 0) {
@@ -472,8 +478,8 @@ export async function runDueRemindersCron(env, { nowUtc = Date.now(), fetchImpl 
             .prepare('UPDATE push_subscriptions SET last_notified_key = ?, updated_at = ? WHERE id = ?')
             .bind(notifKey, nowUtc, item.sub_id)
         );
-      } else if (res.status === 404 || res.status === 410 || res.status === 400 || res.status === 401 || res.status === 403 || res.status === 405) {
-        // Endpoint définitivement invalide / révoqué / malveillant : suppression immédiate pour protéger le budget Cron
+      } else if (res.status === 404 || res.status === 410) {
+        // RFC 8030 : seuls 404 et 410 signifient un abonnement définitivement expiré/révoqué
         removed += 1;
         dbWrites.push(env.DB.prepare('DELETE FROM push_subscriptions WHERE id = ?').bind(item.sub_id));
       }

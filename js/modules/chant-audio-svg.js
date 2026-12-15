@@ -16,6 +16,9 @@
    - 100 % DOM / SVG pur (zéro innerHTML, zéro CDN, 100 % hors ligne)
    ========================================================= */
 
+import { AUDIO_TIMBRE_KEY, AUDIO_TIMBRES, getSavedAudioTimbre, saveAudioTimbre } from '../audio-prefs.js';
+export { AUDIO_TIMBRE_KEY, AUDIO_TIMBRES, getSavedAudioTimbre, saveAudioTimbre };
+
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 function svgEl(tag, attrs = {}, text) {
@@ -1325,27 +1328,6 @@ export function renderPolyphonyInteractiveScore(work, options = {}) {
    ========================================================= */
 function midiToFreq(midi) {
   return 440 * Math.pow(2, (midi - 69) / 12);
-}
-
-export const AUDIO_TIMBRE_KEY = 'mpq_audio_timbre';
-export const AUDIO_TIMBRES = [
-  { id: 'organ', label: 'Orgue doux' },
-  { id: 'choir', label: 'Chœur sacré' },
-  { id: 'piano', label: 'Piano feutré' }
-];
-
-export function getSavedAudioTimbre() {
-  try {
-    const v = localStorage.getItem(AUDIO_TIMBRE_KEY);
-    if (v === 'organ' || v === 'choir' || v === 'piano') return v;
-  } catch { /* ignoré */ }
-  return 'organ';
-}
-
-export function saveAudioTimbre(timbreId) {
-  const clean = (timbreId === 'choir' || timbreId === 'piano') ? timbreId : 'organ';
-  try { localStorage.setItem(AUDIO_TIMBRE_KEY, clean); } catch { /* ignoré */ }
-  return clean;
 }
 
 /**

@@ -156,7 +156,8 @@ export function getClientIp(request) {
 
 export async function hashClientIp(request, env) {
   const ip = getClientIp(request);
-  const pepper = env.JWT_SIGNING_KEY || 'local-dev-pepper';
+  const pepper = env.IP_HASH_PEPPER || env.JWT_SIGNING_KEY || (env.ENVIRONMENT === 'development' ? 'local-dev-pepper' : '');
+  if (!pepper) throw new Error('IP_HASH_PEPPER_MISSING');
   const digest = await sha256Hex(`${ip}|mpq-ip-v11|${pepper}`);
   return digest.slice(0, 32);
 }

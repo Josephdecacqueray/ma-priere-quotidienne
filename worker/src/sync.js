@@ -18,7 +18,9 @@ const MAX_SYNC_PAYLOAD_BYTES = 1024 * 1024; // 1 Mo max par requête sync
 function cleanTs(v) {
   const n = Number(v);
   if (!Number.isFinite(n) || n < 0) return 0;
-  return Math.floor(n);
+  // Plafonne l'horodatage client à +24 h pour empêcher tout verrouillage LWW permanent par horloge future
+  const maxAllowed = Date.now() + 24 * 60 * 60 * 1000;
+  return Math.min(Math.floor(n), maxAllowed);
 }
 
 function validatePrayerInput(raw) {
@@ -121,7 +123,7 @@ function sanitizeUiPrefsInput(raw) {
       const k = String(item || '').trim();
       if (ALLOWED_NAV_SECTION_KEYS.includes(k) && !dedup.includes(k)) {
         dedup.push(k);
-        if (dedup.length >= 4) break;
+        if (dedup.length >= 3) break; // Max 3 sections + Accueil fixe = 4 sections au total
       }
     }
     if (dedup.length >= 1) {
@@ -395,6 +397,7 @@ export async function handlePostSync(request, env, origin, auth) {
     const prevMax = prev ? Math.max(prev.updated_at || 0, prev.deleted_at || 0) : 0;
     if (!prev || p.updatedAt >= prevMax) {
       if (!prev || (prev.deleted_at > 0 && prev.deleted_at >= prev.updated_at)) activeCountP += 1;
+      mapP.set(p.id, { id: p.id, updated_at: p.updatedAt, deleted_at: 0 });
       sizeMapP.set(p.id, utf8Len(p.title) + utf8Len(p.content) + utf8Len(p.fileName) + utf8Len(p.driveFileId) + 120);
       statements.push(
         env.DB
@@ -428,9 +431,9 @@ export async function handlePostSync(request, env, origin, auth) {
       statements.push(
         env.DB
           .prepare(
-            'UPDATE prayers SET content=\'\', deleted_at=MAX(deleted_at, ?) WHERE user_id = ? AND id = ?'
+            'UPDATE prayers SET content=\'\', deleted_at=MAX(deleted_at, ?) WHERE user_id = ? AND id = ? AND ? >= updated_at'
           )
-          .bind(ts, userId, id)
+          .bind(ts, userId, id, ts)
       );
     }
   }
@@ -469,6 +472,7 @@ export async function handlePostSync(request, env, origin, auth) {
 
     if (!prev || n.updatedAt >= prevMax) {
       if (!prev || prevDeleted) activeCountN += 1;
+      mapN.set(n.id, { id: n.id, updated_at: n.updatedAt, deleted_at: 0, completed_days_json: mergedCompletedJson });
       sizeMapN.set(n.id, utf8Len(n.title) + utf8Len(n.intention) + utf8Len(mergedCompletedJson) + 140);
       statements.push(
         env.DB
@@ -508,8 +512,8 @@ export async function handlePostSync(request, env, origin, auth) {
       sizeMapN.set(id, 64);
       statements.push(
         env.DB
-          .prepare('UPDATE novenas SET reminder_enabled = 0, deleted_at = MAX(deleted_at, ?) WHERE user_id = ? AND id = ?')
-          .bind(ts, userId, id)
+          .prepare('UPDATE novenas SET reminder_enabled = 0, deleted_at = MAX(deleted_at, ?) WHERE user_id = ? AND id = ? AND ? >= updated_at')
+          .bind(ts, userId, id, ts)
       );
     }
   }
@@ -524,6 +528,7 @@ export async function handlePostSync(request, env, origin, auth) {
     const prevMax = prev ? Math.max(prev.updated_at || 0, prev.deleted_at || 0) : 0;
     if (!prev || item.updatedAt >= prevMax) {
       if (!prev || (prev.deleted_at > 0 && prev.deleted_at >= prev.updated_at)) activeCountI += 1;
+      mapI.set(item.id, { id: item.id, updated_at: item.updatedAt, deleted_at: 0 });
       sizeMapI.set(item.id, utf8Len(item.text) + 60);
       statements.push(
         env.DB
@@ -548,8 +553,8 @@ export async function handlePostSync(request, env, origin, auth) {
       sizeMapI.set(id, 48);
       statements.push(
         env.DB
-          .prepare('UPDATE intentions SET text = \'\', deleted_at = MAX(deleted_at, ?) WHERE user_id = ? AND id = ?')
-          .bind(ts, userId, id)
+          .prepare('UPDATE intentions SET text = \'\', deleted_at = MAX(deleted_at, ?) WHERE user_id = ? AND id = ? AND ? >= updated_at')
+          .bind(ts, userId, id, ts)
       );
     }
   }
@@ -594,9 +599,11 @@ export async function handlePostSync(request, env, origin, auth) {
     const lr = ['1962', 'ordinary'].includes(body.settings.liturgicalRite)
       ? body.settings.liturgicalRite
       : (exSettings?.liturgical_rite === 'ordinary' ? 'ordinary' : '1962');
+    const existingMods = parseStoredEnabledModules(exSettings?.enabled_modules_json);
     const incomingMods = sanitizeEnabledModulesInput(body.settings.enabledModules);
-    const emJson = incomingMods
-      ? JSON.stringify(incomingMods)
+    const mergedMods = incomingMods ? { ...(existingMods || {}), ...incomingMods } : existingMods;
+    const emJson = mergedMods
+      ? JSON.stringify(mergedMods)
       : (typeof exSettings?.enabled_modules_json === 'string' ? exSettings.enabled_modules_json : '');
     const existingUiPrefs = parseStoredUiPrefs(exSettings?.ui_prefs_json);
     const incomingUiPrefs = sanitizeUiPrefsInput(body.settings.uiPrefs);

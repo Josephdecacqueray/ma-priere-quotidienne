@@ -150,26 +150,15 @@ export async function handleFeedback(request, env, origin, fetchImpl = fetch) {
   const ipHash = await hashClientIp(request, env);
   const auth = await requireAuth(request, env);
 
-  // Anti-spam strict : 3 messages max par heure par IP (et par compte si connecté)
-  const rl = await checkRateLimit(env.DB, `fb:${ipHash}`, 3, 3600);
-  if (!rl.allowed) {
+  // Garde anti-flood large en entrée (empêche le DoS sans pénaliser les erreurs de saisie légitimes)
+  const rlFlood = await checkRateLimit(env.DB, `fbflood:${ipHash}`, 30, 3600);
+  if (!rlFlood.allowed) {
     return jsonResponse(
-      { error: 'Vous avez déjà envoyé plusieurs messages récemment. Merci de réessayer dans une heure.' },
+      { error: 'Trop de requêtes. Merci de réessayer plus tard.' },
       429,
       origin,
-      { 'Retry-After': rl.retryAfterSec }
+      { 'Retry-After': rlFlood.retryAfterSec }
     );
-  }
-  if (auth?.userId) {
-    const rlUser = await checkRateLimit(env.DB, `fbu:${auth.userId}`, 3, 3600);
-    if (!rlUser.allowed) {
-      return jsonResponse(
-        { error: 'Vous avez déjà envoyé plusieurs messages récemment. Merci de réessayer dans une heure.' },
-        429,
-        origin,
-        { 'Retry-After': rlUser.retryAfterSec }
-      );
-    }
   }
 
   const body = await readJsonBounded(request, 16384);
@@ -194,7 +183,7 @@ export async function handleFeedback(request, env, origin, fetchImpl = fetch) {
     }
   }
 
-  // 4. Validation stricte des champs
+  // 4. Validation stricte des champs (avant de consommer le quota d'envoi 3/h)
   const category = ALLOWED_CATEGORIES.has(body.category) ? body.category : null;
   if (!category) {
     return jsonResponse({ error: 'Catégorie de message invalide.' }, 400, origin);
@@ -203,6 +192,28 @@ export async function handleFeedback(request, env, origin, fetchImpl = fetch) {
   const message = sanitizeString(body.message || '', 3000).trim();
   if (message.length < 10) {
     return jsonResponse({ error: 'Merci de détailler votre message (au moins 10 caractères).' }, 400, origin);
+  }
+
+  // Anti-spam strict sur envois valides : 3 messages max par heure par IP (et par compte si connecté)
+  const rl = await checkRateLimit(env.DB, `fb:${ipHash}`, 3, 3600);
+  if (!rl.allowed) {
+    return jsonResponse(
+      { error: 'Vous avez déjà envoyé plusieurs messages récemment. Merci de réessayer dans une heure.' },
+      429,
+      origin,
+      { 'Retry-After': rl.retryAfterSec }
+    );
+  }
+  if (auth?.userId) {
+    const rlUser = await checkRateLimit(env.DB, `fbu:${auth.userId}`, 3, 3600);
+    if (!rlUser.allowed) {
+      return jsonResponse(
+        { error: 'Vous avez déjà envoyé plusieurs messages récemment. Merci de réessayer dans une heure.' },
+        429,
+        origin,
+        { 'Retry-After': rlUser.retryAfterSec }
+      );
+    }
   }
 
   const replyContact = sanitizeString(body.replyContact || '', 180).trim();

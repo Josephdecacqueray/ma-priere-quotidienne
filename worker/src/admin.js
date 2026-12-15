@@ -241,7 +241,7 @@ export async function handleUnsubscribe(request, env) {
     <h1 style="margin:0 0 12px;font-size:22px;color:#2E3E82;">${title}</h1>
     <p style="margin:0 0 20px;line-height:1.6;color:#4E473F;">${msg}</p>
     ${formHtml}
-    <a href="${escapeHtml(env.APP_URL || '/')}" style="display:inline-block;padding:10px 20px;background:#2E3E82;color:#fff;text-decoration:none;border-radius:999px;font-family:-apple-system,sans-serif;font-size:14px;">Retourner sur Ma prière quotidienne</a>
+    <a href="${escapeHtml(env.APP_URL || '/')}" rel="noreferrer noopener" style="display:inline-block;padding:10px 20px;background:#2E3E82;color:#fff;text-decoration:none;border-radius:999px;font-family:-apple-system,sans-serif;font-size:14px;">Retourner sur Ma prière quotidienne</a>
   </main>
 </body>
 </html>`;
@@ -252,6 +252,8 @@ export async function handleUnsubscribe(request, env) {
       'Content-Type': 'text/html; charset=utf-8',
       'X-Content-Type-Options': 'nosniff',
       'X-Frame-Options': 'DENY',
+      'Referrer-Policy': 'no-referrer',
+      'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
       'X-Robots-Tag': 'noindex, nofollow',
       'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'",
       'Cache-Control': 'no-store'
@@ -569,7 +571,8 @@ export async function handleAdminListBroadcasts(env, origin) {
 }
 
 export async function handleAdminSendBroadcast(request, env, origin, admin, { isTest = false } = {}) {
-  const rl = await checkRateLimit(env.DB, `bcast:${admin.userId}`, isTest ? 20 : 5, 3600);
+  const rlKey = isTest ? `bcast-test:${admin.userId}` : `bcast-send:${admin.userId}`;
+  const rl = await checkRateLimit(env.DB, rlKey, isTest ? 20 : 5, 3600);
   if (!rl.allowed) {
     return jsonResponse({ error: 'Limite d’envoi atteinte. Patientez avant le prochain envoi.' }, 429, origin, { 'Retry-After': rl.retryAfterSec });
   }
@@ -595,7 +598,7 @@ export async function handleAdminSendBroadcast(request, env, origin, admin, { is
     if (me) recipients = [me];
   } else {
     const res = await env.DB
-      .prepare('SELECT id, email_normalized, unsubscribe_token FROM users WHERE marketing_opt_out = 0 ORDER BY created_at ASC')
+      .prepare('SELECT id, email_normalized, unsubscribe_token FROM users WHERE marketing_opt_out = 0 AND email_verified = 1 ORDER BY created_at ASC')
       .all();
     recipients = res.results || [];
   }
@@ -738,9 +741,10 @@ export async function handleAdminSendBroadcast(request, env, origin, admin, { is
     .bind(id, subject, bodyText, recipients.length, sentCount, failedCount, isTest ? 1 : 0, usedProvider, admin.email, now)
     .run();
 
+  const relayFailedCompletely = relayActive && recipients.length > 0 && sentCount === 0;
   return jsonResponse(
     {
-      ok: true,
+      ok: !relayFailedCompletely,
       id,
       isTest,
       provider: usedProvider,
@@ -748,13 +752,16 @@ export async function handleAdminSendBroadcast(request, env, origin, admin, { is
       recipientCount: recipients.length,
       sentCount,
       failedCount,
-      message: relayActive
-        ? (isTest ? `E-mail de test envoyé à ${admin.email} ✓` : `Campagne envoyée : ${sentCount}/${recipients.length} destinataires ✓`)
-        : (isTest
-            ? `Simulation locale réussie pour ${admin.email} (ajoutez EMAIL_RELAY_KEY dans worker/.dev.vars pour un envoi réel via Brevo/Resend).`
-            : `Simulation locale réussie (${sentCount} destinataires éligibles). En production, Brevo/Resend enverra les e-mails réels.`)
+      ...(relayFailedCompletely ? { error: 'Le relais e-mail a refusé la totalité des envois. Vérifiez EMAIL_RELAY_KEY et EMAIL_FROM.' } : {}),
+      message: relayFailedCompletely
+        ? 'Échec total de l’envoi via le relais e-mail.'
+        : (relayActive
+            ? (isTest ? `E-mail de test envoyé à ${admin.email} ✓` : `Campagne envoyée : ${sentCount}/${recipients.length} destinataires ✓`)
+            : (isTest
+                ? `Simulation locale réussie pour ${admin.email} (ajoutez EMAIL_RELAY_KEY dans worker/.dev.vars pour un envoi réel via Brevo/Resend).`
+                : `Simulation locale réussie (${sentCount} destinataires éligibles). En production, Brevo/Resend enverra les e-mails réels.`))
     },
-    200,
+    relayFailedCompletely ? 502 : 200,
     origin
   );
 }

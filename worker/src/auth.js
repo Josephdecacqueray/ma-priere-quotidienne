@@ -314,22 +314,15 @@ export async function handleLogin(request, env, origin) {
   }
 
   if (user.locked_until && user.locked_until > now) {
-    const retryAfterSec = Math.ceil((user.locked_until - now) / 1000);
+    // Anti-énumération : délai homogénéisé + même réponse 401 que mauvais mot de passe
     await dummyPasswordWork();
-    return jsonResponse(
-      {
-        code: 'ACCOUNT_LOCKED',
-        error: 'Compte temporairement protégé après plusieurs tentatives infructueuses. Réessayez dans quelques minutes.',
-        retryAfterSec
-      },
-      429,
-      origin,
-      { 'Retry-After': retryAfterSec }
-    );
+    await checkRateLimit(env.DB, ipFailKey, 100, 900);
+    return jsonResponse({ error: 'Identifiants invalides.' }, 401, origin);
   }
 
-  // Réinitialiser le compteur d'échecs une fois la période de verrouillage expirée (anti-DoS verrouillage permanent)
-  const baseFails = (user.locked_until && user.locked_until <= now) ? 0 : (user.failed_login_count || 0);
+  // Conserver l'escalade progressive 5 → 7 → 10 échecs sur 24 h (réinitialisé uniquement après 24 h sans échec ou connexion réussie)
+  const staleWindowMs = 24 * 60 * 60 * 1000;
+  const baseFails = (user.updated_at && now - user.updated_at > staleWindowMs) ? 0 : (user.failed_login_count || 0);
 
   const valid = await verifyPassword(password, user.password_salt, user.password_hash);
   if (!valid) {
@@ -548,6 +541,7 @@ export async function handleRecover(request, env, origin) {
     env.DB
       .prepare('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL')
       .bind(now, user.id),
+    env.DB.prepare('DELETE FROM push_subscriptions WHERE user_id = ?').bind(user.id),
     env.DB.prepare('DELETE FROM password_reset_codes WHERE user_id = ?').bind(user.id)
   ]);
 
@@ -600,6 +594,7 @@ export async function handleChangePassword(request, env, origin, auth) {
     env.DB
       .prepare('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL')
       .bind(now, auth.userId),
+    env.DB.prepare('DELETE FROM push_subscriptions WHERE user_id = ?').bind(auth.userId),
     env.DB.prepare('DELETE FROM password_reset_codes WHERE user_id = ?').bind(auth.userId)
   ]);
 
@@ -745,21 +740,29 @@ export async function handleDeleteAccount(request, env, origin, auth) {
   }
   const body = await readJsonBounded(request, 4096);
   const password = String(body.password || '');
-  if (!password) {
-    return jsonResponse({ error: 'Saisissez votre mot de passe actuel pour confirmer la suppression.' }, 400, origin);
+  const recoveryKeyRaw = normalizeRecoveryKey(body.recoveryKey || '');
+  if (!password && !recoveryKeyRaw) {
+    return jsonResponse({ error: 'Saisissez votre mot de passe actuel (ou votre clé de secours) pour confirmer la suppression.' }, 400, origin);
   }
 
   const user = await env.DB
-    .prepare('SELECT id, password_hash, password_salt FROM users WHERE id = ?')
+    .prepare('SELECT id, password_hash, password_salt, recovery_key_hash FROM users WHERE id = ?')
     .bind(auth.userId)
     .first();
   if (!user) {
     return jsonResponse({ error: 'Compte introuvable.' }, 404, origin);
   }
 
-  const ok = await verifyPassword(password, user.password_salt, user.password_hash);
+  let ok = false;
+  if (password) {
+    ok = await verifyPassword(password, user.password_salt, user.password_hash);
+  }
+  if (!ok && recoveryKeyRaw && user.recovery_key_hash) {
+    const providedHash = await sha256Hex(recoveryKeyRaw);
+    ok = timingSafeEqual(providedHash, user.recovery_key_hash);
+  }
   if (!ok) {
-    return jsonResponse({ error: 'Mot de passe incorrect.' }, 401, origin);
+    return jsonResponse({ error: 'Mot de passe ou clé de secours incorrect.' }, 401, origin);
   }
 
   // Nettoyage explicite de toutes les tables liées (en plus des FK ON DELETE CASCADE)
@@ -1008,7 +1011,8 @@ export async function handleResetEmail(request, env, origin) {
       .bind(hash, salt, nextRecoveryHash, now, user.id),
     env.DB
       .prepare('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL')
-      .bind(now, user.id)
+      .bind(now, user.id),
+    env.DB.prepare('DELETE FROM push_subscriptions WHERE user_id = ?').bind(user.id)
   ]);
 
   const tokens = await createSessionPair(env.DB, env, user.id, deviceLabel);
@@ -1258,6 +1262,7 @@ export async function handleGoogleAuth(request, env, origin, fetchImpl = fetch) 
         )
         .bind(hash, salt, recoveryHash, now, user.id),
       env.DB.prepare('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL').bind(now, user.id),
+      env.DB.prepare('DELETE FROM push_subscriptions WHERE user_id = ?').bind(user.id),
       env.DB.prepare('DELETE FROM password_reset_codes WHERE user_id = ?').bind(user.id)
     ]);
     user = { ...user, email_verified: 1 };

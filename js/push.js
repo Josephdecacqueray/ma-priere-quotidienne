@@ -70,11 +70,13 @@ export async function subscribeToPush() {
   const reg = await getActiveServiceWorkerRegistration(4000);
   if (!reg?.pushManager) throw new Error('SW_NOT_READY');
   let sub = await reg.pushManager.getSubscription();
+  let newlySubscribed = false;
   if (!sub) {
     sub = await reg.pushManager.subscribe({
       userVisibleOnly: true,
       applicationServerKey: urlBase64ToUint8Array(publicKey)
     });
+    newlySubscribed = true;
   }
 
   let timezone = 'Europe/Paris';
@@ -84,16 +86,29 @@ export async function subscribeToPush() {
     // Ignoré
   }
 
-  const saveResp = await authFetch('/api/push/subscribe', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      subscription: sub.toJSON(),
-      timezone,
-      tzOffsetMinutes: new Date().getTimezoneOffset()
-    })
-  });
-  if (!saveResp.ok) throw new Error('SUBSCRIBE_SAVE_FAILED');
+  let saveResp;
+  try {
+    saveResp = await authFetch('/api/push/subscribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        subscription: sub.toJSON(),
+        timezone,
+        tzOffsetMinutes: new Date().getTimezoneOffset()
+      })
+    });
+  } catch (err) {
+    if (newlySubscribed) {
+      await sub.unsubscribe().catch(() => {});
+    }
+    throw err;
+  }
+  if (!saveResp.ok) {
+    if (newlySubscribed) {
+      await sub.unsubscribe().catch(() => {});
+    }
+    throw new Error('SUBSCRIBE_SAVE_FAILED');
+  }
 
   return sub;
 }

@@ -108,29 +108,62 @@ function snapshotAllTables(dbPath) {
   }
 }
 
+function ensureSandboxWranglerConfig() {
+  const cfgPath = path.join(SANDBOX_DIR, 'wrangler.dr.toml');
+  const mainPosix = path.join(WORKER_DIR, 'src', 'index.js').replace(/\\/g, '/');
+  const migPosix = path.join(WORKER_DIR, 'migrations').replace(/\\/g, '/');
+  fs.writeFileSync(
+    cfgPath,
+    [
+      'name = "ma-priere-api-dr-sandbox"',
+      `main = "${mainPosix}"`,
+      'compatibility_date = "2025-02-01"',
+      '[[d1_databases]]',
+      'binding = "DB"',
+      'database_name = "ma_priere_db"',
+      'database_id = "00000000-0000-0000-0000-000000000000"',
+      `migrations_dir = "${migPosix}"`,
+      '[vars]',
+      'ENVIRONMENT = "development"',
+      'APP_ORIGIN = "http://127.0.0.1:4173,http://localhost:4173"',
+      'APP_URL = "http://127.0.0.1:4173/"',
+      'MAX_USERS = "1000"',
+      'MAX_USER_TEXT_BYTES = "2097152"',
+      'MAX_PUSH_PER_CRON = "40"',
+      'EMAIL_RELAY_PROVIDER = "brevo"',
+      'VAPID_SUBJECT = "mailto:noreply@ma-priere-quotidienne.app"'
+    ].join('\n'),
+    'utf8'
+  );
+  return cfgPath;
+}
+
 async function startLocalWorker() {
   assert.ok(fs.existsSync(WRANGLER_JS), `Wrangler introuvable à ${WRANGLER_JS}`);
+  const cfgPath = ensureSandboxWranglerConfig();
   const args = [
     WRANGLER_JS,
     'dev',
+    '--config', cfgPath,
     '--local',
     '--persist-to', D1_PERSIST_DIR,
     '--ip', '127.0.0.1',
     '--port', String(DR_PORT),
     '--inspector-port', '9231',
-    '--var', 'JWT_SECRET:audit_dr_local_jwt_secret_isolated_only_32chars_min',
+    '--var', 'ENVIRONMENT:development',
+    '--var', 'JWT_SIGNING_KEY:audit_dr_local_jwt_signing_key_isolated_32chars_min',
     '--var', 'ADMIN_EMAIL:__audit_test_alice@example.test',
     '--var', `OWNER_MIGRATION_CODE:${SANDBOX_OWNER_CODE}`,
-    '--var', 'DEV_ALLOW_RESET_CODE_IN_RESPONSE:true',
     '--var', 'EMAIL_RELAY_KEY:',
     '--var', 'CONTACT_TARGET_EMAIL:',
     '--var', 'TURNSTILE_SECRET_KEY:',
     '--var', 'TURNSTILE_SITE_KEY:'
   ];
   const proc = spawn(process.execPath, args, {
-    cwd: WORKER_DIR,
+    cwd: SANDBOX_DIR,
     stdio: ['ignore', 'pipe', 'pipe']
   });
+  proc.stdout?.resume();
   let stderrTail = '';
   proc.stderr?.on('data', (d) => { stderrTail = (stderrTail + d.toString()).slice(-2000); });
   try {
@@ -143,11 +176,12 @@ async function startLocalWorker() {
 }
 
 async function applyMigrationsLocally() {
+  const cfgPath = ensureSandboxWranglerConfig();
   const res = spawnSync(
     process.execPath,
-    [WRANGLER_JS, 'd1', 'migrations', 'apply', 'ma_priere_db', '--local', '--persist-to', D1_PERSIST_DIR],
+    [WRANGLER_JS, 'd1', 'migrations', 'apply', 'ma_priere_db', '--config', cfgPath, '--local', '--persist-to', D1_PERSIST_DIR],
     {
-      cwd: WORKER_DIR,
+      cwd: SANDBOX_DIR,
       encoding: 'utf8',
       input: 'y\n'
     }

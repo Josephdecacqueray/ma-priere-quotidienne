@@ -48,13 +48,18 @@ function isBlockedPath(pathname) {
     low.startsWith('/worker/') ||
     low === '/worker' ||
     low.startsWith('/.git') ||
+    low.startsWith('/.github/') ||
+    low === '/.github' ||
     low.startsWith('/.env') ||
     low.includes('/.dev.vars') ||
     low.startsWith('/scripts/') ||
+    low === '/scripts' ||
     low.startsWith('/backups/') ||
     low === '/backups' ||
     low.startsWith('/tests/') ||
     low === '/tests' ||
+    low === '/_headers' ||
+    low === '/readme.md' ||
     low === '/audit_100_tracker.md' ||
     low === '/agents.md' ||
     low === '/recovery_guide.md' ||
@@ -123,7 +128,7 @@ function proxyToWorker(req, res) {
       if (!res.headersSent) {
         res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
       }
-      res.end(JSON.stringify({ error: 'API Worker locale non démarrée sur le port 8787.' }));
+      res.end(JSON.stringify({ error: `API Worker locale non démarrée sur le port ${API_PORT}.` }));
     });
     if (bodyBuf.length > 0) proxyReq.write(bodyBuf);
     proxyReq.end();
@@ -148,24 +153,27 @@ const server = http.createServer((req, res) => {
   }
 
   if (pathname === '/admin') {
-    res.writeHead(301, { Location: '/admin/' });
+    res.writeHead(301, { Location: `/admin/${url.search || ''}` });
     res.end();
     return;
   }
 
-  if (isBlockedPath(pathname)) {
-    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('Not Found');
-    return;
-  }
-
-  if (pathname.endsWith('/')) pathname += 'index.html';
-  const rel = pathname.replace(/^\/+/, '');
+  // Normaliser et résoudre AVANT isBlockedPath pour empêcher tout contournement (ex. /css/../.env, //package.json, ..%5cworker%5c.dev.vars)
+  const safeUrlPath = pathname.replace(/\\/g, '/');
+  const targetPath = safeUrlPath.endsWith('/') ? `${safeUrlPath}index.html` : safeUrlPath;
+  const rel = targetPath.replace(/^\/+/, '');
   const fullPath = path.resolve(ROOT, rel);
 
   if (fullPath !== ROOT && !fullPath.startsWith(ROOT + path.sep)) {
     res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Forbidden');
+    return;
+  }
+
+  const canonPosix = `/${path.relative(ROOT, fullPath).replace(/\\/g, '/')}`;
+  if (isBlockedPath(canonPosix) || isBlockedPath(safeUrlPath)) {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Not Found');
     return;
   }
 

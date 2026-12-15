@@ -83,7 +83,8 @@ export function uiConfirm({
     card.appendChild(actions);
     overlay.appendChild(card);
     document.body.appendChild(overlay);
-    requestAnimationFrame(() => okBtn.focus());
+    // Sécurité UX : sur une action destructive (danger), placer le focus initial sur Annuler
+    requestAnimationFrame(() => (danger ? cancelBtn : okBtn).focus());
   });
 }
 
@@ -121,6 +122,7 @@ export function uiPrompt({
     if (!multiline) input.type = 'text';
     else input.rows = 3;
     input.placeholder = placeholder;
+    input.setAttribute('aria-label', title || placeholder || 'Texte');
     input.maxLength = maxLength;
     input.value = initialValue || '';
     form.appendChild(input);
