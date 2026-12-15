@@ -520,4 +520,78 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
 
     sentinel.assertZeroErrors();
   });
+
+  test('7. Recadrage iPhone court (375x548, 320x568) & paysage (667x375) : visite guidée jamais bloquée', async ({ browser }) => {
+    const viewports = [
+      { name: 'iphone-safari-bars-375x548', width: 375, height: 548 },
+      { name: 'iphone-se-320x568', width: 320, height: 568 },
+      { name: 'iphone-landscape-667x375', width: 667, height: 375 }
+    ];
+
+    for (const vp of viewports) {
+      const ctx = await browser.newContext({
+        viewport: { width: vp.width, height: vp.height },
+        hasTouch: true,
+        isMobile: true
+      });
+      const p = await ctx.newPage();
+      const vpSentinel = attachStrictSentinel(p);
+
+      await p.goto('/', { waitUntil: 'domcontentloaded' });
+      const overlay = p.locator('#guided-tour-overlay');
+      await expect(overlay, `[${vp.name}] visite guidée attendue`).toBeVisible({ timeout: 6000 });
+
+      const skipBtn = p.locator('#btn-tour-skip');
+      const nextBtn = p.locator('#btn-tour-next');
+      await expect(skipBtn).toBeVisible();
+      await expect(nextBtn).toBeVisible();
+
+      const fit = await p.evaluate(() => {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const card = document.querySelector('#guided-tour-overlay .tour-card')?.getBoundingClientRect();
+        const skip = document.getElementById('btn-tour-skip')?.getBoundingClientRect();
+        const next = document.getElementById('btn-tour-next')?.getBoundingClientRect();
+        const inView = (r) => Boolean(r && r.top >= -1 && r.left >= -1 && r.bottom <= vh + 1 && r.right <= vw + 1);
+        return {
+          vw,
+          vh,
+          scrollWidth: document.documentElement.scrollWidth,
+          hasOverlayLock: document.body.classList.contains('is-overlay-open'),
+          cardOk: inView(card),
+          skipOk: inView(skip),
+          nextOk: inView(next),
+          cardRect: card ? { top: card.top, bottom: card.bottom, left: card.left, right: card.right } : null,
+          skipRect: skip ? { top: skip.top, bottom: skip.bottom } : null,
+          nextRect: next ? { top: next.top, bottom: next.bottom } : null
+        };
+      });
+
+      expect(fit.hasOverlayLock, `[${vp.name}] body.is-overlay-open requis`).toBe(true);
+      expect(fit.scrollWidth, `[${vp.name}] débordement horizontal`).toBeLessThanOrEqual(fit.vw + 1);
+      expect(fit.cardOk, `[${vp.name}] .tour-card hors écran: ${JSON.stringify(fit.cardRect)}`).toBe(true);
+      expect(fit.skipOk, `[${vp.name}] #btn-tour-skip hors écran: ${JSON.stringify(fit.skipRect)}`).toBe(true);
+      expect(fit.nextOk, `[${vp.name}] #btn-tour-next hors écran: ${JSON.stringify(fit.nextRect)}`).toBe(true);
+
+      // Choisir Temps ordinaire sans erreur ni saut, puis parcourir Étape 1 -> 2 -> 3 -> Commencer
+      const ordCard = overlay.locator('button[data-tour-rite="ordinary"]');
+      await ordCard.scrollIntoViewIfNeeded();
+      await ordCard.click();
+      await expect(ordCard).toHaveAttribute('aria-checked', 'true');
+
+      await nextBtn.click(); // -> Étape 2
+      await expect(overlay).toContainText('Étape 2 / 3');
+      await nextBtn.click(); // -> Étape 3
+      await expect(overlay).toContainText('Étape 3 / 3');
+      await nextBtn.click(); // -> Commencer
+      await expect(overlay).toHaveCount(0);
+
+      const postLock = await p.evaluate(() => document.body.classList.contains('is-overlay-open'));
+      expect(postLock, `[${vp.name}] is-overlay-open doit être retiré après fermeture`).toBe(false);
+      await assertCleanLayout(p, `Accueil après tour (${vp.name})`);
+
+      vpSentinel.assertZeroErrors();
+      await ctx.close();
+    }
+  });
 });

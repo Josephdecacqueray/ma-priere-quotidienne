@@ -218,6 +218,8 @@ function renderStep(overlay, state, copy, onClose) {
   topBar.appendChild(skipBtn);
   card.appendChild(topBar);
 
+  const scrollBody = el('div', 'tour-scroll-body');
+
   if (step.portrait) {
     const cameo = el('div', 'tour-portrait-cameo');
     const img = document.createElement('img');
@@ -226,17 +228,17 @@ function renderStep(overlay, state, copy, onClose) {
     img.width = 76;
     img.height = 76;
     cameo.appendChild(img);
-    card.appendChild(cameo);
+    scrollBody.appendChild(cameo);
   } else {
     const iconWrap = el('div', `tour-icon-orb tour-orb-${step.accent}`);
     iconWrap.setAttribute('aria-hidden', 'true');
     iconWrap.appendChild(buildStepSvg(step.iconShapes));
-    card.appendChild(iconWrap);
+    scrollBody.appendChild(iconWrap);
   }
 
-  card.appendChild(el('span', 'tour-kicker', step.kicker));
-  card.appendChild(el('h2', 'tour-title', step.title));
-  card.appendChild(el('p', 'tour-body', step.body));
+  scrollBody.appendChild(el('span', 'tour-kicker', step.kicker));
+  scrollBody.appendChild(el('h2', 'tour-title', step.title));
+  scrollBody.appendChild(el('p', 'tour-body', step.body));
 
   // Choix explicite du Missel dès la première arrivée (Temps ordinaire vs Missel de 1962)
   if (step.hasRiteChooser) {
@@ -268,24 +270,34 @@ function renderStep(overlay, state, copy, onClose) {
 
       btn.addEventListener('click', () => {
         state.selectedRite = opt.id;
+        grid.querySelectorAll('.tour-rite-card').forEach((cardBtn) => {
+          const isSel = cardBtn.dataset.tourRite === opt.id;
+          cardBtn.classList.toggle('is-selected', isSel);
+          cardBtn.setAttribute('aria-checked', String(isSel));
+          const chk = cardBtn.querySelector('.tour-rite-check');
+          if (chk) chk.textContent = isSel ? '✓' : '';
+        });
         state.onSelectRite?.(opt.id);
-        renderStep(overlay, state, copy, onClose);
       });
       grid.appendChild(btn);
     });
     chooserWrap.appendChild(grid);
     chooserWrap.appendChild(el('p', 'tour-rite-hint', copy.chooseMissalHint));
-    card.appendChild(chooserWrap);
+    scrollBody.appendChild(chooserWrap);
   }
 
-  card.appendChild(el('p', 'tour-tip', step.tip));
+  scrollBody.appendChild(el('p', 'tour-tip', step.tip));
+  card.appendChild(scrollBody);
+  scrollBody.scrollTop = 0;
+
+  const footer = el('div', 'tour-footer');
 
   const dots = el('div', 'tour-dots');
   dots.setAttribute('aria-hidden', 'true');
   copy.steps.forEach((_, i) => {
     dots.appendChild(el('span', `tour-dot${i === currentStep ? ' active' : ''}`));
   });
-  card.appendChild(dots);
+  footer.appendChild(dots);
 
   const actions = el('div', 'tour-actions');
   if (currentStep > 0) {
@@ -313,7 +325,8 @@ function renderStep(overlay, state, copy, onClose) {
     }
   });
   actions.appendChild(nextBtn);
-  card.appendChild(actions);
+  footer.appendChild(actions);
+  card.appendChild(footer);
 }
 
 export function openGuidedTour({ currentRite = '1962', onSelectRite, onFinish, onOpen, onClose } = {}) {
@@ -337,7 +350,7 @@ export function openGuidedTour({ currentRite = '1962', onSelectRite, onFinish, o
   overlay.setAttribute('aria-modal', 'true');
   overlay.setAttribute('aria-label', 'Visite guidée de Ma prière quotidienne');
 
-  const card = el('div', 'tour-card');
+  const card = el('div', 'tour-card tour-card-structured');
   overlay.appendChild(card);
 
   const close = () => {

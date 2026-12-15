@@ -224,6 +224,7 @@ function syncOverlayInertState() {
   if (!appEl) return;
   const activeOverlays = document.querySelectorAll('body > .tour-overlay');
   const hasOverlay = activeOverlays.length > 0;
+  document.body.classList.toggle('is-overlay-open', hasOverlay);
 
   if (hasOverlay && !hadActiveOverlay) {
     const cur = document.activeElement;

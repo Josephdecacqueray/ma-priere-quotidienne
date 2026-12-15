@@ -152,6 +152,11 @@ html[data-theme="dark"] {
   -webkit-tap-highlight-color: transparent;
 }
 
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 html, body {
   margin: 0;
   padding: 0;
@@ -161,6 +166,12 @@ html, body {
   -webkit-font-smoothing: antialiased;
   min-height: 100%;
   overscroll-behavior-y: contain;
+}
+
+@supports (overflow: clip) {
+  html, body {
+    overflow-x: clip;
+  }
 }
 
 /* Toile lumineuse découlant des pigments de La Vierge en prière */
@@ -210,7 +221,8 @@ button:active:not(:disabled) {
   position: relative;
 }
 
-body.is-sheet-open {
+body.is-sheet-open,
+body.is-overlay-open {
   overflow: hidden;
   overscroll-behavior: none;
 }
@@ -2376,6 +2388,10 @@ html[data-theme="dark"] .btn-outline-ios {
   bottom: calc(12px + var(--safe-bottom));
   width: calc(100% - 20px);
   max-width: 500px;
+  max-height: calc(100dvh - 24px - var(--safe-top) - var(--safe-bottom));
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
   z-index: 50;
   display: flex;
   flex-direction: column;
@@ -2447,7 +2463,8 @@ html[data-theme="dark"] .btn-outline-ios {
   bottom: 0;
   width: 100%;
   max-width: 720px;
-  max-height: 90dvh;
+  max-height: calc(100dvh - max(16px, var(--safe-top) + 12px));
+  overflow: hidden;
   background: var(--sheet-bg);
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
@@ -4586,8 +4603,15 @@ html[data-theme="dark"] .bottom-compose-btn::before {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 18px;
-  background: rgba(16, 14, 10, 0.42);
+  padding:
+    max(12px, calc(var(--safe-top) + 10px))
+    max(14px, calc(var(--safe-right) + 12px))
+    max(12px, calc(var(--safe-bottom) + 10px))
+    max(14px, calc(var(--safe-left) + 12px));
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  background: rgba(16, 14, 10, 0.44);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
 }
@@ -4595,8 +4619,13 @@ html[data-theme="dark"] .bottom-compose-btn::before {
 .tour-card {
   width: 100%;
   max-width: 430px;
-  border-radius: 28px;
-  padding: 20px 20px 22px;
+  max-height: 100%;
+  margin: auto;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  border-radius: 26px;
+  padding: 16px 18px 18px;
   background: var(--sheet-bg);
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
@@ -4608,12 +4637,43 @@ html[data-theme="dark"] .bottom-compose-btn::before {
   gap: 10px;
 }
 
+.tour-card.tour-card-structured {
+  overflow: hidden;
+  gap: 8px;
+}
+
 .tour-top-bar {
   width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  flex-shrink: 0;
+}
+
+.tour-scroll-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 2px 4px;
+}
+
+.tour-footer {
+  flex-shrink: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 0.5px solid var(--hairline-color);
 }
 
 .tour-step-counter {
@@ -5019,7 +5079,8 @@ html[data-theme="dark"] .tour-rite-card.is-selected {
 /* Bibliothèque de prières classiques */
 .classic-library-card {
   max-width: 520px;
-  max-height: 86dvh;
+  max-height: 100%;
+  overflow: hidden;
   text-align: left;
   align-items: stretch;
 }
@@ -5029,6 +5090,8 @@ html[data-theme="dark"] .tour-rite-card.is-selected {
 }
 
 .classic-library-list {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   display: flex;
@@ -7556,9 +7619,9 @@ html[data-theme="dark"] .lp-med-quick-ic {
 }
 
 .header-date-pill {
-  display: inline-flex;
-  align-items: center;
+  display: block;
   min-height: 36px;
+  line-height: 24px;
   padding: 6px 12px;
   border-radius: 999px;
   font-size: 12.5px;
@@ -7567,7 +7630,9 @@ html[data-theme="dark"] .lp-med-quick-ic {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 210px;
+  max-width: 100%;
+  min-width: 0;
+  flex: 0 1 auto;
   color: var(--text-primary);
   background: linear-gradient(170deg, rgba(255, 254, 251, 0.72) 0%, rgba(244, 239, 231, 0.56) 100%);
   border: 0.5px solid rgba(255, 255, 255, 0.84);
@@ -9287,5 +9352,99 @@ html[data-theme="dark"] input[type="date"]::-webkit-calendar-picker-indicator {
 
   .chant-progress-bar {
     height: 10px;
+  }
+}
+
+/* V19.1 — Recadrage visite guidée sur iPhone courts/étroits & paysage */
+@media (max-height: 740px), (max-width: 420px) {
+  .tour-card.tour-card-structured {
+    padding: 13px 15px 15px;
+    border-radius: 24px;
+    gap: 6px;
+  }
+
+  .tour-portrait-cameo {
+    width: 62px;
+    height: 62px;
+    margin: 0 0 2px;
+  }
+
+  .tour-icon-orb {
+    width: 50px;
+    height: 50px;
+    margin-top: 0;
+  }
+
+  .tour-title {
+    font-size: clamp(1.55rem, 6.2vw, 2.05rem);
+    line-height: 1.18;
+  }
+
+  .tour-body {
+    font-size: 13.5px;
+    line-height: 1.42;
+  }
+
+  .tour-rite-chooser {
+    margin: 2px 0 0;
+  }
+
+  .tour-rite-grid {
+    gap: 6px;
+  }
+
+  .tour-rite-card {
+    padding: 9px 12px;
+    border-radius: 14px;
+  }
+
+  .tour-rite-card-title {
+    font-size: 14px;
+  }
+
+  .tour-rite-card-sub {
+    font-size: 11.5px;
+  }
+
+  .tour-rite-hint {
+    margin-top: 4px;
+    font-size: 11px;
+  }
+
+  .tour-tip {
+    padding: 8px 10px;
+    font-size: 12px;
+    line-height: 1.36;
+  }
+
+  .tour-dots {
+    margin: 2px 0 0;
+  }
+
+  .tour-actions {
+    margin-top: 2px;
+  }
+
+  .tour-actions button {
+    min-height: 44px;
+  }
+}
+
+@media (max-height: 580px) {
+  .tour-overlay {
+    padding:
+      max(8px, calc(var(--safe-top) + 6px))
+      max(12px, calc(var(--safe-right) + 10px))
+      max(8px, calc(var(--safe-bottom) + 6px))
+      max(12px, calc(var(--safe-left) + 10px));
+  }
+
+  .tour-card.tour-card-structured {
+    padding: 11px 13px 13px;
+  }
+
+  .tour-portrait-cameo {
+    width: 50px;
+    height: 50px;
   }
 }
