@@ -189,7 +189,8 @@ function scoreTitleAndBody(titleNorm, bodyNorm, variants) {
 }
 
 /**
- * Distance de Levenshtein bornée à 1 (tolérance fautes de frappe sur titres courts).
+ * Distance de Damerau-Levenshtein bornée à 1 (insertion, suppression, substitution
+ * OU transposition de deux lettres adjacentes ex. « palestrnia » -> « palestrina »).
  */
 function withinEditDistanceOne(a, b) {
   if (a === b) return true;
@@ -206,9 +207,18 @@ function withinEditDistanceOne(a, b) {
     } else {
       diffs += 1;
       if (diffs > 1) return false;
-      if (la > lb) i += 1;
-      else if (lb > la) j += 1;
-      else { i += 1; j += 1; }
+      // Transposition adjacente (ex. "ni" <-> "in")
+      if (la === lb && i + 1 < la && a.charCodeAt(i) === b.charCodeAt(j + 1) && a.charCodeAt(i + 1) === b.charCodeAt(j)) {
+        i += 2;
+        j += 2;
+      } else if (la > lb) {
+        i += 1;
+      } else if (lb > la) {
+        j += 1;
+      } else {
+        i += 1;
+        j += 1;
+      }
     }
   }
   return diffs + (la - i) + (lb - j) <= 1;
