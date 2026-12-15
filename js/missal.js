@@ -17,23 +17,33 @@ const PROPER_CACHE = new Map();
 const BIBLE_BOOK_CACHE = new Map();
 
 const BIBLE_ABBR_MAP = {
-  gn: 'GEN', gen: 'GEN', ex: 'EXO', lv: 'LEV', nb: 'NUM', dt: 'DEU',
+  gn: 'GEN', gen: 'GEN', genese: 'GEN', ex: 'EXO', exode: 'EXO', lv: 'LEV', nb: 'NUM', dt: 'DEU',
   jos: 'JOS', jg: 'JDG', rt: 'RUT',
   '1s': '1SA', '1sa': '1SA', '2s': '2SA', '2sa': '2SA',
   '1r': '1KI', '1ro': '1KI', '2r': '2KI', '2ro': '2KI',
   '1ch': '1CH', '2ch': '2CH', esd: 'EZR', ne: 'NEH',
-  tb: 'TOB', jdt: 'JDT', est: 'EST', '1m': '1MA', '2m': '2MA',
-  jb: 'JOB', ps: 'PSA', pr: 'PRO', qo: 'ECC', eccl: 'ECC',
+  tb: 'TOB', tobie: 'TOB', jdt: 'JDT', est: 'EST', '1m': '1MA', '2m': '2MA',
+  jb: 'JOB', ps: 'PSA', psaume: 'PSA', psaumes: 'PSA', pr: 'PRO', qo: 'ECC', eccl: 'ECC',
   ct: 'SNG', cant: 'SNG', sg: 'WIS', si: 'SIR', sir: 'SIR',
-  is: 'ISA', jr: 'JER', lm: 'LAM', ba: 'BAR', ez: 'EZK', dn: 'DAN',
+  is: 'ISA', isaie: 'ISA', esaie: 'ISA', jr: 'JER', lm: 'LAM', ba: 'BAR', ez: 'EZK', dn: 'DAN',
   os: 'HOS', jl: 'JOL', am: 'AMO', ab: 'OBA', jon: 'JON', mi: 'MIC',
   na: 'NAM', ha: 'HAB', so: 'ZEP', ag: 'HAG', za: 'ZEC', ml: 'MAL',
-  mt: 'MAT', mc: 'MRK', lc: 'LUK', jn: 'JHN', ac: 'ACT', rm: 'ROM',
+  mt: 'MAT', matthieu: 'MAT', mc: 'MRK', marc: 'MRK', lc: 'LUK', luc: 'LUK',
+  jn: 'JHN', jean: 'JHN', ac: 'ACT', actes: 'ACT', rm: 'ROM', romains: 'ROM',
   '1co': '1CO', '2co': '2CO', ga: 'GAL', ep: 'EPH', ph: 'PHP', col: 'COL',
   '1th': '1TH', '2th': '2TH', '1tm': '1TI', '2tm': '2TI',
-  tt: 'TIT', phm: 'PHM', he: 'HEB', jc: 'JAS',
+  tt: 'TIT', phm: 'PHM', he: 'HEB', hebreux: 'HEB', jc: 'JAS',
   '1p': '1PE', '2p': '2PE', '1jn': '1JN', '2jn': '2JN', '3jn': '3JN',
-  jude: 'JUD', jd: 'JUD', ap: 'REV', apoc: 'REV'
+  jude: 'JUD', jd: 'JUD', ap: 'REV', apoc: 'REV', apocalypse: 'REV'
+};
+
+const ORD_SEASON_LABELS = {
+  avent: 'Temps de l’Avent',
+  noel: 'Temps de Noël',
+  careme: 'Temps du Carême',
+  triduum: 'Triduum pascal',
+  pascal: 'Temps pascal',
+  ordinaire: 'Temps ordinaire'
 };
 
 const SINGLE_CHAPTER_BOOKS = new Set(['OBA', 'PHM', '2JN', '3JN', 'JUD']);
@@ -125,7 +135,18 @@ function formatLiturgicalTitle(s) {
   return String(s || '')
     .replace(/\bEvêque/g, 'Évêque')
     .replace(/\b([Ll])[’']Eglise\b/g, '$1’Église')
-    .replace(/\b1ère\b/g, '1re');
+    .replace(/\b1ère\b/g, '1re')
+    .replace(/\b(\d+)ème\b/g, '$1e')
+    .replace(/Guadaloupé/g, 'Guadalupe');
+}
+
+function getOrdinaryDisplayTitle(entry) {
+  const rawT = String(entry?.t || '').trim();
+  const rawD = String(entry?.d || '').trim();
+  const isGenericFeria = !rawT || /^de la f[eé]rie$/i.test(rawT);
+  const chosen = isGenericFeria ? (rawD || 'Férie du jour') : rawT;
+  const formatted = formatLiturgicalTitle(chosen);
+  return formatted ? formatted.charAt(0).toUpperCase() + formatted.slice(1) : 'Messe du jour';
 }
 
 function buildHolySaturdaySections() {
@@ -247,7 +268,14 @@ function parseVerseTokenList(specStr) {
 }
 
 async function resolveBibleReference(refStr, type) {
-  const raw = String(refStr || '').replace(/\u00a0|\u202f/g, ' ').replace(/\s+/g, ' ').trim();
+  const raw = String(refStr || '')
+    .replace(/\u00a0|\u202f/g, ' ')
+    .replace(/^\[CANTIQUE\]\s*/i, '')
+    .replace(/^Cantique\s+/i, '')
+    .replace(/^Stabat\s+Mater\.\s*/i, '')
+    .replace(/^Ps(\d)/i, 'Ps $1')
+    .replace(/\s+/g, ' ')
+    .trim();
   if (!raw) return null;
 
   let bookId = null;
@@ -259,7 +287,7 @@ async function resolveBibleReference(refStr, type) {
   } else {
     const bm = raw.match(/^([1-3]?\s*[A-Za-zÀ-ÿ]+)\s+(.*)$/);
     if (bm) {
-      const key = bm[1].replace(/\s+/g, '').toLowerCase();
+      const key = bm[1].normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '').toLowerCase();
       bookId = BIBLE_ABBR_MAP[key] || null;
       rest = bm[2].trim();
     }
@@ -411,7 +439,7 @@ export async function getTodayMissalSummary(dateObj = new Date(), rite = getLitu
       const cal = await loadOrdinaryYearCalendar(year);
       const entry = cal[iso];
       if (!entry) return null;
-      const saint = formatLiturgicalTitle(entry.t || entry.d || '');
+      const saint = getOrdinaryDisplayTitle(entry);
       const dayLabel = formatLiturgicalTitle(entry.d || saint);
       return {
         iso,
@@ -419,7 +447,7 @@ export async function getTodayMissalSummary(dateObj = new Date(), rite = getLitu
         title: saint,
         saint,
         dayLabel,
-        grade: entry.g || (entry.s === 'triduum' ? 'Triduum pascal' : ''),
+        grade: entry.g || ORD_SEASON_LABELS[entry.s] || 'Temps ordinaire',
         season: entry.s || 'ordinaire',
         psalterWeek: entry.w || '',
         color: entry.c || 'g'
@@ -697,6 +725,13 @@ async function renderMissalScreen() {
 
   const rite = getLiturgicalRite();
   const isOrdinary = rite === 'ordinary';
+  const viewEl = $('view-missal');
+  if (viewEl) {
+    viewEl.setAttribute(
+      'aria-label',
+      isOrdinary ? 'Lectures du jour — Forme ordinaire' : 'Lectures du jour — Missel romain 1962'
+    );
+  }
 
   const dateInput = $('missal-date-picker');
   if (dateInput) dateInput.value = currentDateIso;
@@ -771,16 +806,34 @@ async function renderMissalScreen() {
     colPill.appendChild(el('span', 'missal-color-dot'));
     colPill.appendChild(document.createTextNode(colInfo.label));
     badges.appendChild(colPill);
-    badges.appendChild(el('span', 'missal-rank-pill', isOrdinary ? (entry.g || (entry.s === 'triduum' ? 'Triduum pascal' : 'Temps ordinaire')) : (RANK_LABELS[entry.r] || 'Férie')));
+    badges.appendChild(
+      el(
+        'span',
+        'missal-rank-pill',
+        isOrdinary
+          ? (entry.g || ORD_SEASON_LABELS[entry.s] || 'Temps ordinaire')
+          : (RANK_LABELS[entry.r] || 'Férie')
+      )
+    );
     badges.appendChild(el('span', 'missal-rank-pill', isOrdinary ? 'Forme ordinaire' : '1962'));
     metaRow.appendChild(badges);
     headCard.appendChild(metaRow);
 
-    headCard.appendChild(el('h1', 'prayer-cover-title missal-feast-title', formatLiturgicalTitle(entry.t || entry.d || 'Messe du jour')));
-    if (isOrdinary && entry.d && entry.d !== entry.t) {
-      headCard.appendChild(el('p', 'missal-latin-title', formatLiturgicalTitle(entry.d)));
-    } else if (!isOrdinary && entry.tl && entry.tl !== entry.t) {
-      headCard.appendChild(el('p', 'missal-latin-title', entry.tl));
+    const activeMassObj = massesList[currentMassIndex] || null;
+    const displayMainTitle = isOrdinary
+      ? getOrdinaryDisplayTitle(entry)
+      : formatLiturgicalTitle(entry.t || entry.d || 'Messe du jour');
+    headCard.appendChild(el('h1', 'prayer-cover-title missal-feast-title', displayMainTitle));
+    if (isOrdinary) {
+      const subD = formatLiturgicalTitle(entry.d || '');
+      if (subD && subD.toLowerCase() !== displayMainTitle.toLowerCase()) {
+        headCard.appendChild(el('p', 'missal-latin-title', subD));
+      }
+    } else {
+      const latinSub = activeMassObj?.tl || entry.tl || '';
+      if (latinSub && latinSub !== entry.t) {
+        headCard.appendChild(el('p', 'missal-latin-title', latinSub));
+      }
     }
 
     if (!isOrdinary && entry.cm && entry.cm.length > 0) {
@@ -792,18 +845,26 @@ async function renderMissalScreen() {
     // Sélecteur multi-messes
     if (massesList.length > 1) {
       const mTabs = el('div', 'segmented-control missal-masses-tabs');
-      const christmasLabels = ['Minuit', 'Aurore', 'Jour'];
-      const isChristmas = !isOrdinary && currentDateIso.endsWith('-12-25') && massesList.length === 3;
+      mTabs.setAttribute('role', 'group');
+      mTabs.setAttribute('aria-label', 'Choisir la messe du jour');
+      const christmas1962Labels = ['Minuit', 'Aurore', 'Jour'];
+      const christmas1970Labels = ['Nuit', 'Aurore', 'Jour', 'Veille'];
+      const isChristmas1962 = !isOrdinary && currentDateIso.endsWith('-12-25') && massesList.length === 3;
+      const isChristmas1970 = isOrdinary && currentDateIso.endsWith('-12-25') && massesList.length === 4;
       massesList.forEach((mObj, idx) => {
         const label = mObj.n || mObj.t || `Messe ${idx + 1}`;
-        const shortLabel = isChristmas
-          ? christmasLabels[idx]
-          : (label.length > 22 ? `${label.slice(0, 20)}…` : label);
+        const shortLabel = isChristmas1962
+          ? christmas1962Labels[idx]
+          : isChristmas1970
+            ? christmas1970Labels[idx]
+            : (label.length > 22 ? `${label.slice(0, 20)}…` : label);
         const b = el('button', `segment-btn${idx === currentMassIndex ? ' active' : ''}`, shortLabel);
         b.type = 'button';
         b.title = label;
+        b.setAttribute('aria-pressed', String(idx === currentMassIndex));
         b.addEventListener('click', () => {
           currentMassIndex = idx;
+          hostCallbacks.onReplaceHistory?.();
           renderMissalScreen();
         });
         mTabs.appendChild(b);
@@ -954,11 +1015,13 @@ function bindEventsOnce() {
   $('btn-missal-prev-day')?.addEventListener('click', () => {
     currentDateIso = shiftIsoDate(currentDateIso, -1);
     currentMassIndex = 0;
+    hostCallbacks.onReplaceHistory?.();
     renderMissalScreen();
   });
   $('btn-missal-next-day')?.addEventListener('click', () => {
     currentDateIso = shiftIsoDate(currentDateIso, 1);
     currentMassIndex = 0;
+    hostCallbacks.onReplaceHistory?.();
     renderMissalScreen();
   });
   $('missal-date-picker')?.addEventListener('change', (e) => {
@@ -966,6 +1029,7 @@ function bindEventsOnce() {
     if (/^\d{4}-\d{2}-\d{2}$/.test(val)) {
       currentDateIso = val;
       currentMassIndex = 0;
+      hostCallbacks.onReplaceHistory?.();
       renderMissalScreen();
     }
   });

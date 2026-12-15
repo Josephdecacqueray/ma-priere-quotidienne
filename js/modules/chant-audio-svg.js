@@ -67,9 +67,9 @@ function barPauseBeats(barStr) {
 }
 
 export function parseGabc(gabcBody) {
-  const body = String(gabcBody || '').includes('%%')
-    ? String(gabcBody).split('%%')[1]
-    : String(gabcBody || '');
+  const rawStr = String(gabcBody || '');
+  const sepIdx = rawStr.indexOf('%%');
+  const body = sepIdx >= 0 ? rawStr.slice(sepIdx + 2) : rawStr;
 
   const tokens = [];
   let clefType = 'c';
@@ -166,7 +166,19 @@ export function parseGabc(gabcBody) {
         continue;
       }
       if (ch === 'z' || ch === 'Z') {
-        if (i + 1 < code.length && (code[i + 1] === '+' || code[i + 1] === '-')) i += 1;
+        if (i + 1 < code.length && (code[i + 1] === '+' || code[i + 1] === '-' || code[i + 1] === '0')) i += 1;
+        continue;
+      }
+      // Changement de clé inline (ex. "(z0::c3)", "(e+::c4)", "(::cb3)")
+      const inlineClef = code.slice(i).match(/^([cf])(b)?([1-4])/);
+      if (inlineClef && (i === 0 || /[,;:zZ0+-]/.test(code[i - 1]))) {
+        flushSegment();
+        clefType = inlineClef[1];
+        globalBFlat = Boolean(inlineClef[2]);
+        localBFlat = globalBFlat;
+        clefLine = Number(inlineClef[3]);
+        tokens.push({ type: 'clef', clefType, clefLine, bFlat: globalBFlat, syl: '' });
+        i += inlineClef[0].length - 1;
         continue;
       }
       const lower = ch.toLowerCase();
@@ -995,6 +1007,7 @@ export function renderPolyphonyInteractiveScore(work, options = {}) {
       let activeMeasureIdx = -1;
       let measAlter = keyAlterMap.slice();
       let lastSylRightX = -999;
+      let lastSylRow2RightX = -999;
 
       // Include notes starting in this system OR tied across from the previous system
       const allVNotes = v.notes || [];
@@ -1110,13 +1123,14 @@ export function renderPolyphonyInteractiveScore(work, options = {}) {
             }, syl));
             lastSylRightX = nx + approxW / 2;
           } else {
-            // Secondary subtle staggered row when rapid syllables collide horizontally
-            const shiftedX = Math.max(nx, lastSylRightX + approxW / 2 + 2);
-            if (shiftedX <= sm.sysEndX - 4) {
+            // Secondary subtle staggered row when rapid syllables collide horizontally (avec suivi anti-collision propre)
+            const shiftedX = Math.max(nx, lastSylRow2RightX + approxW / 2 + 2.5);
+            if (shiftedX + approxW / 2 <= sm.sysEndX + 2) {
               noteG.appendChild(svgEl('text', {
                 x: shiftedX, y: sylY + 10.5, 'text-anchor': 'middle',
                 'font-size': 9.2, 'font-family': 'Georgia, serif', fill: 'currentColor', opacity: '0.88', class: 'chant-syl-text'
               }, syl));
+              lastSylRow2RightX = shiftedX + approxW / 2;
             }
           }
         }
@@ -1576,13 +1590,13 @@ function scheduleSacredNote(ctx, graph, destNode, { midi, startTime, durSec, amp
     const decayTime = Math.min(1.6, Math.max(0.015, holdEnd - (t0 + attackSec)));
     envGain.gain.linearRampToValueAtTime(peakAmp * 1.02, t0 + attackSec);
     envGain.gain.exponentialRampToValueAtTime(Math.max(0.002, peakAmp * 0.38), t0 + attackSec + decayTime);
-    envGain.gain.setTargetAtTime(0.0001, holdEnd, releaseSec * 0.32);
+    envGain.gain.exponentialRampToValueAtTime(0.0001, holdEnd + releaseSec);
 
     osc1.connect(noteFilter);
     noteFilter.connect(envGain);
     envGain.connect(destNode);
 
-    stopAt = holdEnd + releaseSec + 0.04;
+    stopAt = holdEnd + releaseSec + 0.03;
   } else {
     // Orgue doux d'église
     const attackSec = Math.min(0.042, Math.max(0.018, durSec * 0.22));
@@ -1601,7 +1615,7 @@ function scheduleSacredNote(ctx, graph, destNode, { midi, startTime, durSec, amp
 
     const holdEnd = t0 + Math.max(attackSec + 0.01, durSec);
     envGain.gain.linearRampToValueAtTime(peakAmp * 0.90, t0 + attackSec);
-    envGain.gain.setValueAtTime(peakAmp * 0.88, holdEnd);
+    envGain.gain.linearRampToValueAtTime(peakAmp * 0.88, holdEnd);
     envGain.gain.exponentialRampToValueAtTime(0.0001, holdEnd + releaseSec);
 
     osc1.connect(noteFilter);
@@ -1707,6 +1721,11 @@ export class ChantAudioEngine {
       } catch {
         this.ctx = new AudioCtx();
       }
+      this.ctx.onstatechange = () => {
+        if (this.ctx && this.ctx.state === 'interrupted' && this.isPlaying) {
+          this.pause();
+        }
+      };
       this.graph = createMasterAudioGraph(this.ctx);
       this.rebuildVoiceBuses();
     }
@@ -1772,6 +1791,10 @@ export class ChantAudioEngine {
           h.envGain.gain.exponentialRampToValueAtTime(0.0001, now + Math.max(0.012, fadeSec));
         }
         h.cleanupTimer = setTimeout(() => {
+          h.cleanupTimer = null;
+          for (const osc of h.oscs || []) {
+            try { osc.disconnect(); } catch {}
+          }
           for (const nd of h.nodesToDisconnect || []) {
             try { nd.disconnect(); } catch {}
           }
@@ -1780,18 +1803,40 @@ export class ChantAudioEngine {
     }
   }
 
+  clearMediaSession() {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    try {
+      navigator.mediaSession.playbackState = 'none';
+      navigator.mediaSession.metadata = null;
+      for (const action of ['play', 'pause', 'stop', 'seekbackward', 'seekforward']) {
+        try { navigator.mediaSession.setActionHandler(action, null); } catch {}
+      }
+    } catch {}
+  }
+
   releaseResources() {
     this.stop();
-    this.fadeAndClearActiveNotes(0.02);
+    this.clearMediaSession();
+    for (const h of Array.from(this.activeNotes)) {
+      if (h.cleanupTimer) {
+        clearTimeout(h.cleanupTimer);
+        h.cleanupTimer = null;
+      }
+      for (const osc of h.oscs || []) { try { osc.disconnect(); } catch {} }
+      for (const nd of h.nodesToDisconnect || []) { try { nd.disconnect(); } catch {} }
+    }
+    this.activeNotes.clear();
     for (const bus of this.voiceBuses.values()) {
       try { bus.gain.disconnect(); } catch {}
       try { bus.panner?.disconnect(); } catch {}
     }
     this.voiceBuses.clear();
     if (this.ctx) {
-      try { this.ctx.close(); } catch {}
+      const ctxToClose = this.ctx;
+      ctxToClose.onstatechange = null;
       this.ctx = null;
       this.graph = null;
+      try { ctxToClose.close(); } catch {}
     }
   }
 
@@ -2011,14 +2056,16 @@ export class ChantAudioEngine {
     }
 
     const liveBeat = this.getLiveBeat();
+    this.currentBeat = liveBeat;
     if (liveBeat >= endLimit - 0.02) {
       if (this.loopEnabled) {
-        this.fadeAndClearActiveNotes(0.035);
+        this.fadeAndClearActiveNotes(0.025);
         this.anchorBeat = this.loopStartBeat;
-        this.anchorTime = now + 0.045;
+        this.anchorTime = now + 0.03;
         this.currentBeat = this.loopStartBeat;
         this.endTailUntil = 0;
         this.resetCursorsForBeat(this.loopStartBeat);
+        this.scheduleAhead();
       } else {
         // Let the final chord & cathedral reverb tail ring naturally before stopping!
         if (!this.endTailUntil) {
@@ -2034,7 +2081,7 @@ export class ChantAudioEngine {
   playPitchReference(midi) {
     try {
       const ctx = this.ensureContext();
-      if (!ctx || !this.graph) return;
+      if (!ctx || !this.graph) return Promise.reject(new Error('Web Audio indisponible.'));
       const fire = () => {
         if (!this.ctx || !this.graph) return;
         const now = this.ctx.currentTime;
@@ -2048,11 +2095,13 @@ export class ChantAudioEngine {
         });
       };
       if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
-        ctx.resume().then(fire).catch(() => {});
-      } else {
-        fire();
+        return ctx.resume().then(fire);
       }
-    } catch { /* ignoré */ }
+      fire();
+      return Promise.resolve();
+    } catch (err) {
+      return Promise.reject(err);
+    }
   }
 
   async auditRenderOffline({ durationSec = 4.0, tempoBpm = null } = {}) {
@@ -2227,18 +2276,17 @@ export class ChantAudioEngine {
     };
 
     if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
-      // Initiate resume() synchronously inside user gesture (critical for iOS Safari unlock!), then anchor once running
-      let started = false;
-      const onceStart = () => {
-        if (started) return;
-        started = true;
+      // Initiate resume() synchronously inside user gesture (critical for iOS Safari unlock!)
+      return ctx.resume().then(() => {
+        if (!this.isPlaying || mySeq !== this.playSeq) return;
         startRunning();
-      };
-      ctx.resume().then(onceStart).catch(onceStart);
-      setTimeout(onceStart, 180);
-    } else {
-      startRunning();
+      }).catch((err) => {
+        if (mySeq === this.playSeq) this.pause();
+        throw err;
+      });
     }
+    startRunning();
+    return Promise.resolve();
   }
 
   pause() {

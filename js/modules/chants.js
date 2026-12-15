@@ -134,7 +134,8 @@ export function getChantsHistoryState() {
     gregSub: state.gregSub,
     polyGroupBy: state.polyGroupBy,
     activePolyId: state.activePolyWork?.id || '',
-    activeGregId: state.activeGregChant ? String(state.activeGregChant.id || '') : ''
+    activeGregId: state.activeGregChant ? String(state.activeGregChant.id || '') : '',
+    activeGregKind: state.activeGregChant?._gregKind || ''
   };
 }
 
@@ -148,6 +149,13 @@ function applyScrollRestore(defaultTop = 0) {
 }
 
 function cleanupScoreBindings() {
+  if (searchDebounceTimer) {
+    clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = null;
+  }
+  audioEngine.onStateChange = null;
+  audioEngine.onVisualFrame = null;
+  audioEngine.onProgress = null;
   if (typeof activeScoreCleanup === 'function') {
     try { activeScoreCleanup(); } catch {}
     activeScoreCleanup = null;
@@ -533,11 +541,27 @@ function createTempoPopoverPanel({ baseTempo, initialBpm, onChangeBpm, onClose, 
   resetBtn.addEventListener('click', () => applyBpm(baseTempo, { immediate: true }));
   resetBtn.classList.toggle('active', curBpm === baseTempo);
 
-  return { panel, applyBpm, getBpm: () => curBpm };
+  return {
+    panel,
+    applyBpm,
+    getBpm: () => curBpm,
+    destroy: () => {
+      if (rafTempoPending) {
+        cancelAnimationFrame(rafTempoPending);
+        rafTempoPending = null;
+      }
+    }
+  };
 }
 
 function norm(s) {
-  return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  return String(s || '')
+    .replace(/œ/gi, 'oe')
+    .replace(/æ/gi, 'ae')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
 }
 
 function todayIso() {
@@ -1163,6 +1187,61 @@ function getPolyShortBadge() {
   return `${state.polyFocusVoice} +`;
 }
 
+const ROMAN_VAL = { I: 1, V: 5, X: 10, L: 50 };
+function parseRomanPrefix(str) {
+  const m = String(str || '').match(/^([IVXL]{1,6})\.\s+/);
+  if (!m) return 0;
+  let total = 0;
+  const s = m[1];
+  for (let i = 0; i < s.length; i++) {
+    const v = ROMAN_VAL[s[i]] || 0;
+    const nxt = ROMAN_VAL[s[i + 1]] || 0;
+    total += v < nxt ? -v : v;
+  }
+  return total;
+}
+
+function massPartOrder(title) {
+  const low = norm(shortMovementLabel(title));
+  if (/\b(?:kyrie|christe)\b/.test(low)) return 10;
+  if (/\b(?:gloria|et in terra|laudamus|gratias|domine deus|domine fili|qui tollis|qui sedes|quoniam|cum sancto)\b/.test(low)) return 20;
+  if (/\b(?:credo|patrem|et in unum|et incarnatus|crucifixus|et resurrexit|et in spiritum|confiteor|et expecto)\b/.test(low)) return 30;
+  if (/\b(?:sanctus|pleni sunt|osanna|hosanna)\b/.test(low)) return 40;
+  if (/\bbenedictus\b/.test(low)) return 50;
+  if (/\b(?:agnus|dona nobis)\b/.test(low)) return 60;
+  return 0;
+}
+
+function movementSortKey(w) {
+  const label = shortMovementLabel(w?.title || '');
+  // 1. Numéro explicite "n° 12" ou "12. " dans le libellé ou l'ID
+  const noMatch = label.match(/\bn°\s*(\d+)/i) || label.match(/(?:^|\.\s+)(\d+)\.\s+/);
+  if (noMatch) return { tier: 1, num: Number(noMatch[1]), sub: 0, text: label };
+  // 2. Ordre de messe + chiffre romain éventuel
+  const mp = massPartOrder(w?.title || '');
+  const rom = parseRomanPrefix(label);
+  if (mp > 0) return { tier: 2, num: mp, sub: rom, text: label };
+  if (rom > 0) return { tier: 3, num: rom, sub: 0, text: label };
+  const idNum = String(w?.id || '').match(/[-_]m?0*(\d+)$/);
+  if (idNum) return { tier: 4, num: Number(idNum[1]), sub: 0, text: label };
+  return { tier: 5, num: 9999, sub: 0, text: label };
+}
+
+function sortMovements(list) {
+  return list.slice().sort((a, b) => {
+    const ka = movementSortKey(a);
+    const kb = movementSortKey(b);
+    if (ka.tier !== kb.tier) {
+      // Si un cycle mélange "n° N" et "I. 21. Chorus", utiliser num directement quand tous deux ont un numéro explicite
+      if (ka.tier <= 2 && kb.tier <= 2 && ka.num !== kb.num) return ka.num - kb.num;
+      return ka.tier - kb.tier;
+    }
+    if (ka.num !== kb.num) return ka.num - kb.num;
+    if (ka.sub !== kb.sub) return ka.sub - kb.sub;
+    return ka.text.localeCompare(kb.text, 'fr', { numeric: true });
+  });
+}
+
 function getSiblingMovements(work) {
   const all = polyIndexCache?.works || [];
   if (!work || all.length === 0) return [];
@@ -1170,7 +1249,7 @@ function getSiblingMovements(work) {
   const wg = work.workGroup || meta?.workGroup || '';
   if (wg) {
     const byWg = all.filter((w) => w.workGroup === wg);
-    if (byWg.length >= 2) return byWg;
+    if (byWg.length >= 2) return sortMovements(byWg);
   }
   const rawTitle = String(work.title || '');
   const dashIdx = rawTitle.indexOf(' — ');
@@ -1178,7 +1257,7 @@ function getSiblingMovements(work) {
     const prefix = rawTitle.slice(0, dashIdx + 3);
     if (!/^(?:Œuvres|Motets|Chorals|Tradition)\b/i.test(prefix)) {
       const byPrefix = all.filter((w) => w.composerKey === (work.composerKey || meta?.composerKey) && String(w.title || '').startsWith(prefix));
-      if (byPrefix.length >= 2) return byPrefix;
+      if (byPrefix.length >= 2) return sortMovements(byPrefix);
     }
   }
   return [];
@@ -1190,12 +1269,16 @@ function shortMovementLabel(title) {
   return idx >= 0 ? s.slice(idx + 3).trim() : s;
 }
 
+let openWorkSeq = 0;
+
 async function openPolyWorkById(workId, { preserveVoice = true } = {}) {
+  const seq = ++openWorkSeq;
   try {
     await ensurePolyIndex();
     const prevVoice = preserveVoice ? state.polyFocusVoice : '';
     const prevMode = preserveVoice ? state.polyMode : 'tutti';
     const full = await loadPolyWork(workId);
+    if (seq !== openWorkSeq) return;
     state.activePolyWork = full;
     const hasMatchingVoice = prevVoice && (full.voices || []).some((v) => v.id === prevVoice);
     state.polyFocusVoice = hasMatchingVoice ? prevVoice : '';
@@ -1205,6 +1288,7 @@ async function openPolyWorkById(workId, { preserveVoice = true } = {}) {
     hostCallbacks.onReplaceHistory?.();
     renderChants();
   } catch (err) {
+    if (seq !== openWorkSeq) return;
     hostCallbacks.showToast?.(err?.message || 'Partition indisponible hors connexion.');
   }
 }
@@ -1684,7 +1768,7 @@ function buildGregCardWithPin({ title, subtitle, badge, pinKey, chantId, onOpen,
 async function renderGregorianTab(wrap, onRepertoireDirty) {
   const gregOpts = [
     { id: 'day', label: 'Messe du jour (1962)', short: 'Messe du jour' },
-    { id: 'kyriale', label: 'Kyriale (I–XVIII)', short: 'Kyriale' },
+    { id: 'kyriale', label: 'Kyriale (Messes usuelles)', short: 'Kyriale' },
     { id: 'classics', label: 'Hymnes & Antiennes', short: 'Hymnes' }
   ];
   const subPills = el('div', 'module-pills-scroll');
@@ -1749,10 +1833,14 @@ async function renderGregorianTab(wrap, onRepertoireDirty) {
     }
 
     const grid = el('div', 'module-grid');
-    for (const [key, label] of [['introit', 'Introït'], ['gradual', 'Graduel'], ['alleluia', 'Alléluia'], ['tract', 'Trait'], ['sequence', 'Séquence'], ['offertory', 'Offertoire'], ['communion', 'Communion']]) {
-      const cid = chantIds[key];
-      if (!cid) continue;
-      const chant = await loadGregProperChant(cid);
+    const propDefs = [
+      ['introit', 'Introït'], ['gradual', 'Graduel'], ['alleluia', 'Alléluia'],
+      ['tract', 'Trait'], ['sequence', 'Séquence'], ['offertory', 'Offertoire'], ['communion', 'Communion']
+    ].filter(([key]) => Boolean(chantIds[key]));
+    const loadedPropers = await Promise.all(
+      propDefs.map(async ([key, label]) => ({ label, chant: await loadGregProperChant(chantIds[key]).catch(() => null) }))
+    );
+    for (const { label, chant } of loadedPropers) {
       if (!chant) continue;
       grid.appendChild(buildGregCardWithPin({
         title: label,
@@ -1811,7 +1899,7 @@ async function renderGregorianTab(wrap, onRepertoireDirty) {
   const [classics, kyr] = await Promise.all([ensureGregClassics(), ensureGregKyriale()]);
   let items = (classics.items || []).map((c) => ({ ...c, _gregKind: 'classics' }));
   if (q) {
-    const kyrItems = Object.entries(kyr.chants || {}).map(([k, v]) => ({ ...v, id: v.id || k, _gregKind: 'kyriale' }));
+    const kyrItems = Object.entries(kyr.chants || {}).map(([k, v]) => ({ ...v, id: k, _gregKind: 'kyriale' }));
     items = [...items, ...kyrItems]
       .filter((c) => norm(`${c.title} ${c.category || ''} ${c.latin || ''} ${c.frLabel || ''}`).includes(q));
   }
@@ -1994,12 +2082,7 @@ async function renderPolyphonyTab(wrap, onRepertoireDirty) {
 
   let polyFilterBar = null;
   const syncFilterSummaryBadge = () => {
-    const sumEl = polyFilterBar?.wrap?.querySelector('.collapsible-filter-summary');
-    if (sumEl) {
-      const txt = getActiveFilterSummary();
-      sumEl.textContent = txt;
-      sumEl.classList.toggle('hidden', !txt);
-    }
+    polyFilterBar?.setActiveSummary?.(getActiveFilterSummary());
   };
 
   // 1. Filtre Époque
@@ -2123,9 +2206,21 @@ async function renderPolyphonyTab(wrap, onRepertoireDirty) {
     state.seasonFilter = 'all';
     state.voicingFilter = 'all';
     state.polyPageLimit = 36;
-    periodPills.querySelectorAll('[data-poly-period]').forEach((x) => x.classList.toggle('active', x.dataset.polyPeriod === 'all'));
-    seasonPills.querySelectorAll('[data-poly-season]').forEach((x) => x.classList.toggle('active', x.dataset.polySeason === 'all'));
-    voicePills.querySelectorAll('[data-poly-voicing]').forEach((x) => x.classList.toggle('active', x.dataset.polyVoicing === 'all'));
+    periodPills.querySelectorAll('[data-poly-period]').forEach((x) => {
+      const a = x.dataset.polyPeriod === 'all';
+      x.classList.toggle('active', a);
+      x.setAttribute('aria-pressed', String(a));
+    });
+    seasonPills.querySelectorAll('[data-poly-season]').forEach((x) => {
+      const a = x.dataset.polySeason === 'all';
+      x.classList.toggle('active', a);
+      x.setAttribute('aria-pressed', String(a));
+    });
+    voicePills.querySelectorAll('[data-poly-voicing]').forEach((x) => {
+      const a = x.dataset.polyVoicing === 'all';
+      x.classList.toggle('active', a);
+      x.setAttribute('aria-pressed', String(a));
+    });
     syncComposerFilterUi('all');
   });
 
@@ -2229,37 +2324,53 @@ async function renderPolyphonyTab(wrap, onRepertoireDirty) {
     }
 
     const groups = new Map();
+    const groupDisplayName = new Map();
     for (const w of filtered) {
       let gKey = '';
+      let gLabel = '';
       if (state.polyGroupBy === 'composers') {
         gKey = w.composer || 'Maître anonyme (Tradition sacrée)';
+        gLabel = gKey;
       } else if (state.polyGroupBy === 'seasons') {
         gKey = w.season || 'Psaumes & Motets';
+        gLabel = gKey;
       } else if (state.polyGroupBy === 'cycles') {
-        gKey = `${w.collection} — ${w.composer.split('(')[0].trim()}`;
+        gKey = w.workGroup || `${w.collection}::${w.composerKey || w.composer}`;
+        gLabel = `${w.collection} — ${w.composer.split('(')[0].trim()}`;
       } else {
         gKey = w.collection || w.composer || 'Polyphonie sacrée';
+        gLabel = gKey;
       }
-      if (!groups.has(gKey)) groups.set(gKey, []);
+      if (!groups.has(gKey)) {
+        groups.set(gKey, []);
+        groupDisplayName.set(gKey, gLabel);
+      }
       groups.get(gKey).push(w);
     }
 
-    const orderedGroups = Array.from(groups.entries()).sort(([a, la], [b, lb]) => {
-      if (state.polyGroupBy === 'seasons') {
-        const sa = seasonsAll.indexOf(a);
-        const sb = seasonsAll.indexOf(b);
-        if (sa !== -1 && sb !== -1) return sa - sb;
-      }
-      if (state.polyGroupBy === 'collections' || state.polyGroupBy === 'cycles') {
-        const ia = COLLECTION_PRIORITY.indexOf(a.split(' — ')[0]);
-        const ib = COLLECTION_PRIORITY.indexOf(b.split(' — ')[0]);
-        if (ia !== -1 && ib !== -1 && ia !== ib) return ia - ib;
-        if (ia !== -1) return -1;
-        if (ib !== -1) return 1;
-      }
-      if (lb.length !== la.length && !q) return lb.length - la.length;
-      return a.localeCompare(b, 'fr');
-    });
+    const orderedGroups = Array.from(groups.entries())
+      .map(([gKey, list]) => [groupDisplayName.get(gKey) || gKey, state.polyGroupBy === 'cycles' ? sortMovements(list) : list])
+      .sort(([a, la], [b, lb]) => {
+        if (state.polyGroupBy === 'seasons') {
+          const sa = seasonsAll.indexOf(a);
+          const sb = seasonsAll.indexOf(b);
+          if (sa !== -1 && sb !== -1) return sa - sb;
+        }
+        if (state.polyGroupBy === 'collections' || state.polyGroupBy === 'cycles') {
+          const findPrio = (lbl) => {
+            const exact = COLLECTION_PRIORITY.indexOf(lbl);
+            if (exact !== -1) return exact;
+            return COLLECTION_PRIORITY.indexOf(lbl.split(' — ')[0]);
+          };
+          const ia = findPrio(a);
+          const ib = findPrio(b);
+          if (ia !== -1 && ib !== -1 && ia !== ib) return ia - ib;
+          if (ia !== -1) return -1;
+          if (ib !== -1) return 1;
+        }
+        if (lb.length !== la.length && !q) return lb.length - la.length;
+        return a.localeCompare(b, 'fr');
+      });
 
     const groupsContainer = el('div', 'poly-groups-stack');
     let renderedGroupsCount = 0;
@@ -2511,14 +2622,27 @@ export async function openChants(opts = {}) {
       try {
         const [classics, kyr] = await Promise.all([ensureGregClassics(), ensureGregKyriale()]);
         const cid = String(sub.activeGregId);
-        let found = (classics.items || []).find((c) => String(c.id) === cid)
-          || kyr.chants?.[cid]
-          || Object.values(kyr.chants || {}).find((c) => String(c.id) === cid)
-          || null;
+        let found = null;
+        let foundKind = sub.activeGregKind || '';
+        const classicHit = (classics.items || []).find((c) => String(c.id) === cid);
+        if (classicHit) {
+          found = classicHit;
+          foundKind = foundKind || 'classics';
+        } else if (kyr.chants?.[cid]) {
+          found = { ...kyr.chants[cid], id: cid };
+          foundKind = foundKind || 'kyriale';
+        } else {
+          const kyrEntry = Object.entries(kyr.chants || {}).find(([, v]) => String(v.id) === cid);
+          if (kyrEntry) {
+            found = { ...kyrEntry[1], id: kyrEntry[0] };
+            foundKind = foundKind || 'kyriale';
+          }
+        }
         if (!found && /^\d+$/.test(cid)) {
           found = await loadGregProperChant(cid);
+          foundKind = 'proper';
         }
-        state.activeGregChant = found;
+        state.activeGregChant = found ? { ...found, _gregKind: foundKind || 'classics' } : null;
       } catch {
         state.activeGregChant = null;
       }
@@ -2602,10 +2726,16 @@ export async function openChants(opts = {}) {
     try {
       const [classics, kyr] = await Promise.all([ensureGregClassics(), ensureGregKyriale()]);
       const cid = String(opts.initialGregChantId);
-      const found = (classics.items || []).find((c) => String(c.id) === cid)
-        || kyr.chants?.[cid]
-        || Object.values(kyr.chants || {}).find((c) => String(c.id) === cid)
-        || null;
+      const classicHit = (classics.items || []).find((c) => String(c.id) === cid);
+      let found = null;
+      if (classicHit) {
+        found = { ...classicHit, _gregKind: 'classics' };
+      } else if (kyr.chants?.[cid]) {
+        found = { ...kyr.chants[cid], id: cid, _gregKind: 'kyriale' };
+      } else {
+        const kyrEntry = Object.entries(kyr.chants || {}).find(([, v]) => String(v.id) === cid);
+        if (kyrEntry) found = { ...kyrEntry[1], id: kyrEntry[0], _gregKind: 'kyriale' };
+      }
       state.activeGregChant = found;
     } catch {
       state.activeGregChant = null;
