@@ -133,6 +133,15 @@ const SETTINGS_UPDATED_KEY = 'mpq_settings_updated_at';
 const PDF_NIGHT_KEY = 'mpq_pdf_night';
 const AUTO_WAKE_LOCK_KEY = 'mpq_auto_wake_lock';
 const TODAY_LITURGY_CACHE_KEY = 'mpq_today_liturgy_cache_v1';
+const RECENT_SEARCHES_KEY = 'mpq_recent_searches_v1';
+const HOME_SEARCH_FILTER_DEFS = [
+  { id: 'all', label: 'Tout' },
+  { id: 'prayers', label: 'Prières' },
+  { id: 'readings', label: 'Lectures' },
+  { id: 'chants', label: 'Chants' },
+  { id: 'library', label: 'Bibliothèque' }
+];
+const DEFAULT_SEARCH_SUGGESTIONS = ['Ave Maria', 'Jn 3, 16', 'CEC 2558', 'IIa-IIae q. 83'];
 const STANDARD_FOLDERS = ['Matin', 'Soir', 'Saints', 'Litanies', 'Messe', 'Psaumes'];
 const NEW_FOLDER_SENTINEL = '__new__';
 const TOUR_SEEN_KEY = 'mpq_tour_seen_v1';
@@ -3272,6 +3281,56 @@ function syncFilterPillsActive() {
 }
 
 function renderTodayCard() {
+  const quickStrip = $('today-quick-strip');
+  if (quickStrip) {
+    quickStrip.replaceChildren();
+    const enabled = getEnabledModules();
+    const chips = [];
+    if (enabled.breviary !== false) {
+      const hr = getCurrentCanonicalHourInfo();
+      chips.push({
+        id: 'today-quick-office',
+        label: `Office · ${hr.shortLabel}`,
+        title: `Ouvrir ${hr.label} (${hr.hint})`,
+        onClick: () => openBreviaryView({ initialHour: hr.key })
+      });
+    }
+    const rosarySummary = getTodayRosarySummary(new Date());
+    if (rosarySummary?.key) {
+      const shortMystery = String(rosarySummary.title || '').replace(/^Mystères\s+/i, '');
+      chips.push({
+        id: 'today-quick-rosary',
+        label: `Chapelet · ${shortMystery}`,
+        title: `Prier les ${rosarySummary.title}`,
+        onClick: () => openRosaryView(rosarySummary.key)
+      });
+    }
+    if (state.intentions.length > 0) {
+      const cnt = state.intentions.length;
+      chips.push({
+        id: 'today-quick-intentions',
+        label: `${cnt} intention${cnt > 1 ? 's' : ''}`,
+        title: 'Ouvrir Mes intentions',
+        onClick: () => openIntentionsView()
+      });
+    }
+    if (chips.length > 0) {
+      for (const c of chips) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.id = c.id;
+        btn.className = 'today-quick-pill';
+        btn.textContent = c.label;
+        btn.title = c.title;
+        btn.addEventListener('click', c.onClick);
+        quickStrip.appendChild(btn);
+      }
+      quickStrip.classList.remove('hidden');
+    } else {
+      quickStrip.classList.add('hidden');
+    }
+  }
+
   const pinnedWrap = $('today-pinned-chips');
   if (!pinnedWrap) return;
   const pinnedPrayers = state.prayers.filter((p) => p.pinned);
@@ -3348,9 +3407,130 @@ function formatIsoFrShort(iso) {
 }
 
 let globalSearchSeq = 0;
+let lastHomeSearchGroups = [];
+let lastHomeSearchLoading = false;
+let homeSearchCategory = 'all';
 
-function dispatchSearchAction(action) {
+function getRecentSearches() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(RECENT_SEARCHES_KEY) || '[]');
+    if (!Array.isArray(raw)) return [];
+    return raw.filter((x) => typeof x === 'string' && x.trim().length >= 2).slice(0, 5);
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentSearch(query) {
+  const clean = String(query || '').trim().slice(0, 60);
+  if (clean.length < 2) return;
+  try {
+    const next = [clean, ...getRecentSearches().filter((x) => x.toLowerCase() !== clean.toLowerCase())].slice(0, 5);
+    localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(next));
+  } catch { /* ignoré */ }
+}
+
+function clearRecentSearches() {
+  try { localStorage.removeItem(RECENT_SEARCHES_KEY); } catch { /* ignoré */ }
+}
+
+function renderHomeRecentSearchBar({ show = false } = {}) {
+  const bar = $('home-search-recent');
+  if (!bar) return;
+  if (!show || state.homeSearchQuery.trim()) {
+    bar.classList.add('hidden');
+    bar.replaceChildren();
+    return;
+  }
+  const recents = getRecentSearches();
+  const isRecent = recents.length > 0;
+  const items = isRecent ? recents : DEFAULT_SEARCH_SUGGESTIONS;
+
+  bar.replaceChildren();
+  const lbl = document.createElement('span');
+  lbl.className = 'home-recent-label';
+  lbl.textContent = isRecent ? 'Récentes :' : 'Exemples :';
+  bar.appendChild(lbl);
+
+  for (const qText of items) {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'home-recent-chip';
+    chip.textContent = qText;
+    chip.addEventListener('mousedown', (e) => e.preventDefault());
+    chip.addEventListener('click', () => {
+      const inp = $('home-search-input');
+      if (inp) inp.value = qText;
+      state.homeSearchQuery = qText;
+      homeSearchCategory = 'all';
+      renderHomeRecentSearchBar({ show: false });
+      renderHomeSearchState();
+    });
+    bar.appendChild(chip);
+  }
+
+  if (isRecent) {
+    const clr = document.createElement('button');
+    clr.type = 'button';
+    clr.className = 'home-recent-clear';
+    clr.textContent = 'Effacer';
+    clr.addEventListener('mousedown', (e) => e.preventDefault());
+    clr.addEventListener('click', () => {
+      clearRecentSearches();
+      renderHomeRecentSearchBar({ show: true });
+    });
+    bar.appendChild(clr);
+  }
+  bar.classList.remove('hidden');
+}
+
+async function applyHomeSearchCategoryFilter() {
+  const resultsBox = $('home-global-search-results');
+  const countEl = $('home-search-count');
+  const filterWrap = $('home-search-filters');
+  if (!resultsBox || !state.homeSearchQuery.trim()) return;
+
+  const gsMod = await loadGlobalSearch();
+  const totalAll = lastHomeSearchGroups.reduce((acc, g) => acc + g.hits.length, 0);
+
+  if (filterWrap) {
+    if (lastHomeSearchGroups.length >= 2) {
+      filterWrap.replaceChildren();
+      for (const def of HOME_SEARCH_FILTER_DEFS) {
+        const subset = gsMod.filterSearchGroupsByCategory(lastHomeSearchGroups, def.id);
+        const cnt = subset.reduce((acc, g) => acc + g.hits.length, 0);
+        if (def.id !== 'all' && cnt === 0) continue;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `pill-btn home-search-filter-pill${homeSearchCategory === def.id ? ' active' : ''}`;
+        btn.dataset.searchCat = def.id;
+        btn.setAttribute('aria-pressed', String(homeSearchCategory === def.id));
+        btn.textContent = `${def.label} (${cnt})`;
+        btn.addEventListener('click', () => {
+          homeSearchCategory = def.id;
+          applyHomeSearchCategoryFilter();
+        });
+        filterWrap.appendChild(btn);
+      }
+      filterWrap.classList.toggle('hidden', filterWrap.childElementCount <= 1);
+    } else {
+      filterWrap.classList.add('hidden');
+      filterWrap.replaceChildren();
+    }
+  }
+
+  const filteredGroups = gsMod.filterSearchGroupsByCategory(lastHomeSearchGroups, homeSearchCategory);
+  const rendered = renderSearchGroupsDom(resultsBox, filteredGroups, { loadingDeep: lastHomeSearchLoading, excludePrayers: false });
+  if (countEl) {
+    const shown = homeSearchCategory === 'all' ? totalAll : rendered;
+    countEl.textContent = lastHomeSearchLoading ? `${shown}+…` : `${shown} résultat${shown > 1 ? 's' : ''}`;
+    countEl.classList.remove('hidden');
+  }
+}
+
+function dispatchSearchAction(action, sourceQuery = '') {
   if (!action) return;
+  if (sourceQuery) saveRecentSearch(sourceQuery);
   switch (action.type) {
     case 'prayer': openPrayer(action.id, 'list'); break;
     case 'novena': openNovena(action.id); break;
@@ -3418,7 +3598,7 @@ function renderSearchGroupsDom(box, groups, { loadingDeep = false, excludePrayer
       const span = document.createElement('span');
       span.textContent = hit.subtitle || '';
       btn.append(strong, span);
-      btn.addEventListener('click', () => dispatchSearchAction(hit.action));
+      btn.addEventListener('click', () => dispatchSearchAction(hit.action, state.homeSearchQuery || state.searchQuery));
       card.appendChild(btn);
     }
     box.appendChild(card);
@@ -3470,16 +3650,46 @@ function renderHomeSearchState() {
   const mainBody = $('home-main-body');
   const resultsBox = $('home-global-search-results');
   const countEl = $('home-search-count');
+  const filterWrap = $('home-search-filters');
   $('btn-clear-home-search')?.classList.toggle('hidden', !q);
   if (!q) {
+    lastHomeSearchGroups = [];
+    lastHomeSearchLoading = false;
+    homeSearchCategory = 'all';
     mainBody?.classList.remove('hidden');
     resultsBox?.classList.add('hidden');
     resultsBox?.replaceChildren();
+    filterWrap?.classList.add('hidden');
+    filterWrap?.replaceChildren();
     countEl?.classList.add('hidden');
     return;
   }
+  renderHomeRecentSearchBar({ show: false });
   mainBody?.classList.add('hidden');
-  triggerFullTextSearch({ query: q, boxEl: resultsBox, countEl, excludePrayers: false });
+  const seq = ++globalSearchSeq;
+  Promise.all([
+    loadGlobalSearch(),
+    ensureClassicSearchList(),
+    ensureMissalSearchCal(),
+    cachedRosaryMod ? Promise.resolve(cachedRosaryMod) : loadRosary().catch(() => null)
+  ]).then(([gsMod, classics, missalCal, rosaryMod]) => {
+    if (seq !== globalSearchSeq) return;
+    return gsMod.runGlobalFullTextSearch({
+      query: q,
+      localState: state,
+      classicPrayers: classics || [],
+      rosaryGroups: rosaryMod?.ROSARY_GROUPS || [],
+      missalCal: missalCal || [],
+      enabledModules: getEnabledModules(),
+      isCancelled: () => seq !== globalSearchSeq,
+      onUpdate: (groups, { loadingDeep }) => {
+        if (seq !== globalSearchSeq) return;
+        lastHomeSearchGroups = groups;
+        lastHomeSearchLoading = loadingDeep;
+        applyHomeSearchCategoryFilter();
+      }
+    });
+  }).catch(() => {});
 }
 
 function renderGlobalSearchResults() {
@@ -5662,22 +5872,57 @@ function bindEvents() {
     switchMainTab('carnet');
   });
 
-  // Recherche globale plein texte sur la page d'accueil (2)
+  // Recherche globale plein texte sur la page d'accueil (2 + Phase G : récentes, filtres, raccourcis clavier)
   const homeSearchEl = $('home-search-input');
   let homeSearchDebounce = null;
+  homeSearchEl?.addEventListener('focus', () => {
+    if (!homeSearchEl.value.trim()) renderHomeRecentSearchBar({ show: true });
+  });
+  homeSearchEl?.addEventListener('blur', () => {
+    setTimeout(() => {
+      if (document.activeElement !== homeSearchEl) renderHomeRecentSearchBar({ show: false });
+    }, 160);
+  });
+  homeSearchEl?.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      homeSearchEl.value = '';
+      state.homeSearchQuery = '';
+      homeSearchCategory = 'all';
+      renderHomeSearchState();
+      renderHomeRecentSearchBar({ show: false });
+      homeSearchEl.blur();
+    }
+  });
   homeSearchEl?.addEventListener('input', () => {
     state.homeSearchQuery = homeSearchEl.value;
+    homeSearchCategory = 'all';
     clearTimeout(homeSearchDebounce);
     if (!homeSearchEl.value.trim()) {
       renderHomeSearchState();
+      renderHomeRecentSearchBar({ show: true });
     } else {
-      homeSearchDebounce = setTimeout(renderHomeSearchState, 120);
+      renderHomeRecentSearchBar({ show: false });
+      homeSearchDebounce = setTimeout(renderHomeSearchState, 110);
     }
   });
   $('btn-clear-home-search')?.addEventListener('click', () => {
     if (homeSearchEl) homeSearchEl.value = '';
     state.homeSearchQuery = '';
+    homeSearchCategory = 'all';
     renderHomeSearchState();
+    renderHomeRecentSearchBar({ show: true });
+    homeSearchEl?.focus();
+  });
+
+  // Raccourci clavier discret « / » pour ouvrir la recherche depuis l'accueil sur bureau
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+    const tag = (document.activeElement?.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select' || document.activeElement?.isContentEditable) return;
+    if (currentViewName !== 'list' || state.activeTab !== 'home') return;
+    if (!$('modal-backdrop')?.classList.contains('hidden') || document.querySelector('.tour-overlay')) return;
+    e.preventDefault();
     homeSearchEl?.focus();
   });
 
