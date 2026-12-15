@@ -37,7 +37,13 @@ function el(tag, className, text) {
 }
 
 function norm(s) {
-  return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  return String(s || '')
+    .replace(/œ/gi, 'oe')
+    .replace(/æ/gi, 'ae')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
 }
 
 async function loadIndex() {
@@ -78,7 +84,8 @@ function saveLastImitationReading(bookNum, chap) {
 }
 
 function parseImitationRef(raw) {
-  const m = String(raw || '').trim().match(/^(?:l(?:ivre)?\.?\s*)?([1-4]|i{1,3}|iv)\s*[,:\.\s/-]+(?:ch(?:ap(?:itre)?)?\.?\s*)?(\d{1,2})$/i);
+  const cleaned = norm(raw).replace(/^imitation\s+/, '');
+  const m = cleaned.match(/^(?:l(?:ivre)?\.?\s*)?([1-4]|i{1,3}|iv)\s*[,:.\s/-]+(?:ch(?:ap(?:itre)?)?\.?\s*)?(\d{1,2})$/i);
   if (!m) return null;
   const rm = { i: 1, ii: 2, iii: 3, iv: 4 };
   const b = rm[m[1].toLowerCase()] || Number(m[1]);
@@ -259,6 +266,16 @@ async function renderChapterReader(container, idx, seq) {
     const box = el('div', 'info-card');
     box.appendChild(el('strong', '', 'Livre indisponible hors connexion'));
     box.appendChild(el('p', 'field-help', err?.message || 'Téléchargez les 4 Livres depuis le sommaire pour le mode avion.'));
+    const retryBtn = el('button', 'btn-primary-soft', 'Réessayer');
+    retryBtn.type = 'button';
+    retryBtn.addEventListener('click', () => renderImitation());
+    const backBtn = el('button', 'btn-outline-ios', '← Retour au sommaire');
+    backBtn.type = 'button';
+    backBtn.addEventListener('click', () => {
+      state.screen = 'catalog';
+      renderImitation();
+    });
+    box.append(retryBtn, backBtn);
     container.replaceChildren(box);
     return;
   }
@@ -266,7 +283,7 @@ async function renderChapterReader(container, idx, seq) {
 
   const chaps = bookData.chapters || [];
   let cIdx = chaps.findIndex((c) => c.n === state.chapterNum);
-  if (cIdx < 0) cIdx = 0;
+  if (cIdx < 0) cIdx = state.chapterNum > chaps.length ? Math.max(0, chaps.length - 1) : 0;
   const chap = chaps[cIdx];
   if (!chap) return;
   state.chapterNum = chap.n;
@@ -315,8 +332,8 @@ async function renderChapterReader(container, idx, seq) {
   sheet.appendChild(el('h1', 'prayer-cover-title', chap.title));
 
   for (const p of chap.paragraphs || []) {
-    const isSpeaker = /^(?:J[ÉE]SUS-CHRIST|LE\s+DISCIPLE|PRI[ÈE]RE|VOIX\s+DU)/i.test(p);
-    if (isSpeaker && p.length < 48) {
+    const isSpeaker = /^(?:J[ÉE]SUS-CHRIST|LE\s+DISCIPLE|PRI[ÈE]RE|VOIX\s+DU\s+BIEN-AIM[ÉE])\s*[:.]?$/i.test(p.trim());
+    if (isSpeaker) {
       sheet.appendChild(el('div', 'summa-section-tag', p));
     } else {
       sheet.appendChild(el('p', 'missal-body-text missal-para', p));
@@ -460,6 +477,8 @@ export async function openImitation(opts = {}) {
       state.searchQuery = String(opts.initialRef);
       state.screen = 'catalog';
     }
+  } else {
+    state.screen = 'catalog';
   }
 
   await renderImitation();

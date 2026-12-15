@@ -88,13 +88,15 @@ export function isSectionAvailable(sectionId, enabledMap = getEnabledModules()) 
   return Boolean(enabledMap[sec.moduleReq]);
 }
 
+export const MAX_CUSTOM_NAV_ITEMS = 3; // 3 sections personnalisées + Accueil fixe = 4 sections au total
+
 export function sanitizeNavBarItems(raw, enabledMap = getEnabledModules()) {
   const input = Array.isArray(raw) ? raw : [...DEFAULT_NAV_BAR_ITEMS];
   const out = [];
   for (const id of input) {
     if (VALID_SECTION_IDS.includes(id) && !out.includes(id) && isSectionAvailable(id, enabledMap)) {
       out.push(id);
-      if (out.length >= 4) break;
+      if (out.length >= MAX_CUSTOM_NAV_ITEMS) break;
     }
   }
   if (out.length === 0) {
@@ -330,7 +332,7 @@ export function getCurrentCanonicalHourInfo(date = new Date()) {
   if (h < 9.5) return { key: 'prime', label: 'Prime', shortLabel: 'Prime', hint: 'Première heure du jour' };
   if (h < 11.5) return { key: 'tierce', label: 'Tierce', shortLabel: 'Tierce', hint: 'Milieu de matinée' };
   if (h < 14.5) return { key: 'sexte', label: 'Sexte', shortLabel: 'Sexte', hint: 'Heure de midi' };
-  if (h < 17.0) return { key: 'none', label: 'None', shortLabel: 'None', hint: 'Milieu d’après-midi' };
+  if (h < 17.0) return { key: 'none', label: 'None', shortLabel: 'None · 15 h', hint: 'Milieu d’après-midi' };
   if (h < 20.5) return { key: 'vepres', label: 'Vêpres', shortLabel: 'Vêpres', hint: 'Office du soir' };
   return { key: 'complies', label: 'Complies', shortLabel: 'Complies', hint: 'Prière avant le repos' };
 }

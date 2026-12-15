@@ -127,7 +127,9 @@ export function createCollapsibleToc({
   btn.setAttribute('aria-expanded', String(Boolean(defaultOpen)));
 
   const lblSpan = document.createElement('span');
-  lblSpan.textContent = items.length ? `${label} (${items.length})` : label;
+  const cleanLabel = String(label || 'Sommaire').trim();
+  const alreadyCounted = /\(\d+\)\s*$/.test(cleanLabel);
+  lblSpan.textContent = (items.length && !alreadyCounted) ? `${cleanLabel} (${items.length})` : cleanLabel;
 
   const chev = document.createElement('span');
   chev.className = 'collapsible-chev';

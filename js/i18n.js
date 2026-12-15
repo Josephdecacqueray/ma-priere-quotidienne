@@ -48,7 +48,7 @@ const DICT = {
     'nav.chants': 'Chants sacrés',
     'nav.addLabel': 'Ajouter au carnet',
 
-    'home.searchPlaceholder': 'Rechercher dans tout le site…',
+    'home.searchPlaceholder': 'Rechercher dans toute l’application…',
     'home.customizeBtn': 'Personnaliser l’accueil et la barre du bas',
     'home.welcomeTitle': 'Votre carnet est prêt',
     'home.welcomeSub': 'Cet espace démarre entièrement vierge pour accueillir vos prières (notes, PDF, photos), vos intentions et vos neuvaines.',

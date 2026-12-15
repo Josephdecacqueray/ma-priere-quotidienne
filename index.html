@@ -125,29 +125,32 @@
               <circle cx="11" cy="11" r="8"></circle>
               <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
             </svg>
-            <input id="home-search-input" type="search" class="search-input" placeholder="Rechercher dans tout le site…" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Rechercher dans toute l’application">
+            <input id="home-search-input" type="search" class="search-input" placeholder="Rechercher dans toute l’application…" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Rechercher dans toute l’application">
             <span id="home-search-count" class="search-results-count hidden"></span>
             <button id="btn-clear-home-search" class="search-clear hidden" type="button" aria-label="Effacer la recherche">✕</button>
           </div>
+          <div id="home-search-recent" class="home-search-recent hidden" aria-label="Recherches récentes"></div>
+          <div id="home-search-filters" class="home-search-filters hidden" role="group" aria-label="Filtrer les résultats par catégorie"></div>
           <section id="home-global-search-results" class="global-search-results hidden" aria-label="Résultats de recherche globale"></section>
 
           <div id="home-main-body">
-            <!-- Bloc « Aujourd'hui » épuré : Temps liturgique + Saint du jour -->
+            <!-- Bloc « Aujourd'hui » épuré : Temps liturgique + Saint du jour + Accès rapides du moment -->
             <section id="today-card" class="today-card" aria-label="Liturgie et saint du jour">
               <div class="today-card-top">
                 <span id="liturgy-pill" class="liturgy-pill">
                   <span class="liturgy-dot" aria-hidden="true"></span>
-                  <span id="liturgy-name">Temps ordinaire</span>
+                  <span id="liturgy-name">Liturgie du jour</span>
                 </span>
               </div>
               <button id="today-saint-btn" class="today-saint-row" type="button" title="Ouvrir les lectures et la messe du jour">
                 <span class="today-saint-dot" aria-hidden="true"></span>
                 <span class="today-saint-meta">
-                  <span id="today-saint-kicker" class="today-saint-kicker">Saint du jour</span>
-                  <span id="today-saint-name" class="today-saint-name">Calendrier liturgique du jour</span>
+                  <span id="today-saint-kicker" class="today-saint-kicker">Liturgie du jour</span>
+                  <span id="today-saint-name" class="today-saint-name">Chargement…</span>
                 </span>
                 <span class="today-saint-chevron" aria-hidden="true">›</span>
               </button>
+              <div id="today-quick-strip" class="today-quick-strip hidden" aria-label="Accès rapides du jour"></div>
               <div id="today-pinned-chips" class="today-pinned-chips hidden"></div>
             </section>
 
@@ -1375,7 +1378,7 @@
         <div class="ios-settings-subpage hidden" data-settings-page="navigation">
           <div id="info-nav-block" class="info-block">
             <h3 data-i18n="settings.rowNavigation">Accueil &amp; Barre du bas</h3>
-            <p class="field-help">Déplacez librement vos sections entre la barre principale en bas de l’écran (jusqu’à 4 sections avec Accueil) et la grille de la page d’accueil.</p>
+            <p class="field-help">Déplacez librement vos sections entre la barre principale en bas de l’écran (jusqu’à 4 sections au total, Accueil inclus) et la grille de la page d’accueil.</p>
             <div id="nav-customizer-list" class="nav-customizer-list"></div>
             <div class="info-btn-stack">
               <button id="btn-reset-nav-bar" class="btn-outline-ios" type="button">Rétablir la barre par défaut</button>

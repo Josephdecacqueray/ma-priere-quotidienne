@@ -37,7 +37,13 @@ function el(tag, className, text) {
 }
 
 function norm(s) {
-  return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  return String(s || '')
+    .replace(/œ/gi, 'oe')
+    .replace(/æ/gi, 'ae')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
 }
 
 async function loadIndex() {
@@ -88,7 +94,8 @@ function findSectionForPara(paraNum, sections) {
 }
 
 function parseParaNumber(raw) {
-  const m = String(raw || '').trim().match(/^(?:cec|§|n°)?\s*(\d{1,4})$/i);
+  const cleaned = norm(raw);
+  const m = cleaned.match(/^(?:(?:cec|catechisme)\s*(?:§|#|n°?)?|§|#|n°)?\s*(\d{1,4})(?:\s*[-–]\s*\d{1,4})?$/i);
   if (!m) return 0;
   const n = Number(m[1]);
   return n >= 1 && n <= 2865 ? n : 0;
@@ -270,8 +277,9 @@ function renderSectionsList(wrap, idx) {
 
 async function renderSectionReader(container, idx, seq) {
   const sections = idx.sections || [];
-  const sIdx = sections.findIndex((s) => s.id === state.sectionId);
-  const secMeta = sIdx >= 0 ? sections[sIdx] : sections[0];
+  const rawIdx = sections.findIndex((s) => s.id === state.sectionId);
+  const sIdx = rawIdx >= 0 ? rawIdx : 0;
+  const secMeta = sections[sIdx];
   if (!secMeta) return;
   state.sectionId = secMeta.id;
   saveLastCecReading(state.highlightPara || secMeta.from);
@@ -373,9 +381,7 @@ async function renderSectionReader(container, idx, seq) {
     const card = el('div', 'cec-para-card');
     card.dataset.cecPara = String(item.n);
     if (state.highlightPara && Number(item.n) === Number(state.highlightPara)) {
-      card.style.background = 'rgba(154, 120, 68, 0.14)';
-      card.style.borderRadius = '12px';
-      card.style.padding = '10px 12px';
+      card.classList.add('is-highlighted');
       highlightNode = card;
     }
 
@@ -525,6 +531,9 @@ export async function openCatechism(opts = {}) {
     } catch {
       // L'écran affichera le message hors connexion propre dans renderCatechism()
     }
+  } else {
+    state.screen = 'catalog';
+    state.highlightPara = 0;
   }
 
   await renderCatechism();

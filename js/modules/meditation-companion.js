@@ -34,7 +34,23 @@ function el(tag, className, text) {
 }
 
 function norm(s) {
-  return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  return String(s || '')
+    .replace(/œ/gi, 'oe')
+    .replace(/æ/gi, 'ae')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+const drawerSeqMap = new WeakMap();
+function nextDrawerSeq(bodyEl) {
+  const next = (drawerSeqMap.get(bodyEl) || 0) + 1;
+  drawerSeqMap.set(bodyEl, next);
+  return next;
+}
+function isDrawerCurrent(bodyEl, seq) {
+  return bodyEl?.isConnected && drawerSeqMap.get(bodyEl) === seq;
 }
 
 function createSvgIcon(paths, size = 14) {
@@ -509,6 +525,7 @@ function createDrawerHeader(titleText, subtitleText, onClose) {
 }
 
 async function renderInlineMissalInto(bodyEl, hostNav, onClose) {
+  const seq = nextDrawerSeq(bodyEl);
   bodyEl.replaceChildren(
     createDrawerHeader(
       getLiturgicalRite() === 'ordinary' ? 'Lectures & Prières du jour (Temps ordinaire)' : 'Lectures & Prières du jour (Missel 1962)',
@@ -519,6 +536,7 @@ async function renderInlineMissalInto(bodyEl, hostNav, onClose) {
   );
   try {
     const mod = await loadMissalMod();
+    if (!isDrawerCurrent(bodyEl, seq)) return;
     const panel = mod.createInlineMissalPanel({
       startOpen: true,
       hideToggle: true,
@@ -533,7 +551,11 @@ async function renderInlineMissalInto(bodyEl, hostNav, onClose) {
       panel
     );
   } catch (err) {
-    bodyEl.appendChild(el('p', 'empty-sub', err?.message || 'Lectures indisponibles hors connexion.'));
+    if (!isDrawerCurrent(bodyEl, seq)) return;
+    bodyEl.replaceChildren(
+      createDrawerHeader('Lectures & Prières du jour', 'Hors ligne', onClose),
+      el('p', 'empty-sub', err?.message || 'Lectures indisponibles hors connexion.')
+    );
   }
 }
 
@@ -542,13 +564,16 @@ async function renderInlineImitationInto(bodyEl, initialBook, initialChapter, ho
   let curChapter = Math.max(1, Number(initialChapter) || 1);
 
   async function draw() {
+    const seq = nextDrawerSeq(bodyEl);
     bodyEl.replaceChildren(
       createDrawerHeader('L’Imitation de Jésus-Christ', 'Thomas a Kempis · Traduction Lamennais', onClose),
       el('p', 'empty-sub inline-missal-loading', 'Ouverture du chapitre…')
     );
     try {
       const idx = await loadImitIndex();
+      if (!isDrawerCurrent(bodyEl, seq)) return;
       const bookData = await loadImitBook(curBook);
+      if (!isDrawerCurrent(bodyEl, seq)) return;
       const chaps = bookData.chapters || [];
       let cIdx = chaps.findIndex((c) => c.n === curChapter);
       if (cIdx < 0) cIdx = 0;
@@ -658,6 +683,7 @@ async function renderInlineImitationInto(bodyEl, initialBook, initialChapter, ho
 
       bodyEl.replaceChildren(frag);
     } catch (err) {
+      if (!isDrawerCurrent(bodyEl, seq)) return;
       bodyEl.replaceChildren(
         createDrawerHeader('L’Imitation de Jésus-Christ', 'Hors ligne', onClose),
         el('p', 'empty-sub', err?.message || 'Chapitre indisponible hors connexion.')
@@ -673,12 +699,14 @@ async function renderInlineCecInto(bodyEl, initialPara, hostNav, onClose) {
   let curSectionId = '';
 
   async function draw() {
+    const seq = nextDrawerSeq(bodyEl);
     bodyEl.replaceChildren(
       createDrawerHeader('Catéchisme de l’Église Catholique (CEC)', `§ ${targetPara} · Texte intégral`, onClose),
       el('p', 'empty-sub inline-missal-loading', 'Ouverture du Catéchisme…')
     );
     try {
       const idx = await loadCecIndex();
+      if (!isDrawerCurrent(bodyEl, seq)) return;
       const sections = idx.sections || [];
       let secMeta = curSectionId
         ? sections.find((s) => s.id === curSectionId)
@@ -687,6 +715,7 @@ async function renderInlineCecInto(bodyEl, initialPara, hostNav, onClose) {
       curSectionId = secMeta.id;
       const sIdx = sections.findIndex((s) => s.id === secMeta.id);
       const secData = await loadCecSection(secMeta.id);
+      if (!isDrawerCurrent(bodyEl, seq)) return;
 
       const frag = document.createDocumentFragment();
       frag.appendChild(
@@ -775,6 +804,7 @@ async function renderInlineCecInto(bodyEl, initialPara, hostNav, onClose) {
         });
       }
     } catch (err) {
+      if (!isDrawerCurrent(bodyEl, seq)) return;
       bodyEl.replaceChildren(
         createDrawerHeader('Catéchisme (CEC)', 'Hors ligne', onClose),
         el('p', 'empty-sub', err?.message || 'Section du Catéchisme indisponible hors connexion.')
@@ -797,15 +827,18 @@ async function renderInlineBibleInto(bodyEl, opts, hostNav, onClose) {
   } catch { /* ignoré */ }
 
   async function draw() {
+    const seq = nextDrawerSeq(bodyEl);
     bodyEl.replaceChildren(
       createDrawerHeader('Sainte Bible', 'Crampon 1923 & Vulgate', onClose),
       el('p', 'empty-sub inline-missal-loading', 'Ouverture du passage biblique…')
     );
     try {
       const idx = await loadBibleIndex();
+      if (!isDrawerCurrent(bodyEl, seq)) return;
       const bookMeta = (idx.books || []).find((b) => b.id === bookId) || idx.books[0];
       bookId = bookMeta.id;
       const bData = await loadBibleBook(bookId);
+      if (!isDrawerCurrent(bodyEl, seq)) return;
       const chapKey = String(Math.max(1, Math.min(bookMeta.chaptersCount || chapter, chapter)));
       chapter = Number(chapKey);
       const allVerses = bData.chapters?.[chapKey] || [];
@@ -902,6 +935,7 @@ async function renderInlineBibleInto(bodyEl, opts, hostNav, onClose) {
 
       bodyEl.replaceChildren(frag);
     } catch (err) {
+      if (!isDrawerCurrent(bodyEl, seq)) return;
       bodyEl.replaceChildren(
         createDrawerHeader('Sainte Bible', 'Hors ligne', onClose),
         el('p', 'empty-sub', err?.message || 'Livre biblique indisponible hors connexion.')
@@ -916,11 +950,13 @@ async function renderInlinePrayerInto(bodyEl, initialKey, hostNav, onClose) {
   let curKey = initialKey || 'offrande-matin-tradition';
 
   async function draw() {
+    const seq = nextDrawerSeq(bodyEl);
     try {
       const mod = await loadClassicsMod();
       const prayers = typeof mod.loadAllClassicPrayers === 'function'
         ? await mod.loadAllClassicPrayers()
         : (mod.CLASSIC_PRAYERS || []);
+      if (!isDrawerCurrent(bodyEl, seq)) return;
       const pr = prayers.find((p) => p.key === curKey) || prayers[0];
       if (!pr) return;
       curKey = pr.key;
@@ -1002,6 +1038,7 @@ async function renderInlinePrayerInto(bodyEl, initialKey, hostNav, onClose) {
 
       bodyEl.replaceChildren(frag);
     } catch (err) {
+      if (!isDrawerCurrent(bodyEl, seq)) return;
       bodyEl.replaceChildren(
         createDrawerHeader('Recueil de prières', 'Erreur', onClose),
         el('p', 'empty-sub', err?.message || 'Prière indisponible.')
@@ -1107,6 +1144,8 @@ export function createGuideCompanionDock(guideId, hostNav = {}) {
   const btns = new Map();
 
   const closeDrawer = () => {
+    const prevTab = activeTab;
+    nextDrawerSeq(drawer);
     activeTab = '';
     drawer.classList.add('hidden');
     drawer.replaceChildren();
@@ -1114,7 +1153,16 @@ export function createGuideCompanionDock(guideId, hostNav = {}) {
       b.classList.remove('active');
       b.setAttribute('aria-expanded', 'false');
     });
+    if (prevTab && btns.get(prevTab)?.isConnected) {
+      try { btns.get(prevTab).focus({ preventScroll: true }); } catch { /* ignoré */ }
+    }
   };
+  drawer.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeDrawer();
+    }
+  });
 
   const tabs = [
     { id: 'missal', label: 'Lectures du jour', icon: 'missal' },
@@ -1188,6 +1236,8 @@ export function createStepMeditationBar(guideId, stepIdx, hostNav = {}) {
   const chipBtns = [];
 
   const closeDrawer = () => {
+    const prevIdx = activeIdx;
+    nextDrawerSeq(drawer);
     activeIdx = -1;
     drawer.classList.add('hidden');
     drawer.replaceChildren();
@@ -1195,7 +1245,16 @@ export function createStepMeditationBar(guideId, stepIdx, hostNav = {}) {
       b.classList.remove('active');
       if (b.hasAttribute('aria-expanded')) b.setAttribute('aria-expanded', 'false');
     });
+    if (prevIdx >= 0 && chipBtns[prevIdx]?.isConnected) {
+      try { chipBtns[prevIdx].focus({ preventScroll: true }); } catch { /* ignoré */ }
+    }
   };
+  drawer.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeDrawer();
+    }
+  });
 
   supports.forEach((sup, idx) => {
     const isInline = sup.type === 'missal' || sup.type === 'imitation' || sup.type === 'cec' || sup.type === 'bible' || sup.type === 'prayer';

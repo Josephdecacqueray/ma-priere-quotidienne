@@ -31,8 +31,8 @@
   --bg-grad-top: #F7F2E8;
   --bg-grad-bottom: #E9E0CE;
   --text-primary: #18161A;
-  --text-secondary: #534C45;
-  --text-muted: #82786D;
+  --text-secondary: #4A433C;
+  --text-muted: #5A5248;
 
   --accent-notes: #2E3E82;
   --accent-red: #A44530;
@@ -103,8 +103,8 @@ html[data-theme="dark"] {
   --bg-grad-top: #0A0D15;
   --bg-grad-bottom: #050708;
   --text-primary: #F2ECE0;
-  --text-secondary: #BFB6A7;
-  --text-muted: #8E8579;
+  --text-secondary: #C7BEB0;
+  --text-muted: #A89E90;
 
   --accent-notes: #849BE8;
   --accent-red: #DF7B65;
@@ -236,7 +236,6 @@ body.is-overlay-open {
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  animation: viewEnter 0.18s ease-out;
 }
 
 /* =========================================================
@@ -1573,13 +1572,13 @@ body.focus-mode .prayer-scroll-area {
   font-family: var(--font-script);
   font-weight: 400;
   font-size: clamp(2.05rem, 7.2vw, 2.7rem);
-  line-height: 1.3;
+  line-height: 1.38;
   letter-spacing: 0.008em;
   color: var(--text-primary);
-  margin: 0 0 16px;
+  margin: 2px 0 16px;
   display: inline-block;
   border-bottom: 2px solid var(--accent-red);
-  padding: 0.04em 0.16em 0.18em 0.06em;
+  padding: 0.12em 0.16em 0.18em 0.06em;
   max-width: 100%;
   overflow-wrap: break-word;
 }
@@ -5145,20 +5144,24 @@ html[data-theme="dark"] .tour-rite-card.is-selected {
 }
 
 /* =========================================================
-   OUVERTURE SANCTUAIRE : FOND BLEU MARINE CONTINU (SASSOFERRATO)
-   La teinte bleu marine du manteau s'étire sans coupure derrière
-   tous les modules cliquables de la page d'accueil.
+   OUVERTURE SANCTUAIRE : MODE CLAIR IVOIRE & MODE SOMBRE CLAIR-OBSCUR
+   - En mode clair : fond parchemin ivoire lumineux (#F3EDE1), tuiles claires Liquid Glass,
+     contraste élevé et transition douce sous le tableau de Sassoferrato.
+   - En mode sombre : fond bleu marine profond (#0B1128) continu.
    ========================================================= */
 body.is-home-screen {
+  background-color: var(--bg-app);
+}
+
+html[data-theme="dark"] body.is-home-screen {
   background-color: #0B1128;
 }
 
 body.is-home-screen::before {
   background:
-    radial-gradient(ellipse at 50% 24%, rgba(46, 62, 130, 0.36) 0%, transparent 62%),
-    radial-gradient(circle at 18% 76%, rgba(36, 52, 114, 0.34) 0%, transparent 56%),
-    radial-gradient(circle at 84% 84%, rgba(164, 69, 48, 0.10) 0%, transparent 48%),
-    linear-gradient(180deg, #080A06 0%, #0C122A 36%, #121B40 68%, #0C132E 100%) !important;
+    radial-gradient(ellipse at 50% 18%, rgba(46, 62, 130, 0.10) 0%, transparent 56%),
+    radial-gradient(circle at 18% 76%, rgba(154, 120, 68, 0.09) 0%, transparent 54%),
+    linear-gradient(180deg, #F6F0E4 0%, #EFE6D6 55%, #E9DFCC 100%) !important;
 }
 
 html[data-theme="dark"] body.is-home-screen::before {
@@ -5241,7 +5244,7 @@ html[data-theme="dark"] .profile-icon-wrap {
 
 .sanctuary-hero-frame {
   position: relative;
-  background: transparent;
+  background: #0A0E1C;
   padding-top: calc(var(--safe-top) + 34px);
   border-radius: 0;
   overflow: hidden;
@@ -5251,10 +5254,10 @@ html[data-theme="dark"] .profile-icon-wrap {
 .sanctuary-hero-img {
   display: block;
   width: 100%;
-  height: clamp(315px, 42dvh, 380px);
+  height: clamp(295px, 40dvh, 380px);
   margin: 0 auto;
   object-fit: cover;
-  object-position: center 24%;
+  object-position: center 22%;
 }
 
 @media (min-width: 520px) {
@@ -5263,8 +5266,8 @@ html[data-theme="dark"] .profile-icon-wrap {
     max-width: 100%;
     object-fit: contain;
     object-position: center top;
-    -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 18%, #000 82%, transparent 100%);
-    mask-image: linear-gradient(90deg, transparent 0%, #000 18%, #000 82%, transparent 100%);
+    -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 14%, #000 86%, transparent 100%);
+    mask-image: linear-gradient(90deg, transparent 0%, #000 14%, #000 86%, transparent 100%);
   }
 }
 
@@ -5276,9 +5279,10 @@ html[data-theme="dark"] .profile-icon-wrap {
     180deg,
     rgba(6, 9, 6, 0.40) 0%,
     rgba(6, 9, 6, 0.0) 18%,
-    rgba(6, 9, 6, 0.0) 58%,
-    rgba(12, 18, 42, 0.66) 80%,
-    rgba(12, 18, 42, 1) 100%
+    rgba(6, 9, 6, 0.0) 54%,
+    rgba(10, 14, 28, 0.72) 78%,
+    rgba(243, 237, 225, 0.92) 95%,
+    #F3EDE1 100%
   );
 }
 
@@ -5297,8 +5301,8 @@ html[data-theme="dark"] .sanctuary-hero-veil {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 0;
-  padding: 12px 18px 20px;
+  bottom: 12px;
+  padding: 12px 18px 14px;
   text-align: center;
   pointer-events: none;
 }
@@ -5351,35 +5355,68 @@ html[data-theme="dark"] body.is-home-screen #panel-home .home-welcome-empty-card
 }
 
 body.is-home-screen #panel-home .home-section-title {
+  color: var(--text-primary);
+  border-bottom-color: rgba(164, 69, 48, 0.55);
+}
+
+html[data-theme="dark"] body.is-home-screen #panel-home .home-section-title {
   color: #F4EEE2;
   border-bottom-color: rgba(217, 134, 111, 0.75);
 }
 
 body.is-home-screen #panel-home .home-see-all-btn {
+  color: var(--accent-notes);
+}
+
+html[data-theme="dark"] body.is-home-screen #panel-home .home-see-all-btn {
   color: #CAD6FA;
 }
 
 body.is-home-screen #panel-home .home-footer-btn {
+  background: rgba(255, 253, 248, 0.76);
+  color: var(--text-primary);
+  box-shadow: 0 0 0 0.5px rgba(32, 29, 44, 0.12), 0 2px 8px rgba(24, 26, 44, 0.05);
+}
+
+body.is-home-screen #panel-home .home-footer-btn svg {
+  color: var(--accent-notes);
+}
+
+html[data-theme="dark"] body.is-home-screen #panel-home .home-footer-btn {
   background: rgba(255, 250, 242, 0.10);
   color: #EAE3D5;
   box-shadow: 0 0 0 0.5px rgba(239, 229, 210, 0.22);
 }
 
-body.is-home-screen #panel-home .home-footer-btn svg {
+html[data-theme="dark"] body.is-home-screen #panel-home .home-footer-btn svg {
   color: #CAD6FA;
 }
 
 body.is-home-screen #panel-home .home-footer-btn.home-install-btn {
+  background: linear-gradient(155deg, rgba(46, 62, 130, 0.14) 0%, rgba(154, 120, 68, 0.14) 100%);
+  color: #1D2A64;
+  box-shadow: 0 0 0 0.75px rgba(46, 62, 130, 0.28), 0 4px 12px rgba(24, 34, 80, 0.08);
+}
+
+body.is-home-screen #panel-home .home-footer-btn.home-install-btn svg {
+  color: #2E3E82;
+}
+
+html[data-theme="dark"] body.is-home-screen #panel-home .home-footer-btn.home-install-btn {
   background: linear-gradient(155deg, rgba(214, 178, 107, 0.28) 0%, rgba(182, 142, 76, 0.20) 100%);
   color: #FAF3E3;
   box-shadow: 0 0 0 0.75px rgba(214, 178, 107, 0.55), 0 6px 18px rgba(4, 8, 22, 0.28);
 }
 
-body.is-home-screen #panel-home .home-footer-btn.home-install-btn svg {
+html[data-theme="dark"] body.is-home-screen #panel-home .home-footer-btn.home-install-btn svg {
   color: #E8C780;
 }
 
 body.is-home-screen #panel-home .home-backup-witness {
+  color: var(--text-muted);
+}
+
+html[data-theme="dark"] body.is-home-screen #panel-home .home-backup-witness {
   color: rgba(239, 229, 210, 0.72);
 }
 
@@ -6192,14 +6229,15 @@ html[data-theme="dark"] .home-customize-modules-btn {
 }
 
 .module-kicker {
-  display: inline-block;
+  display: block;
   font-family: var(--font-ui);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--accent-notes);
-  margin-bottom: 4px;
+  line-height: 1.35;
+  margin-bottom: 10px;
 }
 
 .module-grid {
@@ -7669,10 +7707,18 @@ html[data-theme="dark"] .header-date-pill {
 
 body.is-home-screen .home-global-search-wrap {
   border-radius: 999px;
+  background: linear-gradient(170deg, rgba(255, 253, 248, 0.94) 0%, rgba(246, 240, 229, 0.88) 100%);
+  border: 0.5px solid rgba(32, 29, 44, 0.14);
+  backdrop-filter: blur(22px) saturate(190%);
+  -webkit-backdrop-filter: blur(22px) saturate(190%);
+  box-shadow:
+    0 8px 22px rgba(24, 26, 44, 0.08),
+    inset 0 1.2px 0.6px rgba(255, 255, 255, 0.95);
+}
+
+html[data-theme="dark"] body.is-home-screen .home-global-search-wrap {
   background: linear-gradient(170deg, rgba(24, 34, 68, 0.68) 0%, rgba(14, 20, 44, 0.58) 100%);
   border: 0.5px solid rgba(255, 252, 245, 0.24);
-  backdrop-filter: blur(26px) saturate(210%);
-  -webkit-backdrop-filter: blur(26px) saturate(210%);
   box-shadow:
     0 10px 28px rgba(0, 0, 0, 0.30),
     inset 0 1.2px 0.6px rgba(255, 253, 248, 0.24);
@@ -7681,6 +7727,12 @@ body.is-home-screen .home-global-search-wrap {
 body.is-home-screen .home-global-search-wrap .search-icon,
 body.is-home-screen .home-global-search-wrap .search-clear,
 body.is-home-screen .home-global-search-wrap .search-results-count {
+  color: var(--text-secondary);
+}
+
+html[data-theme="dark"] body.is-home-screen .home-global-search-wrap .search-icon,
+html[data-theme="dark"] body.is-home-screen .home-global-search-wrap .search-clear,
+html[data-theme="dark"] body.is-home-screen .home-global-search-wrap .search-results-count {
   color: rgba(246, 241, 231, 0.80);
 }
 
@@ -7689,18 +7741,26 @@ body.is-home-screen .home-global-search-wrap .search-input {
   box-shadow: none;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-  color: #F8F4EB;
+  color: var(--text-primary);
 }
 
 body.is-home-screen .home-global-search-wrap .search-input::placeholder {
+  color: var(--text-muted);
+}
+
+html[data-theme="dark"] body.is-home-screen .home-global-search-wrap .search-input {
+  color: #F8F4EB;
+}
+
+html[data-theme="dark"] body.is-home-screen .home-global-search-wrap .search-input::placeholder {
   color: rgba(246, 241, 231, 0.66);
 }
 
 body.is-home-screen #home-global-search-results .global-search-card {
   background: linear-gradient(165deg, rgba(251, 247, 239, 0.97) 0%, rgba(244, 237, 224, 0.94) 100%);
   box-shadow:
-    0 0 0 0.5px rgba(255, 250, 240, 0.45),
-    0 14px 34px rgba(4, 8, 22, 0.34),
+    0 0 0 0.5px rgba(32, 29, 44, 0.10),
+    0 10px 26px rgba(24, 26, 44, 0.08),
     inset 0 1px 0 rgba(255, 253, 248, 0.95);
 }
 
@@ -7712,6 +7772,14 @@ html[data-theme="dark"] body.is-home-screen #home-global-search-results .global-
 }
 
 body.is-home-screen .home-discrete-footer {
+  background: linear-gradient(165deg, rgba(252, 248, 241, 0.90) 0%, rgba(243, 236, 223, 0.82) 100%);
+  border: 0.5px solid rgba(32, 29, 44, 0.10);
+  box-shadow:
+    0 8px 22px rgba(24, 26, 44, 0.07),
+    inset 0 1px 0 rgba(255, 253, 248, 0.92);
+}
+
+html[data-theme="dark"] body.is-home-screen .home-discrete-footer {
   background: linear-gradient(165deg, rgba(24, 34, 68, 0.58) 0%, rgba(14, 20, 44, 0.50) 100%);
   border: 0.5px solid rgba(255, 252, 245, 0.20);
   box-shadow:
@@ -7720,6 +7788,15 @@ body.is-home-screen .home-discrete-footer {
 }
 
 body.is-home-screen .home-customize-modules-btn {
+  border-color: rgba(46, 62, 130, 0.22);
+  background: linear-gradient(170deg, rgba(255, 253, 248, 0.90) 0%, rgba(244, 238, 227, 0.82) 100%);
+  color: var(--text-primary);
+  box-shadow:
+    0 6px 16px rgba(24, 26, 44, 0.07),
+    inset 0 1.2px 0.6px rgba(255, 255, 255, 0.95);
+}
+
+html[data-theme="dark"] body.is-home-screen .home-customize-modules-btn {
   border-color: rgba(255, 252, 245, 0.26);
   background: linear-gradient(170deg, rgba(28, 39, 78, 0.68) 0%, rgba(15, 22, 48, 0.58) 100%);
   color: #F6F1E7;
@@ -7738,12 +7815,12 @@ body.is-home-screen .home-customize-modules-btn {
   background: var(--glass-bg);
 }
 
-body.is-home-screen .global-search-loading {
+html[data-theme="dark"] body.is-home-screen .global-search-loading {
   color: rgba(246, 241, 231, 0.86);
   background: rgba(22, 30, 58, 0.62);
 }
 
-/* 1.3 Grille des sections sur la page d'accueil (icône au-dessus du titre) */
+/* 1.3 Grille des sections sur la page d'accueil (icône au-dessus du titre, zéro carte orpheline) */
 .home-shortcuts-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -7753,7 +7830,7 @@ body.is-home-screen .global-search-loading {
 
 @media (min-width: 720px) {
   .home-shortcuts-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(158px, 1fr));
     gap: 13px;
   }
 }
@@ -7770,30 +7847,49 @@ body.is-home-screen .global-search-loading {
   padding: 18px 12px 16px;
   border-radius: 22px;
   cursor: pointer;
-  border: 0.5px solid rgba(255, 252, 245, 0.24);
+  border: 0.5px solid rgba(32, 29, 44, 0.11);
   background:
-    radial-gradient(120% 90% at 50% 0%, rgba(255, 255, 255, 0.14) 0%, transparent 62%),
-    linear-gradient(165deg, rgba(28, 39, 78, 0.64) 0%, rgba(14, 21, 46, 0.54) 100%);
-  backdrop-filter: blur(26px) saturate(210%);
-  -webkit-backdrop-filter: blur(26px) saturate(210%);
+    radial-gradient(120% 90% at 50% 0%, rgba(255, 255, 255, 0.85) 0%, transparent 62%),
+    linear-gradient(165deg, rgba(253, 250, 244, 0.96) 0%, rgba(244, 237, 224, 0.90) 100%);
+  backdrop-filter: blur(22px) saturate(190%);
+  -webkit-backdrop-filter: blur(22px) saturate(190%);
   box-shadow:
-    0 12px 28px rgba(0, 0, 0, 0.26),
-    inset 0 1.25px 0.6px rgba(255, 253, 248, 0.26),
-    inset 0 -0.75px 0.75px rgba(0, 0, 0, 0.30);
-  color: #F6F1E7;
+    0 10px 24px rgba(24, 26, 44, 0.08),
+    inset 0 1.25px 0.6px rgba(255, 255, 255, 0.96),
+    inset 0 -0.75px 0.75px rgba(32, 29, 44, 0.06);
+  color: var(--text-primary);
   transition: transform 0.24s cubic-bezier(0.24, 1.32, 0.36, 1), box-shadow 0.22s ease, border-color 0.22s ease;
 }
 
 .home-grid-tile:hover {
   transform: translateY(-2px);
-  border-color: rgba(255, 252, 245, 0.40);
+  border-color: rgba(46, 62, 130, 0.28);
   box-shadow:
-    0 16px 34px rgba(0, 0, 0, 0.34),
-    inset 0 1.5px 0.75px rgba(255, 253, 248, 0.34);
+    0 14px 30px rgba(24, 26, 44, 0.12),
+    inset 0 1.5px 0.75px rgba(255, 255, 255, 0.98);
 }
 
 .home-grid-tile:active {
   transform: scale(0.95);
+}
+
+html[data-theme="dark"] .home-grid-tile {
+  border: 0.5px solid rgba(255, 252, 245, 0.24);
+  background:
+    radial-gradient(120% 90% at 50% 0%, rgba(255, 255, 255, 0.14) 0%, transparent 62%),
+    linear-gradient(165deg, rgba(28, 39, 78, 0.64) 0%, rgba(14, 21, 46, 0.54) 100%);
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.26),
+    inset 0 1.25px 0.6px rgba(255, 253, 248, 0.26),
+    inset 0 -0.75px 0.75px rgba(0, 0, 0, 0.30);
+  color: #F6F1E7;
+}
+
+html[data-theme="dark"] .home-grid-tile:hover {
+  border-color: rgba(255, 252, 245, 0.40);
+  box-shadow:
+    0 16px 34px rgba(0, 0, 0, 0.34),
+    inset 0 1.5px 0.75px rgba(255, 253, 248, 0.34);
 }
 
 .home-tile-icon {
@@ -7803,6 +7899,39 @@ body.is-home-screen .global-search-loading {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  background: rgba(46, 62, 130, 0.10);
+  border: 0.5px solid rgba(46, 62, 130, 0.18);
+  box-shadow:
+    0 4px 10px rgba(24, 26, 44, 0.07),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.85);
+  color: var(--accent-notes);
+}
+
+.home-tile-icon.shortcut-icon-gold {
+  background: rgba(154, 120, 68, 0.14);
+  border-color: rgba(154, 120, 68, 0.24);
+  color: #7D5E2B;
+}
+
+.home-tile-icon.shortcut-icon-red {
+  background: rgba(164, 69, 48, 0.13);
+  border-color: rgba(164, 69, 48, 0.22);
+  color: #933825;
+}
+
+.home-tile-icon.shortcut-icon-green {
+  background: rgba(47, 104, 74, 0.13);
+  border-color: rgba(47, 104, 74, 0.22);
+  color: #25583D;
+}
+
+.home-tile-icon.shortcut-icon-navy {
+  background: rgba(46, 62, 130, 0.13);
+  border-color: rgba(46, 62, 130, 0.22);
+  color: #263675;
+}
+
+html[data-theme="dark"] .home-tile-icon {
   background: rgba(255, 252, 245, 0.14);
   border: 0.5px solid rgba(255, 252, 245, 0.28);
   box-shadow:
@@ -7811,22 +7940,22 @@ body.is-home-screen .global-search-loading {
   color: #F6F1E7;
 }
 
-.home-tile-icon.shortcut-icon-gold {
+html[data-theme="dark"] .home-tile-icon.shortcut-icon-gold {
   background: rgba(196, 160, 96, 0.24);
   color: #F5DEC0;
 }
 
-.home-tile-icon.shortcut-icon-red {
+html[data-theme="dark"] .home-tile-icon.shortcut-icon-red {
   background: rgba(198, 96, 74, 0.26);
   color: #FFD6CC;
 }
 
-.home-tile-icon.shortcut-icon-green {
+html[data-theme="dark"] .home-tile-icon.shortcut-icon-green {
   background: rgba(84, 160, 118, 0.24);
   color: #C7F0D8;
 }
 
-.home-tile-icon.shortcut-icon-navy {
+html[data-theme="dark"] .home-tile-icon.shortcut-icon-navy {
   background: rgba(124, 152, 238, 0.24);
   color: #DAE5FF;
 }
@@ -7836,9 +7965,13 @@ body.is-home-screen .global-search-loading {
   font-size: 14px;
   font-weight: 650;
   line-height: 1.24;
-  color: #F8F4EC;
+  color: var(--text-primary);
   max-width: 100%;
   overflow-wrap: break-word;
+}
+
+html[data-theme="dark"] .home-tile-title {
+  color: #F8F4EC;
 }
 
 .home-tile-badge {
@@ -7850,6 +7983,12 @@ body.is-home-screen .global-search-loading {
   line-height: 1;
   padding: 4px 7px;
   border-radius: 999px;
+  color: #263675;
+  background: rgba(46, 62, 130, 0.10);
+  border: 0.5px solid rgba(46, 62, 130, 0.20);
+}
+
+html[data-theme="dark"] .home-tile-badge {
   color: #F7F2E8;
   background: rgba(255, 255, 255, 0.14);
   border: 0.5px solid rgba(255, 255, 255, 0.24);
@@ -9446,5 +9585,77 @@ html[data-theme="dark"] input[type="date"]::-webkit-calendar-picker-indicator {
   .tour-portrait-cameo {
     width: 50px;
     height: 50px;
+  }
+}
+
+/* =========================================================
+   V20 — CARBON HIGH : SURLIGNAGE LECTURE, DESKTOP ÉQUILIBRÉ,
+   CIBLES TACTILES & PAYSAGE IPHONE
+   ========================================================= */
+.cec-para-card.is-highlighted,
+.bible-verse-line.is-highlighted,
+.bible-bilingual-row.is-highlighted {
+  background: rgba(154, 120, 68, 0.16);
+  border-radius: 10px;
+  padding: 8px 10px;
+  box-shadow: inset 3px 0 0 var(--accent-notes);
+}
+
+html[data-theme="dark"] .cec-para-card.is-highlighted,
+html[data-theme="dark"] .bible-verse-line.is-highlighted,
+html[data-theme="dark"] .bible-bilingual-row.is-highlighted {
+  background: rgba(132, 155, 232, 0.18);
+  box-shadow: inset 3px 0 0 #849BE8;
+}
+
+/* Bureau : largeur équilibrée (920px sur l'accueil/catalogues, mesure de lecture confortable 740px) */
+@media (min-width: 960px) {
+  .app-shell {
+    max-width: 920px;
+  }
+
+  .prayer-sheet {
+    max-width: 740px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .sanctuary-hero-frame {
+    border-radius: 0 0 28px 28px;
+  }
+}
+
+/* Téléphone en orientation paysage : éviter toute collision hero ↔ barre du bas */
+@media (max-height: 480px) {
+  .sanctuary-hero-frame {
+    padding-top: calc(var(--safe-top) + 18px);
+  }
+
+  .sanctuary-hero-img {
+    height: 150px;
+  }
+
+  .sanctuary-hero-caption {
+    bottom: 6px;
+    padding: 6px 14px 8px;
+  }
+
+  .sanctuary-hero-title {
+    font-size: 1.85rem;
+  }
+}
+
+/* Cibles tactiles confortables sur écran tactile (iPhone / Android) */
+@media (pointer: coarse) {
+  .icon-btn {
+    min-width: 42px;
+    min-height: 42px;
+  }
+
+  .pill-btn,
+  .collapsible-trigger-btn,
+  .missal-jump-chip,
+  .missal-day-btn {
+    min-height: 40px;
   }
 }

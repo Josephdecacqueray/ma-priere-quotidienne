@@ -41,7 +41,13 @@ function el(tag, className, text) {
 }
 
 function norm(s) {
-  return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  return String(s || '')
+    .replace(/œ/gi, 'oe')
+    .replace(/æ/gi, 'ae')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
 }
 
 async function loadIndex() {
@@ -84,19 +90,28 @@ function parseReference(raw, books) {
   const firstSegment = String(raw || '').split(';')[0].trim();
   const q = norm(firstSegment);
   if (!q || !books?.length) return null;
-  const m = q.match(/^([1-3]?\s*[a-z]+(?:\s+[a-z]+)?)\s+(\d+)(?:[,:\s]+(\d+)(?:\s*[-–]\s*\d+)?)?$/);
+  const m = q.match(/^([1-3]?\s*[a-z]+(?:\s+[a-z]+){0,4})\s+(\d+)(?:[,:.\s]+(\d+)(?:\s*[-–]\s*\d+)?)?$/);
   if (!m) {
-    // Simple book name match
-    const found = books.find((b) => norm(b.name).includes(q) || norm(b.short) === q || (b.aliases || []).some((a) => norm(a) === q));
+    const exactBook = books.find((b) => norm(b.name) === q || norm(b.short) === q || (b.aliases || []).some((a) => norm(a) === q));
+    if (exactBook) return { book: exactBook, chapter: 1, verse: 0 };
+    const found = books.find((b) => norm(b.name).includes(q));
     return found ? { book: found, chapter: 1, verse: 0 } : null;
   }
   const bq = m[1].replace(/\s+/g, '');
   const chap = Math.max(1, Number(m[2]) || 1);
   const verse = Number(m[3]) || 0;
-  const found = books.find((b) => {
+  // Passe 1 : correspondance exacte (évite que « Es 53, 1 » matche « Esdras » avant « Isaïe »)
+  let found = books.find((b) => {
     const candidates = [b.id, b.short, b.name, ...(b.aliases || [])].map((x) => norm(x).replace(/\s+/g, ''));
-    return candidates.some((c) => c === bq || c.startsWith(bq));
+    return candidates.includes(bq);
   });
+  // Passe 2 : préfixe uniquement si aucun match exact
+  if (!found) {
+    found = books.find((b) => {
+      const candidates = [b.id, b.short, b.name, ...(b.aliases || [])].map((x) => norm(x).replace(/\s+/g, ''));
+      return candidates.some((c) => c.startsWith(bq));
+    });
+  }
   if (!found) return null;
   return {
     book: found,
@@ -158,7 +173,7 @@ function renderBooksCatalog(container, idx) {
   const searchRow = el('form', 'module-search-row');
   const input = el('input', 'module-search-input');
   input.type = 'search';
-  input.placeholder = 'Ex. Jn 3, 16 · Ps 50…';
+  input.placeholder = 'Ex. Jn 3, 16 · Ps 51…';
   input.setAttribute('aria-label', 'Rechercher un livre ou une référence biblique');
   input.value = state.searchQuery;
   const goBtn = el('button', 'btn-secondary-ios', 'Aller');
@@ -191,9 +206,13 @@ function renderBooksCatalog(container, idx) {
     { id: 'gospels', label: 'Évangiles & Psaumes', short: 'Évangiles' }
   ];
   const pills = el('div', 'module-pills-scroll');
+  pills.setAttribute('role', 'group');
+  pills.setAttribute('aria-label', 'Filtrer par Testament');
   filterOpts.forEach((f) => {
-    const b = el('button', `pill-btn${state.filter === f.id ? ' active' : ''}`, f.label);
+    const active = state.filter === f.id;
+    const b = el('button', `pill-btn${active ? ' active' : ''}`, f.label);
     b.type = 'button';
+    b.setAttribute('aria-pressed', String(active));
     b.addEventListener('click', () => {
       state.filter = f.id;
       renderBible();
@@ -313,20 +332,27 @@ async function renderChapterReader(container, idx, bookMeta, seq) {
   const booksBtn = el('button', 'btn-outline-ios', 'Livres');
   booksBtn.type = 'button';
   booksBtn.addEventListener('click', () => { state.screen = 'books'; renderBible(); });
-  const chapsBtn = el('button', 'btn-outline-ios', `Chapitres (${bookMeta.chaptersCount})`);
-  chapsBtn.type = 'button';
-  chapsBtn.addEventListener('click', () => { state.screen = 'chapters'; renderBible(); });
-  controls.append(booksBtn, chapsBtn);
+  controls.appendChild(booksBtn);
+  if ((bookMeta.chaptersCount || 1) > 1) {
+    const chapsBtn = el('button', 'btn-outline-ios', `Chapitres (${bookMeta.chaptersCount})`);
+    chapsBtn.type = 'button';
+    chapsBtn.addEventListener('click', () => { state.screen = 'chapters'; renderBible(); });
+    controls.appendChild(chapsBtn);
+  }
 
   if (book.hasLatin) {
     const langGroup = el('div', 'missal-lang-switch');
+    langGroup.setAttribute('role', 'group');
+    langGroup.setAttribute('aria-label', 'Langue du texte biblique');
     [
       { k: 'fr', label: 'Français' },
       { k: 'bi', label: 'Bilingue' },
       { k: 'la', label: 'Vulgate' }
     ].forEach((opt) => {
-      const lb = el('button', `pill-btn${state.lang === opt.k ? ' active' : ''}`, opt.label);
+      const active = state.lang === opt.k;
+      const lb = el('button', `pill-btn${active ? ' active' : ''}`, opt.label);
       lb.type = 'button';
+      lb.setAttribute('aria-pressed', String(active));
       lb.addEventListener('click', () => {
         state.lang = opt.k;
         try { localStorage.setItem(LANG_KEY, opt.k); } catch { /* ignoré */ }
@@ -387,10 +413,19 @@ async function renderChapterReader(container, idx, bookMeta, seq) {
     if (addCarnetBtn.disabled) return;
     addCarnetBtn.disabled = true;
     try {
-      const bodyText = verses.map((v) => `${v.v}. ${v.fr || v.la}`).join('\n');
+      const bodyText = verses.map((v) => {
+        if (state.lang === 'la' && v.la) return `${v.v}. ${v.la}`;
+        if (state.lang === 'bi' && v.la) return `${v.v}. ${v.fr || ''}\n${v.la}`;
+        return `${v.v}. ${v.fr || v.la || ''}`;
+      }).join('\n');
+      const sourceNote = state.lang === 'la'
+        ? 'Vulgate clémentine'
+        : state.lang === 'bi'
+          ? 'trad. Crampon 1923 & Vulgate'
+          : 'trad. Chanoine Augustin Crampon, 1923';
       await hostCallbacks.onSaveToCarnet?.({
         title: `${bookMeta.name}, chapitre ${state.chapter}`,
-        content: `${bodyText}\n\n— Sainte Bible (trad. Chanoine Augustin Crampon, 1923)`,
+        content: `${bodyText}\n\n— Sainte Bible (${sourceNote})`,
         folder: 'Écriture'
       });
     } finally {
@@ -411,9 +446,7 @@ async function renderChapterReader(container, idx, bookMeta, seq) {
   if (state.highlightVerse > 0) {
     const target = container.querySelector(`[data-verse="${state.highlightVerse}"]`);
     if (target) {
-      target.style.background = 'rgba(154, 120, 68, 0.16)';
-      target.style.borderRadius = '8px';
-      target.style.padding = '4px 6px';
+      target.classList.add('is-highlighted');
       requestAnimationFrame(() => {
         if (!target.isConnected) return;
         const navH = document.querySelector('#view-bible .ios-nav-bar')?.getBoundingClientRect().height || 68;
@@ -502,8 +535,14 @@ function bindOnce() {
       return;
     }
     if (state.screen === 'reader') {
-      state.screen = 'chapters';
-      pendingRestoreScrollY = screenScrolls.chapters || 0;
+      const curBookMeta = indexCache?.books?.find((b) => b.id === state.bookId);
+      if (curBookMeta && (curBookMeta.chaptersCount || 1) <= 1) {
+        state.screen = 'books';
+        pendingRestoreScrollY = screenScrolls.books || 0;
+      } else {
+        state.screen = 'chapters';
+        pendingRestoreScrollY = screenScrolls.chapters || 0;
+      }
       hostCallbacks.onReplaceHistory?.();
       renderBible();
     } else if (state.screen === 'chapters') {

@@ -36,7 +36,17 @@ function el(tag, className, text) {
 }
 
 function norm(s) {
-  return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  return String(s || '')
+    .replace(/œ/gi, 'oe')
+    .replace(/æ/gi, 'ae')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+function formatPartDisplay(part) {
+  return part === 'Suppl' ? 'Supplément' : part;
 }
 
 async function loadIndex() {
@@ -88,33 +98,33 @@ function normalizePartToken(raw) {
 }
 
 function parseSummaReference(raw, questions) {
-  const trimmed = String(raw || '').trim();
+  const trimmed = norm(raw);
   if (!trimmed || !questions?.length) return null;
 
-  // Ex: "IIa-IIae q. 83", "II-II q. 82", "I-II q. 1", "2a2ae q 83", "Ia q. 2", "Suppl. q. 1", "q. 83"
-  const mFull = trimmed.match(/^(iia[\s-]*iiae|ia[\s-]*iiae|2a[\s-]*2ae|1a[\s-]*2ae|ii[\s-]+ii|i[\s-]+ii|2[\s-]+2|1[\s-]+2|iiia|iii|3a|ia|1a|i|suppl?(?:ement)?\.?)\s*[,]?\s*(?:q\.?|quest(?:ion)?\.?)?\s*(\d+)/i);
+  // Ex: "IIa-IIae q. 83 a. 2", "II-II q. 82", "I-II q. 1", "Supplément q. 1", "q. 83"
+  const mFull = trimmed.match(/^(iia[\s-]*iiae|ia[\s-]*iiae|2a[\s-]*2ae|1a[\s-]*2ae|ii[\s-]+ii|i[\s-]+ii|2[\s-]+2|1[\s-]+2|iiia|iii|3a|ia|1a|i|suppl?(?:ement)?\.?)\s*[,]?\s*(?:q\.?|quest(?:ion)?\.?)?\s*(\d+)(?:\s*[,]?\s*(?:a\.?|art(?:icle)?\.?)\s*(\d+))?/i);
   if (mFull) {
     const part = normalizePartToken(mFull[1]);
     const qNum = Number(mFull[2]);
+    const artIdx = mFull[3] ? Math.max(0, Number(mFull[3]) - 1) : -1;
     if (part && Number.isFinite(qNum)) {
       const exact = questions.find((x) => x.part === part && x.q === qNum);
-      if (exact) return exact;
+      if (exact) return { question: exact, artIdx };
     }
   }
 
-  const mQOnly = trimmed.match(/^(?:q\.?|question)\s*(\d+)$/i);
+  const mQOnly = trimmed.match(/^(?:q\.?|question)\s*(\d+)(?:\s*[,]?\s*(?:a\.?|art(?:icle)?\.?)\s*(\d+))?$/i);
   if (mQOnly) {
     const qNum = Number(mQOnly[1]);
+    const artIdx = mQOnly[2] ? Math.max(0, Number(mQOnly[2]) - 1) : -1;
     const inCurrent = questions.find((x) => x.part === state.partFilter && x.q === qNum);
-    if (inCurrent) return inCurrent;
+    if (inCurrent) return { question: inCurrent, artIdx };
     const anyPart = questions.find((x) => x.q === qNum);
-    if (anyPart) return anyPart;
+    if (anyPart) return { question: anyPart, artIdx };
   }
 
-  // Exact ID match (e.g. "iia-iiae-q83")
-  const nq = norm(trimmed);
-  const byId = questions.find((x) => norm(x.id) === nq);
-  if (byId) return byId;
+  const byId = questions.find((x) => norm(x.id) === trimmed);
+  if (byId) return { question: byId, artIdx: -1 };
 
   return null;
 }
@@ -187,18 +197,29 @@ function renderCatalog(container, idx) {
   input.value = state.searchQuery;
   const goBtn = el('button', 'btn-secondary-ios', 'Aller');
   goBtn.type = 'submit';
+  let descCardNode = null;
   input.addEventListener('input', () => {
     state.searchQuery = input.value;
+    if (descCardNode) descCardNode.classList.toggle('hidden', Boolean(state.searchQuery.trim()));
     renderQuestionsList(listWrap, idx);
   });
   searchForm.addEventListener('submit', (e) => {
     e.preventDefault();
     const matched = parseSummaReference(input.value, idx.questions);
-    if (matched) {
-      state.partFilter = matched.part;
-      state.questionId = matched.id;
+    if (matched?.question) {
+      state.partFilter = matched.question.part;
+      state.questionId = matched.question.id;
+      state.targetArticleIdx = matched.artIdx ?? -1;
       state.screen = 'reader';
-      renderSumma();
+      renderSumma().then(() => {
+        if (state.targetArticleIdx >= 0) {
+          const aIdx = state.targetArticleIdx;
+          state.targetArticleIdx = -1;
+          requestAnimationFrame(() => {
+            document.querySelector(`#summa-content [data-summa-art="${aIdx}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          });
+        }
+      });
     } else {
       renderQuestionsList(listWrap, idx);
     }
@@ -230,11 +251,11 @@ function renderCatalog(container, idx) {
   frag.appendChild(filterBar.wrap);
 
   const curPartMeta = (idx.parts || []).find((p) => p.id === state.partFilter);
-  if (curPartMeta && !state.searchQuery.trim()) {
-    const descCard = el('div', 'info-card');
-    descCard.appendChild(el('strong', '', curPartMeta.label));
-    descCard.appendChild(el('p', 'field-help', curPartMeta.sub));
-    frag.appendChild(descCard);
+  if (curPartMeta) {
+    descCardNode = el('div', `info-card${state.searchQuery.trim() ? ' hidden' : ''}`);
+    descCardNode.appendChild(el('strong', '', curPartMeta.label));
+    descCardNode.appendChild(el('p', 'field-help', curPartMeta.sub));
+    frag.appendChild(descCardNode);
   }
 
   const listWrap = el('div', '');
@@ -243,11 +264,12 @@ function renderCatalog(container, idx) {
 
   // Téléchargement hors ligne de la partie courante
   const partQuestions = (idx.questions || []).filter((q) => q.part === state.partFilter);
+  const partLabel = formatPartDisplay(state.partFilter);
   const offBar = el('div', 'missal-offline-bar');
-  const dlBtn = el('button', 'btn-outline-ios missal-offline-btn', `Mode avion : télécharger ${state.partFilter} (${partQuestions.length} questions)`);
+  const dlBtn = el('button', 'btn-outline-ios missal-offline-btn', `Mode avion : télécharger ${partLabel} (${partQuestions.length} questions)`);
   dlBtn.type = 'button';
   const dlStatus = el('span', 'field-help missal-offline-status', '');
-  dlBtn.addEventListener('click', () => downloadPartOffline(partQuestions, state.partFilter, dlStatus, dlBtn));
+  dlBtn.addEventListener('click', () => downloadPartOffline(partQuestions, partLabel, dlStatus, dlBtn));
   offBar.append(dlBtn, dlStatus);
   frag.appendChild(offBar);
 
@@ -276,7 +298,7 @@ function renderQuestionsList(wrap, idx) {
     card.type = 'button';
     card.dataset.summaQ = item.id;
     const head = el('div', 'module-card-head');
-    head.appendChild(el('span', 'module-card-title', `${item.part} · Q. ${item.q}`));
+    head.appendChild(el('span', 'module-card-title', `${formatPartDisplay(item.part)} · Q. ${item.q}`));
     if (item.articlesCount > 0) {
       head.appendChild(el('span', 'missal-badge-pill', `${item.articlesCount} art.`));
     }
@@ -302,8 +324,9 @@ function renderQuestionsList(wrap, idx) {
 
 async function renderQuestionReader(container, idx, seq) {
   const qList = idx.questions || [];
-  const qIdx = qList.findIndex((x) => x.id === state.questionId);
-  const qMeta = qIdx >= 0 ? qList[qIdx] : qList[0];
+  const rawIdx = qList.findIndex((x) => x.id === state.questionId);
+  const qIdx = rawIdx >= 0 ? rawIdx : 0;
+  const qMeta = qList[qIdx];
   if (!qMeta) return;
   state.questionId = qMeta.id;
   saveLastSummaReading(qMeta);
@@ -337,7 +360,7 @@ async function renderQuestionReader(container, idx, seq) {
 
   // Barre de contrôle
   const ctrl = el('div', 'module-controls-bar');
-  const backBtn = el('button', 'btn-outline-ios', `← ${qMeta.part}`);
+  const backBtn = el('button', 'btn-outline-ios', `← ${formatPartDisplay(qMeta.part)}`);
   backBtn.type = 'button';
   backBtn.addEventListener('click', () => {
     state.screen = 'catalog';
@@ -543,10 +566,11 @@ export async function openSumma(opts = {}) {
           state.screen = 'reader';
         }
       } else if (opts.initialRef) {
-        const found = parseSummaReference(opts.initialRef, idx.questions);
-        if (found) {
-          state.partFilter = found.part;
-          state.questionId = found.id;
+        const matched = parseSummaReference(opts.initialRef, idx.questions);
+        if (matched?.question) {
+          state.partFilter = matched.question.part;
+          state.questionId = matched.question.id;
+          if (state.targetArticleIdx < 0 && matched.artIdx >= 0) state.targetArticleIdx = matched.artIdx;
           state.screen = 'reader';
         } else {
           state.searchQuery = String(opts.initialRef);
@@ -557,6 +581,7 @@ export async function openSumma(opts = {}) {
       // Le message hors connexion s'affichera proprement dans renderSumma()
     }
   } else {
+    state.screen = 'catalog';
     state.targetArticleIdx = -1;
   }
 

@@ -24,6 +24,116 @@ export const PRAYER_SECTIONS = [
 ];
 
 export const CLASSIC_PRAYERS = [
+  /* ===================== 0. PRIÈRES FONDAMENTALES ===================== */
+  {
+    key: 'notre-pere',
+    title: 'Notre Père (Pater Noster)',
+    section: 'Matin',
+    folder: 'Matin',
+    author: 'Notre Seigneur Jésus-Christ — Évangile (Mt 6, 9–13)',
+    source: 'Catéchisme de l’Église catholique (§§ 2759–2865) · Missale Romanum',
+    subtitle: 'La Prière du Seigneur, en français et en latin',
+    content: `# En français
+Notre Père qui êtes aux cieux,
+que votre nom soit sanctifié,
+que votre règne arrive,
+que votre volonté soit faite sur la terre comme au ciel.
+
+Donnez-nous aujourd’hui notre pain de chaque jour ;
+pardonnez-nous nos offenses,
+comme nous pardonnons aussi à ceux qui nous ont offensés ;
+et ne nous laissez pas succomber à la tentation,
+mais délivrez-nous du mal. Amen.
+
+# En latin (Pater Noster)
+Pater noster, qui es in cælis,
+sanctificétur nomen tuum.
+Advéniat regnum tuum.
+Fiat volúntas tua, sicut in cælo et in terra.
+Panem nostrum quotidiánum da nobis hódie,
+et dimítte nobis débita nostra,
+sicut et nos dimíttimus debitóribus nostris.
+Et ne nos indúcas in tentatiónem :
+sed líbera nos a malo. Amen.`
+  },
+  {
+    key: 'je-vous-salue-marie',
+    title: 'Je vous salue, Marie (Ave Maria)',
+    section: 'Sainte Vierge',
+    folder: 'Saints',
+    author: 'Écriture Sainte (Lc 1, 28.42) & Tradition de l’Église',
+    source: 'Catéchisme du Concile de Trente · Bréviaire romain',
+    subtitle: 'Salutation angélique, en français et en latin',
+    content: `# En français
+Je vous salue, Marie, pleine de grâce ;
+le Seigneur est avec vous ;
+vous êtes bénie entre toutes les femmes,
+et Jésus, le fruit de vos entrailles, est béni.
+
+Sainte Marie, Mère de Dieu,
+priez pour nous, pauvres pécheurs,
+maintenant et à l’heure de notre mort. Amen.
+
+# En latin (Ave Maria)
+Ave, María, grátia plena, Dóminus tecum.
+Benedícta tu in muliéribus,
+et benedíctus fructus ventris tui, Jesus.
+Sancta María, Mater Dei,
+ora pro nobis peccatóribus,
+nunc et in hora mortis nostræ. Amen.`
+  },
+  {
+    key: 'symbole-des-apotres',
+    title: 'Symbole des Apôtres (Credo)',
+    section: 'Matin',
+    folder: 'Matin',
+    author: 'Tradition apostolique de l’Église romaine',
+    source: 'Catéchisme de l’Église catholique (§ 194) · Bréviaire romain',
+    subtitle: 'Profession de foi baptismale, en français et en latin',
+    content: `# En français
+Je crois en Dieu, le Père tout-puissant, Créateur du ciel et de la terre,
+et en Jésus-Christ, son Fils unique, notre Seigneur,
+qui a été conçu du Saint-Esprit, est né de la Vierge Marie,
+a souffert sous Ponce Pilate, a été crucifié, est mort et a été enseveli,
+est descendu aux enfers, le troisième jour est ressuscité des morts,
+est monté aux cieux, est assis à la droite de Dieu le Père tout-puissant,
+d’où il viendra juger les vivants et les morts.
+
+Je crois au Saint-Esprit, à la sainte Église catholique,
+à la communion des saints, à la rémission des péchés,
+à la résurrection de la chair, à la vie éternelle. Amen.
+
+# En latin (Symbolum Apostolorum)
+Credo in Deum, Patrem omnipoténtem, Creatórem cæli et terræ.
+Et in Jesum Christum, Fílium ejus únicum, Dóminum nostrum,
+qui concéptus est de Spíritu Sancto, natus ex María Vírgine,
+passus sub Póntio Piláto, crucifixus, mórtuus, et sepúltus,
+descéndit ad ínferos, tértia die resurréxit a mórtuis,
+ascéndit ad cælos, sedet ad déxteram Dei Patris omnipoténtis,
+inde ventúrus est judicáre vivos et mórtuos.
+Credo in Spíritum Sanctum, sanctam Ecclésiam cathólicam,
+sanctórum communiónem, remissiónem peccatórum,
+carnis resurrectiónem, vitam ætérnam. Amen.`
+  },
+  {
+    key: 'gloire-au-pere',
+    title: 'Gloire au Père (Gloria Patri)',
+    section: 'Esprit Saint & Trinité',
+    folder: 'Matin',
+    author: 'Tradition liturgique de l’Église (IVe s.)',
+    source: 'Doxologie mineure · Bréviaire et Missel romains',
+    subtitle: 'Louange à la Très Sainte Trinité, en français et en latin',
+    content: `# En français
+Gloire au Père, et au Fils, et au Saint-Esprit,
+comme il était au commencement, maintenant et toujours,
+et dans tous les siècles des siècles. Amen.
+
+# En latin (Gloria Patri)
+Glória Patri, et Fílio, et Spirítui Sancto.
+Sicut erat in princípio, et nunc, et semper,
+et in sǽcula sæculórum. Amen.`
+  },
+
   /* ===================== 1. MATIN ===================== */
   {
     key: 'offrande-matin-tradition',
@@ -791,9 +901,14 @@ function el(tag, className, text) {
 
 function normalizeQuery(str) {
   return String(str || '')
+    .replace(/œ/gi, 'oe')
+    .replace(/æ/gi, 'ae')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
+    .toLowerCase()
+    .replace(/[’'`]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 let allPrayersCache = null;
@@ -844,15 +959,34 @@ export function openClassicPrayersLibrary({
   let previewItem = initialKey ? (allPrayers.find((p) => p.key === initialKey) || null) : null;
   const addedSet = new Set(existingTitles);
 
+  const prevFocused = document.activeElement;
+  let searchDebounce = null;
+  let kickerNode = null;
+  let currentRenderRows = null;
+
   const overlay = el('div', 'tour-overlay');
   overlay.id = 'classic-prayers-overlay';
   overlay.setAttribute('role', 'dialog');
   overlay.setAttribute('aria-modal', 'true');
   overlay.setAttribute('aria-label', 'Recueil de prières catholiques');
 
+  const onKeyDown = (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      closeOverlay();
+    }
+  };
+  document.addEventListener('keydown', onKeyDown, true);
+
   const closeOverlay = () => {
+    clearTimeout(searchDebounce);
+    document.removeEventListener('keydown', onKeyDown, true);
     overlay.remove();
     onClose?.();
+    if (prevFocused && typeof prevFocused.focus === 'function' && prevFocused.isConnected) {
+      try { prevFocused.focus({ preventScroll: true }); } catch { /* ignoré */ }
+    }
   };
 
   const card = el('div', 'tour-card classic-library-card');
@@ -870,7 +1004,8 @@ export function openClassicPrayersLibrary({
       });
       head.appendChild(backBtn);
     } else {
-      head.appendChild(el('span', 'tour-kicker', `${allPrayers.length} prières sourcées · Tradition catholique`));
+      kickerNode = el('span', 'tour-kicker', `${allPrayers.length} prières sourcées · Tradition catholique`);
+      head.appendChild(kickerNode);
     }
     const headRight = el('div', 'tour-top-actions');
     if (previewItem && typeof onToggleWakeLock === 'function') {
@@ -936,15 +1071,20 @@ export function openClassicPrayersLibrary({
       addBtn.type = 'button';
       addBtn.disabled = already;
       addBtn.addEventListener('click', async () => {
+        if (addBtn.disabled) return;
         addBtn.disabled = true;
-        const enriched = {
-          ...item,
-          content: `${item.content}\n\n— ${item.author} (${item.source})`
-        };
-        await onAddPrayer?.(enriched);
-        addedSet.add(item.title.toLowerCase());
-        addBtn.className = 'btn-outline-ios';
-        addBtn.textContent = 'Ajoutée dans votre carnet ✓';
+        try {
+          const enriched = {
+            ...item,
+            content: `${item.content}\n\n— ${item.author} (${item.source})`
+          };
+          await onAddPrayer?.(enriched);
+          addedSet.add(item.title.toLowerCase());
+          addBtn.className = 'btn-outline-ios';
+          addBtn.textContent = 'Ajoutée dans votre carnet ✓';
+        } catch {
+          addBtn.disabled = false;
+        }
       });
       actionStack.appendChild(addBtn);
 
@@ -975,10 +1115,12 @@ export function openClassicPrayersLibrary({
     searchInput.type = 'search';
     searchInput.id = 'classic-library-search';
     searchInput.placeholder = 'Rechercher un saint, un titre, un mot…';
+    searchInput.setAttribute('aria-label', 'Rechercher une prière dans le Recueil');
     searchInput.value = searchTerm;
     searchInput.addEventListener('input', (e) => {
       searchTerm = e.currentTarget.value;
-      renderRows();
+      clearTimeout(searchDebounce);
+      searchDebounce = setTimeout(() => renderRows(), 110);
     });
     card.appendChild(searchInput);
 
@@ -1024,12 +1166,14 @@ export function openClassicPrayersLibrary({
 
     const renderRows = () => {
       list.replaceChildren();
-      const q = normalizeQuery(searchTerm.trim());
+      const q = normalizeQuery(searchTerm);
+      const qTerms = q ? q.split(/[^a-z0-9]+/).filter((w) => w.length >= 2) : [];
       const items = allPrayers.filter((item) => {
         if (activeSection !== 'all' && item.section !== activeSection) return false;
         if (!q) return true;
         const hay = normalizeQuery(`${item.title} ${item.author} ${item.source} ${item.section} ${item.subtitle || ''} ${item.content || ''}`);
-        return hay.includes(q);
+        if (hay.includes(q)) return true;
+        return qTerms.length > 0 && qTerms.every((t) => hay.includes(t));
       });
 
       if (items.length === 0) {
@@ -1083,6 +1227,7 @@ export function openClassicPrayersLibrary({
       }
     };
 
+    currentRenderRows = renderRows;
     renderRows();
   };
 
@@ -1095,15 +1240,28 @@ export function openClassicPrayersLibrary({
   document.body.appendChild(overlay);
   onOpen?.(closeOverlay);
 
-  // Charger les 200 prières de saints complémentaires (total 235) sans bloquer l'ouverture
+  // Charger les 200 prières de saints complémentaires sans voler le focus de recherche
   if (!allPrayersCache) {
     loadAllClassicPrayers().then((merged) => {
       if (!overlay.isConnected) return;
       allPrayers = merged;
       if (initialKey && !previewItem) {
-        previewItem = allPrayers.find((p) => p.key === initialKey) || null;
+        const hit = allPrayers.find((p) => p.key === initialKey);
+        if (hit) {
+          previewItem = hit;
+          renderModal();
+          return;
+        }
       }
-      renderModal();
+      if (!previewItem) {
+        if (kickerNode) kickerNode.textContent = `${allPrayers.length} prières sourcées · Tradition catholique`;
+        const activeSearch = document.activeElement?.id === 'classic-library-search';
+        if (activeSearch && typeof currentRenderRows === 'function') {
+          currentRenderRows();
+        } else {
+          renderModal();
+        }
+      }
     });
   }
 }
