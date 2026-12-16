@@ -136,10 +136,16 @@ function proxyToWorker(req, res) {
 }
 
 const server = http.createServer((req, res) => {
+  const rawReqUrl = String(req.url || '/');
+  if (rawReqUrl.startsWith('//')) {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Bad Request');
+    return;
+  }
   let url;
   let pathname;
   try {
-    url = new URL(req.url || '/', `http://${HOST}:${PORT}`);
+    url = new URL(rawReqUrl, `http://${HOST}:${PORT}`);
     pathname = decodeURIComponent(url.pathname);
   } catch {
     res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });

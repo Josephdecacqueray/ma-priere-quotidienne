@@ -367,7 +367,9 @@ body.is-overlay-open {
   color: var(--text-muted);
 }
 
-.search-input::-webkit-search-cancel-button {
+.search-input::-webkit-search-cancel-button,
+.search-input::-webkit-search-decoration {
+  display: none;
   -webkit-appearance: none;
   appearance: none;
 }
@@ -4279,7 +4281,12 @@ html[data-theme="dark"] .tab-glass-bubble {
   font-weight: 600;
   line-height: 1.1;
   min-width: 0;
-  transition: transform 0.28s cubic-bezier(0.24, 1.32, 0.36, 1), color 0.2s ease, opacity 0.2s ease;
+  transition: transform 0.28s cubic-bezier(0.24, 1.32, 0.36, 1), opacity 0.16s ease;
+}
+
+html[data-theme="dark"] .bottom-tab-btn {
+  color: #EAE4D8;
+  opacity: 0.88;
 }
 
 .bottom-tab-btn:active {
@@ -4307,6 +4314,7 @@ html[data-theme="dark"] .tab-glass-bubble {
 html[data-theme="dark"] .bottom-tab-btn.active,
 html[data-theme="dark"] .bottom-tab-btn.is-lens-hover {
   color: #FFFFFF;
+  opacity: 1;
 }
 
 .tab-mini-badge {
@@ -5244,11 +5252,15 @@ html[data-theme="dark"] .profile-icon-wrap {
 
 .sanctuary-hero-frame {
   position: relative;
-  background: #0A0E1C;
+  background: linear-gradient(180deg, #0A0E1C 0%, #0A0E1C 72%, #F3EDE1 100%);
   padding-top: calc(var(--safe-top) + 34px);
   border-radius: 0;
   overflow: hidden;
   box-shadow: none;
+}
+
+html[data-theme="dark"] .sanctuary-hero-frame {
+  background: #0A0E1C;
 }
 
 .sanctuary-hero-img {
@@ -9621,7 +9633,7 @@ html[data-theme="dark"] .bible-bilingual-row.is-highlighted {
   }
 
   .sanctuary-hero-frame {
-    border-radius: 0 0 28px 28px;
+    border-radius: 0;
   }
 }
 
@@ -9751,4 +9763,11 @@ html[data-theme="dark"] .today-quick-pill:hover {
   font-size: 12px;
   padding: 5px 11px;
   min-height: 34px;
+}
+
+.search-input::-webkit-search-cancel-button,
+.search-input::-webkit-search-decoration {
+  display: none;
+  -webkit-appearance: none;
+  appearance: none;
 }

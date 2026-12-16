@@ -2594,7 +2594,9 @@ async function openAnnouncementsSheet({ force = false } = {}) {
   if (!body) return false;
   const { latest, items } = await fetchPublishedAnnouncements();
   if (!force) {
-    if (userNavigatedSinceBoot || currentViewName !== 'list' || !$('modal-backdrop')?.classList.contains('hidden') || document.querySelector('.tour-overlay')) {
+    const activeTag = (document.activeElement?.tagName || '').toLowerCase();
+    const isTypingOrSearching = Boolean(state.homeSearchQuery?.trim()) || activeTag === 'input' || activeTag === 'textarea';
+    if (userNavigatedSinceBoot || isTypingOrSearching || currentViewName !== 'list' || !$('modal-backdrop')?.classList.contains('hidden') || document.querySelector('.tour-overlay')) {
       return false;
     }
     if (!latest || !latest.id) return false;

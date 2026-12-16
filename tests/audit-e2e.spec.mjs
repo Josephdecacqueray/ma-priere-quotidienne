@@ -243,13 +243,16 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
     guestSentinel.assertZeroErrors();
     await guestCtx.close();
 
-    // Fermer la feuille de partage côté principal et vérifier persistance F5 dans Carnet
+    // Fermer la feuille de partage côté principal et vérifier persistance F5 (rechargement sur la prière + liste Carnet)
     await page.keyboard.press('Escape');
     await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#view-prayer')).toBeVisible();
+    await expect(page.locator('#prayer-cover-title')).toHaveText(uniqueTitle);
+    await page.locator('#btn-prayer-back').click();
     await page.locator('#bottom-tab-bar [data-nav-tab="carnet"]').click();
     await expect(page.locator('#prayers-list')).toContainText(uniqueTitle);
 
-    // C. Créer une Neuvaine + valider Jour 1 + vérifier persistance F5
+    // C. Créer une Neuvaine + valider Jour 1 + vérifier persistance F5 (rechargement sur la neuvaine + liste Neuvaines)
     await page.locator('#btn-add-menu').click();
     await page.locator('#act-new-novena').click();
     await expect(page.locator('#sheet-novena')).toBeVisible();
@@ -261,6 +264,9 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
     await page.locator('#novena-days-grid .day-cell').first().click();
     await expect(page.locator('#novena-detail-counter')).toContainText('1 / 9');
     await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#view-novena')).toBeVisible();
+    await expect(page.locator('#novena-detail-counter')).toContainText('1 / 9');
+    await page.locator('#btn-novena-back').click();
     await page.locator('#bottom-tab-bar [data-nav-tab="novenas"]').click();
     await expect(page.locator('#novenas-list')).toContainText('Neuvaine Audit E2E');
 
@@ -593,5 +599,83 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
       vpSentinel.assertZeroErrors();
       await ctx.close();
     }
+  });
+
+  test('8. Non-régression Carbon High (Sécurité, Ave Maria, URLs/Titres, Mode clair, Bréviaire 1962/1970, Limite 4 sections)', async ({ page, request }) => {
+    const sentinel = attachStrictSentinel(page);
+    await premarkTourAndEnableAllModules(page);
+
+    // 1) Sécurité serveur local : zéro path traversal / fuite de secrets
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    const origin = new URL(page.url()).origin;
+    for (const badPath of ['//package.json', '/css/../.env', '/css/..%5cworker%5c.dev.vars', '/_headers', '/scripts/backup-accounts.mjs']) {
+      const resp = await request.get(`${origin}${badPath}`);
+      expect([400, 403, 404]).toContain(resp.status());
+    }
+
+    // 2) Accueil Mode clair authentique + carte Aujourd'hui + accès rapide Office
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem('__t8_init')) return;
+      sessionStorage.setItem('__t8_init', '1');
+      localStorage.setItem('mpq_theme_mode', 'light');
+      localStorage.setItem('mpq_liturgical_rite', '1962');
+    });
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(350);
+    await expect(page.locator('#today-quick-office')).toBeVisible();
+    const lightBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    expect(lightBg).not.toBe('rgb(11, 17, 40)');
+
+    // 3) Recherche « Ave Maria » : résultat direct + filtres catégorie + zéro faux positif
+    const homeSearch = page.locator('#home-search-input');
+    await homeSearch.fill('Ave Maria');
+    await expect(page.locator('#home-global-search-results')).toBeVisible();
+    await page.waitForTimeout(450);
+    const searchText = await page.locator('#home-global-search-results').textContent();
+    expect(searchText).toMatch(/Je vous salue, Marie|Ave Maria/i);
+    expect(searchText).not.toMatch(/\bmariage\b|\bJosémaria\b|\bAmarias\b/i);
+    await expect(page.locator('#home-search-filters button[data-search-cat="chants"]')).toBeVisible();
+    await page.locator('#home-search-filters button[data-search-cat="chants"]').click();
+    await expect(page.locator('#home-global-search-results')).toContainText(/Chants sacrés/i);
+    await page.locator('#btn-clear-home-search').click();
+
+    // 4) Routage URL (?open=...) + titre dynamique + F5 + Retour Bibliothèque sans boucle
+    await page.locator('#btn-open-library-hub').click();
+    await expect(page.locator('#view-library')).toBeVisible();
+    expect(page.url()).toContain('open=library');
+    expect(await page.title()).toContain('Bibliothèque');
+    await page.locator('#library-hub-content button[data-open-library-module="bible"]').click();
+    await expect(page.locator('#view-bible')).toBeVisible();
+    expect(page.url()).toContain('open=bible');
+    await page.locator('#btn-bible-back').click();
+    await expect(page.locator('#view-library')).toBeVisible();
+    await page.locator('#btn-library-back').click();
+    await expect(page.locator('#view-list')).toBeVisible();
+
+    // Deep link & F5 sur ?open=missal
+    await page.goto('/?open=missal', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#view-missal')).toBeVisible();
+    expect(await page.title()).toContain('Lectures du jour');
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#view-missal')).toBeVisible();
+
+    // 5) Bréviaire 1970 : annonce honnête (jamais 1962 déguisé)
+    await page.evaluate(() => localStorage.setItem('mpq_liturgical_rite', 'ordinary'));
+    await page.goto('/?open=breviary', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#view-breviary')).toBeVisible();
+    await expect(page.locator('#breviary-content')).toContainText(/Liturgie des Heures|1962/i);
+
+    // 6) Bouton Personnaliser ouvre « Accueil & Barre du bas » et limite 4 sections (Accueil + 3) appliquée
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(300);
+    await page.locator('#btn-home-customize-modules').click();
+    await expect(page.locator('.ios-settings-subpage[data-settings-page="navigation"]')).toBeVisible();
+    const navCountBefore = await page.locator('#bottom-nav-capsule .bottom-tab-btn').count();
+    expect(navCountBefore).toBeLessThanOrEqual(4);
+    await page.locator('#nav-customizer-list button[data-nav-customize-section="missal"]').click();
+    expect(await page.locator('#bottom-nav-capsule .bottom-tab-btn').count()).toBeLessThanOrEqual(4);
+    await page.keyboard.press('Escape');
+
+    sentinel.assertZeroErrors();
   });
 });
