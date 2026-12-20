@@ -9,12 +9,19 @@
 import { getLiturgicalRite } from './liturgy.js';
 import { createCollapsibleToc } from './collapsible-ui.js';
 import { getActiveServiceWorkerRegistration } from './push.js';
+import { L, t, getLanguage, getLocaleCode } from './i18n.js';
 
 const LANG_MODE_KEY = 'mpq_missal_lang_mode';
 const CALENDAR_CACHE = new Map();
 const ORD_CALENDAR_CACHE = new Map();
 const PROPER_CACHE = new Map();
 const BIBLE_BOOK_CACHE = new Map();
+const I18N_TITLES_1962_CACHE = new Map();
+const I18N_TITLES_ORD_CACHE = new Map();
+const I18N_TITLES_PROMISES = new Map();
+const I18N_MISSAL_META_CACHE = new Map();
+const I18N_MISSAL_CHUNK_CACHE = new Map();
+const I18N_BIBLE_BOOK_CACHE = new Map();
 
 const BIBLE_ABBR_MAP = {
   gn: 'GEN', gen: 'GEN', genese: 'GEN', ex: 'EXO', exode: 'EXO', lv: 'LEV', nb: 'NUM', dt: 'DEU',
@@ -37,86 +44,118 @@ const BIBLE_ABBR_MAP = {
   jude: 'JUD', jd: 'JUD', ap: 'REV', apoc: 'REV', apocalypse: 'REV'
 };
 
-const ORD_SEASON_LABELS = {
-  avent: 'Temps de l’Avent',
-  noel: 'Temps de Noël',
-  careme: 'Temps du Carême',
-  triduum: 'Triduum pascal',
-  pascal: 'Temps pascal',
-  ordinaire: 'Temps ordinaire'
-};
+function getOrdSeasonLabel(seasonKey, lang = getLanguage()) {
+  if (seasonKey === 'avent') return L('Temps de l’Avent', 'Advent', 'Tiempo de Adviento', lang);
+  if (seasonKey === 'noel') return L('Temps de Noël', 'Christmas Time', 'Tiempo de Navidad', lang);
+  if (seasonKey === 'careme') return L('Temps du Carême', 'Lent', 'Tiempo de Cuaresma', lang);
+  if (seasonKey === 'triduum') return L('Triduum pascal', 'Paschal Triduum', 'Triduo Pascual', lang);
+  if (seasonKey === 'pascal') return L('Temps pascal', 'Easter Time', 'Tiempo de Pascua', lang);
+  return L('Temps ordinaire', 'Ordinary Time', 'Tiempo Ordinario', lang);
+}
 
 const SINGLE_CHAPTER_BOOKS = new Set(['OBA', 'PHM', '2JN', '3JN', 'JUD']);
 
-const ORD_READING_LABELS = {
-  lecture_1: 'Première lecture',
-  lecture_2: 'Deuxième lecture',
-  lecture_3: 'Troisième lecture',
-  lecture_4: 'Quatrième lecture',
-  lecture_5: 'Cinquième lecture',
-  lecture_6: 'Sixième lecture',
-  lecture_7: 'Septième lecture',
-  psaume: 'Psaume responsorial',
-  cantique: 'Cantique biblique',
-  epitre: 'Épître',
-  sequence: 'Séquence',
-  evangile: 'Évangile du jour'
-};
+function getOrdReadingLabel(lt, lang = getLanguage()) {
+  switch (lt) {
+    case 'lecture_1': return L('Première lecture', 'First Reading', 'Primera lectura', lang);
+    case 'lecture_2': return L('Deuxième lecture', 'Second Reading', 'Segunda lectura', lang);
+    case 'lecture_3': return L('Troisième lecture', 'Third Reading', 'Tercera lectura', lang);
+    case 'lecture_4': return L('Quatrième lecture', 'Fourth Reading', 'Cuarta lectura', lang);
+    case 'lecture_5': return L('Cinquième lecture', 'Fifth Reading', 'Quinta lectura', lang);
+    case 'lecture_6': return L('Sixième lecture', 'Sixth Reading', 'Sexta lectura', lang);
+    case 'lecture_7': return L('Septième lecture', 'Seventh Reading', 'Séptima lectura', lang);
+    case 'psaume': return L('Psaume responsorial', 'Responsorial Psalm', 'Salmo responsorial', lang);
+    case 'cantique': return L('Cantique biblique', 'Biblical Canticle', 'Cántico bíblico', lang);
+    case 'epitre': return L('Épître', 'Epistle', 'Epístola', lang);
+    case 'sequence': return L('Séquence', 'Sequence', 'Secuencia', lang);
+    case 'evangile': return L('Évangile du jour', 'Gospel', 'Evangelio del día', lang);
+    default: return L('Lecture', 'Reading', 'Lectura', lang);
+  }
+}
 
 const ORD_SEASON_PRAYERS = {
   avent: {
     collectFr: 'Seigneur notre Dieu, éveillez en nos cœurs le désir d’aller à la rencontre de votre Fils qui vient, afin que, purifiés par sa grâce, nous méritions d’être reçus dans votre Royaume. Par Jésus-Christ notre Seigneur. Amen.',
+    collectEn: 'Lord our God, awaken in our hearts the desire to go forth to meet your coming Son, so that, purified by his grace, we may merit to be received into your Kingdom. Through Jesus Christ our Lord. Amen.',
+    collectEs: 'Señor, Dios nuestro, despierta en nuestros corazones el deseo de salir al encuentro de tu Hijo que viene, para que, purificados por su gracia, merezcamos ser recibidos en tu Reino. Por Jesucristo nuestro Señor. Amén.',
     collectLa: 'Excita, quaesumus, Domine, corda nostra ad praeparandas Unigeniti tui vias, ut per eius adventum purificatis tibi mentibus servire mereamur. Per Dominum nostrum Jesum Christum. Amen.',
     postCommFr: 'Nourris de votre Parole et de vos saints mystères, nous vous en prions, Seigneur : faites que nous marchions avec vigilance dans la lumière de votre Fils qui vient. Par Jésus-Christ notre Seigneur. Amen.',
+    postCommEn: 'Nourished by your Word and your sacred mysteries, we pray, O Lord: grant that we may walk watchfully in the light of your coming Son. Through Jesus Christ our Lord. Amen.',
+    postCommEs: 'Alimentados con tu Palabra y tus santos misterios, te rogamos, Señor: concédenos caminar con vigilancia en la luz de tu Hijo que viene. Por Jesucristo nuestro Señor. Amén.',
     postCommLa: 'Satiati, Domine, muneribus sacris, quaesumus, ut, vigilantes in lumine Filii tui venientis, in tua gratia semper permaneamus. Per Christum Dominum nostrum. Amen.'
   },
   noel: {
     collectFr: 'Dieu éternel et tout-puissant, vous qui avez illuminé la nuit du monde par la naissance de votre Fils unique, accordez-nous de garder en nos cœurs la lumière de sa grâce. Par Jésus-Christ notre Seigneur. Amen.',
+    collectEn: 'Almighty and eternal God, who illumined the night of the world by the birth of your only-begotten Son, grant us to keep the light of his grace in our hearts. Through Jesus Christ our Lord. Amen.',
+    collectEs: 'Dios todopoderoso y eterno, que iluminaste la noche del mundo con el nacimiento de tu Hijo único, concédenos guardar en nuestros corazones la luz de su gracia. Por Jesucristo nuestro Señor. Amén.',
     collectLa: 'Deus, qui hanc sacratissimam lucem veri luminis illustratione fecisti clarescere, da, quaesumus, ut cuius lucis mysteria in terra cognovimus, eius quoque gaudiis in caelo perfruamur. Per Christum Dominum nostrum. Amen.',
     postCommFr: 'Accordez-nous, Seigneur notre Dieu, de correspondre par toute notre vie au mystère de l’Incarnation de votre Fils bien-aimé, qui vit et règne pour les siècles des siècles. Amen.',
+    postCommEn: 'Grant us, Lord our God, to respond with our whole life to the mystery of the Incarnation of your beloved Son, who lives and reigns for ever and ever. Amen.',
+    postCommEs: 'Concédenos, Señor Dios nuestro, corresponder con toda nuestra vida al misterio de la Encarnación de tu Hijo amado, que vive y reina por los siglos de los siglos. Amén.',
     postCommLa: 'Praesta, quaesumus, omnipotens Deus, ut, quod in Incarnationis Filii tui mysterio celebramus, digna semper conversatione sectemur. Per Christum Dominum nostrum. Amen.'
   },
   careme: {
     collectFr: 'Seigneur, regardez avec bonté votre peuple qui cherche à revenir à vous de tout son cœur : accordez-nous l’esprit de pénitence, la force dans la prière et la persévérance dans la charité. Par Jésus-Christ notre Seigneur. Amen.',
+    collectEn: 'O Lord, look kindly upon your people who seek to return to you with all their heart: grant us the spirit of penance, strength in prayer, and perseverance in charity. Through Jesus Christ our Lord. Amen.',
+    collectEs: 'Señor, mira con bondad a tu pueblo que busca volver a ti de todo corazón: concédenos espíritu de penitencia, fortaleza en la oración y perseverancia en la caridad. Por Jesucristo nuestro Señor. Amén.',
     collectLa: 'Respice, Domine, familiam tuam, et praesta, ut apud te mens nostra tuo desiderio fulgeat, quae se carnis maceratione castigat. Per Dominum nostrum Jesum Christum. Amen.',
     postCommFr: 'Que votre grâce, Seigneur, nous soutienne en ce temps de conversion et nous conduise avec un cœur pur jusqu’aux fêtes pascales. Par Jésus-Christ notre Seigneur. Amen.',
+    postCommEn: 'May your grace, O Lord, sustain us in this season of conversion and lead us with pure hearts to the celebration of Easter. Through Jesus Christ our Lord. Amen.',
+    postCommEs: 'Que tu gracia, Señor, nos sostenga en este tiempo de conversión y nos conduzca con corazón puro hasta las fiestas pascuales. Por Jesucristo nuestro Señor. Amén.',
     postCommLa: 'Tua nos, Domine, gratia et in hoc paenitentiae tempore sustentet, et ad paschalia festa purificatis cordibus perducat. Per Christum Dominum nostrum. Amen.'
   },
   pascal: {
     collectFr: 'Dieu qui nous renouvelez par la Résurrection de votre Fils, gardez en nous la joie de Pâques et faites que nos œuvres témoignent chaque jour de sa vie nouvelle. Par Jésus-Christ notre Seigneur. Amen.',
+    collectEn: 'O God, who renew us through the Resurrection of your Son, keep within us the joy of Easter and make our deeds bear witness each day to his new life. Through Jesus Christ our Lord. Amen.',
+    collectEs: 'Dios nuestro, que nos renuevas por la Resurrección de tu Hijo, conserva en nosotros la alegría de Pascua y haz que nuestras obras den testimonio cada día de su vida nueva. Por Jesucristo nuestro Señor. Amén.',
     collectLa: 'Deus, qui nos resurrectionis Dominicae annua sollemnitate laetificas, concede propitius, ut per temporalia festa, quae agimus, pervenire ad gaudia aeterna mereamur. Per Christum Dominum nostrum. Amen.',
     postCommFr: 'Seigneur ressuscité, demeurez avec nous et affermissez notre foi, afin que nous demeurions fidèles à votre grâce jusqu’à la vie éternelle. Amen.',
+    postCommEn: 'Risen Lord, abide with us and strengthen our faith, that we may remain faithful to your grace unto eternal life. Amen.',
+    postCommEs: 'Señor resucitado, quédate con nosotros y fortalece nuestra fe, para que permanezcamos fieles a tu gracia hasta la vida eterna. Amén.',
     postCommLa: 'Mane nobiscum, Domine resurrexisse creditus, et fidem nostram confirma, ut in tua gratia usque ad vitam aeternam permaneamus. Amen.'
   },
   triduum: {
     collectFr: 'Seigneur Jésus-Christ, vous qui par votre Passion et votre Résurrection avez racheté le monde, gravez en nos âmes la mémoire de votre amour et accordez-nous d’entrer dans votre mystère pascal. Vous qui vivez et régnez pour les siècles des siècles. Amen.',
+    collectEn: 'Lord Jesus Christ, who by your Passion and Resurrection redeemed the world, imprint upon our souls the memory of your love and grant us to enter into your paschal mystery. Who live and reign for ever and ever. Amen.',
+    collectEs: 'Señor Jesucristo, que por tu Pasión y Resurrección redimiste al mundo, graba en nuestras almas la memoria de tu amor y concédenos entrar en tu misterio pascual. Tú que vives y reinas por los siglos de los siglos. Amén.',
     collectLa: 'Domine Jesu Christe, qui per Passionem et Resurrectionem tuam mundum redemisti, imprime in cordibus nostris memoriam caritatis tuae. Qui vivis et regnas in saecula saeculorum. Amen.',
     postCommFr: 'Nous vous rendons grâces, Seigneur, pour le salut accompli sur la Croix ; gardez-nous unis à votre sacrifice et à la gloire de votre Résurrection. Amen.',
+    postCommEn: 'We give you thanks, O Lord, for the salvation accomplished upon the Cross; keep us united to your sacrifice and to the glory of your Resurrection. Amen.',
+    postCommEs: 'Te damos gracias, Señor, por la salvación cumplida en la Cruz; mantennos unidos a tu sacrificio y a la gloria de tu Resurrección. Amén.',
     postCommLa: 'Gratias tibi agimus, Domine, pro salute in Cruce peracta ; conserva nos in tuo sacrificio et in gloria Resurrectionis tuae. Amen.'
   },
   ordinaire: {
     collectFr: 'Dieu éternel et tout-puissant, augmentez en nous la foi, l’espérance et la charité ; et pour que nous méritions d’obtenir ce que vous promettez, faites-nous aimer ce que vous commandez. Par Jésus-Christ notre Seigneur. Amen.',
+    collectEn: 'Almighty ever-living God, increase our faith, hope, and charity, and make us love what you command, so that we may merit what you promise. Through Jesus Christ our Lord. Amen.',
+    collectEs: 'Dios todopoderoso y eterno, aumenta nuestra fe, esperanza y caridad, y para que merezcamos alcanzar lo que nos prometes, haznos amar lo que nos mandas. Por Jesucristo nuestro Señor. Amén.',
     collectLa: 'Omnipotens sempiterne Deus, da nobis fidei, spei et caritatis augmentum, et, ut mereamur assequi quod promittis, fac nos amare quod praecipis. Per Dominum nostrum Jesum Christum. Amen.',
     postCommFr: 'Que votre Parole reçue aujourd’hui, Seigneur, porte en nous des fruits de sainteté et nous garde toujours fidèles à votre sainte volonté. Par Jésus-Christ notre Seigneur. Amen.',
+    postCommEn: 'May your Word received today, O Lord, bear fruit of holiness in us and keep us ever faithful to your holy will. Through Jesus Christ our Lord. Amen.',
+    postCommEs: 'Que tu Palabra recibida hoy, Señor, dé en nosotros frutos de santidad y nos mantenga siempre fieles a tu santa voluntad. Por Jesucristo nuestro Señor. Amén.',
     postCommLa: 'Verbum tuum, Domine, hodie susceptum, sanctitatis fructus in nobis afferat, et nos in tua sancta voluntate semper custodiat. Per Christum Dominum nostrum. Amen.'
   }
 };
 
-const COLOR_META = {
-  w: { label: 'Blanc', css: 'missal-color-white' },
-  r: { label: 'Rouge', css: 'missal-color-red' },
-  g: { label: 'Vert', css: 'missal-color-green' },
-  v: { label: 'Violet', css: 'missal-color-violet' },
-  b: { label: 'Noir', css: 'missal-color-black' },
-  p: { label: 'Rose', css: 'missal-color-rose' }
-};
+function getColorMeta(code, lang = getLanguage()) {
+  switch (code) {
+    case 'w': return { label: L('Blanc', 'White', 'Blanco', lang), css: 'missal-color-white' };
+    case 'r': return { label: L('Rouge', 'Red', 'Rojo', lang), css: 'missal-color-red' };
+    case 'v': return { label: L('Violet', 'Violet', 'Morado', lang), css: 'missal-color-violet' };
+    case 'b': return { label: L('Noir', 'Black', 'Negro', lang), css: 'missal-color-black' };
+    case 'p': return { label: L('Rose', 'Rose', 'Rosa', lang), css: 'missal-color-rose' };
+    default: return { label: L('Vert', 'Green', 'Verde', lang), css: 'missal-color-green' };
+  }
+}
 
-const RANK_LABELS = {
-  1: '1re classe',
-  2: '2e classe',
-  3: '3e classe',
-  4: '4e classe'
-};
+function getRankLabel(rankNum, lang = getLanguage()) {
+  switch (Number(rankNum)) {
+    case 1: return L('1re classe', '1st Class', '1.ª clase', lang);
+    case 2: return L('2e classe', '2nd Class', '2.ª clase', lang);
+    case 3: return L('3e classe', '3rd Class', '3.ª clase', lang);
+    case 4: return L('4e classe', '4th Class', '4.ª clase', lang);
+    default: return L('Férie', 'Feria', 'Feria', lang);
+  }
+}
 
 let initialized = false;
 let currentDateIso = '';
@@ -140,27 +179,87 @@ function formatLiturgicalTitle(s) {
     .replace(/Guadaloupé/g, 'Guadalupe');
 }
 
-function getOrdinaryDisplayTitle(entry) {
+export async function ensureMissalTitlesLoaded(lang = getLanguage()) {
+  if (lang !== 'en' && lang !== 'es') return true;
+  if (I18N_TITLES_1962_CACHE.has(lang) && I18N_TITLES_ORD_CACHE.has(lang)) return true;
+  if (!I18N_TITLES_PROMISES.has(lang)) {
+    const p = Promise.all([
+      fetchJson(`./data/i18n/${lang}/missel-1962/titles.json`).catch(() => ({})),
+      fetchJson(`./data/i18n/${lang}/ordinaire/titles.json`).catch(() => ({}))
+    ])
+      .then(([m1962, ord]) => {
+        I18N_TITLES_1962_CACHE.set(lang, m1962 && typeof m1962 === 'object' ? m1962 : {});
+        I18N_TITLES_ORD_CACHE.set(lang, ord && typeof ord === 'object' ? ord : {});
+        return true;
+      })
+      .finally(() => {
+        I18N_TITLES_PROMISES.delete(lang);
+      });
+    I18N_TITLES_PROMISES.set(lang, p);
+  }
+  return I18N_TITLES_PROMISES.get(lang);
+}
+
+export function localizeMissalTitle(rawTitle, rite = '1962', lang = getLanguage()) {
+  const s = String(rawTitle || '').trim();
+  if (!s) return '';
+  if (lang === 'fr') return formatLiturgicalTitle(s);
+
+  const primaryMap = rite === 'ordinary' ? I18N_TITLES_ORD_CACHE.get(lang) : I18N_TITLES_1962_CACHE.get(lang);
+  const secondaryMap = rite === 'ordinary' ? I18N_TITLES_1962_CACHE.get(lang) : I18N_TITLES_ORD_CACHE.get(lang);
+  const formatted = formatLiturgicalTitle(s);
+  const hit = primaryMap?.[s] || primaryMap?.[formatted] || secondaryMap?.[s] || secondaryMap?.[formatted];
+  if (hit) return hit;
+
+  if (/^de la f[eé]rie$/i.test(s) || /^f[eé]rie du jour$/i.test(s)) {
+    return L('Férie du jour', 'Feria of the Day', 'Feria del día', lang);
+  }
+  if (/^messe du jour$/i.test(s)) {
+    return L('Messe du jour', 'Mass of the Day', 'Misa del día', lang);
+  }
+  if (/^solennit[eé]$/i.test(s)) return L('Solennité', 'Solemnity', 'Solemnidad', lang);
+  if (/^f[eê]te$/i.test(s)) return L('Fête', 'Feast', 'Fiesta', lang);
+  if (/^m[eé]moire facultative$/i.test(s)) return L('Mémoire facultative', 'Optional Memorial', 'Memoria libre', lang);
+  if (/^m[eé]moire$/i.test(s)) return L('Mémoire', 'Memorial', 'Memoria', lang);
+  if (/^f[eé]rie$/i.test(s)) return L('Férie', 'Feria', 'Feria', lang);
+  return formatted;
+}
+
+function getOrdinaryDisplayTitle(entry, lang = getLanguage()) {
   const rawT = String(entry?.t || '').trim();
   const rawD = String(entry?.d || '').trim();
   const isGenericFeria = !rawT || /^de la f[eé]rie$/i.test(rawT);
   const chosen = isGenericFeria ? (rawD || 'Férie du jour') : rawT;
+  if (lang !== 'fr') {
+    const loc = localizeMissalTitle(chosen, 'ordinary', lang);
+    return loc ? loc.charAt(0).toUpperCase() + loc.slice(1) : L('Messe du jour', 'Mass of the Day', 'Misa del día', lang);
+  }
   const formatted = formatLiturgicalTitle(chosen);
   return formatted ? formatted.charAt(0).toUpperCase() + formatted.slice(1) : 'Messe du jour';
 }
 
-function buildHolySaturdaySections() {
+function buildHolySaturdaySections(lang = getLanguage()) {
   return [
     {
       id: 'samedi-saint-silence',
-      label: 'Silence auprès du tombeau',
-      fr: 'En ce Samedi Saint, l’Église demeure auprès du tombeau du Seigneur, méditant sa Passion et sa mort, sa descente aux enfers, et attendant dans la prière et le jeûne sa Résurrection.\nAucune messe n’est célébrée durant le jour ; l’autel demeure dépouillé jusqu’à la Veillée pascale, à la tombée de la nuit.',
+      label: L('Silence auprès du tombeau', 'Silence at the Tomb', 'Silencio junto al sepulcro', lang),
+      fr: L(
+        'En ce Samedi Saint, l’Église demeure auprès du tombeau du Seigneur, méditant sa Passion et sa mort, sa descente aux enfers, et attendant dans la prière et le jeûne sa Résurrection.\nAucune messe n’est célébrée durant le jour ; l’autel demeure dépouillé jusqu’à la Veillée pascale, à la tombée de la nuit.',
+        'On this Holy Saturday, the Church waits at the Lord’s tomb, meditating on his Passion and death, and his descent into hell, awaiting his Resurrection in prayer and fasting.\nNo Mass is celebrated during the day; the altar remains stripped until the Easter Vigil at nightfall.',
+        'En este Sábado Santo, la Iglesia permanece junto al sepulcro del Señor, meditando su Pasión y muerte, su descenso a los infiernos, y esperando en oración y ayuno su Resurrección.\nNo se celebra ninguna misa durante el día; el altar permanece despojado hasta la Vigilia Pascual al caer la noche.',
+        lang
+      ),
       la: 'Hodie Ecclesia moratur apud sepulcrum Domini, meditans passionem et mortem eius, necnon descensum ad inferos, atque in oratione et ieiunio exspectat eius resurrectionem. Missa de die non celebratur usque ad Vigiliam Paschalem.'
     },
     {
       id: 'samedi-saint-oraison',
-      label: 'Oraison du Samedi Saint',
-      fr: 'Dieu éternel et tout-puissant, vous dont le Fils unique est descendu aux profondeurs de la terre et en est remonté glorieux, accordez à vos fidèles, ensevelis avec lui par le baptême, de parvenir par sa résurrection à la vie éternelle. Par Jésus-Christ notre Seigneur. Amen.',
+      label: L('Oraison du Samedi Saint', 'Prayer for Holy Saturday', 'Oración del Sábado Santo', lang),
+      fr: L(
+        'Dieu éternel et tout-puissant, vous dont le Fils unique est descendu aux profondeurs de la terre et en est remonté glorieux, accordez à vos fidèles, ensevelis avec lui par le baptême, de parvenir par sa résurrection à la vie éternelle. Par Jésus-Christ notre Seigneur. Amen.',
+        'Almighty, ever-living God, whose only-begotten Son descended to the depths of the earth and rose again in glory, grant that your faithful, buried with him in baptism, may attain eternal life through his resurrection. Through Jesus Christ our Lord. Amen.',
+        'Dios todopoderoso y eterno, cuyo Hijo único descendió a las profundidades de la tierra y subió glorioso, concede a tus fieles, sepultados con él por el bautismo, alcanzar la vida eterna por su resurrección. Por Jesucristo nuestro Señor. Amén.',
+        lang
+      ),
       la: 'Omnipotens sempiterne Deus, cuius Unigenitus ad ima terrae descendit, unde gloriosus ascendit, concede fidelibus tuis, ut, ei per baptismum consepulti, ad vitam aeternam per eius resurrectionem perveniant. Per Christum Dominum nostrum. Amen.'
     }
   ];
@@ -196,7 +295,7 @@ function shiftIsoDate(iso, deltaDays) {
 function formatLongFrDate(iso) {
   try {
     const d = parseIsoDate(iso);
-    const str = d.toLocaleDateString('fr-FR', {
+    const str = d.toLocaleDateString(getLocaleCode(), {
       weekday: 'long',
       day: 'numeric',
       month: 'long',
@@ -235,6 +334,44 @@ async function loadBibleBook(bookId) {
   const data = await fetchJson(`./data/bible/books/${encodeURIComponent(bookId)}.json`);
   BIBLE_BOOK_CACHE.set(bookId, data);
   return data;
+}
+
+async function loadI18nBibleBook(bookId, lang = getLanguage()) {
+  if (lang !== 'en' && lang !== 'es') return null;
+  const cacheKey = `${lang}:${bookId}`;
+  if (I18N_BIBLE_BOOK_CACHE.has(cacheKey)) return I18N_BIBLE_BOOK_CACHE.get(cacheKey);
+  try {
+    const data = await fetchJson(`./data/i18n/${lang}/bible/books/${encodeURIComponent(bookId)}.json`);
+    I18N_BIBLE_BOOK_CACHE.set(cacheKey, data);
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+async function loadI18nMissalMeta(lang = getLanguage()) {
+  if (lang !== 'en' && lang !== 'es') return null;
+  if (I18N_MISSAL_META_CACHE.has(lang)) return I18N_MISSAL_META_CACHE.get(lang);
+  try {
+    const data = await fetchJson(`./data/i18n/${lang}/missel-1962/meta.json`);
+    I18N_MISSAL_META_CACHE.set(lang, data);
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+async function loadI18nMissalChunk(lang, chunkId) {
+  if (!chunkId || (lang !== 'en' && lang !== 'es')) return null;
+  const cacheKey = `${lang}:${chunkId}`;
+  if (I18N_MISSAL_CHUNK_CACHE.has(cacheKey)) return I18N_MISSAL_CHUNK_CACHE.get(cacheKey);
+  try {
+    const data = await fetchJson(`./data/i18n/${lang}/missel-1962/chunks/${encodeURIComponent(chunkId)}.json`);
+    I18N_MISSAL_CHUNK_CACHE.set(cacheKey, data);
+    return data;
+  } catch {
+    return null;
+  }
 }
 
 function vulgateToHebrewPsalm(n) {
@@ -294,18 +431,30 @@ async function resolveBibleReference(refStr, type) {
   }
   if (!bookId) return null;
 
-  const book = await loadBibleBook(bookId).catch(() => null);
+  const appLang = getLanguage();
+  const [book, locBook] = await Promise.all([
+    loadBibleBook(bookId).catch(() => null),
+    appLang !== 'fr' ? loadI18nBibleBook(bookId, appLang) : null
+  ]);
   if (!book || !book.chapters) return null;
 
   const frOut = [];
   const laOut = [];
   const seenVerses = new Set();
 
+  const getLocVerseText = (chNum, vNum) => {
+    const locCh = locBook?.chapters?.[String(chNum)];
+    if (!Array.isArray(locCh)) return '';
+    const hit = locCh.find((x) => Number(x.v) === Number(vNum));
+    return hit?.t || '';
+  };
+
   const pushVerse = (chNum, vObj) => {
     const k = `${chNum}:${vObj.v}`;
     if (seenVerses.has(k)) return;
     seenVerses.add(k);
-    if (vObj.fr) frOut.push(vObj.fr);
+    const vern = (appLang !== 'fr' ? getLocVerseText(chNum, vObj.v) : '') || vObj.fr;
+    if (vern) frOut.push(vern);
     if (vObj.la) laOut.push(vObj.la);
   };
 
@@ -392,18 +541,41 @@ async function resolveBibleReference(refStr, type) {
   }
 
   return {
-    bookName: book.name || bookId,
+    bookName: (appLang !== 'fr' && locBook?.name) ? locBook.name : (book.name || bookId),
     ref: raw,
     fr: frOut.join(' '),
     la: laOut.join(' ')
   };
 }
 
-async function loadProper(slug) {
-  if (PROPER_CACHE.has(slug)) return PROPER_CACHE.get(slug);
-  const data = await fetchJson(`./data/missel-1962/propers/${encodeURIComponent(slug)}.json`);
-  PROPER_CACHE.set(slug, data);
-  return data;
+async function loadProper(slug, lang = getLanguage()) {
+  let base = PROPER_CACHE.get(slug);
+  if (!base) {
+    base = await fetchJson(`./data/missel-1962/propers/${encodeURIComponent(slug)}.json`);
+    PROPER_CACHE.set(slug, base);
+  }
+  if (lang !== 'en' && lang !== 'es') return base;
+  const meta = await loadI18nMissalMeta(lang);
+  const chunkId = meta?.chunkMap?.[slug];
+  const chunk = chunkId ? await loadI18nMissalChunk(lang, chunkId) : null;
+  const locEntry = chunk?.[slug] || null;
+  const sectionLabels = meta?.sectionLabels || {};
+  const prefationes = meta?.prefationes || {};
+
+  const sections = (base.sections || []).map((sec) => {
+    const locLabel = sectionLabels[sec.id] || sec.label;
+    let locText = locEntry?.[sec.id];
+    if (typeof locText === 'string' && locText.startsWith('@')) {
+      const refKey = locText.slice(1);
+      locText = prefationes[refKey] || locText;
+    }
+    return {
+      ...sec,
+      label: locLabel,
+      fr: (typeof locText === 'string' && locText.trim()) ? locText : sec.fr
+    };
+  });
+  return { ...base, sections };
 }
 
 export async function getMissalYearCalendar(year) {
@@ -434,20 +606,25 @@ export async function getTodayMissalSummary(dateObj = new Date(), rite = getLitu
   const iso = toIsoDate(dateObj);
   const year = dateObj.getFullYear();
   if (year < 2025 || year > 2035) return null;
+  const appLang = getLanguage();
+  if (appLang !== 'fr') {
+    await ensureMissalTitlesLoaded(appLang);
+  }
   if (rite === 'ordinary') {
     try {
       const cal = await loadOrdinaryYearCalendar(year);
       const entry = cal[iso];
       if (!entry) return null;
-      const saint = getOrdinaryDisplayTitle(entry);
-      const dayLabel = formatLiturgicalTitle(entry.d || saint);
+      const saint = getOrdinaryDisplayTitle(entry, appLang);
+      const dayLabel = localizeMissalTitle(entry.d || saint, 'ordinary', appLang);
+      const grade = entry.g ? localizeMissalTitle(entry.g, 'ordinary', appLang) : getOrdSeasonLabel(entry.s, appLang);
       return {
         iso,
         rite: 'ordinary',
         title: saint,
         saint,
         dayLabel,
-        grade: entry.g || ORD_SEASON_LABELS[entry.s] || 'Temps ordinaire',
+        grade,
         season: entry.s || 'ordinaire',
         psalterWeek: entry.w || '',
         color: entry.c || 'g'
@@ -460,14 +637,14 @@ export async function getTodayMissalSummary(dateObj = new Date(), rite = getLitu
     const cal = await loadYearCalendar(year);
     const entry = cal[iso];
     if (!entry) return null;
-    const cleanTitle = formatLiturgicalTitle(entry.t || '');
+    const cleanTitle = localizeMissalTitle(entry.t || '', '1962', appLang);
     return {
       iso,
       rite: '1962',
       title: cleanTitle,
       saint: cleanTitle,
       dayLabel: cleanTitle,
-      grade: RANK_LABELS[entry.r] || 'Férie',
+      grade: getRankLabel(entry.r, appLang),
       rank: entry.r || 4,
       color: entry.c || 'g'
     };
@@ -488,6 +665,7 @@ export async function downloadMissalOffline({ scope = 'month', dateObj = new Dat
   }
 
   const isOrdinary = getLiturgicalRite() === 'ordinary';
+  const appLang = getLanguage();
   let urls = [];
   if (isOrdinary) {
     const calUrl = `./data/ordinaire/cal/${year}.json`;
@@ -512,6 +690,12 @@ export async function downloadMissalOffline({ scope = 'month', dateObj = new Dat
       }
     }
     urls = [calUrl, ...Array.from(bookIds, (b) => `./data/bible/books/${encodeURIComponent(b)}.json`)];
+    if (appLang !== 'fr') {
+      urls.push(`./data/i18n/${appLang}/ordinaire/titles.json`);
+      for (const b of bookIds) {
+        urls.push(`./data/i18n/${appLang}/bible/books/${encodeURIComponent(b)}.json`);
+      }
+    }
   } else {
     const calUrl = `./data/missel-1962/cal/${year}.json`;
     const cal = await loadYearCalendar(year);
@@ -523,6 +707,18 @@ export async function downloadMissalOffline({ scope = 'month', dateObj = new Dat
       }
     }
     urls = [calUrl, ...Array.from(slugs, (s) => `./data/missel-1962/propers/${encodeURIComponent(s)}.json`)];
+    if (appLang !== 'fr') {
+      urls.push(`./data/i18n/${appLang}/missel-1962/titles.json`);
+      urls.push(`./data/i18n/${appLang}/missel-1962/meta.json`);
+      const meta = await loadI18nMissalMeta(appLang);
+      const chunks = new Set();
+      for (const s of slugs) {
+        if (meta?.chunkMap?.[s]) chunks.add(meta.chunkMap[s]);
+      }
+      for (const cid of chunks) {
+        urls.push(`./data/i18n/${appLang}/missel-1962/chunks/${encodeURIComponent(cid)}.json`);
+      }
+    }
   }
   const total = urls.length;
   let done = 0;
@@ -608,7 +804,7 @@ function renderFormattedLiturgicalText(parent, rawText) {
     }
 
     // Incipit d'Épître / Évangile
-    if (/^(Lecture de |Suite du saint Évangile|Commencement du saint Évangile|L[eé]ctio |Sequ[eé]ntia |In[ií]tium )/i.test(ln)) {
+    if (/^(Lecture de |Suite du saint Évangile|Commencement du saint Évangile|Reading from |Continuation of the Holy Gospel|Beginning of the Holy Gospel|Lectura de |Continuación del santo Evangelio|Comienzo del santo Evangelio|L[eé]ctio |Sequ[eé]ntia |In[ií]tium )/i.test(ln)) {
       flushPara();
       parent.appendChild(el('p', 'missal-incipit', ln));
       continue;
@@ -677,15 +873,15 @@ function prefetchUpcomingWeek(baseIso) {
   }, 1500);
 }
 
-async function buildOrdinaryMassSections(entry, massObj) {
+async function buildOrdinaryMassSections(entry, massObj, lang = getLanguage()) {
   const seasonKey = ORD_SEASON_PRAYERS[entry.s] ? entry.s : 'ordinaire';
   const prayers = ORD_SEASON_PRAYERS[seasonKey];
   const sections = [];
 
   sections.push({
     id: 'collecte',
-    label: 'Prière d’ouverture',
-    fr: prayers.collectFr,
+    label: L('Prière d’ouverture', 'Opening Prayer', 'Oración colecta', lang),
+    fr: lang === 'en' ? prayers.collectEn : (lang === 'es' ? prayers.collectEs : prayers.collectFr),
     la: prayers.collectLa
   });
 
@@ -693,10 +889,15 @@ async function buildOrdinaryMassSections(entry, massObj) {
   for (let i = 0; i < readings.length; i++) {
     const [lt, ref] = readings[i];
     const resolved = await resolveBibleReference(ref, lt);
-    const baseLbl = ORD_READING_LABELS[lt] || 'Lecture';
+    const baseLbl = getOrdReadingLabel(lt, lang);
     const frText = resolved?.fr
       ? `[${resolved.bookName} — ${resolved.ref}]\n${resolved.fr}`
-      : `[${ref}]\nRéférence biblique : ${ref} (ouvrez le livre correspondant dans la Sainte Bible).`;
+      : L(
+          `[${ref}]\nRéférence biblique : ${ref} (ouvrez le livre correspondant dans la Sainte Bible).`,
+          `[${ref}]\nScripture reference: ${ref} (open the corresponding book in the Holy Bible).`,
+          `[${ref}]\nReferencia bíblica: ${ref} (abre el libro correspondiente en la Santa Biblia).`,
+          lang
+        );
     const laText = resolved?.la
       ? `[${resolved.ref}]\n${resolved.la}`
       : frText;
@@ -710,8 +911,8 @@ async function buildOrdinaryMassSections(entry, massObj) {
 
   sections.push({
     id: 'postcommunion',
-    label: 'Prière après la communion',
-    fr: prayers.postCommFr,
+    label: L('Prière après la communion', 'Prayer after Communion', 'Oración después de la comunión', lang),
+    fr: lang === 'en' ? prayers.postCommEn : (lang === 'es' ? prayers.postCommEs : prayers.postCommFr),
     la: prayers.postCommLa
   });
 
@@ -723,13 +924,16 @@ async function renderMissalScreen() {
   if (!container) return;
   const seq = ++missalRenderSeq;
 
+  const appLang = getLanguage();
   const rite = getLiturgicalRite();
   const isOrdinary = rite === 'ordinary';
   const viewEl = $('view-missal');
   if (viewEl) {
     viewEl.setAttribute(
       'aria-label',
-      isOrdinary ? 'Lectures du jour — Forme ordinaire' : 'Lectures du jour — Missel romain 1962'
+      isOrdinary
+        ? L('Lectures du jour — Forme ordinaire', 'Daily Readings — Ordinary Form', 'Lecturas del día — Forma ordinaria', appLang)
+        : L('Lectures du jour — Missel romain 1962', 'Daily Readings — 1962 Roman Missal', 'Lecturas del día — Misal romano 1962', appLang)
     );
   }
 
@@ -744,7 +948,9 @@ async function renderMissalScreen() {
   container.replaceChildren(
     (() => {
       const box = el('div', 'ios-card lp-loading-card');
-      box.appendChild(el('p', 'empty-sub', isOrdinary ? 'Ouverture des lectures (Forme ordinaire)…' : 'Ouverture du Missel 1962…'));
+      box.appendChild(el('p', 'empty-sub', isOrdinary
+        ? L('Ouverture des lectures (Forme ordinaire)…', 'Opening daily readings (Ordinary Form)…', 'Abriendo lecturas (Forma ordinaria)…', appLang)
+        : L('Ouverture du Missel 1962…', 'Opening 1962 Roman Missal…', 'Abriendo Misal de 1962…', appLang)));
       return box;
     })()
   );
@@ -752,13 +958,22 @@ async function renderMissalScreen() {
   const year = Number(currentDateIso.slice(0, 4));
   if (year < 2025 || year > 2035) {
     const box = el('div', 'ios-card lp-loading-card');
-    box.appendChild(el('p', 'empty-title', 'Année hors période couverte'));
-    box.appendChild(el('p', 'empty-sub', 'Le calendrier liturgique hors connexion couvre actuellement les années 2025 à 2035.'));
+    box.appendChild(el('p', 'empty-title', L('Année hors période couverte', 'Year outside covered range', 'Año fuera del periodo cubierto', appLang)));
+    box.appendChild(el('p', 'empty-sub', L(
+      'Le calendrier liturgique hors connexion couvre actuellement les années 2025 à 2035.',
+      'The offline liturgical calendar currently covers the years 2025 through 2035.',
+      'El calendario litúrgico sin conexión cubre actualmente los años 2025 a 2035.',
+      appLang
+    )));
     container.replaceChildren(box);
     return;
   }
 
   try {
+    if (appLang !== 'fr') {
+      await ensureMissalTitlesLoaded(appLang);
+      if (seq !== missalRenderSeq) return;
+    }
     let entry;
     let sections = [];
     let massesList = [];
@@ -768,32 +983,33 @@ async function renderMissalScreen() {
       if (seq !== missalRenderSeq) return;
       entry = cal[currentDateIso];
       if (!entry) {
-        throw new Error('Aucune lecture trouvée pour cette date.');
+        throw new Error(L('Aucune lecture trouvée pour cette date.', 'No reading found for this date.', 'No se encontraron lecturas para esta fecha.', appLang));
       }
       if (!entry.m || entry.m.length === 0) {
         massesList = [];
-        sections = buildHolySaturdaySections();
+        sections = buildHolySaturdaySections(appLang);
       } else {
         if (currentMassIndex >= entry.m.length) currentMassIndex = 0;
         massesList = entry.m;
-        sections = await buildOrdinaryMassSections(entry, entry.m[currentMassIndex]);
+        sections = await buildOrdinaryMassSections(entry, entry.m[currentMassIndex], appLang);
       }
     } else {
       const cal = await loadYearCalendar(year);
       if (seq !== missalRenderSeq) return;
       entry = cal[currentDateIso];
       if (!entry || !entry.m || entry.m.length === 0) {
-        throw new Error('Aucun propre trouvé pour cette date.');
+        throw new Error(L('Aucun propre trouvé pour cette date.', 'No proper found for this date.', 'No se encontró propio para esta fecha.', appLang));
       }
       if (currentMassIndex >= entry.m.length) currentMassIndex = 0;
       massesList = entry.m;
       const activeMass = entry.m[currentMassIndex];
-      const proper = await loadProper(activeMass.p);
+      const proper = await loadProper(activeMass.p, appLang);
       sections = proper.sections || [];
     }
     if (seq !== missalRenderSeq) return;
 
     const frag = document.createDocumentFragment();
+    const vernTag = L('Français', 'English', 'Español', appLang);
 
     // En-tête liturgique de la fête / saint du jour
     const headCard = el('article', 'prayer-sheet missal-header-sheet');
@@ -801,7 +1017,7 @@ async function renderMissalScreen() {
     metaRow.appendChild(el('span', 'missal-date-pill', formatLongFrDate(currentDateIso)));
 
     const badges = el('div', 'missal-badges-row');
-    const colInfo = COLOR_META[entry.c] || COLOR_META.g;
+    const colInfo = getColorMeta(entry.c, appLang);
     const colPill = el('span', `missal-color-pill ${colInfo.css}`);
     colPill.appendChild(el('span', 'missal-color-dot'));
     colPill.appendChild(document.createTextNode(colInfo.label));
@@ -811,21 +1027,21 @@ async function renderMissalScreen() {
         'span',
         'missal-rank-pill',
         isOrdinary
-          ? (entry.g || ORD_SEASON_LABELS[entry.s] || 'Temps ordinaire')
-          : (RANK_LABELS[entry.r] || 'Férie')
+          ? (entry.g ? localizeMissalTitle(entry.g, 'ordinary', appLang) : getOrdSeasonLabel(entry.s, appLang))
+          : getRankLabel(entry.r, appLang)
       )
     );
-    badges.appendChild(el('span', 'missal-rank-pill', isOrdinary ? 'Forme ordinaire' : '1962'));
+    badges.appendChild(el('span', 'missal-rank-pill', isOrdinary ? L('Forme ordinaire', 'Ordinary Form', 'Forma ordinaria', appLang) : '1962'));
     metaRow.appendChild(badges);
     headCard.appendChild(metaRow);
 
     const activeMassObj = massesList[currentMassIndex] || null;
     const displayMainTitle = isOrdinary
-      ? getOrdinaryDisplayTitle(entry)
-      : formatLiturgicalTitle(entry.t || entry.d || 'Messe du jour');
+      ? getOrdinaryDisplayTitle(entry, appLang)
+      : localizeMissalTitle(entry.t || entry.d || 'Messe du jour', '1962', appLang);
     headCard.appendChild(el('h1', 'prayer-cover-title missal-feast-title', displayMainTitle));
     if (isOrdinary) {
-      const subD = formatLiturgicalTitle(entry.d || '');
+      const subD = localizeMissalTitle(entry.d || '', 'ordinary', appLang);
       if (subD && subD.toLowerCase() !== displayMainTitle.toLowerCase()) {
         headCard.appendChild(el('p', 'missal-latin-title', subD));
       }
@@ -837,8 +1053,9 @@ async function renderMissalScreen() {
     }
 
     if (!isOrdinary && entry.cm && entry.cm.length > 0) {
+      const commItems = entry.cm.map((x) => localizeMissalTitle(x, '1962', appLang));
       headCard.appendChild(
-        el('p', 'missal-comm-line', `Commémoration : ${entry.cm.join(' · ')}`)
+        el('p', 'missal-comm-line', `${L('Commémoration', 'Commemoration', 'Conmemoración', appLang)} : ${commItems.join(' · ')}`)
       );
     }
 
@@ -846,13 +1063,23 @@ async function renderMissalScreen() {
     if (massesList.length > 1) {
       const mTabs = el('div', 'segmented-control missal-masses-tabs');
       mTabs.setAttribute('role', 'group');
-      mTabs.setAttribute('aria-label', 'Choisir la messe du jour');
-      const christmas1962Labels = ['Minuit', 'Aurore', 'Jour'];
-      const christmas1970Labels = ['Nuit', 'Aurore', 'Jour', 'Veille'];
+      mTabs.setAttribute('aria-label', L('Choisir la messe du jour', 'Choose Mass of the day', 'Elegir la misa del día', appLang));
+      const christmas1962Labels = [
+        L('Minuit', 'Midnight', 'Medianoche', appLang),
+        L('Aurore', 'Dawn', 'Aurora', appLang),
+        L('Jour', 'Day', 'Día', appLang)
+      ];
+      const christmas1970Labels = [
+        L('Nuit', 'Night', 'Noche', appLang),
+        L('Aurore', 'Dawn', 'Aurora', appLang),
+        L('Jour', 'Day', 'Día', appLang),
+        L('Veille', 'Vigil', 'Vigilia', appLang)
+      ];
       const isChristmas1962 = !isOrdinary && currentDateIso.endsWith('-12-25') && massesList.length === 3;
       const isChristmas1970 = isOrdinary && currentDateIso.endsWith('-12-25') && massesList.length === 4;
       massesList.forEach((mObj, idx) => {
-        const label = mObj.n || mObj.t || `Messe ${idx + 1}`;
+        const rawLbl = mObj.n || mObj.t || `${L('Messe', 'Mass', 'Misa', appLang)} ${idx + 1}`;
+        const label = localizeMissalTitle(rawLbl, isOrdinary ? 'ordinary' : '1962', appLang);
         const shortLabel = isChristmas1962
           ? christmas1962Labels[idx]
           : isChristmas1970
@@ -875,7 +1102,7 @@ async function renderMissalScreen() {
     // Sommaire rétractable fermé par défaut (3.3)
     if (sections.length > 0) {
       const toc = createCollapsibleToc({
-        label: 'Sommaire de la Messe',
+        label: L('Sommaire de la Messe', 'Order of the Mass', 'Índice de la Misa', appLang),
         items: sections.map((sec) => ({ id: sec.id, label: sec.label })),
         onSelect: (item) => {
           document.getElementById(`missal-sec-${item.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -898,11 +1125,11 @@ async function renderMissalScreen() {
       if (langMode === 'bi' && sec.fr && sec.la && sec.fr !== sec.la) {
         const grid = el('div', 'missal-bilingual-grid');
         const colFr = el('div', 'missal-lang-col');
-        colFr.appendChild(el('span', 'missal-col-tag', 'Français'));
+        colFr.appendChild(el('span', 'missal-col-tag', vernTag));
         renderFormattedLiturgicalText(colFr, sec.fr);
 
         const colLa = el('div', 'missal-lang-col missal-col-latin');
-        colLa.appendChild(el('span', 'missal-col-tag', 'Latin'));
+        colLa.appendChild(el('span', 'missal-col-tag', L('Latin', 'Latin', 'Latín', appLang)));
         renderFormattedLiturgicalText(colLa, sec.la);
 
         grid.append(colFr, colLa);
@@ -924,8 +1151,18 @@ async function renderMissalScreen() {
       'p',
       'missal-source-credit',
       isOrdinary
-        ? 'Calendrier romain général (Forme ordinaire · Temps ordinaire) — Lectures bibliques résolues hors connexion sur la Sainte Bible (Chanoine Crampon 1923 & Vulgate). Changez de rite à tout moment dans Paramètres.'
-        : 'Missel romain 1962 (Forme extraordinaire · Rubriques 1960) — Textes bilingues issus de Divinum Officium & Missale Meum (licence MIT), disponibles hors connexion. Changez de rite dans Paramètres.'
+        ? L(
+            'Calendrier romain général (Forme ordinaire · Temps ordinaire) — Lectures bibliques résolues hors connexion sur la Sainte Bible (Chanoine Crampon 1923 & Vulgate). Changez de rite à tout moment dans Paramètres.',
+            'General Roman Calendar (Ordinary Form · Ordinary Time) — Scripture readings resolved offline from the Douay-Rheims Bible & Latin Vulgate. Switch rites anytime in Settings.',
+            'Calendario romano general (Forma ordinaria · Tiempo ordinario) — Lecturas bíblicas resueltas sin conexión con la Biblia Libre Latinoamericana y la Vulgata. Cambia de rito en cualquier momento en Ajustes.',
+            appLang
+          )
+        : L(
+            'Missel romain 1962 (Forme extraordinaire · Rubriques 1960) — Textes bilingues issus de Divinum Officium & Missale Meum (licence MIT), disponibles hors connexion. Changez de rite dans Paramètres.',
+            '1962 Roman Missal (Extraordinary Form · 1960 Rubrics) — Bilingual texts from Divinum Officium & Missale Meum (MIT license), available offline. Switch rites in Settings.',
+            'Misal romano de 1962 (Forma extraordinaria · Rúbricas de 1960) — Textos bilingües de Divinum Officium y Missale Meum (licencia MIT), disponibles sin conexión. Cambia de rito en Ajustes.',
+            appLang
+          )
     );
     bodySheet.appendChild(credit);
 
@@ -933,7 +1170,11 @@ async function renderMissalScreen() {
     try {
       const modsRaw = JSON.parse(localStorage.getItem('mpq_enabled_modules') || '{}');
       if (modsRaw && modsRaw.chants === true) {
-        const chantsBtn = el('button', 'btn-secondary-ios missal-offline-btn', '♪ Partitions grégoriennes de cette messe');
+        const chantsBtn = el(
+          'button',
+          'btn-secondary-ios missal-offline-btn',
+          `♪ ${L('Partitions grégoriennes de cette messe', 'Gregorian chants for this Mass', 'Cantos gregorianos de esta misa', appLang)}`
+        );
         chantsBtn.id = 'btn-missal-open-chants';
         chantsBtn.type = 'button';
         chantsBtn.addEventListener('click', () => {
@@ -944,7 +1185,11 @@ async function renderMissalScreen() {
     } catch {
       // Ignoré
     }
-    const dlMonthBtn = el('button', 'btn-outline-ios missal-offline-btn', 'Mode avion : télécharger le mois en cours');
+    const dlMonthBtn = el(
+      'button',
+      'btn-outline-ios missal-offline-btn',
+      L('Mode avion : télécharger le mois en cours', 'Airplane mode: download current month', 'Modo avión: descargar el mes en curso', appLang)
+    );
     dlMonthBtn.id = 'btn-missal-view-offline-month';
     dlMonthBtn.type = 'button';
     const dlStatus = el('span', 'field-help missal-offline-status', '');
@@ -957,19 +1202,49 @@ async function renderMissalScreen() {
           scope: 'month',
           dateObj: targetDate,
           onProgress: ({ done, total }) => {
-            dlStatus.textContent = `Téléchargement hors ligne : ${done}/${total}…`;
+            dlStatus.textContent = L(
+              `Téléchargement hors ligne : ${done}/${total}…`,
+              `Downloading for offline use: ${done}/${total}…`,
+              `Descargando sin conexión: ${done}/${total}…`,
+              appLang
+            );
           }
         });
         if (!res.failed) {
-          dlStatus.textContent = `Mois prêt pour le mode avion ✓ (${res.total} fichiers)`;
-          hostCallbacks.showToast?.('Lectures du mois prêtes pour le mode avion ✓');
+          dlStatus.textContent = L(
+            `Mois prêt pour le mode avion ✓ (${res.total} fichiers)`,
+            `Month ready for airplane mode ✓ (${res.total} files)`,
+            `Mes listo para modo avión ✓ (${res.total} archivos)`,
+            appLang
+          );
+          hostCallbacks.showToast?.(L(
+            'Lectures du mois prêtes pour le mode avion ✓',
+            'Month readings ready for airplane mode ✓',
+            'Lecturas del mes listas para modo avión ✓',
+            appLang
+          ));
         } else {
-          dlStatus.textContent = `Téléchargement partiel : ${res.alreadyCached + res.downloaded}/${res.total} fichiers (${res.failed} indisponibles).`;
-          hostCallbacks.showToast?.('Téléchargement partiel (vérifiez votre connexion).');
+          dlStatus.textContent = L(
+            `Téléchargement partiel : ${res.alreadyCached + res.downloaded}/${res.total} fichiers (${res.failed} indisponibles).`,
+            `Partial download: ${res.alreadyCached + res.downloaded}/${res.total} files (${res.failed} unavailable).`,
+            `Descarga parcial: ${res.alreadyCached + res.downloaded}/${res.total} archivos (${res.failed} no disponibles).`,
+            appLang
+          );
+          hostCallbacks.showToast?.(L(
+            'Téléchargement partiel (vérifiez votre connexion).',
+            'Partial download (check your connection).',
+            'Descarga parcial (comprueba tu conexión).',
+            appLang
+          ));
         }
       } catch {
-        dlStatus.textContent = 'Téléchargement impossible hors connexion.';
-        hostCallbacks.showToast?.('Connexion Internet requise pour le téléchargement.');
+        dlStatus.textContent = L('Téléchargement impossible hors connexion.', 'Download unavailable offline.', 'Descarga no disponible sin conexión.', appLang);
+        hostCallbacks.showToast?.(L(
+          'Connexion Internet requise pour le téléchargement.',
+          'Internet connection required to download.',
+          'Se requiere conexión a Internet para descargar.',
+          appLang
+        ));
       } finally {
         dlMonthBtn.disabled = false;
       }
@@ -988,11 +1263,16 @@ async function renderMissalScreen() {
   } catch (err) {
     if (seq !== missalRenderSeq) return;
     const box = el('div', 'ios-card lp-loading-card');
-    box.appendChild(el('p', 'empty-title', 'Lectures indisponibles hors connexion'));
+    box.appendChild(el('p', 'empty-title', L('Lectures indisponibles hors connexion', 'Readings unavailable offline', 'Lecturas no disponibles sin conexión', appLang)));
     box.appendChild(
-      el('p', 'empty-sub', 'Ouvrez cette journée une première fois avec Internet pour la conserver en mode avion.')
+      el('p', 'empty-sub', L(
+        'Ouvrez cette journée une première fois avec Internet pour la conserver en mode avion.',
+        'Open this day once while online to keep it available in airplane mode.',
+        'Abre este día una vez con Internet para conservarlo en modo avión.',
+        appLang
+      ))
     );
-    const retry = el('button', 'btn-outline-ios', 'Réessayer');
+    const retry = el('button', 'btn-outline-ios', t('common.retry') || L('Réessayer', 'Retry', 'Reintentar', appLang));
     retry.type = 'button';
     retry.addEventListener('click', () => renderMissalScreen());
     box.appendChild(retry);
@@ -1044,6 +1324,11 @@ function bindEventsOnce() {
       if (!$('view-missal')?.classList.contains('hidden')) {
         renderMissalScreen();
       }
+    }
+  });
+  window.addEventListener('mpq:lang-changed', () => {
+    if (!$('view-missal')?.classList.contains('hidden')) {
+      renderMissalScreen();
     }
   });
 }
@@ -1127,15 +1412,18 @@ export function createInlineMissalPanel({ dateIso = '', startOpen = false, hideT
     svg.append(p1, p2, p3, p4);
     iconSpan.appendChild(svg);
 
+    const appLang = getLanguage();
     const isOrdInline = getLiturgicalRite() === 'ordinary';
     const labelCol = el('span', 'inline-missal-toggle-labels');
-    labelCol.appendChild(el('span', 'inline-missal-toggle-title', isOrdInline ? 'Lectures du jour (Forme ordinaire)' : 'Lectures du jour (Missel 1962)'));
+    labelCol.appendChild(el('span', 'inline-missal-toggle-title', isOrdInline
+      ? L('Lectures du jour (Forme ordinaire)', 'Daily Readings (Ordinary Form)', 'Lecturas del día (Forma ordinaria)', appLang)
+      : L('Lectures du jour (Missel 1962)', 'Daily Readings (1962 Missal)', 'Lecturas del día (Misal 1962)', appLang)));
     subLabel = el('span', 'inline-missal-toggle-sub', formatLongFrDate(targetIso));
     labelCol.appendChild(subLabel);
     left.append(iconSpan, labelCol);
 
     const right = el('span', 'inline-missal-toggle-right');
-    stateLabel = el('span', 'inline-missal-toggle-action', isOpen ? 'Replier' : 'Dérouler');
+    stateLabel = el('span', 'inline-missal-toggle-action', isOpen ? L('Replier', 'Collapse', 'Plegar', appLang) : L('Dérouler', 'Expand', 'Desplegar', appLang));
     const caret = el('span', 'inline-missal-caret', '▾');
     caret.setAttribute('aria-hidden', 'true');
     right.append(stateLabel, caret);
@@ -1147,7 +1435,7 @@ export function createInlineMissalPanel({ dateIso = '', startOpen = false, hideT
   const panel = el('div', `inline-missal-panel${isOpen ? '' : ' hidden'}`);
   panel.tabIndex = 0;
   panel.setAttribute('role', 'region');
-  panel.setAttribute('aria-label', 'Lectures et prières du jour');
+  panel.setAttribute('aria-label', L('Lectures et prières du jour', 'Daily readings and prayers', 'Lecturas y oraciones del día'));
   wrapper.appendChild(panel);
 
   // Renseigner discrètement le nom de la fête du jour en arrière-plan
@@ -1163,8 +1451,13 @@ export function createInlineMissalPanel({ dateIso = '', startOpen = false, hideT
 
   async function renderInlineBody() {
     const seq = ++inlineRenderSeq;
-    panel.replaceChildren(el('p', 'empty-sub inline-missal-loading', 'Chargement des lectures du jour…'));
+    const appLang = getLanguage();
+    panel.replaceChildren(el('p', 'empty-sub inline-missal-loading', L('Chargement des lectures du jour…', 'Loading daily readings…', 'Cargando las lecturas del día…', appLang)));
     try {
+      if (appLang !== 'fr') {
+        await ensureMissalTitlesLoaded(appLang);
+        if (seq !== inlineRenderSeq) return;
+      }
       const year = Number(targetIso.slice(0, 4));
       const isOrd = getLiturgicalRite() === 'ordinary';
       let sections = [];
@@ -1172,50 +1465,57 @@ export function createInlineMissalPanel({ dateIso = '', startOpen = false, hideT
         const cal = await loadOrdinaryYearCalendar(year);
         if (seq !== inlineRenderSeq) return;
         loadedEntry = cal[targetIso];
-        if (!loadedEntry) throw new Error('Lectures indisponibles pour cette date.');
+        if (!loadedEntry) throw new Error(L('Lectures indisponibles pour cette date.', 'Readings unavailable for this date.', 'Lecturas no disponibles para esta fecha.', appLang));
         if (!loadedEntry.m || loadedEntry.m.length === 0) {
-          sections = buildHolySaturdaySections();
+          sections = buildHolySaturdaySections(appLang);
         } else {
           if (localMassIdx >= loadedEntry.m.length) localMassIdx = 0;
-          sections = await buildOrdinaryMassSections(loadedEntry, loadedEntry.m[localMassIdx]);
+          sections = await buildOrdinaryMassSections(loadedEntry, loadedEntry.m[localMassIdx], appLang);
         }
       } else {
         const cal = await loadYearCalendar(year);
         if (seq !== inlineRenderSeq) return;
         loadedEntry = cal[targetIso];
-        if (!loadedEntry || !loadedEntry.m?.length) throw new Error('Lectures indisponibles pour cette date.');
+        if (!loadedEntry || !loadedEntry.m?.length) throw new Error(L('Lectures indisponibles pour cette date.', 'Readings unavailable for this date.', 'Lecturas no disponibles para esta fecha.', appLang));
         if (localMassIdx >= loadedEntry.m.length) localMassIdx = 0;
         const activeMass = loadedEntry.m[localMassIdx];
-        const proper = await loadProper(activeMass.p);
+        const proper = await loadProper(activeMass.p, appLang);
         sections = proper.sections || [];
       }
       if (seq !== inlineRenderSeq) return;
 
       const frag = document.createDocumentFragment();
+      const vernTag = L('Français', 'English', 'Español', appLang);
 
       // Barre compacte : fête, couleur, langue
       const topBar = el('div', 'inline-missal-bar');
       const feastMeta = el('div', 'inline-missal-feast-meta');
-      const colInfo = COLOR_META[loadedEntry.c] || COLOR_META.g;
+      const colInfo = getColorMeta(loadedEntry.c, appLang);
       const colPill = el('span', `missal-color-pill ${colInfo.css}`);
       colPill.append(el('span', 'missal-color-dot'), document.createTextNode(colInfo.label));
-      feastMeta.append(colPill, el('span', 'missal-rank-pill', isOrd ? (loadedEntry.g || (loadedEntry.s === 'triduum' ? 'Triduum pascal' : 'Forme ordinaire')) : (RANK_LABELS[loadedEntry.r] || 'Férie')));
+      feastMeta.append(colPill, el('span', 'missal-rank-pill', isOrd
+        ? (loadedEntry.g ? localizeMissalTitle(loadedEntry.g, 'ordinary', appLang) : (loadedEntry.s === 'triduum' ? getOrdSeasonLabel('triduum', appLang) : L('Forme ordinaire', 'Ordinary Form', 'Forma ordinaria', appLang)))
+        : getRankLabel(loadedEntry.r, appLang)));
       topBar.appendChild(feastMeta);
       frag.appendChild(topBar);
 
-      frag.appendChild(el('h3', 'inline-missal-feast-title', formatLiturgicalTitle(loadedEntry.t || loadedEntry.d || 'Messe du jour')));
+      frag.appendChild(el('h3', 'inline-missal-feast-title', isOrd ? getOrdinaryDisplayTitle(loadedEntry, appLang) : localizeMissalTitle(loadedEntry.t || loadedEntry.d || 'Messe du jour', '1962', appLang)));
       if (isOrd && loadedEntry.d && loadedEntry.d !== loadedEntry.t) {
-        frag.appendChild(el('p', 'missal-latin-title', formatLiturgicalTitle(loadedEntry.d)));
+        frag.appendChild(el('p', 'missal-latin-title', localizeMissalTitle(loadedEntry.d, 'ordinary', appLang)));
       } else if (!isOrd && loadedEntry.tl && loadedEntry.tl !== loadedEntry.t) {
         frag.appendChild(el('p', 'missal-latin-title', loadedEntry.tl));
       }
 
       if (Array.isArray(loadedEntry.m) && loadedEntry.m.length > 1) {
         const mTabs = el('div', 'segmented-control missal-masses-tabs');
-        const christmasLabels = ['Minuit', 'Aurore', 'Jour'];
+        const christmasLabels = [
+          L('Minuit', 'Midnight', 'Medianoche', appLang),
+          L('Aurore', 'Dawn', 'Aurora', appLang),
+          L('Jour', 'Day', 'Día', appLang)
+        ];
         const isChristmas = !isOrd && targetIso.endsWith('-12-25') && loadedEntry.m.length === 3;
         loadedEntry.m.forEach((mObj, idx) => {
-          const label = mObj.n || mObj.t || `Messe ${idx + 1}`;
+          const label = localizeMissalTitle(mObj.n || mObj.t || `${L('Messe', 'Mass', 'Misa', appLang)} ${idx + 1}`, isOrd ? 'ordinary' : '1962', appLang);
           const shortLabel = isChristmas
             ? christmasLabels[idx]
             : (label.length > 20 ? `${label.slice(0, 18)}…` : label);
@@ -1233,7 +1533,7 @@ export function createInlineMissalPanel({ dateIso = '', startOpen = false, hideT
       // Sommaire rétractable fermé par défaut (3.3)
       if (sections.length > 0) {
         const toc = createCollapsibleToc({
-          label: 'Sommaire',
+          label: L('Sommaire', 'Contents', 'Índice', appLang),
           items: sections.map((sec) => ({ id: sec.id, label: sec.label })),
           onSelect: (item) => {
             const target = panel.querySelector(`[data-inline-sec="${CSS.escape(item.id)}"]`);
@@ -1255,10 +1555,10 @@ export function createInlineMissalPanel({ dateIso = '', startOpen = false, hideT
         if (localLang === 'bi' && sec.fr && sec.la && sec.fr !== sec.la) {
           const grid = el('div', 'missal-bilingual-grid');
           const colFr = el('div', 'missal-lang-col');
-          colFr.appendChild(el('span', 'missal-col-tag', 'Français'));
+          colFr.appendChild(el('span', 'missal-col-tag', vernTag));
           renderFormattedLiturgicalText(colFr, sec.fr);
           const colLa = el('div', 'missal-lang-col missal-col-latin');
-          colLa.appendChild(el('span', 'missal-col-tag', 'Latin'));
+          colLa.appendChild(el('span', 'missal-col-tag', L('Latin', 'Latin', 'Latín', appLang)));
           renderFormattedLiturgicalText(colLa, sec.la);
           grid.append(colFr, colLa);
           secBox.appendChild(grid);
@@ -1277,20 +1577,20 @@ export function createInlineMissalPanel({ dateIso = '', startOpen = false, hideT
 
       const footActions = el('div', 'inline-missal-foot-actions');
       if (typeof onOpenFull === 'function') {
-        const fullBtn = el('button', 'btn-secondary-ios inline-missal-collapse-btn', 'Ouvrir les lectures en plein écran ›');
+        const fullBtn = el('button', 'btn-secondary-ios inline-missal-collapse-btn', L('Ouvrir les lectures en plein écran ›', 'Open readings in full screen ›', 'Abrir las lecturas a pantalla completa ›', appLang));
         fullBtn.type = 'button';
         fullBtn.addEventListener('click', () => onOpenFull(targetIso));
         footActions.appendChild(fullBtn);
       }
       if (!hideToggle && toggleBtn) {
-        const closeBottomBtn = el('button', 'btn-outline-ios inline-missal-collapse-btn', 'Replier les lectures du jour ▲');
+        const closeBottomBtn = el('button', 'btn-outline-ios inline-missal-collapse-btn', L('Replier les lectures du jour ▲', 'Collapse daily readings ▲', 'Plegar las lecturas del día ▲', appLang));
         closeBottomBtn.type = 'button';
         closeBottomBtn.addEventListener('click', () => {
           isOpen = false;
           panel.classList.add('hidden');
           wrapper.classList.remove('is-open');
           toggleBtn.setAttribute('aria-expanded', 'false');
-          if (stateLabel) stateLabel.textContent = 'Dérouler';
+          if (stateLabel) stateLabel.textContent = L('Dérouler', 'Expand', 'Desplegar', getLanguage());
           toggleBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         });
         footActions.appendChild(closeBottomBtn);
@@ -1301,7 +1601,7 @@ export function createInlineMissalPanel({ dateIso = '', startOpen = false, hideT
     } catch (err) {
       if (seq !== inlineRenderSeq) return;
       panel.replaceChildren(
-        el('p', 'empty-sub inline-missal-loading', err?.message || 'Lectures du jour indisponibles hors connexion.')
+        el('p', 'empty-sub inline-missal-loading', err?.message || L('Lectures du jour indisponibles hors connexion.', 'Daily readings unavailable offline.', 'Lecturas del día no disponibles sin conexión.', appLang))
       );
     }
   }
@@ -1312,7 +1612,7 @@ export function createInlineMissalPanel({ dateIso = '', startOpen = false, hideT
       panel.classList.toggle('hidden', !isOpen);
       wrapper.classList.toggle('is-open', isOpen);
       toggleBtn.setAttribute('aria-expanded', String(isOpen));
-      if (stateLabel) stateLabel.textContent = isOpen ? 'Replier' : 'Dérouler';
+      if (stateLabel) stateLabel.textContent = isOpen ? L('Replier', 'Collapse', 'Plegar') : L('Dérouler', 'Expand', 'Desplegar');
       if (isOpen && panel.childElementCount === 0) {
         renderInlineBody();
       }

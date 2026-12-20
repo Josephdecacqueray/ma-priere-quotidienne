@@ -5,6 +5,14 @@
    - 100 % DOM pur + ARIA complet
    ========================================================= */
 
+import { L } from './i18n.js';
+
+function formatToggleAction(isOpen, sectionLabel) {
+  return isOpen
+    ? L(`Masquer ${sectionLabel}`, `Hide ${sectionLabel}`, `Ocultar ${sectionLabel}`)
+    : L(`Afficher ${sectionLabel}`, `Show ${sectionLabel}`, `Mostrar ${sectionLabel}`);
+}
+
 function createSvgIcon(paths) {
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
@@ -46,12 +54,13 @@ export function createTocIcon() {
  * Construit un panneau de filtres rétractable fermé par défaut (3.3).
  */
 export function createCollapsibleFilterBar({
-  label = 'Filtres',
+  label = L('Filtres', 'Filters', 'Filtros'),
   activeSummary = '',
   contentEl,
   extraButton = null,
   defaultOpen = false
 } = {}) {
+  const resolvedLabel = String(label || L('Filtres', 'Filters', 'Filtros')).trim();
   const wrap = document.createElement('div');
   wrap.className = 'collapsible-filter-wrap';
 
@@ -61,10 +70,14 @@ export function createCollapsibleFilterBar({
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'collapsible-trigger-btn';
-  btn.setAttribute('aria-expanded', String(Boolean(defaultOpen)));
+  const initialOpen = Boolean(defaultOpen);
+  btn.setAttribute('aria-expanded', String(initialOpen));
+  const initialAction = formatToggleAction(initialOpen, resolvedLabel);
+  btn.setAttribute('aria-label', initialAction);
+  btn.title = initialAction;
 
   const lblSpan = document.createElement('span');
-  lblSpan.textContent = label;
+  lblSpan.textContent = resolvedLabel;
 
   const badge = document.createElement('span');
   badge.className = `collapsible-active-tag${activeSummary ? '' : ' hidden'}`;
@@ -73,21 +86,28 @@ export function createCollapsibleFilterBar({
   const chev = document.createElement('span');
   chev.className = 'collapsible-chev';
   chev.setAttribute('aria-hidden', 'true');
-  chev.textContent = defaultOpen ? '▴' : '▾';
+  chev.textContent = initialOpen ? '▴' : '▾';
 
   btn.append(createFilterIcon(), lblSpan, badge, chev);
   row.appendChild(btn);
   if (extraButton) row.appendChild(extraButton);
 
   const drawer = document.createElement('div');
-  drawer.className = `collapsible-drawer${defaultOpen ? '' : ' hidden'}`;
+  drawer.className = `collapsible-drawer${initialOpen ? '' : ' hidden'}`;
   if (contentEl) drawer.appendChild(contentEl);
+
+  const syncExpandedMeta = (isOpen) => {
+    btn.setAttribute('aria-expanded', String(isOpen));
+    chev.textContent = isOpen ? '▴' : '▾';
+    const actionTxt = formatToggleAction(isOpen, resolvedLabel);
+    btn.setAttribute('aria-label', actionTxt);
+    btn.title = actionTxt;
+  };
 
   btn.addEventListener('click', () => {
     const willOpen = drawer.classList.contains('hidden');
     drawer.classList.toggle('hidden', !willOpen);
-    btn.setAttribute('aria-expanded', String(willOpen));
-    chev.textContent = willOpen ? '▴' : '▾';
+    syncExpandedMeta(willOpen);
   });
 
   wrap.append(row, drawer);
@@ -103,8 +123,7 @@ export function createCollapsibleFilterBar({
     },
     close() {
       drawer.classList.add('hidden');
-      btn.setAttribute('aria-expanded', 'false');
-      chev.textContent = '▾';
+      syncExpandedMeta(false);
     }
   };
 }
@@ -113,7 +132,7 @@ export function createCollapsibleFilterBar({
  * Construit un sommaire rétractable fermé par défaut (3.3 & 6.3).
  */
 export function createCollapsibleToc({
-  label = 'Sommaire',
+  label = L('Sommaire', 'Contents', 'Índice'),
   items = [],
   onSelect,
   defaultOpen = false
@@ -124,22 +143,30 @@ export function createCollapsibleToc({
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'collapsible-trigger-btn collapsible-toc-trigger';
-  btn.setAttribute('aria-expanded', String(Boolean(defaultOpen)));
+  const initialOpen = Boolean(defaultOpen);
 
   const lblSpan = document.createElement('span');
-  const cleanLabel = String(label || 'Sommaire').trim();
+  const cleanLabel = String(label || L('Sommaire', 'Contents', 'Índice')).trim();
   const alreadyCounted = /\(\d+\)\s*$/.test(cleanLabel);
   lblSpan.textContent = (items.length && !alreadyCounted) ? `${cleanLabel} (${items.length})` : cleanLabel;
 
   const chev = document.createElement('span');
   chev.className = 'collapsible-chev';
   chev.setAttribute('aria-hidden', 'true');
-  chev.textContent = defaultOpen ? '▴' : '▾';
+
+  const syncExpandedMeta = (isOpen) => {
+    btn.setAttribute('aria-expanded', String(isOpen));
+    chev.textContent = isOpen ? '▴' : '▾';
+    const actionTxt = formatToggleAction(isOpen, cleanLabel);
+    btn.setAttribute('aria-label', actionTxt);
+    btn.title = actionTxt;
+  };
+  syncExpandedMeta(initialOpen);
 
   btn.append(createTocIcon(), lblSpan, chev);
 
   const drawer = document.createElement('div');
-  drawer.className = `collapsible-drawer collapsible-toc-drawer${defaultOpen ? '' : ' hidden'}`;
+  drawer.className = `collapsible-drawer collapsible-toc-drawer${initialOpen ? '' : ' hidden'}`;
 
   for (const item of items) {
     const chip = document.createElement('button');
@@ -158,8 +185,7 @@ export function createCollapsibleToc({
     }
     chip.addEventListener('click', () => {
       drawer.classList.add('hidden');
-      btn.setAttribute('aria-expanded', 'false');
-      chev.textContent = '▾';
+      syncExpandedMeta(false);
       onSelect?.(item);
     });
     drawer.appendChild(chip);
@@ -168,8 +194,7 @@ export function createCollapsibleToc({
   btn.addEventListener('click', () => {
     const willOpen = drawer.classList.contains('hidden');
     drawer.classList.toggle('hidden', !willOpen);
-    btn.setAttribute('aria-expanded', String(willOpen));
-    chev.textContent = willOpen ? '▴' : '▾';
+    syncExpandedMeta(willOpen);
   });
 
   wrap.append(btn, drawer);

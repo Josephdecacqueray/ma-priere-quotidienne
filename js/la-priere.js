@@ -6,10 +6,19 @@
 const INDEX_URL = './data/la-priere/index.json';
 const GUIDES_URL = './data/la-priere/guides.json';
 import { createCollapsibleFilterBar, createCollapsibleToc } from './collapsible-ui.js';
+import { L, getLanguage } from './i18n.js';
 
 let indexCache = null;
 let guidesCache = null;
 const textCache = new Map();
+const bundleCache = new Map();
+
+async function loadLangBundle(lang) {
+  if (bundleCache.has(lang)) return bundleCache.get(lang);
+  const b = await fetchJson(`./data/i18n/${lang}/la-priere/bundle.json`);
+  bundleCache.set(lang, b);
+  return b;
+}
 
 let initialized = false;
 let lpRenderSeq = 0;
@@ -118,12 +127,21 @@ function createThemeIconSvg(themeId) {
 async function fetchJson(url) {
   const resp = await fetch(url);
   if (!resp.ok) {
-    throw new Error(`Impossible de charger ${url} (${resp.status})`);
+    throw new Error(L(
+      `Impossible de charger ${url} (${resp.status})`,
+      `Unable to load ${url} (${resp.status})`,
+      `No se pudo cargar ${url} (${resp.status})`
+    ));
   }
   return resp.json();
 }
 
 async function loadIndex() {
+  const lang = getLanguage();
+  if (lang !== 'fr') {
+    const b = await loadLangBundle(lang);
+    return b.index;
+  }
   if (!indexCache) {
     indexCache = await fetchJson(INDEX_URL);
   }
@@ -131,6 +149,11 @@ async function loadIndex() {
 }
 
 async function loadGuides() {
+  const lang = getLanguage();
+  if (lang !== 'fr') {
+    const b = await loadLangBundle(lang);
+    return b.guides?.guides || [];
+  }
   if (!guidesCache) {
     const payload = await fetchJson(GUIDES_URL);
     guidesCache = payload.guides || [];
@@ -139,6 +162,12 @@ async function loadGuides() {
 }
 
 async function loadTextDoc(textId) {
+  const lang = getLanguage();
+  if (lang !== 'fr') {
+    const b = await loadLangBundle(lang);
+    const doc = b.texts?.[textId];
+    if (doc) return doc;
+  }
   if (textCache.has(textId)) {
     return textCache.get(textId);
   }
@@ -209,20 +238,23 @@ function updateNavChrome(entry, idxData) {
   const fontControls = $('lp-font-controls');
 
   if (navStack.length <= 1) {
-    backLabel.textContent = hostCallbacks.rootBackLabel || 'Accueil';
+    const rootLbl = hostCallbacks.rootBackLabel;
+    backLabel.textContent = (!rootLbl || rootLbl === 'Accueil')
+      ? L('Accueil', 'Home', 'Inicio')
+      : (rootLbl === 'Bibliothèque' ? L('Bibliothèque', 'Library', 'Biblioteca') : rootLbl);
   } else {
     const prev = navStack[navStack.length - 2];
     if (prev.screen === 'home') {
-      backLabel.textContent = 'La prière';
+      backLabel.textContent = L('La prière', 'Prayer', 'La oración');
     } else if (prev.screen === 'theme') {
       const th = idxData?.themes?.find((t) => t.id === prev.themeId);
-      backLabel.textContent = th ? th.shortTitle : 'Thème';
+      backLabel.textContent = th ? th.shortTitle : L('Thème', 'Topic', 'Tema');
     } else if (prev.screen === 'guides') {
-      backLabel.textContent = 'Méthodes';
+      backLabel.textContent = L('Méthodes', 'Guides', 'Guías');
     } else if (prev.screen === 'guide') {
-      backLabel.textContent = 'Retour au guide';
+      backLabel.textContent = L('Retour au guide', 'Back to guide', 'Volver a la guía');
     } else {
-      backLabel.textContent = 'Retour';
+      backLabel.textContent = L('Retour', 'Back', 'Volver');
     }
   }
 
@@ -250,18 +282,18 @@ function renderBreadcrumbs(entry, idxData, extraTitle) {
   const crumbs = [];
   navStack.forEach((step, i) => {
     const isLast = i === navStack.length - 1;
-    let label = 'La prière';
+    let label = L('La prière', 'Prayer', 'La oración');
     if (step.screen === 'theme') {
       const th = idxData?.themes?.find((t) => t.id === step.themeId);
-      label = th ? th.shortTitle : 'Thème';
+      label = th ? th.shortTitle : L('Thème', 'Topic', 'Tema');
     } else if (step.screen === 'guides') {
-      label = 'Méthodes & Plans';
+      label = L('Méthodes & Plans', 'Methods & Plans', 'Métodos y Planes');
     } else if (step.screen === 'guide') {
       const g = idxData?.guides?.find((x) => x.id === step.guideId);
-      label = g ? g.title : 'Guide';
+      label = g ? g.title : L('Guide', 'Guide', 'Guía');
     } else if (step.screen === 'text') {
       const meta = idxData?.texts?.find((x) => x.id === step.textId);
-      label = extraTitle || (meta ? meta.ref : 'Texte');
+      label = extraTitle || (meta ? meta.ref : L('Texte', 'Text', 'Texto'));
     }
     crumbs.push({ label, index: i, isLast });
   });
@@ -283,7 +315,7 @@ function renderBreadcrumbs(entry, idxData, extraTitle) {
   });
 }
 
-function renderLoading(container, message = 'Chargement…') {
+function renderLoading(container, message = L('Chargement…', 'Loading…', 'Cargando…')) {
   container.replaceChildren();
   const box = el('div', 'ios-card lp-loading-card');
   box.appendChild(el('p', 'empty-sub', message));
@@ -293,9 +325,9 @@ function renderLoading(container, message = 'Chargement…') {
 function renderError(container, err) {
   container.replaceChildren();
   const box = el('div', 'ios-card lp-loading-card');
-  box.appendChild(el('p', 'empty-title', 'Texte indisponible'));
-  box.appendChild(el('p', 'empty-sub', err?.message || 'Vérifiez votre connexion puis réessayez.'));
-  const retry = el('button', 'btn-outline-ios', 'Réessayer');
+  box.appendChild(el('p', 'empty-title', L('Texte indisponible', 'Text unavailable', 'Texto no disponible')));
+  box.appendChild(el('p', 'empty-sub', err?.message || L('Vérifiez votre connexion puis réessayez.', 'Check your connection and try again.', 'Comprueba tu conexión e inténtalo de nuevo.')));
+  const retry = el('button', 'btn-outline-ios', L('Réessayer', 'Retry', 'Reintentar'));
   retry.type = 'button';
   retry.addEventListener('click', () => renderCurrentScreen());
   box.appendChild(retry);
@@ -307,15 +339,21 @@ function renderError(container, err) {
    ========================================================= */
 function renderLevel1(container, idxData) {
   container.replaceChildren();
+  const cecAbbr = L('CEC', 'CCC', 'CIC');
+  const thomasShort = L('St Thomas', 'St. Thomas', 'Sto. Tomás');
 
   // En-tête calligraphique
   const heroHeader = el('div', 'lp-header-block');
-  heroHeader.appendChild(el('h1', 'prayer-cover-title', 'La prière'));
+  heroHeader.appendChild(el('h1', 'prayer-cover-title', L('La prière', 'Prayer', 'La oración')));
   heroHeader.appendChild(
     el(
       'p',
       'lp-intro-subtitle',
-      'Catéchisme de l’Église Catholique (§§ 2558–2865), saint Thomas d’Aquin et guides pratiques pour nourrir votre vie d’oraison.'
+      L(
+        'Catéchisme de l’Église Catholique (§§ 2558–2865), saint Thomas d’Aquin et guides pratiques pour nourrir votre vie d’oraison.',
+        'Catechism of the Catholic Church (§§ 2558–2865), St. Thomas Aquinas, and practical guides to nourish your life of prayer.',
+        'Catecismo de la Iglesia Católica (§§ 2558–2865), Santo Tomás de Aquino y guías prácticas para nutrir tu vida de oración.'
+      )
     )
   );
   container.appendChild(heroHeader);
@@ -335,15 +373,19 @@ function renderLevel1(container, idxData) {
 
   const methodsText = el('div', 'lp-methods-hero-text');
   const kickerRow = el('div', 'lp-methods-kicker-row');
-  kickerRow.appendChild(el('span', 'lp-methods-kicker', 'Accompagnement pratique'));
-  kickerRow.appendChild(el('span', 'lp-methods-count', `${idxData.stats.totalGuides} guides`));
+  kickerRow.appendChild(el('span', 'lp-methods-kicker', L('Accompagnement pratique', 'Practical guidance', 'Acompañamiento práctico')));
+  kickerRow.appendChild(el('span', 'lp-methods-count', L(`${idxData.stats.totalGuides} guides`, `${idxData.stats.totalGuides} guides`, `${idxData.stats.totalGuides} guías`)));
   methodsText.appendChild(kickerRow);
-  methodsText.appendChild(el('span', 'lp-methods-title', 'Méthodes & Plans de prière'));
+  methodsText.appendChild(el('span', 'lp-methods-title', L('Méthodes & Plans de prière', 'Methods & Prayer Plans', 'Métodos y Planes de oración')));
   methodsText.appendChild(
     el(
       'span',
       'lp-methods-sub',
-      'Repères souples par durée (10 min, 20 min, 1 h) et par méthode (Lectio Divina, Adoration, Oraison, Notre Père…)'
+      L(
+        'Repères souples par durée (10 min, 20 min, 1 h) et par méthode (Lectio Divina, Adoration, Oraison, Notre Père…)',
+        'Flexible plans by duration (10 min, 20 min, 1 hr) and method (Lectio Divina, Adoration, Mental Prayer, Our Father…)',
+        'Guías flexibles por duración (10 min, 20 min, 1 h) y por método (Lectio Divina, Adoración, Oración mental, Padre Nuestro…)'
+      )
     )
   );
 
@@ -356,16 +398,16 @@ function renderLevel1(container, idxData) {
 
   // Titre de section Thématiques
   const secHead = el('div', 'lp-section-head');
-  secHead.appendChild(el('h2', 'section-heading-script lp-section-title', 'Textes par thématique'));
+  secHead.appendChild(el('h2', 'section-heading-script lp-section-title', L('Textes par thématique', 'Texts by Theme', 'Textos por tema')));
   secHead.appendChild(
-    el('span', 'lp-section-meta', `${idxData.stats.cecTexts} CEC · ${idxData.stats.thomasTexts} St Thomas`)
+    el('span', 'lp-section-meta', `${idxData.stats.cecTexts} ${cecAbbr} · ${idxData.stats.thomasTexts} ${thomasShort}`)
   );
   container.appendChild(secHead);
 
   // Grille des 6 thèmes (boutons Liquid Glass)
   const grid = el('div', 'lp-themes-grid');
   grid.setAttribute('role', 'group');
-  grid.setAttribute('aria-label', 'Thématiques de la prière');
+  grid.setAttribute('aria-label', L('Thématiques de la prière', 'Prayer themes', 'Temas de oración'));
 
   idxData.themes.forEach((theme) => {
     const btn = el('button', 'lp-theme-btn');
@@ -374,7 +416,7 @@ function renderLevel1(container, idxData) {
 
     const topRow = el('div', 'lp-theme-btn-top');
     topRow.appendChild(createThemeIconSvg(theme.id));
-    topRow.appendChild(el('span', 'lp-theme-count-pill', `${theme.count} textes`));
+    topRow.appendChild(el('span', 'lp-theme-count-pill', L(`${theme.count} textes`, `${theme.count} texts`, `${theme.count} textos`)));
 
     const titleEl = el('span', 'lp-theme-btn-title', theme.title);
     const subEl = el('span', 'lp-theme-btn-sub', theme.subtitle);
@@ -382,10 +424,10 @@ function renderLevel1(container, idxData) {
     const footRow = el('div', 'lp-theme-btn-foot');
     const sourcesRow = el('div', 'lp-theme-sources');
     if (theme.cecCount > 0) {
-      sourcesRow.appendChild(el('span', 'lp-src-badge lp-src-cec', `CEC (${theme.cecCount})`));
+      sourcesRow.appendChild(el('span', 'lp-src-badge lp-src-cec', `${cecAbbr} (${theme.cecCount})`));
     }
     if (theme.thomasCount > 0) {
-      sourcesRow.appendChild(el('span', 'lp-src-badge lp-src-thomas', `St Thomas (${theme.thomasCount})`));
+      sourcesRow.appendChild(el('span', 'lp-src-badge lp-src-thomas', `${thomasShort} (${theme.thomasCount})`));
     }
     footRow.appendChild(sourcesRow);
     footRow.appendChild(createChevronSvg());
@@ -408,13 +450,15 @@ function renderLevel1(container, idxData) {
 function renderLevel2Theme(container, idxData, entry) {
   const theme = idxData.themes.find((t) => t.id === entry.themeId);
   if (!theme) {
-    renderError(container, new Error('Thématique introuvable.'));
+    renderError(container, new Error(L('Thématique introuvable.', 'Topic not found.', 'Tema no encontrado.')));
     return;
   }
 
   const allThemeTexts = idxData.texts.filter((t) => t.themeId === theme.id);
   const filter = entry.sourceFilter || 'all';
   const filtered = filter === 'all' ? allThemeTexts : allThemeTexts.filter((t) => t.source === filter);
+  const cecAbbr = L('CEC', 'CCC', 'CIC');
+  const thomasFull = L('Saint Thomas', 'St. Thomas', 'Santo Tomás');
 
   container.replaceChildren();
 
@@ -426,13 +470,13 @@ function renderLevel2Theme(container, idxData, entry) {
   // Filtre discret rétractable par source (fermé par défaut · 3.3)
   if (theme.cecCount > 0 && theme.thomasCount > 0) {
     const opts = [
-      { key: 'all', label: `Tous (${allThemeTexts.length})`, short: '' },
-      { key: 'cec', label: `CEC (${theme.cecCount})`, short: 'CEC' },
-      { key: 'thomas', label: `Saint Thomas (${theme.thomasCount})`, short: 'Saint Thomas' }
+      { key: 'all', label: L(`Tous (${allThemeTexts.length})`, `All (${allThemeTexts.length})`, `Todos (${allThemeTexts.length})`), short: '' },
+      { key: 'cec', label: `${cecAbbr} (${theme.cecCount})`, short: cecAbbr },
+      { key: 'thomas', label: `${thomasFull} (${theme.thomasCount})`, short: thomasFull }
     ];
     const pills = el('div', 'filter-pills-scroll lp-filter-row');
     pills.setAttribute('role', 'tablist');
-    pills.setAttribute('aria-label', 'Filtrer par source');
+    pills.setAttribute('aria-label', L('Filtrer par source', 'Filter by source', 'Filtrar por fuente'));
     opts.forEach((opt) => {
       const isSelected = filter === opt.key;
       const pBtn = el('button', `pill-btn${isSelected ? ' active' : ''}`, opt.label);
@@ -448,7 +492,7 @@ function renderLevel2Theme(container, idxData, entry) {
     });
     const activeOpt = opts.find((o) => o.key === filter);
     const fb = createCollapsibleFilterBar({
-      label: 'Filtrer par source',
+      label: L('Filtrer par source', 'Filter by source', 'Filtrar por fuente'),
       activeSummary: activeOpt?.short || '',
       contentEl: pills
     });
@@ -485,7 +529,7 @@ function renderLevel2Theme(container, idxData, entry) {
    VUE LECTURE D'UN TEXTE INTÉGRAL (CEC OU SAINT THOMAS)
    ========================================================= */
 async function renderTextReader(container, idxData, entry, seq) {
-  renderLoading(container, 'Ouverture du texte…');
+  renderLoading(container, L('Ouverture du texte…', 'Opening text…', 'Abriendo el texto…'));
   try {
     const doc = await loadTextDoc(entry.textId);
     if (seq !== lpRenderSeq) return;
@@ -498,7 +542,7 @@ async function renderTextReader(container, idxData, entry, seq) {
       retBar.type = 'button';
       retBar.id = 'btn-lp-return-guide-top';
       retBar.appendChild(buildSvg(16, 2.2, [['polyline', { points: '15 18 9 12 15 6' }]], true));
-      retBar.appendChild(el('span', '', `Revenir au guide : ${entry.fromGuideTitle}`));
+      retBar.appendChild(el('span', '', L(`Revenir au guide : ${entry.fromGuideTitle}`, `Return to guide: ${entry.fromGuideTitle}`, `Volver a la guía: ${entry.fromGuideTitle}`)));
       retBar.addEventListener('click', popScreen);
       container.appendChild(retBar);
     }
@@ -542,7 +586,7 @@ async function renderTextReader(container, idxData, entry, seq) {
         body.appendChild(el('div', 'lp-scholastic-section', blk.label));
       } else if (blk.type === 'conclusion') {
         const box = el('div', 'lp-conclusion-box');
-        box.appendChild(el('span', 'lp-conclusion-label', 'Conclusion'));
+        box.appendChild(el('span', 'lp-conclusion-label', L('Conclusion', 'Conclusion', 'Conclusión')));
         box.appendChild(el('p', '', blk.text));
         body.appendChild(box);
       } else if (blk.type === 'item') {
@@ -568,7 +612,11 @@ async function renderTextReader(container, idxData, entry, seq) {
       try {
         const parsedUrl = new URL(doc.sourceUrl);
         if (parsedUrl.protocol === 'https:' || parsedUrl.protocol === 'http:') {
-          const link = el('a', 'lp-provenance-link', `Consulter la source de référence (${parsedUrl.hostname})`);
+          const link = el('a', 'lp-provenance-link', L(
+            `Consulter la source de référence (${parsedUrl.hostname})`,
+            `View reference source (${parsedUrl.hostname})`,
+            `Consultar la fuente de referencia (${parsedUrl.hostname})`
+          ));
           link.href = parsedUrl.href;
           link.target = '_blank';
           link.rel = 'noopener noreferrer';
@@ -587,8 +635,8 @@ async function renderTextReader(container, idxData, entry, seq) {
     bottomBack.type = 'button';
     bottomBack.id = 'btn-lp-reader-bottom-back';
     bottomBack.textContent = entry.fromGuideTitle
-      ? `← Retour au guide : ${entry.fromGuideTitle}`
-      : '← Retour à la liste';
+      ? L(`← Retour au guide : ${entry.fromGuideTitle}`, `← Back to guide: ${entry.fromGuideTitle}`, `← Volver a la guía: ${entry.fromGuideTitle}`)
+      : L('← Retour à la liste', '← Back to list', '← Volver a la lista');
     bottomBack.addEventListener('click', popScreen);
     container.appendChild(bottomBack);
   } catch (err) {
@@ -604,12 +652,16 @@ async function renderGuidesCatalog(container, idxData) {
   container.replaceChildren();
 
   const head = el('div', 'lp-header-block');
-  head.appendChild(el('h1', 'prayer-cover-title', 'Méthodes & Plans de prière'));
+  head.appendChild(el('h1', 'prayer-cover-title', L('Méthodes & Plans de prière', 'Methods & Prayer Plans', 'Métodos y Planes de oración')));
   head.appendChild(
     el(
       'p',
       'lp-intro-subtitle',
-      'Des méthodes éprouvées, fondées sur le Catéchisme et saint Thomas d’Aquin, pour ordonner la vie d’oraison avec fidélité.'
+      L(
+        'Des méthodes éprouvées, fondées sur le Catéchisme et saint Thomas d’Aquin, pour ordonner la vie d’oraison avec fidélité.',
+        'Time-tested methods grounded in the Catechism and St. Thomas Aquinas to order your daily life of prayer with fidelity.',
+        'Métodos probados, fundados en el Catecismo y Santo Tomás de Aquino, para ordenar la vida de oración con fidelidad.'
+      )
     )
   );
   container.appendChild(head);
@@ -632,14 +684,14 @@ async function renderGuidesCatalog(container, idxData) {
 
       const top = el('div', 'lp-guide-card-top');
       top.appendChild(el('span', 'lp-duration-pill', g.durationBadge));
-      top.appendChild(el('span', 'lp-ref-count-pill', `${g.refCount} sources`));
+      top.appendChild(el('span', 'lp-ref-count-pill', L(`${g.refCount} sources`, `${g.refCount} sources`, `${g.refCount} fuentes`)));
 
       btn.appendChild(top);
       btn.appendChild(el('span', 'lp-guide-card-title', g.title));
       btn.appendChild(el('span', 'lp-guide-card-sub', g.subtitle));
 
       const foot = el('div', 'lp-guide-card-foot');
-      foot.appendChild(el('span', 'lp-guide-open-hint', 'Ouvrir le guide'));
+      foot.appendChild(el('span', 'lp-guide-open-hint', L('Ouvrir le guide', 'Open guide', 'Abrir la guía')));
       foot.appendChild(createChevronSvg());
       btn.appendChild(foot);
 
@@ -649,21 +701,31 @@ async function renderGuidesCatalog(container, idxData) {
     container.appendChild(wrap);
   };
 
-  renderGroup('Plans par durée', 'Selon le temps consacré à l’oraison', byDuration, 'lp-guide-duration');
-  renderGroup('Formes et méthodes de prière', 'Selon la tradition spirituelle', byMethod, 'lp-guide-method');
+  renderGroup(
+    L('Plans par durée', 'Plans by Duration', 'Planes por duración'),
+    L('Selon le temps consacré à l’oraison', 'According to the time available for prayer', 'Según el tiempo dedicado a la oración'),
+    byDuration,
+    'lp-guide-duration'
+  );
+  renderGroup(
+    L('Formes et méthodes de prière', 'Forms & Methods of Prayer', 'Formas y métodos de oración'),
+    L('Selon la tradition spirituelle', 'According to Catholic spiritual tradition', 'Según la tradición espiritual católica'),
+    byMethod,
+    'lp-guide-method'
+  );
 }
 
 /* =========================================================
    VUE DÉTAILLÉE D'UN GUIDE DE PRIÈRE + SOURCES CLIQUABLES
    ========================================================= */
 async function renderGuideDetail(container, idxData, entry, seq) {
-  renderLoading(container, 'Ouverture du guide de prière…');
+  renderLoading(container, L('Ouverture du guide de prière…', 'Opening prayer guide…', 'Abriendo la guía de oración…'));
   try {
     const guides = await loadGuides();
     if (seq !== lpRenderSeq) return;
     const guide = guides.find((g) => g.id === entry.guideId);
     if (!guide) {
-      renderError(container, new Error('Guide introuvable.'));
+      renderError(container, new Error(L('Guide introuvable.', 'Guide not found.', 'Guía no encontrada.')));
       return;
     }
 
@@ -683,7 +745,7 @@ async function renderGuideDetail(container, idxData, entry, seq) {
     // Sommaire rétractable des étapes du guide (fermé par défaut · 3.3)
     if (Array.isArray(guide.steps) && guide.steps.length >= 2) {
       const toc = createCollapsibleToc({
-        label: 'Sommaire du guide',
+        label: L('Sommaire du guide', 'Guide outline', 'Índice de la guía'),
         items: guide.steps.map((st, idx) => ({ idx, label: `${idx + 1}. ${st.title}` })),
         onSelect: (item) => {
           sheet.querySelector(`[data-lp-step="${item.idx}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -706,7 +768,7 @@ async function renderGuideDetail(container, idxData, entry, seq) {
 
     // But et esprit
     const purposeSec = el('section', 'lp-guide-section');
-    purposeSec.appendChild(el('h2', 'lp-guide-h2', 'Esprit et finalité'));
+    purposeSec.appendChild(el('h2', 'lp-guide-h2', L('Esprit et finalité', 'Spirit and Purpose', 'Espíritu y finalidad')));
     const purposeBody = el('div', 'prayer-body');
     purposeBody.appendChild(el('p', '', guide.purpose));
     purposeSec.appendChild(purposeBody);
@@ -714,7 +776,7 @@ async function renderGuideDetail(container, idxData, entry, seq) {
 
     // Dispositions de départ
     const dispSec = el('section', 'lp-guide-section lp-dispositions-box');
-    dispSec.appendChild(el('h2', 'lp-guide-h2', 'Dispositions de départ'));
+    dispSec.appendChild(el('h2', 'lp-guide-h2', L('Dispositions de départ', 'Initial Dispositions', 'Disposiciones iniciales')));
     const ul = el('ul', 'lp-dispositions-list');
     (guide.dispositions || []).forEach((d) => {
       ul.appendChild(el('li', '', d));
@@ -724,7 +786,7 @@ async function renderGuideDetail(container, idxData, entry, seq) {
 
     // Progression par étapes
     const stepsSec = el('section', 'lp-guide-section');
-    stepsSec.appendChild(el('h2', 'lp-guide-h2', 'Progression proposée (repères indicatifs)'));
+    stepsSec.appendChild(el('h2', 'lp-guide-h2', L('Progression proposée (repères indicatifs)', 'Suggested Progression (Flexible Guide)', 'Progresión propuesta (referencias indicativas)')));
     const stepsWrap = el('div', 'lp-steps-list');
     (guide.steps || []).forEach((st, idx) => {
       const card = el('div', 'lp-step-card');
@@ -745,7 +807,7 @@ async function renderGuideDetail(container, idxData, entry, seq) {
       card.appendChild(gBody);
 
       if (st.tip) {
-        const tip = el('p', 'lp-step-tip', `Remarque pratique : ${st.tip}`);
+        const tip = el('p', 'lp-step-tip', L(`Remarque pratique : ${st.tip}`, `Practical note: ${st.tip}`, `Nota práctica: ${st.tip}`));
         card.appendChild(tip);
       }
 
@@ -784,7 +846,7 @@ async function renderGuideDetail(container, idxData, entry, seq) {
 
     // Distractions & sécheresse
     const distSec = el('section', 'lp-guide-section lp-distractions-box');
-    distSec.appendChild(el('h2', 'lp-guide-h2', 'En cas de distractions ou de sécheresse'));
+    distSec.appendChild(el('h2', 'lp-guide-h2', L('En cas de distractions ou de sécheresse', 'In Case of Distractions or Dryness', 'En caso de distracciones o sequedad')));
     const distBody = el('div', 'prayer-body');
     distBody.appendChild(el('p', '', guide.distractionsAdvice));
     distSec.appendChild(distBody);
@@ -792,7 +854,7 @@ async function renderGuideDetail(container, idxData, entry, seq) {
 
     // Transition vers la fin
     const closeSec = el('section', 'lp-guide-section');
-    closeSec.appendChild(el('h2', 'lp-guide-h2', 'Clôture et passage à la vie quotidienne'));
+    closeSec.appendChild(el('h2', 'lp-guide-h2', L('Clôture et passage à la vie quotidienne', 'Closing and Transition to Daily Life', 'Conclusión y paso a la vida cotidiana')));
     const closeBody = el('div', 'prayer-body');
     closeBody.appendChild(el('p', '', guide.closing));
     closeSec.appendChild(closeBody);
@@ -801,12 +863,16 @@ async function renderGuideDetail(container, idxData, entry, seq) {
     // OBLIGATOIRE : Sources et références cliquables vers les textes du site
     const refsSec = el('section', 'lp-guide-section lp-references-section');
     refsSec.id = 'lp-guide-references';
-    refsSec.appendChild(el('h2', 'lp-guide-h2', 'Sources et références'));
+    refsSec.appendChild(el('h2', 'lp-guide-h2', L('Sources et références', 'Sources and References', 'Fuentes y referencias')));
     refsSec.appendChild(
       el(
         'p',
         'lp-references-intro',
-        'Touchez une référence pour lire directement le texte intégral correspondant sur le site, puis revenir ici en un geste.'
+        L(
+          'Touchez une référence pour lire directement le texte intégral correspondant sur le site, puis revenir ici en un geste.',
+          'Tap any reference to read the complete source text directly in the app, then return here in one tap.',
+          'Toca cualquier referencia para leer directamente el texto completo correspondiente en la aplicación y volver aquí en un toque.'
+        )
       )
     );
 
@@ -820,7 +886,7 @@ async function renderGuideDetail(container, idxData, entry, seq) {
       refBtn.dataset.refTextId = ref.id;
 
       const left = el('div', 'lp-reference-left');
-      left.appendChild(el('span', `lp-src-badge ${isCec ? 'lp-src-cec' : 'lp-src-thomas'}`, isCec ? 'CEC' : 'Saint Thomas'));
+      left.appendChild(el('span', `lp-src-badge ${isCec ? 'lp-src-cec' : 'lp-src-thomas'}`, isCec ? L('CEC', 'CCC', 'CIC') : L('Saint Thomas', 'St. Thomas', 'Santo Tomás')));
       left.appendChild(el('span', 'lp-reference-label', ref.label));
       if (ref.detail) {
         left.appendChild(el('span', 'lp-reference-detail', ref.detail));
@@ -920,6 +986,12 @@ function bindEventsOnce() {
   });
   $('btn-lp-font-smaller').addEventListener('click', () => hostCallbacks.adjustFontSize(-1));
   $('btn-lp-font-larger').addEventListener('click', () => hostCallbacks.adjustFontSize(1));
+  window.addEventListener('mpq:lang-changed', () => {
+    const viewEl = $('view-la-priere');
+    if (viewEl && !viewEl.classList.contains('hidden')) {
+      renderCurrentScreen({ restoreScroll: true });
+    }
+  });
 }
 
 export async function openLaPriere(callbacks = {}) {

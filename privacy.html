@@ -6,7 +6,7 @@
   <title>Politique de confidentialité — Ma prière quotidienne</title>
   <meta name="description" content="Politique de confidentialité de l’application Ma prière quotidienne : respect de la vie privée, aucune publicité, transparence complète sur la synchronisation, les notifications et les sous-traitants.">
   <meta name="theme-color" content="#0B1128">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'self'; form-action 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'self'; form-action 'none'; object-src 'none'">
   <link rel="icon" type="image/png" sizes="64x64" href="./icons/favicon-64.png?v=3">
   <style>
     :root {
@@ -105,7 +105,7 @@
     footer a:hover { text-decoration: underline; }
   </style>
 </head>
-<body>
+<body data-static-page="privacy">
   <main>
     <a class="back-link" href="./">← Retour à Ma prière quotidienne</a>
     <h1>Politique de confidentialité</h1>
@@ -164,5 +164,6 @@
       </span>
     </footer>
   </main>
+  <script src="./js/static-page-i18n.js" defer></script>
 </body>
 </html>

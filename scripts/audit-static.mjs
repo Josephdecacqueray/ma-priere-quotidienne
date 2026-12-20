@@ -155,7 +155,7 @@ for (const deps of importGraph.values()) {
   for (const d of deps) referenced.add(d);
 }
 for (const entry of [
-  'js/app.js', 'js/theme-init.js', 'admin/admin.js', 'admin/admin-boot.js',
+  'js/app.js', 'js/theme-init.js', 'js/static-page-i18n.js', 'admin/admin.js', 'admin/admin-boot.js',
   'worker/src/index.js', 'sw.js'
 ]) {
   const full = path.join(ROOT, entry);
@@ -235,46 +235,30 @@ for (const m of swSrc.matchAll(/'(\.\/[^']+)'/g)) {
 console.log('[6/9] Vérification parité i18n FR / EN / ES...');
 try {
   const i18nMod = await import('file://' + path.join(ROOT, 'js', 'i18n.js').replace(/\\/g, '/'));
-  // Extract dicts by reading source if not exported, or inspecting exports
-  const i18nSrc = fs.readFileSync(path.join(ROOT, 'js', 'i18n.js'), 'utf8');
-  const extractLangKeys = (lang) => {
-    const re = new RegExp(`\\b${lang}:\\s*\\{`);
-    const startMatch = re.exec(i18nSrc);
-    if (!startMatch) return null;
-    let depth = 0;
-    let i = startMatch.index + startMatch[0].length - 1;
-    let end = i;
-    for (; i < i18nSrc.length; i++) {
-      const ch = i18nSrc[i];
-      if (ch === '{') depth++;
-      else if (ch === '}') {
-        depth--;
-        if (depth === 0) { end = i; break; }
-      }
-    }
-    const block = i18nSrc.slice(startMatch.index + startMatch[0].length, end);
-    const keys = new Set();
-    for (const km of block.matchAll(/'([a-zA-Z0-9_.-]+)'\s*:/g)) keys.add(km[1]);
-    return keys;
-  };
-  const frK = extractLangKeys('fr');
-  const enK = extractLangKeys('en');
-  const esK = extractLangKeys('es');
-  if (frK && enK && esK) {
+  const dicts = typeof i18nMod.getI18nDictionaries === 'function' ? i18nMod.getI18nDictionaries() : null;
+  if (dicts?.fr && dicts?.en && dicts?.es) {
+    const frK = new Set(Object.keys(dicts.fr));
+    const enK = new Set(Object.keys(dicts.en));
+    const esK = new Set(Object.keys(dicts.es));
     for (const k of frK) {
-      if (!enK.has(k)) warnings.push(`I18N_MISSING_EN: ${k}`);
-      if (!esK.has(k)) warnings.push(`I18N_MISSING_ES: ${k}`);
+      if (!enK.has(k)) errors.push(`I18N_MISSING_EN: ${k}`);
+      if (!esK.has(k)) errors.push(`I18N_MISSING_ES: ${k}`);
+      if (!String(dicts.fr[k] || '').trim()) errors.push(`I18N_EMPTY_FR: ${k}`);
+      if (enK.has(k) && !String(dicts.en[k] || '').trim()) errors.push(`I18N_EMPTY_EN: ${k}`);
+      if (esK.has(k) && !String(dicts.es[k] || '').trim()) errors.push(`I18N_EMPTY_ES: ${k}`);
     }
     for (const k of enK) {
-      if (!frK.has(k)) warnings.push(`I18N_EXTRA_EN: ${k}`);
+      if (!frK.has(k)) errors.push(`I18N_EXTRA_EN: ${k}`);
     }
     for (const k of esK) {
-      if (!frK.has(k)) warnings.push(`I18N_EXTRA_ES: ${k}`);
+      if (!frK.has(k)) errors.push(`I18N_EXTRA_ES: ${k}`);
     }
     console.log(`      Clés i18n : FR=${frK.size}, EN=${enK.size}, ES=${esK.size} (exports=${Object.keys(i18nMod).length})`);
+  } else {
+    errors.push('I18N_DICT_EXPORT_MISSING');
   }
 } catch (err) {
-  warnings.push(`I18N_CHECK_SKIP: ${err.message}`);
+  errors.push(`I18N_CHECK_ERROR: ${err.message}`);
 }
 
 // 7. CSS balanced braces & undefined CSS vars check

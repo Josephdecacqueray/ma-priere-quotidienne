@@ -1,3 +1,5 @@
+import { L, t, getLanguage } from './i18n.js';
+
 function pad2(n) {
   return String(n).padStart(2, '0');
 }
@@ -101,17 +103,35 @@ export function generateNovenaIcs(novena, prayerTitle = '', appUrl = '') {
   const uid = `${safeId}-${startDate}@ma-priere-quotidienne`;
   const safeUrl = sanitizeIcsUrl(appUrl);
 
-  const summary = `Prière : ${novena?.title || 'Neuvaine'}`;
+  const defaultNovena = L('Neuvaine', 'Novena', 'Novena');
+  const novenaTitle = novena?.title || defaultNovena;
+  const summary = L(
+    `Prière : ${novenaTitle}`,
+    `Prayer: ${novenaTitle}`,
+    `Oración: ${novenaTitle}`
+  );
   const descParts = [];
-  if (prayerTitle) descParts.push(`Prière : ${prayerTitle}`);
-  if (novena?.intention) descParts.push(`Intention : ${novena.intention}`);
-  if (safeUrl) descParts.push(`Ouvrir l’application : ${safeUrl}`);
-  const description = descParts.join('\n') || 'Moment de prière quotidienne.';
+  if (prayerTitle) {
+    descParts.push(L(`Prière : ${prayerTitle}`, `Prayer: ${prayerTitle}`, `Oración: ${prayerTitle}`));
+  }
+  if (novena?.intention) {
+    descParts.push(L(`Intention : ${novena.intention}`, `Intention: ${novena.intention}`, `Intención: ${novena.intention}`));
+  }
+  if (safeUrl) {
+    descParts.push(L(`Ouvrir l’application : ${safeUrl}`, `Open the app: ${safeUrl}`, `Abrir la aplicación: ${safeUrl}`));
+  }
+  const description = descParts.join('\n') || L('Moment de prière quotidienne.', 'Daily prayer moment.', 'Momento de oración diaria.');
+  const alarmDesc = `${summary} — ${L(
+    `Rappel quotidien — ${t('app.title')}`,
+    `Daily reminder — ${t('app.title')}`,
+    `Recordatorio diario — ${t('app.title')}`
+  )}`;
+  const prodLang = getLanguage().toUpperCase();
 
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Ma priere quotidienne//PWA//FR',
+    `PRODID:-//Ma priere quotidienne//PWA//${prodLang}`,
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
     'BEGIN:VEVENT',
@@ -125,7 +145,7 @@ export function generateNovenaIcs(novena, prayerTitle = '', appUrl = '') {
     ...(safeUrl ? [`URL:${safeUrl}`] : []),
     'BEGIN:VALARM',
     'ACTION:DISPLAY',
-    `DESCRIPTION:${escapeIcsText(summary)}`,
+    `DESCRIPTION:${escapeIcsText(alarmDesc)}`,
     'TRIGGER:PT0M',
     'END:VALARM',
     'END:VEVENT',
@@ -140,12 +160,13 @@ export function downloadNovenaIcs(novena, prayerTitle = '', appUrl = '') {
   const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  const safeName = (novena?.title || 'neuvaine')
+  const defaultSlug = L('neuvaine', 'novena', 'novena');
+  const safeName = (novena?.title || defaultSlug)
     .toLowerCase()
     .replace(/[^a-z0-9]+/gi, '-')
     .replace(/(^-|-$)/g, '');
   a.href = url;
-  a.download = `${safeName || 'neuvaine'}.ics`;
+  a.download = `${safeName || defaultSlug}.ics`;
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -153,9 +174,22 @@ export function downloadNovenaIcs(novena, prayerTitle = '', appUrl = '') {
 }
 
 export function buildReminderMessage(novena, prayerTitle = '', currentDay = 1) {
-  const parts = [`Neuvaine « ${novena?.title || 'Neuvaine'} » (Jour ${currentDay}/${novena?.totalDays || 9})`];
-  if (prayerTitle) parts.push(`Prière : ${prayerTitle}`);
-  if (novena?.intention) parts.push(`Intention : ${novena.intention}`);
+  const defaultNovena = L('Neuvaine', 'Novena', 'Novena');
+  const novenaTitle = novena?.title || defaultNovena;
+  const totalDays = novena?.totalDays || 9;
+  const parts = [
+    L(
+      `Neuvaine « ${novenaTitle} » (Jour ${currentDay}/${totalDays})`,
+      `Novena “${novenaTitle}” (Day ${currentDay}/${totalDays})`,
+      `Novena «${novenaTitle}» (Día ${currentDay}/${totalDays})`
+    )
+  ];
+  if (prayerTitle) {
+    parts.push(L(`Prière : ${prayerTitle}`, `Prayer: ${prayerTitle}`, `Oración: ${prayerTitle}`));
+  }
+  if (novena?.intention) {
+    parts.push(L(`Intention : ${novena.intention}`, `Intention: ${novena.intention}`, `Intención: ${novena.intention}`));
+  }
   return parts.join(' — ');
 }
 
@@ -175,7 +209,14 @@ export function buildSmsLink(phone, novena, prayerTitle = '', currentDay = 1) {
 
 export function buildMailtoLink(email, novena, prayerTitle = '', currentDay = 1) {
   const cleanEmail = String(email || '').replace(/[\r\n]/g, '').trim();
-  const subject = encodeURIComponent(`Rappel prière — ${novena?.title || 'Neuvaine'} (Jour ${currentDay}/${novena?.totalDays || 9})`);
+  const defaultNovena = L('Neuvaine', 'Novena', 'Novena');
+  const novenaTitle = novena?.title || defaultNovena;
+  const totalDays = novena?.totalDays || 9;
+  const subject = encodeURIComponent(L(
+    `Rappel prière — ${novenaTitle} (Jour ${currentDay}/${totalDays})`,
+    `Prayer reminder — ${novenaTitle} (Day ${currentDay}/${totalDays})`,
+    `Recordatorio de oración — ${novenaTitle} (Día ${currentDay}/${totalDays})`
+  ));
   const body = encodeURIComponent(buildReminderMessage(novena, prayerTitle, currentDay));
   return `mailto:${encodeURIComponent(cleanEmail)}?subject=${subject}&body=${body}`;
 }

@@ -8,6 +8,7 @@
    ========================================================= */
 
 import {
+  L,
   SUPPORTED_LANGS,
   getLanguage,
   getLanguageNativeLabel,
@@ -17,6 +18,7 @@ import {
 import { AUDIO_TIMBRES, getSavedAudioTimbre, saveAudioTimbre } from './audio-prefs.js';
 
 let currentPage = 'root';
+let globalListenersBound = false;
 let callbacks = {
   getRite: () => '1962',
   getThemeMode: () => 'auto',
@@ -59,8 +61,10 @@ export function navigateSettingsPage(pageId = 'root') {
 
   if (backBtn) {
     backBtn.classList.toggle('hidden', currentPage === 'root');
+    const backLabel = t('settings.backToRoot');
+    backBtn.setAttribute('aria-label', backLabel);
     const span = backBtn.querySelector('span');
-    if (span) span.textContent = t('settings.backToRoot');
+    if (span) span.textContent = backLabel;
   }
   if (titleEl) {
     titleEl.textContent = t(PAGE_TITLE_KEYS[currentPage] || 'settings.title');
@@ -77,6 +81,11 @@ export function renderLanguagePickerList() {
   const wrap = $('settings-lang-list');
   if (!wrap) return;
   const active = getLanguage();
+  const langSubMap = {
+    fr: L('Français (FR)', 'French (FR)', 'Francés (FR)'),
+    en: L('Anglais (EN)', 'English (EN)', 'Inglés (EN)'),
+    es: L('Espagnol (ES)', 'Spanish (ES)', 'Español (ES)')
+  };
   const frag = document.createDocumentFragment();
   SUPPORTED_LANGS.forEach((lang) => {
     const selected = lang.code === active;
@@ -93,7 +102,7 @@ export function renderLanguagePickerList() {
     title.textContent = lang.native;
     const sub = document.createElement('span');
     sub.className = 'ios-settings-row-sub';
-    sub.textContent = lang.code.toUpperCase();
+    sub.textContent = langSubMap[lang.code] || lang.code.toUpperCase();
     left.append(title, sub);
 
     const check = document.createElement('span');
@@ -108,10 +117,6 @@ export function renderLanguagePickerList() {
       renderLanguagePickerList();
       renderAudioTimbrePickerList();
       refreshIosSettingsSummaryValues();
-      const titleEl = $('sheet-info-title');
-      if (titleEl) titleEl.textContent = t(PAGE_TITLE_KEYS[currentPage] || 'settings.title');
-      const backSpan = $('btn-settings-sub-back')?.querySelector('span');
-      if (backSpan) backSpan.textContent = t('settings.backToRoot');
     });
     frag.appendChild(btn);
   });
@@ -128,21 +133,21 @@ export function renderAudioTimbrePickerList() {
     piano: t('settings.timbrePiano')
   };
   const descMap = {
-    organ: getLanguage() === 'en'
-      ? 'Warm church chamber flute pipe organ · smooth & serene'
-      : getLanguage() === 'es'
-        ? 'Órgano de iglesia cálido y suave · limpio y sereno'
-        : 'Flûte 8’ et bourdon d’église · chaud, pur et équilibré',
-    choir: getLanguage() === 'en'
-      ? 'Soft cathedral vocal ensemble · gentle formant warmth'
-      : getLanguage() === 'es'
-        ? 'Coro de catedral suave y envolvente · armónicos dulces'
-        : 'Ensemble vocal de cathédrale · timbre doux et enveloppant',
-    piano: getLanguage() === 'en'
-      ? 'Felt chamber piano · crisp attacks for choir rehearsal'
-      : getLanguage() === 'es'
-        ? 'Piano de cámara suave · ataques precisos para ensayar'
-        : 'Piano feutré de répétition · attaque claire et naturelle'
+    organ: L(
+      'Flûte 8’ et bourdon d’église · chaud, pur et équilibré',
+      'Warm church chamber flute pipe organ · smooth & serene',
+      'Órgano de iglesia cálido y suave · limpio y sereno'
+    ),
+    choir: L(
+      'Ensemble vocal de cathédrale · timbre doux et enveloppant',
+      'Soft cathedral vocal ensemble · gentle formant warmth',
+      'Coro de catedral suave y envolvente · armónicos dulces'
+    ),
+    piano: L(
+      'Piano feutré de répétition · attaque claire et naturelle',
+      'Felt chamber piano · crisp attacks for choir rehearsal',
+      'Piano de cámara suave · ataques precisos para ensayar'
+    )
   };
 
   const frag = document.createDocumentFragment();
@@ -215,10 +220,40 @@ export function refreshIosSettingsSummaryValues() {
   if (accTitle) accTitle.textContent = user?.email || t('settings.accountLocal');
   if (accSub) accSub.textContent = user?.email ? t('settings.accountSubSigned') : t('settings.accountSubLocal');
 
+  const syncPill = $('settings-sync-pill');
+  const offlineLabel = $('offline-label');
+  if (offlineLabel) {
+    const isOffline = (typeof navigator !== 'undefined' && navigator.onLine === false)
+      || Boolean(syncPill?.classList.contains('is-offline'));
+    if (isOffline) {
+      offlineLabel.textContent = t('settings.accountOffline');
+    } else if (syncPill?.classList.contains('is-syncing')) {
+      offlineLabel.textContent = L('Synchronisation…', 'Syncing…', 'Sincronizando…');
+    } else if (syncPill?.classList.contains('is-error')) {
+      const curTxt = (offlineLabel.textContent || '').trim();
+      if (/limite|limit|límite/i.test(curTxt)) {
+        offlineLabel.textContent = L('Limite atteinte', 'Limit reached', 'Límite alcanzado');
+      } else if (/expir|caduc/i.test(curTxt)) {
+        offlineLabel.textContent = L('Session expirée', 'Session expired', 'Sesión caducada');
+      } else {
+        offlineLabel.textContent = L('Enregistré sur l’appareil', 'Saved on device', 'Guardado en el dispositivo');
+      }
+    } else if (user?.email && !syncPill?.classList.contains('is-local')) {
+      offlineLabel.textContent = t('settings.accountSynced');
+    } else {
+      offlineLabel.textContent = t('settings.accountLocal');
+    }
+  }
+
   const titleEl = $('sheet-info-title');
   if (titleEl) titleEl.textContent = t(PAGE_TITLE_KEYS[currentPage] || 'settings.title');
-  const backSpan = $('btn-settings-sub-back')?.querySelector('span');
-  if (backSpan) backSpan.textContent = t('settings.backToRoot');
+  const backBtn = $('btn-settings-sub-back');
+  if (backBtn) {
+    const backLabel = t('settings.backToRoot');
+    backBtn.setAttribute('aria-label', backLabel);
+    const backSpan = backBtn.querySelector('span');
+    if (backSpan) backSpan.textContent = backLabel;
+  }
 
   // Lien Admin visible UNIQUEMENT si connecté avec le rôle owner ou admin (contrôle réel côté serveur)
   const adminRow = $('btn-ios-open-admin');
@@ -227,6 +262,8 @@ export function refreshIosSettingsSummaryValues() {
     adminRow.classList.toggle('hidden', !isAdmin);
   }
 }
+
+export const refreshIosSettingsValues = refreshIosSettingsSummaryValues;
 
 export function initIosSettings(opts = {}) {
   callbacks = { ...callbacks, ...opts };
@@ -254,10 +291,18 @@ export function initIosSettings(opts = {}) {
     callbacks.onOpenFeedback?.();
   });
 
-  window.addEventListener('mpq:audio-timbre-changed', () => {
-    renderAudioTimbrePickerList();
-    refreshIosSettingsSummaryValues();
-  });
+  if (!globalListenersBound) {
+    globalListenersBound = true;
+    window.addEventListener('mpq:audio-timbre-changed', () => {
+      renderAudioTimbrePickerList();
+      refreshIosSettingsSummaryValues();
+    });
+    window.addEventListener('mpq:lang-changed', () => {
+      renderLanguagePickerList();
+      renderAudioTimbrePickerList();
+      refreshIosSettingsSummaryValues();
+    });
+  }
 
   renderLanguagePickerList();
   renderAudioTimbrePickerList();

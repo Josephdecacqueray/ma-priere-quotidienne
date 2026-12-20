@@ -1,0 +1,535 @@
+{
+  "kyrialeGroups": {
+    "missa-i": "Mass I — Lux et origo (Eastertide)",
+    "missa-ii": "Mass II — Kyrie fons bonitatis (Solemn Feasts)",
+    "missa-iv": "Mass IV — Cunctipotens Genitor Deus (Apostles)",
+    "missa-viii": "Mass VIII — De Angelis (Double Feasts)",
+    "missa-ix": "Mass IX — Cum jubilo (Feasts of the Blessed Virgin)",
+    "missa-x": "Mass X — Alme Pater (Feasts of the Blessed Virgin)",
+    "missa-xi": "Mass XI — Orbis factor (Sundays throughout the Year)",
+    "missa-xii": "Mass XII — Pater cuncta (Semi-double Feasts)",
+    "missa-xv": "Mass XV — Dominator Deus (Simple Feasts)",
+    "missa-xvi": "Mass XVI — Ferias throughout the Year",
+    "missa-xvii": "Mass XVII — Sundays of Advent and Lent",
+    "missa-xviii": "Mass XVIII — Deus Genitor alme (Ferias & Masses for the Dead)",
+    "credo": "Professions of Faith (Credo I–IV)",
+    "requiem": "Missa pro Defunctis (Mass for the Dead)"
+  },
+  "kyrialeChants": {
+    "kyr-i-kyrie": {
+      "title": "Kyrie (Mass I)",
+      "frLabel": "Kyrie",
+      "category": "Mass I — Lux et origo (Eastertide)"
+    },
+    "kyr-i-gloria": {
+      "title": "Gloria (Mass I)",
+      "frLabel": "Gloria",
+      "category": "Mass I — Lux et origo (Eastertide)"
+    },
+    "kyr-i-sanctus": {
+      "title": "Sanctus (Mass I)",
+      "frLabel": "Sanctus",
+      "category": "Mass I — Lux et origo (Eastertide)"
+    },
+    "kyr-i-agnusdei": {
+      "title": "Agnus Dei (Mass I)",
+      "frLabel": "Agnus Dei",
+      "category": "Mass I — Lux et origo (Eastertide)"
+    },
+    "kyr-ii-kyrie": {
+      "title": "Kyrie (Mass II)",
+      "frLabel": "Kyrie",
+      "category": "Mass II — Kyrie fons bonitatis (Solemn Feasts)"
+    },
+    "kyr-ii-gloria": {
+      "title": "Gloria (Mass II)",
+      "frLabel": "Gloria",
+      "category": "Mass II — Kyrie fons bonitatis (Solemn Feasts)"
+    },
+    "kyr-ii-sanctus": {
+      "title": "Sanctus (Mass II)",
+      "frLabel": "Sanctus",
+      "category": "Mass II — Kyrie fons bonitatis (Solemn Feasts)"
+    },
+    "kyr-ii-agnusdei": {
+      "title": "Agnus Dei (Mass II)",
+      "frLabel": "Agnus Dei",
+      "category": "Mass II — Kyrie fons bonitatis (Solemn Feasts)"
+    },
+    "kyr-iv-kyrie": {
+      "title": "Kyrie (Mass IV)",
+      "frLabel": "Kyrie",
+      "category": "Mass IV — Cunctipotens Genitor Deus (Apostles)"
+    },
+    "kyr-iv-gloria": {
+      "title": "Gloria (Mass IV)",
+      "frLabel": "Gloria",
+      "category": "Mass IV — Cunctipotens Genitor Deus (Apostles)"
+    },
+    "kyr-iv-sanctus": {
+      "title": "Sanctus (Mass IV)",
+      "frLabel": "Sanctus",
+      "category": "Mass IV — Cunctipotens Genitor Deus (Apostles)"
+    },
+    "kyr-iv-agnusdei": {
+      "title": "Agnus Dei (Mass IV)",
+      "frLabel": "Agnus Dei",
+      "category": "Mass IV — Cunctipotens Genitor Deus (Apostles)"
+    },
+    "kyr-viii-kyrie": {
+      "title": "Kyrie (Mass VIII)",
+      "frLabel": "Kyrie",
+      "category": "Mass VIII — De Angelis (Double Feasts)"
+    },
+    "kyr-viii-gloria": {
+      "title": "Gloria (Mass VIII)",
+      "frLabel": "Gloria",
+      "category": "Mass VIII — De Angelis (Double Feasts)"
+    },
+    "kyr-viii-sanctus": {
+      "title": "Sanctus (Mass VIII)",
+      "frLabel": "Sanctus",
+      "category": "Mass VIII — De Angelis (Double Feasts)"
+    },
+    "kyr-viii-agnusdei": {
+      "title": "Agnus Dei (Mass VIII)",
+      "frLabel": "Agnus Dei",
+      "category": "Mass VIII — De Angelis (Double Feasts)"
+    },
+    "kyr-ix-kyrie": {
+      "title": "Kyrie (Mass IX)",
+      "frLabel": "Kyrie",
+      "category": "Mass IX — Cum jubilo (Feasts of the Blessed Virgin)"
+    },
+    "kyr-ix-gloria": {
+      "title": "Gloria (Mass IX)",
+      "frLabel": "Gloria",
+      "category": "Mass IX — Cum jubilo (Feasts of the Blessed Virgin)"
+    },
+    "kyr-ix-sanctus": {
+      "title": "Sanctus (Mass IX)",
+      "frLabel": "Sanctus",
+      "category": "Mass IX — Cum jubilo (Feasts of the Blessed Virgin)"
+    },
+    "kyr-ix-agnusdei": {
+      "title": "Agnus Dei (Mass IX)",
+      "frLabel": "Agnus Dei",
+      "category": "Mass IX — Cum jubilo (Feasts of the Blessed Virgin)"
+    },
+    "kyr-x-kyrie": {
+      "title": "Kyrie (Mass X)",
+      "frLabel": "Kyrie",
+      "category": "Mass X — Alme Pater (Feasts of the Blessed Virgin)"
+    },
+    "kyr-x-gloria": {
+      "title": "Gloria (Mass X)",
+      "frLabel": "Gloria",
+      "category": "Mass X — Alme Pater (Feasts of the Blessed Virgin)"
+    },
+    "kyr-x-sanctus": {
+      "title": "Sanctus (Mass X)",
+      "frLabel": "Sanctus",
+      "category": "Mass X — Alme Pater (Feasts of the Blessed Virgin)"
+    },
+    "kyr-x-agnusdei": {
+      "title": "Agnus Dei (Mass X)",
+      "frLabel": "Agnus Dei",
+      "category": "Mass X — Alme Pater (Feasts of the Blessed Virgin)"
+    },
+    "kyr-xi-kyrie": {
+      "title": "Kyrie (Mass XI)",
+      "frLabel": "Kyrie",
+      "category": "Mass XI — Orbis factor (Sundays throughout the Year)"
+    },
+    "kyr-xi-gloria": {
+      "title": "Gloria (Mass XI)",
+      "frLabel": "Gloria",
+      "category": "Mass XI — Orbis factor (Sundays throughout the Year)"
+    },
+    "kyr-xi-sanctus": {
+      "title": "Sanctus (Mass XI)",
+      "frLabel": "Sanctus",
+      "category": "Mass XI — Orbis factor (Sundays throughout the Year)"
+    },
+    "kyr-xi-agnusdei": {
+      "title": "Agnus Dei (Mass XI)",
+      "frLabel": "Agnus Dei",
+      "category": "Mass XI — Orbis factor (Sundays throughout the Year)"
+    },
+    "kyr-xii-kyrie": {
+      "title": "Kyrie (Mass XII)",
+      "frLabel": "Kyrie",
+      "category": "Mass XII — Pater cuncta (Semi-double Feasts)"
+    },
+    "kyr-xii-gloria": {
+      "title": "Gloria (Mass XII)",
+      "frLabel": "Gloria",
+      "category": "Mass XII — Pater cuncta (Semi-double Feasts)"
+    },
+    "kyr-xii-sanctus": {
+      "title": "Sanctus (Mass XII)",
+      "frLabel": "Sanctus",
+      "category": "Mass XII — Pater cuncta (Semi-double Feasts)"
+    },
+    "kyr-xii-agnusdei": {
+      "title": "Agnus Dei (Mass XII)",
+      "frLabel": "Agnus Dei",
+      "category": "Mass XII — Pater cuncta (Semi-double Feasts)"
+    },
+    "kyr-xv-kyrie": {
+      "title": "Kyrie (Mass XV)",
+      "frLabel": "Kyrie",
+      "category": "Mass XV — Dominator Deus (Simple Feasts)"
+    },
+    "kyr-xv-gloria": {
+      "title": "Gloria (Mass XV)",
+      "frLabel": "Gloria",
+      "category": "Mass XV — Dominator Deus (Simple Feasts)"
+    },
+    "kyr-xv-sanctus": {
+      "title": "Sanctus (Mass XV)",
+      "frLabel": "Sanctus",
+      "category": "Mass XV — Dominator Deus (Simple Feasts)"
+    },
+    "kyr-xv-agnusdei": {
+      "title": "Agnus Dei (Mass XV)",
+      "frLabel": "Agnus Dei",
+      "category": "Mass XV — Dominator Deus (Simple Feasts)"
+    },
+    "kyr-xvi-kyrie": {
+      "title": "Kyrie (Mass XVI)",
+      "frLabel": "Kyrie",
+      "category": "Mass XVI — Ferias throughout the Year"
+    },
+    "kyr-xvi-sanctus": {
+      "title": "Sanctus (Mass XVI)",
+      "frLabel": "Sanctus",
+      "category": "Mass XVI — Ferias throughout the Year"
+    },
+    "kyr-xvi-agnusdei": {
+      "title": "Agnus Dei (Mass XVI)",
+      "frLabel": "Agnus Dei",
+      "category": "Mass XVI — Ferias throughout the Year"
+    },
+    "kyr-xvii-kyrie": {
+      "title": "Kyrie (Mass XVII)",
+      "frLabel": "Kyrie",
+      "category": "Mass XVII — Sundays of Advent and Lent"
+    },
+    "kyr-xvii-sanctus": {
+      "title": "Sanctus (Mass XVII)",
+      "frLabel": "Sanctus",
+      "category": "Mass XVII — Sundays of Advent and Lent"
+    },
+    "kyr-xvii-agnusdei": {
+      "title": "Agnus Dei (Mass XVII)",
+      "frLabel": "Agnus Dei",
+      "category": "Mass XVII — Sundays of Advent and Lent"
+    },
+    "kyr-xviii-kyrie": {
+      "title": "Kyrie (Mass XVIII)",
+      "frLabel": "Kyrie",
+      "category": "Mass XVIII — Deus Genitor alme (Ferias & Masses for the Dead)"
+    },
+    "kyr-xviii-sanctus": {
+      "title": "Sanctus (Mass XVIII)",
+      "frLabel": "Sanctus",
+      "category": "Mass XVIII — Deus Genitor alme (Ferias & Masses for the Dead)"
+    },
+    "kyr-xviii-agnusdei": {
+      "title": "Agnus Dei (Mass XVIII)",
+      "frLabel": "Agnus Dei",
+      "category": "Mass XVIII — Deus Genitor alme (Ferias & Masses for the Dead)"
+    },
+    "kyr-credo-i": {
+      "title": "Credo I",
+      "frLabel": "Credo I",
+      "category": "Professions of Faith (Credo)"
+    },
+    "kyr-credo-ii": {
+      "title": "Credo II",
+      "frLabel": "Credo II",
+      "category": "Professions of Faith (Credo)"
+    },
+    "kyr-credo-iii": {
+      "title": "Credo III",
+      "frLabel": "Credo III",
+      "category": "Professions of Faith (Credo)"
+    },
+    "kyr-credo-iv": {
+      "title": "Credo IV",
+      "frLabel": "Credo IV",
+      "category": "Professions of Faith (Credo)"
+    },
+    "kyr-req-in": {
+      "title": "Introit — Requiem aeternam",
+      "frLabel": "Introit",
+      "category": "Missa pro Defunctis (Requiem)"
+    },
+    "kyr-req-gr": {
+      "title": "Gradual — Requiem aeternam",
+      "frLabel": "Gradual",
+      "category": "Missa pro Defunctis (Requiem)"
+    },
+    "kyr-req-tr": {
+      "title": "Tract — Absolve Domine",
+      "frLabel": "Tract",
+      "category": "Missa pro Defunctis (Requiem)"
+    },
+    "kyr-req-se": {
+      "title": "Sequence — Dies irae",
+      "frLabel": "Sequence",
+      "category": "Missa pro Defunctis (Requiem)"
+    },
+    "kyr-req-of": {
+      "title": "Offertory — Domine Jesu Christe",
+      "frLabel": "Offertory",
+      "category": "Missa pro Defunctis (Requiem)"
+    },
+    "kyr-req-co": {
+      "title": "Communion — Lux aeterna",
+      "frLabel": "Communion",
+      "category": "Missa pro Defunctis (Requiem)"
+    }
+  },
+  "classics": {
+    "2435": {
+      "title": "Salve Regina (simple tone)",
+      "category": "Marian Antiphons"
+    },
+    "2715": {
+      "title": "Salve Regina (solemn tone)",
+      "category": "Marian Antiphons"
+    },
+    "1851": {
+      "title": "Alma Redemptoris Mater",
+      "category": "Marian Antiphons"
+    },
+    "2153": {
+      "title": "Ave Regina Caelorum",
+      "category": "Marian Antiphons"
+    },
+    "2290": {
+      "title": "Regina Caeli",
+      "category": "Marian Antiphons"
+    },
+    "2064": {
+      "title": "Sub tuum praesidium",
+      "category": "Marian Antiphons"
+    },
+    "1900": {
+      "title": "Ave Maris Stella",
+      "category": "Marian Hymns"
+    },
+    "2844": {
+      "title": "Ave Maria (Gregorian Offertory)",
+      "category": "Marian Antiphons"
+    },
+    "2923": {
+      "title": "Veni Creator Spiritus",
+      "category": "Great Hymns"
+    },
+    "68": {
+      "title": "Veni Sancte Spiritus (Sequence)",
+      "category": "Sequences"
+    },
+    "638": {
+      "title": "Pange Lingua Gloriosi",
+      "category": "Eucharist"
+    },
+    "2176": {
+      "title": "Tantum Ergo Sacramentum",
+      "category": "Eucharist"
+    },
+    "3020": {
+      "title": "Adoro te devote",
+      "category": "Eucharist"
+    },
+    "3335": {
+      "title": "O Salutaris Hostia",
+      "category": "Eucharist"
+    },
+    "2441": {
+      "title": "Ave Verum Corpus",
+      "category": "Eucharist"
+    },
+    "308": {
+      "title": "Lauda Sion Salvatorem",
+      "category": "Sequences"
+    },
+    "3334": {
+      "title": "Panis Angelicus",
+      "category": "Eucharist"
+    },
+    "2305": {
+      "title": "Te Deum laudamus",
+      "category": "Praise & Thanksgiving"
+    },
+    "1013": {
+      "title": "Ubi Caritas et Amor",
+      "category": "Lent & Holy Week"
+    },
+    "3021": {
+      "title": "Attende Domine",
+      "category": "Lent & Holy Week"
+    },
+    "3038": {
+      "title": "Parce Domine",
+      "category": "Lent & Holy Week"
+    },
+    "681": {
+      "title": "Stabat Mater Dolorosa",
+      "category": "Sequences"
+    },
+    "19728": {
+      "title": "Vexilla Regis prodeunt",
+      "category": "Lent & Holy Week"
+    },
+    "2719": {
+      "title": "Rorate Caeli desuper",
+      "category": "Advent & Christmas"
+    },
+    "7660": {
+      "title": "Adeste Fideles",
+      "category": "Advent & Christmas"
+    },
+    "3039": {
+      "title": "Puer natus in Bethlehem",
+      "category": "Advent & Christmas"
+    },
+    "1086": {
+      "title": "Victimae Paschali Laudes",
+      "category": "Sequences"
+    },
+    "3031": {
+      "title": "O Filii et Filiae",
+      "category": "Eastertide"
+    },
+    "1198": {
+      "title": "Dies Irae (Sequence for the Dead)",
+      "category": "Requiem & Funerals"
+    },
+    "517": {
+      "title": "In Paradisum",
+      "category": "Requiem & Funerals"
+    },
+    "3012": {
+      "title": "Christus Vincit",
+      "category": "Praise & Thanksgiving"
+    },
+    "497": {
+      "title": "Asperges me",
+      "category": "Sunday Sprinkling"
+    },
+    "958": {
+      "title": "Vidi aquam",
+      "category": "Sunday Sprinkling"
+    }
+  },
+  "periods": {
+    "Moyen Âge": "Medieval",
+    "Renaissance": "Renaissance",
+    "Baroque": "Baroque",
+    "Classique": "Classical",
+    "Romantique": "Romantic",
+    "Moderne sacré": "Modern Sacred"
+  },
+  "seasons": {
+    "Ordinaire de la Messe": "Ordinary of the Mass",
+    "Carême & Semaine Sainte": "Lent & Holy Week",
+    "Temps Pascal & Fêtes": "Eastertide & Feasts",
+    "Avent & Noël": "Advent & Christmas",
+    "Fêtes mariales": "Marian Feasts",
+    "Eucharistie": "Eucharist",
+    "Défunts & Espérance": "Requiem & Hope",
+    "Psaumes & Motets": "Psalms & Motets"
+  },
+  "parts": {
+    "in": "Introit",
+    "gr": "Gradual",
+    "al": "Alleluia",
+    "tr": "Tract",
+    "se": "Sequence",
+    "of": "Offertory",
+    "co": "Communion",
+    "ky": "Kyriale",
+    "an": "Antiphon",
+    "hy": "Hymn",
+    "va": "Sacred Chant",
+    "kyrie": "Kyrie",
+    "gloria": "Gloria",
+    "credo": "Credo",
+    "sanctus": "Sanctus",
+    "agnus dei": "Agnus Dei",
+    "introit": "Introit",
+    "gradual": "Gradual",
+    "alleluia": "Alleluia",
+    "tract": "Tract",
+    "sequence": "Sequence",
+    "offertory": "Offertory",
+    "communion": "Communion"
+  },
+  "categories": {
+    "Antiennes mariales": "Marian Antiphons",
+    "Hymnes mariales": "Marian Hymns",
+    "Grandes hymnes": "Great Hymns",
+    "Séquences": "Sequences",
+    "Eucharistie": "Eucharist",
+    "Louange & Action de grâces": "Praise & Thanksgiving",
+    "Carême & Semaine Sainte": "Lent & Holy Week",
+    "Avent & Noël": "Advent & Christmas",
+    "Temps Pascal": "Eastertide",
+    "Défunts & Funérailles": "Requiem & Funerals",
+    "Aspersion dominicale": "Sunday Sprinkling",
+    "Messe I — Lux et origo (Temps pascal)": "Mass I — Lux et origo (Eastertide)",
+    "Messe II — Kyrie fons bonitatis (Fêtes solennelles)": "Mass II — Kyrie fons bonitatis (Solemn Feasts)",
+    "Messe IV — Cunctipotens Genitor Deus (Apôtres)": "Mass IV — Cunctipotens Genitor Deus (Apostles)",
+    "Messe VIII — De Angelis (Fêtes doubles)": "Mass VIII — De Angelis (Double Feasts)",
+    "Messe IX — Cum jubilo (Fêtes de la Sainte Vierge)": "Mass IX — Cum jubilo (Feasts of the Blessed Virgin)",
+    "Messe X — Alme Pater (Fêtes de la Sainte Vierge)": "Mass X — Alme Pater (Feasts of the Blessed Virgin)",
+    "Messe XI — Orbis factor (Dimanches de l’année)": "Mass XI — Orbis factor (Sundays throughout the Year)",
+    "Messe XII — Pater cuncta (Fêtes semi-doubles)": "Mass XII — Pater cuncta (Semi-double Feasts)",
+    "Messe XV — Dominator Deus (Fêtes simples)": "Mass XV — Dominator Deus (Simple Feasts)",
+    "Messe XVI — Féries de l’année": "Mass XVI — Ferias throughout the Year",
+    "Messe XVII — Dimanches d’Avent et de Carême": "Mass XVII — Sundays of Advent and Lent",
+    "Messe XVIII — Deus Genitor alme (Féries & Défunts)": "Mass XVIII — Deus Genitor alme (Ferias & Masses for the Dead)",
+    "Symboles de la Foi (Credo)": "Professions of Faith (Credo)",
+    "Missa pro Defunctis (Requiem)": "Missa pro Defunctis (Requiem)"
+  },
+  "voicings": {
+    "voix": "voices",
+    "Toutes voix": "All voices",
+    "2–3 voix": "2–3 voices",
+    "4 voix (SATB)": "4 voices (SATB)",
+    "5–6 voix": "5–6 voices",
+    "7+ voix / Double chœur": "7+ voices / Double choir",
+    "2 voix (S/B)": "2 voices (S/B)",
+    "3 voix (S/A/B)": "3 voices (S/A/B)",
+    "4 voix (S/A/T/B)": "4 voices (S/A/T/B)",
+    "5 voix (S1/S2/A/T/B)": "5 voices (S1/S2/A/T/B)",
+    "6 voix (S1/S2/A/T1/T2/B)": "6 voices (S1/S2/A/T1/T2/B)",
+    "7 voix (S1/S2/A1/A2/T1/T2/B)": "7 voices (S1/S2/A1/A2/T1/T2/B)",
+    "8 voix (S1/S2/A1/A2/T1/T2/B1/B2)": "8 voices (S1/S2/A1/A2/T1/T2/B1/B2)",
+    "9 voix (V1/V2/V3/V4/V5/V6/V7/V8/V9)": "9 voices (V1/V2/V3/V4/V5/V6/V7/V8/V9)",
+    "10 voix (V1/V2/V3/V4/V5/V6/V7/V8/V9/V10)": "10 voices (V1/V2/V3/V4/V5/V6/V7/V8/V9/V10)",
+    "11 voix (V1/V2/V3/V4/V5/V6/V7/V8/V9/V10/V11)": "11 voices (V1/V2/V3/V4/V5/V6/V7/V8/V9/V10/V11)",
+    "12 voix (V1/V2/V3/V4/V5/V6/V7/V8/V9/V10/V11/V12)": "12 voices (V1/V2/V3/V4/V5/V6/V7/V8/V9/V10/V11/V12)"
+  },
+  "frLabels": {
+    "Introït": "Introit",
+    "Graduel": "Gradual",
+    "Alléluia": "Alleluia",
+    "Trait": "Tract",
+    "Séquence": "Sequence",
+    "Offertoire": "Offertory",
+    "Communion": "Communion",
+    "Kyrie": "Kyrie",
+    "Gloria": "Gloria",
+    "Sanctus": "Sanctus",
+    "Agnus Dei": "Agnus Dei",
+    "Credo I": "Credo I",
+    "Credo II": "Credo II",
+    "Credo III": "Credo III",
+    "Credo IV": "Credo IV"
+  }
+}

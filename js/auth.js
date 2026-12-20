@@ -9,6 +9,7 @@
 
 import { getMeta, setMeta, clearUserStoresLocal, getAccountEpoch, bumpAccountEpoch } from './db.js';
 import { getApiBaseUrl } from './config.js';
+import { L, translateApiError } from './i18n.js';
 
 const AUTH_META_KEY = 'auth_session_v8';
 const AUTH_LS_MIRROR_KEY = 'mpq_auth_session_v8';
@@ -46,7 +47,7 @@ export function detectDeviceLabel() {
     window.matchMedia?.('(display-mode: standalone)')?.matches ||
     window.navigator?.standalone === true
   );
-  let device = 'Navigateur';
+  let device = L('Navigateur', 'Browser', 'Navegador');
   if (/iPhone/i.test(ua)) device = standalone ? 'iPhone (App)' : 'iPhone (Safari)';
   else if (/iPad/i.test(ua)) device = standalone ? 'iPad (App)' : 'iPad (Safari)';
   else if (/Android/i.test(ua)) device = standalone ? 'Android (App)' : 'Android';
@@ -206,7 +207,10 @@ async function parseErrorResponse(resp) {
   } catch {
     payload = null;
   }
-  const err = new Error(payload?.error || `Erreur serveur (HTTP ${resp.status})`);
+  const rawErr = payload?.error ? translateApiError(payload.error) : '';
+  const err = new Error(
+    rawErr || L(`Erreur serveur (HTTP ${resp.status})`, `Server error (HTTP ${resp.status})`, `Error del servidor (HTTP ${resp.status})`)
+  );
   err.status = resp.status;
   err.code = payload?.code || '';
   err.retryAfterSec = payload?.retryAfterSec || Number(resp.headers.get('Retry-After')) || 0;
@@ -295,7 +299,11 @@ export async function refreshAccessToken() {
         // Déconnexion UNIQUEMENT sur révocation explicite du serveur
         if (data?.code === 'TOKEN_REVOKED') {
           await persistSession(null);
-          return { ok: false, revoked: true, error: data.error || 'Session expirée ou révoquée.' };
+          return {
+            ok: false,
+            revoked: true,
+            error: translateApiError(data?.error) || L('Session expirée ou révoquée.', 'Session expired or revoked.', 'Sesión caducada o revocada.')
+          };
         }
       }
 
@@ -321,12 +329,12 @@ export async function refreshAccessToken() {
 export async function authFetch(path, options = {}) {
   const base = getApiBaseUrl();
   if (!base) {
-    const err = new Error('Serveur Cloudflare non configuré.');
+    const err = new Error(L('Serveur Cloudflare non configuré.', 'Cloudflare server is not configured.', 'Servidor Cloudflare no configurado.'));
     err.code = 'API_NOT_CONFIGURED';
     throw err;
   }
   if (!currentSession?.refreshToken) {
-    const err = new Error('Connectez-vous pour accéder à la synchronisation.');
+    const err = new Error(L('Connectez-vous pour accéder à la synchronisation.', 'Sign in to access cloud sync.', 'Inicia sesión para acceder a la sincronización.'));
     err.code = 'AUTH_REQUIRED';
     throw err;
   }
@@ -336,7 +344,7 @@ export async function authFetch(path, options = {}) {
     if (navigator.onLine) {
       const ref = await refreshAccessToken();
       if (ref.revoked) {
-        const err = new Error(ref.error || 'Session révoquée.');
+        const err = new Error(translateApiError(ref.error) || L('Session révoquée.', 'Session revoked.', 'Sesión revocada.'));
         err.code = 'TOKEN_REVOKED';
         err.status = 401;
         throw err;
@@ -357,7 +365,7 @@ export async function authFetch(path, options = {}) {
     if (ref.ok && currentSession?.accessToken) {
       resp = await doRequest(currentSession.accessToken);
     } else if (ref.revoked) {
-      const err = new Error(ref.error || 'Session révoquée.');
+      const err = new Error(translateApiError(ref.error) || L('Session révoquée.', 'Session revoked.', 'Sesión revocada.'));
       err.code = 'TOKEN_REVOKED';
       err.status = 401;
       throw err;
@@ -385,7 +393,7 @@ async function isolateIfDifferentAccount(nextUserId) {
 
 export async function registerAccount({ email, password, turnstileToken = '', ownerCode = '' }) {
   const base = getApiBaseUrl();
-  if (!base) throw new Error('Serveur Cloudflare non encore configuré.');
+  if (!base) throw new Error(L('Serveur Cloudflare non encore configuré.', 'Cloudflare server is not configured yet.', 'El servidor Cloudflare aún no está configurado.'));
 
   const resp = await fetch(`${base}/api/auth/register`, {
     method: 'POST',
@@ -443,7 +451,7 @@ export async function resendVerificationCode() {
 
 export async function loginWithGoogleIdToken({ idToken }) {
   const base = getApiBaseUrl();
-  if (!base) throw new Error('Serveur non configuré.');
+  if (!base) throw new Error(L('Serveur non configuré.', 'Server is not configured.', 'Servidor no configurado.'));
   const resp = await fetch(`${base}/api/auth/google`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -462,7 +470,7 @@ export async function loginWithGoogleIdToken({ idToken }) {
 
 export async function loginAccount({ email, password, turnstileToken = '' }) {
   const base = getApiBaseUrl();
-  if (!base) throw new Error('Serveur Cloudflare non encore configuré.');
+  if (!base) throw new Error(L('Serveur Cloudflare non encore configuré.', 'Cloudflare server is not configured yet.', 'El servidor Cloudflare aún no está configurado.'));
 
   const resp = await fetch(`${base}/api/auth/login`, {
     method: 'POST',
@@ -485,7 +493,7 @@ export async function loginAccount({ email, password, turnstileToken = '' }) {
 
 export async function recoverAccount({ email, recoveryKey, newPassword, turnstileToken = '' }) {
   const base = getApiBaseUrl();
-  if (!base) throw new Error('Serveur Cloudflare non encore configuré.');
+  if (!base) throw new Error(L('Serveur Cloudflare non encore configuré.', 'Cloudflare server is not configured yet.', 'El servidor Cloudflare aún no está configurado.'));
 
   const resp = await fetch(`${base}/api/auth/recover`, {
     method: 'POST',
@@ -540,7 +548,7 @@ export async function deleteAccount({ password }) {
 
 export async function requestEmailResetCode({ email, turnstileToken = '' }) {
   const base = getApiBaseUrl();
-  if (!base) throw new Error('Serveur Cloudflare indisponible.');
+  if (!base) throw new Error(L('Serveur Cloudflare indisponible.', 'Cloudflare server unavailable.', 'Servidor Cloudflare no disponible.'));
   const resp = await fetch(`${base}/api/auth/forgot-email`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -552,7 +560,7 @@ export async function requestEmailResetCode({ email, turnstileToken = '' }) {
 
 export async function confirmEmailResetCode({ email, code, newPassword }) {
   const base = getApiBaseUrl();
-  if (!base) throw new Error('Serveur Cloudflare indisponible.');
+  if (!base) throw new Error(L('Serveur Cloudflare indisponible.', 'Cloudflare server unavailable.', 'Servidor Cloudflare no disponible.'));
   const resp = await fetch(`${base}/api/auth/reset-email`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

@@ -10,36 +10,39 @@
 import { getCurrentCanonicalHourInfo, isBreviaryTutoiementEnabled } from '../modules.js';
 import { convertOfficeTextToTutoiement } from './breviary-tutoiement.js';
 import { getLiturgicalRite } from '../liturgy.js';
-import { getMissalYearCalendar, getOrdinaryYearCalendar } from '../missal.js';
+import {
+  getMissalYearCalendar,
+  getOrdinaryYearCalendar,
+  localizeMissalTitle,
+  ensureMissalTitlesLoaded
+} from '../missal.js';
+import { t, L, getLanguage, getLocaleCode } from '../i18n.js';
 
 const ORD_URL = './data/breviary/ordinarium.json';
 const PSALTER_URL = './data/breviary/psalter.json';
 const LANG_KEY = 'mpq_breviary_lang_mode';
 
-const HOURS_1962 = [
-  { key: 'matines', label: 'Matines' },
-  { key: 'laudes', label: 'Laudes' },
-  { key: 'prime', label: 'Prime' },
-  { key: 'tierce', label: 'Tierce' },
-  { key: 'sexte', label: 'Sexte' },
-  { key: 'none', label: 'None' },
-  { key: 'vepres', label: 'Vêpres' },
-  { key: 'complies', label: 'Complies' }
-];
+const HOURS_1962_KEYS = ['matines', 'laudes', 'prime', 'tierce', 'sexte', 'none', 'vepres', 'complies'];
 
-const HOURS_ORDINARY = [
-  { key: 'matines', label: 'Lectures' },
-  { key: 'laudes', label: 'Laudes' },
-  { key: 'tierce', label: 'Tierce' },
-  { key: 'sexte', label: 'Sexte' },
-  { key: 'none', label: 'None' },
-  { key: 'vepres', label: 'Vêpres' },
-  { key: 'complies', label: 'Complies' }
-];
+function getHours1962(lang = getLanguage()) {
+  return [
+    { key: 'matines', label: L('Matines', 'Matins', 'Maitines', lang) },
+    { key: 'laudes', label: L('Laudes', 'Lauds', 'Laudes', lang) },
+    { key: 'prime', label: L('Prime', 'Prime', 'Prima', lang) },
+    { key: 'tierce', label: L('Tierce', 'Terce', 'Tercia', lang) },
+    { key: 'sexte', label: L('Sexte', 'Sext', 'Sexta', lang) },
+    { key: 'none', label: L('None', 'None', 'Nona', lang) },
+    { key: 'vepres', label: L('Vêpres', 'Vespers', 'Vísperas', lang) },
+    { key: 'complies', label: L('Complies', 'Compline', 'Completas', lang) }
+  ];
+}
 
 let ordCache = null;
 let psalterCache = null;
 const properCache = new Map();
+const i18nOrdCache = new Map();
+const i18nPsalterCache = new Map();
+const i18nPropersCache = new Map();
 let initialized = false;
 let renderSeq = 0;
 let force1962View = false;
@@ -48,7 +51,7 @@ let hostCallbacks = { onExit: () => {}, showToast: () => {} };
 let state = {
   dateIso: '',
   hour: 'laudes',
-  lang: 'fr' // 'fr' | 'bi' | 'la'
+  lang: 'fr' // 'fr' (vernacular) | 'bi' | 'la'
 };
 
 const $ = (id) => document.getElementById(id);
@@ -75,9 +78,9 @@ function shiftIso(iso, delta) {
   return toIso(d);
 }
 
-function formatFrDate(iso) {
+function formatLocalizedDate(iso, lang = getLanguage()) {
   try {
-    const s = parseIso(iso).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    const s = parseIso(iso).toLocaleDateString(getLocaleCode(lang), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     return s.charAt(0).toUpperCase() + s.slice(1);
   } catch {
     return iso;
@@ -86,12 +89,170 @@ function formatFrDate(iso) {
 
 async function ensureCoreData() {
   const [ord, ps] = await Promise.all([
-    ordCache ? Promise.resolve(ordCache) : fetch(ORD_URL).then((r) => { if (!r.ok) throw new Error('Ordinaire indisponible'); return r.json(); }),
-    psalterCache ? Promise.resolve(psalterCache) : fetch(PSALTER_URL).then((r) => { if (!r.ok) throw new Error('Psautier indisponible'); return r.json(); })
+    ordCache ? Promise.resolve(ordCache) : fetch(ORD_URL).then((r) => { if (!r.ok) throw new Error(L('Ordinaire indisponible', 'Ordinary unavailable', 'Ordinario no disponible')); return r.json(); }),
+    psalterCache ? Promise.resolve(psalterCache) : fetch(PSALTER_URL).then((r) => { if (!r.ok) throw new Error(L('Psautier indisponible', 'Psalter unavailable', 'Salterio no disponible')); return r.json(); })
   ]);
   ordCache = ord;
   psalterCache = ps;
   return { ord, ps };
+}
+
+async function ensureLocalizedBreviaryPacks(lang) {
+  if (lang !== 'en' && lang !== 'es') {
+    return { i18nOrd: null, i18nPs: null, i18nPropers: null };
+  }
+  const fetchOrNull = (url) => fetch(url).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const [i18nOrd, i18nPs, i18nPropers] = await Promise.all([
+    i18nOrdCache.has(lang)
+      ? Promise.resolve(i18nOrdCache.get(lang))
+      : fetchOrNull(`./data/i18n/${lang}/breviary/ordinarium.json`).then((d) => { if (d) i18nOrdCache.set(lang, d); return d; }),
+    i18nPsalterCache.has(lang)
+      ? Promise.resolve(i18nPsalterCache.get(lang))
+      : fetchOrNull(`./data/i18n/${lang}/breviary/psalter.json`).then((d) => { if (d) i18nPsalterCache.set(lang, d); return d; }),
+    i18nPropersCache.has(lang)
+      ? Promise.resolve(i18nPropersCache.get(lang))
+      : fetchOrNull(`./data/i18n/${lang}/breviary/propers.json`).then((d) => { if (d) i18nPropersCache.set(lang, d); return d; }),
+    ensureMissalTitlesLoaded(lang).catch(() => false)
+  ]);
+  return { i18nOrd, i18nPs, i18nPropers };
+}
+
+function cleanDivinumText(raw, { isAntiphon = false } = {}) {
+  if (typeof raw !== 'string') return '';
+  const cleanedLines = [];
+  for (const rawLn of raw.split('\n')) {
+    const trimmed = rawLn.trim();
+    if (!trimmed) continue;
+    if (trimmed.startsWith('@:') || trimmed === '~') continue;
+    const norm = trimmed.replace(/\/:\s*(.+?)\s*:\//g, '[$1]');
+    if (norm) cleanedLines.push(norm);
+  }
+  const joined = cleanedLines.join('\n').trim();
+  if (!joined) return '';
+  if (isAntiphon && /^\[[^\]]+\]$/.test(joined)) return '';
+  if (/^(Let us pray\.?|Oremos\.?)$/i.test(joined)) return '';
+  return joined;
+}
+
+function overlayPair(basePair, locStr, appLang, opts = {}) {
+  if (appLang === 'fr') return basePair;
+  const cleaned = cleanDivinumText(locStr, opts);
+  if (cleaned) return { fr: cleaned, la: basePair?.la || '' };
+  if (basePair?.la) return { fr: basePair.la, la: basePair.la };
+  return null;
+}
+
+function buildLocalizedOrdinarium(baseOrd, i18nOrd, appLang) {
+  if (appLang === 'fr' || !i18nOrd) return baseOrd;
+
+  const mapDict = (baseDict, locDict) => {
+    const out = {};
+    for (const [k, v] of Object.entries(baseDict || {})) {
+      out[k] = overlayPair(v, locDict?.[k], appLang) || v;
+    }
+    return out;
+  };
+
+  const days = {};
+  for (const [dow, dVal] of Object.entries(baseOrd.days || {})) {
+    const locDay = i18nOrd.days?.[dow] || {};
+    const mapPsalms = (list) => (list || []).map((p) => (
+      p && typeof p === 'object' ? { ...p, antFr: p.antLa || '' } : p
+    ));
+    days[dow] = {
+      matines: {
+        ...dVal.matines,
+        psalms: mapPsalms(dVal.matines?.psalms),
+        hymn: overlayPair(dVal.matines?.hymn, locDay.matines?.hymn, appLang) || dVal.matines?.hymn
+      },
+      laudes: {
+        ...dVal.laudes,
+        psalms: mapPsalms(dVal.laudes?.psalms),
+        capitulum: overlayPair(dVal.laudes?.capitulum, locDay.laudes?.capitulum, appLang) || dVal.laudes?.capitulum,
+        hymn: overlayPair(dVal.laudes?.hymn, locDay.laudes?.hymn, appLang) || dVal.laudes?.hymn,
+        benedictusAnt: overlayPair(dVal.laudes?.benedictusAnt, locDay.laudes?.benedictusAnt, appLang, { isAntiphon: true }) || { fr: '', la: dVal.laudes?.benedictusAnt?.la || '' }
+      },
+      vepres: {
+        ...dVal.vepres,
+        psalms: mapPsalms(dVal.vepres?.psalms),
+        capitulum: overlayPair(dVal.vepres?.capitulum, locDay.vepres?.capitulum, appLang) || dVal.vepres?.capitulum,
+        hymn: overlayPair(dVal.vepres?.hymn, locDay.vepres?.hymn, appLang) || dVal.vepres?.hymn,
+        magnificatAnt: overlayPair(dVal.vepres?.magnificatAnt, locDay.vepres?.magnificatAnt, appLang, { isAntiphon: true }) || { fr: '', la: dVal.vepres?.magnificatAnt?.la || '' }
+      }
+    };
+  }
+
+  const minor = {};
+  for (const [hk, mVal] of Object.entries(baseOrd.minor || {})) {
+    const locM = i18nOrd.minor?.[hk] || {};
+    const byDay = {};
+    for (const [dow, dObj] of Object.entries(mVal?.byDay || {})) {
+      byDay[dow] = { ...dObj, antFr: dObj.antLa || '' };
+    }
+    minor[hk] = {
+      ...mVal,
+      hymn: overlayPair(mVal?.hymn, locM.hymn, appLang) || mVal?.hymn,
+      capitulum: overlayPair(mVal?.capitulum, locM.capitulum, appLang) || mVal?.capitulum,
+      responsory: overlayPair(mVal?.responsory, locM.responsory, appLang) || mVal?.responsory,
+      byDay
+    };
+  }
+
+  const baseXmas = baseOrd.firstVespersChristmas || {};
+  const locXmas = i18nOrd.firstVespersChristmas || {};
+  const firstVespersChristmas = {
+    ...baseXmas,
+    titleFr: locXmas.title || L('Premières Vêpres de la Nativité du Seigneur', 'First Vespers of the Nativity of Our Lord', 'Primeras Vísperas de la Natividad del Señor', appLang),
+    antMagnificat: overlayPair(baseXmas.antMagnificat, locXmas.antMagnificat, appLang, { isAntiphon: true }) || baseXmas.antMagnificat,
+    hymnVepres: overlayPair(baseXmas.hymnVepres, locXmas.hymnVepres, appLang) || baseXmas.hymnVepres,
+    oratio: overlayPair(baseXmas.oratio, locXmas.oratio, appLang) || baseXmas.oratio
+  };
+
+  return {
+    ...baseOrd,
+    prayers: mapDict(baseOrd.prayers, i18nOrd.prayers),
+    marianAntiphons: mapDict(baseOrd.marianAntiphons, i18nOrd.marianAntiphons),
+    oAntiphons: mapDict(baseOrd.oAntiphons, i18nOrd.oAntiphons),
+    days,
+    minor,
+    firstVespersChristmas
+  };
+}
+
+function buildLocalizedProper(baseProper, locProper, appLang) {
+  if (appLang === 'fr' || !locProper) return baseProper;
+  const base = baseProper || {};
+  const locLessons = Array.isArray(locProper.lessons) ? locProper.lessons : [];
+  let lessons = [];
+  if (Array.isArray(base.lessons) && base.lessons.length > 0) {
+    lessons = base.lessons.map((lec, idx) => {
+      const match = locLessons.find((l) => Number(l?.n) === Number(lec.num)) || locLessons[idx];
+      const cleaned = cleanDivinumText(match?.t || '');
+      return {
+        num: lec.num,
+        fr: cleaned || lec.la || lec.fr || '',
+        la: lec.la || ''
+      };
+    });
+  } else if (locLessons.length > 0) {
+    lessons = locLessons
+      .map((l, idx) => ({ num: l?.n ?? idx + 1, fr: cleanDivinumText(l?.t || ''), la: '' }))
+      .filter((l) => l.fr);
+  }
+  return {
+    ...base,
+    titleFr: locProper.title || base.titleFr || '',
+    invitatory: overlayPair(base.invitatory, locProper.invitatory, appLang, { isAntiphon: true }),
+    hymnMatines: overlayPair(base.hymnMatines, locProper.hymnMatines, appLang),
+    hymnLaudes: overlayPair(base.hymnLaudes, locProper.hymnLaudes, appLang),
+    hymnVepres: overlayPair(base.hymnVepres, locProper.hymnVepres, appLang),
+    antBenedictus: overlayPair(base.antBenedictus, locProper.antBenedictus, appLang, { isAntiphon: true }),
+    antMagnificat: overlayPair(base.antMagnificat, locProper.antMagnificat, appLang, { isAntiphon: true }),
+    capitulumLaudes: overlayPair(base.capitulumLaudes, locProper.capitulumLaudes, appLang),
+    capitulumVepres: overlayPair(base.capitulumVepres, locProper.capitulumVepres, appLang),
+    oratio: overlayPair(base.oratio, locProper.oratio, appLang),
+    lessons
+  };
 }
 
 async function loadProperBySlug(missalSlug) {
@@ -116,13 +277,13 @@ function pickMarianSeasonKey(iso, calEntry, hour = '') {
   const d = parseIso(iso);
   const m = d.getMonth() + 1;
   const day = d.getDate();
-  const t = String(calEntry?.t || '').toLowerCase();
+  const titleFr = String(calEntry?.tFr || calEntry?.t || '').toLowerCase();
   // Premières Vêpres & Complies du 24 décembre marquent l'entrée dans le Temps de Noël
   if (m === 12 && day === 24 && (hour === 'vepres' || hour === 'complies')) return 'nativity';
   if ((m === 12 && day >= 25) || m === 1 || (m === 2 && day <= 2)) return 'nativity';
-  if (t.includes('avent')) return 'advent';
-  if (t.includes('pâques') || t.includes('pascal') || t.includes('ascension') || t.includes('pentecôte')) return 'easter';
-  if (t.includes('carême') || t.includes('passion') || t.includes('cendres') || t.includes('septuagésime') || t.includes('sexagésime') || t.includes('quinquagésime')) return 'lent';
+  if (titleFr.includes('avent')) return 'advent';
+  if (titleFr.includes('pâques') || titleFr.includes('pascal') || titleFr.includes('ascension') || titleFr.includes('pentecôte')) return 'easter';
+  if (titleFr.includes('carême') || titleFr.includes('passion') || titleFr.includes('cendres') || titleFr.includes('septuagésime') || titleFr.includes('sexagésime') || titleFr.includes('quinquagésime')) return 'lent';
   return 'ordinary';
 }
 
@@ -143,8 +304,9 @@ function renderLines(parent, rawText) {
 }
 
 function appendLiturgicalBlock(sheet, title, pairObj, canonicalKey = '', tocEntries = null, opts = {}) {
+  const appLang = getLanguage();
   const rawFr = pairObj?.fr || '';
-  const fr = rawFr && isBreviaryTutoiementEnabled()
+  const fr = (appLang === 'fr' && rawFr && isBreviaryTutoiementEnabled())
     ? convertOfficeTextToTutoiement(rawFr, canonicalKey, opts)
     : rawFr;
   const la = pairObj?.la || '';
@@ -162,10 +324,10 @@ function appendLiturgicalBlock(sheet, title, pairObj, canonicalKey = '', tocEntr
   if (state.lang === 'bi' && fr && la && fr !== la) {
     const grid = el('div', 'missal-bilingual-grid');
     const colFr = el('div', 'missal-lang-col');
-    colFr.appendChild(el('span', 'missal-col-tag', 'Français'));
+    colFr.appendChild(el('span', 'missal-col-tag', L('Français', 'English', 'Español', appLang)));
     renderLines(colFr, fr);
     const colLa = el('div', 'missal-lang-col missal-col-latin');
-    colLa.appendChild(el('span', 'missal-col-tag', 'Latin'));
+    colLa.appendChild(el('span', 'missal-col-tag', L('Latin', 'Latin', 'Latín', appLang)));
     renderLines(colLa, la);
     grid.append(colFr, colLa);
     sec.appendChild(grid);
@@ -190,31 +352,56 @@ function slicePsalmText(rawText, range) {
   return lines.slice(start, end + 1).join('\n');
 }
 
-function formatPsalmDivisionLabel(baseLabel, item) {
+function formatPsalmDivisionLabel(baseLabel, item, appLang = getLanguage()) {
   if (!item || typeof item !== 'object') return baseLabel;
   if (item.div && item.vRange) {
-    const ordLbl = item.div === 1 ? '1re div.' : `${item.div}e div.`;
+    let ordLbl;
+    if (appLang === 'en') {
+      ordLbl = item.div === 1 ? '1st div.' : item.div === 2 ? '2nd div.' : item.div === 3 ? '3rd div.' : `${item.div}th div.`;
+    } else if (appLang === 'es') {
+      ordLbl = `${item.div}.ª div.`;
+    } else {
+      ordLbl = item.div === 1 ? '1re div.' : `${item.div}e div.`;
+    }
     return `${baseLabel} — ${ordLbl} (vv. ${item.vRange})`;
   }
   if (item.vRange) return `${baseLabel} (vv. ${item.vRange})`;
   return baseLabel;
 }
 
-function appendPsalmBlock(sheet, psalter, psEntry, labelPrefix, antFr, antLa, tocEntries = null) {
+function appendPsalmBlock(sheet, psalter, psEntry, labelPrefix, antFr, antLa, tocEntries = null, i18nPs = null) {
+  const appLang = getLanguage();
   const isObj = psEntry && typeof psEntry === 'object';
   const psId = isObj ? String(psEntry.ps || '') : String(psEntry || '');
   const ps = psalter[psId];
   if (!ps) return;
-  const psFr = isObj && psEntry.frRange ? slicePsalmText(ps.fr, psEntry.frRange) : ps.fr;
+  const rawVern = (appLang !== 'fr' && typeof i18nPs?.[psId] === 'string' && i18nPs[psId].trim())
+    ? i18nPs[psId]
+    : (appLang !== 'fr' ? (ps.la || ps.fr) : ps.fr);
+  const vernRange = isObj ? (appLang !== 'fr' ? (psEntry.laRange || psEntry.frRange) : psEntry.frRange) : null;
+  let psFr = vernRange ? slicePsalmText(rawVern, vernRange) : rawVern;
   const psLa = isObj && psEntry.laRange ? slicePsalmText(ps.la, psEntry.laRange) : ps.la;
   const antPair = {
     fr: antFr ? `Ant. ${antFr}` : '',
     la: antLa ? `Ant. ${antLa}` : ''
   };
-  const bodyFr = [antPair.fr, psFr, 'Gloire au Père, et au Fils, et au Saint-Esprit…', antPair.fr].filter(Boolean).join('\n');
+  if (appLang !== 'fr' && psFr && psFr.includes('$ant')) {
+    psFr = psFr
+      .split('\n')
+      .map((ln) => (ln.trim() === '$ant' ? antPair.fr : ln))
+      .filter(Boolean)
+      .join('\n');
+  }
+  const gloriaVern = L(
+    'Gloire au Père, et au Fils, et au Saint-Esprit…',
+    'Glory be to the Father, and to the Son, and to the Holy Ghost…',
+    'Gloria al Padre, y al Hijo, y al Espíritu Santo…',
+    appLang
+  );
+  const bodyFr = [antPair.fr, psFr, gloriaVern, antPair.fr].filter(Boolean).join('\n');
   const bodyLa = [antPair.la, psLa, 'Glória Patri, et Fílio, et Spirítui Sancto…', antPair.la].filter(Boolean).join('\n');
-  const baseLbl = labelPrefix || `Psaume ${psId}`;
-  const fullLbl = isObj ? formatPsalmDivisionLabel(baseLbl, psEntry) : baseLbl;
+  const baseLbl = labelPrefix || `${L('Psaume', 'Psalm', 'Salmo', appLang)} ${psId}`;
+  const fullLbl = isObj ? formatPsalmDivisionLabel(baseLbl, psEntry, appLang) : baseLbl;
   appendLiturgicalBlock(sheet, fullLbl, { fr: bodyFr, la: bodyLa }, '', tocEntries);
 }
 
@@ -234,39 +421,52 @@ async function renderBreviary() {
   const container = $('breviary-content');
   if (!container) return;
   const seq = ++renderSeq;
+  const appLang = getLanguage();
   const rite = getLiturgicalRite();
   const isOrdinary = rite === 'ordinary';
   const viewEl = $('view-breviary');
 
   // Règle de vérité liturgique : ne JAMAIS déguiser le psautier 1962 (1 semaine) en Liturgie des Heures 1970 (4 semaines / AELF)
   if (isOrdinary && !force1962View) {
-    if (viewEl) viewEl.setAttribute('aria-label', 'Liturgie des Heures (Forme ordinaire)');
+    if (viewEl) {
+      viewEl.setAttribute('aria-label', L('Liturgie des Heures (Forme ordinaire)', 'Liturgy of the Hours (Ordinary Form)', 'Liturgia de las Horas (Forma ordinaria)', appLang));
+    }
     const noticeCard = el('article', 'prayer-sheet missal-header-sheet');
-    noticeCard.appendChild(el('span', 'module-kicker', `${formatFrDate(state.dateIso)} · Forme ordinaire (1970)`));
-    noticeCard.appendChild(el('h1', 'prayer-cover-title', 'Liturgie des Heures (1970)'));
+    noticeCard.appendChild(el('span', 'module-kicker', `${formatLocalizedDate(state.dateIso, appLang)} · ${L('Forme ordinaire (1970)', 'Ordinary Form (1970)', 'Forma ordinaria (1970)', appLang)}`));
+    noticeCard.appendChild(el('h1', 'prayer-cover-title', L('Liturgie des Heures (1970)', 'Liturgy of the Hours (1970)', 'Liturgia de las Horas (1970)', appLang)));
     noticeCard.appendChild(
       el(
         'p',
         'missal-para',
-        'Les textes officiels de la Liturgie des Heures 1970 (psautier réparti sur 4 semaines et traduction liturgique francophone AELF) ne sont pas encore embarqués hors connexion dans cette version.'
+        L(
+          'Les textes officiels de la Liturgie des Heures 1970 (psautier réparti sur 4 semaines et traduction liturgique francophone AELF) ne sont pas encore embarqués hors connexion dans cette version.',
+          'The official texts of the 1970 Liturgy of the Hours (4-week Psalter and official liturgical translations) are not yet bundled offline in this version.',
+          'Los textos oficiales de la Liturgia de las Horas de 1970 (salterio de 4 semanas y traducciones litúrgicas oficiales) aún no están incluidos sin conexión en esta versión.',
+          appLang
+        )
       )
     );
     noticeCard.appendChild(
       el(
         'p',
         'missal-para',
-        'Par fidélité liturgique, l’application ne vous sert pas le psautier 1962 sous l’étiquette 1970. Vous pouvez toutefois prier librement le Bréviaire romain 1962 complet (bilingue français / latin, 8 Heures canoniales, rubriques 1960) ci-dessous.'
+        L(
+          'Par fidélité liturgique, l’application ne vous sert pas le psautier 1962 sous l’étiquette 1970. Vous pouvez toutefois prier librement le Bréviaire romain 1962 complet (bilingue français / latin, 8 Heures canoniales, rubriques 1960) ci-dessous.',
+          'Out of liturgical fidelity, the app does not present the 1962 Psalter under a 1970 label. However, you may freely pray the complete 1962 Roman Breviary (bilingual English / Latin, all 8 Canonical Hours, 1960 rubrics) below.',
+          'Por fidelidad litúrgica, la aplicación no presenta el salterio de 1962 bajo la etiqueta de 1970. Sin embargo, puedes rezar libremente el Breviario Romano de 1962 completo (bilingüe español / latín, las 8 Horas canónicas, rúbricas de 1960) a continuación.',
+          appLang
+        )
       )
     );
     const actionsRow = el('div', 'missal-offline-bar');
-    const open1962Btn = el('button', 'btn-primary-ios', 'Prier le Bréviaire romain 1962');
+    const open1962Btn = el('button', 'btn-primary-ios', L('Prier le Bréviaire romain 1962', 'Pray the 1962 Roman Breviary', 'Rezar el Breviario Romano de 1962', appLang));
     open1962Btn.id = 'btn-breviary-open-1962';
     open1962Btn.type = 'button';
     open1962Btn.addEventListener('click', () => {
       force1962View = true;
       renderBreviary();
     });
-    const backBtn = el('button', 'btn-outline-ios', 'Retour');
+    const backBtn = el('button', 'btn-outline-ios', t('common.back', null, appLang));
     backBtn.type = 'button';
     backBtn.addEventListener('click', () => hostCallbacks.onExit?.());
     actionsRow.append(open1962Btn, backBtn);
@@ -276,19 +476,29 @@ async function renderBreviary() {
     return;
   }
 
-  if (viewEl) viewEl.setAttribute('aria-label', 'Bréviaire romain 1962 — Prière des Heures');
-  const activeHours = HOURS_1962;
+  if (viewEl) {
+    viewEl.setAttribute('aria-label', L('Bréviaire romain 1962 — Prière des Heures', '1962 Roman Breviary — Divine Office', 'Breviario Romano 1962 — Oficio Divino', appLang));
+  }
+  const activeHours = getHours1962(appLang);
 
-  container.replaceChildren(el('p', 'empty-sub', 'Ouverture du Bréviaire romain 1962…'));
+  container.replaceChildren(el('p', 'empty-sub', L('Ouverture du Bréviaire romain 1962…', 'Opening the 1962 Roman Breviary…', 'Abriendo el Breviario Romano de 1962…', appLang)));
 
   try {
-    const { ord, ps } = await ensureCoreData();
+    const [{ ord: baseOrd, ps }, { i18nOrd, i18nPs, i18nPropers }] = await Promise.all([
+      ensureCoreData(),
+      ensureLocalizedBreviaryPacks(appLang)
+    ]);
+    const ord = buildLocalizedOrdinarium(baseOrd, i18nOrd, appLang);
     const year = Number(state.dateIso.slice(0, 4));
-    const cal1962 = await getMissalYearCalendar(year);
+    const cal1962 = await getMissalYearCalendar(year, appLang);
     if (seq !== renderSeq) return;
     const calEntry = cal1962?.[state.dateIso] || null;
-    const proper = await loadProperBySlug(calEntry?.m?.[0]?.p || '');
+    const rawSlug = calEntry?.m?.[0]?.p || '';
+    const properBaseSlug = rawSlug ? String(rawSlug).replace(/-[0-9a-f]{6}$/, '') : '';
+    const baseProper = await loadProperBySlug(rawSlug);
     if (seq !== renderSeq) return;
+    const locProper = appLang !== 'fr' && properBaseSlug ? (i18nPropers?.[properBaseSlug] || null) : null;
+    const proper = buildLocalizedProper(baseProper, locProper, appLang);
     const dow = parseIso(state.dateIso).getDay(); // 0=Dimanche .. 6=Samedi
     const daySched = ord.days[String(dow)] || ord.days['0'];
     const monthDay = state.dateIso.slice(5, 10);
@@ -299,9 +509,18 @@ async function renderBreviary() {
     if (isOrdinary && force1962View) {
       const banner = el('div', 'info-card');
       banner.style.marginBottom = '12px';
-      banner.appendChild(el('strong', '', 'Office affiché : Breviarium Romanum (1962)'));
+      banner.appendChild(el('strong', '', L('Office affiché : Breviarium Romanum (1962)', 'Displayed Office: Breviarium Romanum (1962)', 'Oficio mostrado: Breviarium Romanum (1962)', appLang)));
       banner.appendChild(
-        el('p', 'field-help', 'Votre préférence globale reste réglée sur la Forme ordinaire ; cet écran affiche explicitement le Bréviaire romain 1962 bilingue.')
+        el(
+          'p',
+          'field-help',
+          L(
+            'Votre préférence globale reste réglée sur la Forme ordinaire ; cet écran affiche explicitement le Bréviaire romain 1962 bilingue.',
+            'Your global preference remains set to the Ordinary Form; this screen explicitly displays the bilingual 1962 Roman Breviary.',
+            'Tu preferencia global sigue configurada en la Forma ordinaria; esta pantalla muestra explícitamente el Breviario Romano de 1962 bilingüe.',
+            appLang
+          )
+        )
       );
       frag.appendChild(banner);
     }
@@ -311,14 +530,14 @@ async function renderBreviary() {
     const dateNav = el('div', 'missal-date-nav');
     const prevBtn = el('button', 'missal-day-btn', '‹');
     prevBtn.type = 'button';
-    prevBtn.setAttribute('aria-label', 'Jour précédent');
+    prevBtn.setAttribute('aria-label', L('Jour précédent', 'Previous day', 'Día anterior', appLang));
     prevBtn.addEventListener('click', () => { state.dateIso = shiftIso(state.dateIso, -1); hostCallbacks.onReplaceHistory?.(); renderBreviary(); });
     const picker = el('input', 'missal-date-input');
     picker.type = 'date';
     picker.min = '2025-01-01';
     picker.max = '2035-12-31';
     picker.value = state.dateIso;
-    picker.setAttribute('aria-label', 'Choisir la date du Bréviaire');
+    picker.setAttribute('aria-label', L('Choisir la date du Bréviaire', 'Choose Breviary date', 'Elegir la fecha del Breviario', appLang));
     picker.addEventListener('change', () => {
       if (/^\d{4}-\d{2}-\d{2}$/.test(picker.value)) {
         state.dateIso = picker.value;
@@ -326,22 +545,22 @@ async function renderBreviary() {
         renderBreviary();
       }
     });
-    const todayBtn = el('button', `missal-today-btn${state.dateIso === toIso(new Date()) ? ' active' : ''}`, 'Auj.');
+    const todayBtn = el('button', `missal-today-btn${state.dateIso === toIso(new Date()) ? ' active' : ''}`, L('Auj.', 'Today', 'Hoy', appLang));
     todayBtn.type = 'button';
     todayBtn.addEventListener('click', () => { state.dateIso = toIso(new Date()); hostCallbacks.onReplaceHistory?.(); renderBreviary(); });
     const nextBtn = el('button', 'missal-day-btn', '›');
     nextBtn.type = 'button';
-    nextBtn.setAttribute('aria-label', 'Jour suivant');
+    nextBtn.setAttribute('aria-label', L('Jour suivant', 'Next day', 'Día siguiente', appLang));
     nextBtn.addEventListener('click', () => { state.dateIso = shiftIso(state.dateIso, 1); hostCallbacks.onReplaceHistory?.(); renderBreviary(); });
     dateNav.append(prevBtn, picker, todayBtn, nextBtn);
 
     const langSwitch = el('div', 'missal-lang-switch');
     langSwitch.setAttribute('role', 'group');
-    langSwitch.setAttribute('aria-label', 'Langue du Bréviaire');
+    langSwitch.setAttribute('aria-label', L('Langue du Bréviaire', 'Breviary language', 'Idioma del Breviario', appLang));
     [
-      { k: 'fr', label: 'Français' },
-      { k: 'bi', label: 'Bilingue' },
-      { k: 'la', label: 'Latin' }
+      { k: 'fr', label: L('Français', 'English', 'Español', appLang) },
+      { k: 'bi', label: L('Bilingue', 'Bilingual', 'Bilingüe', appLang) },
+      { k: 'la', label: L('Latin', 'Latin', 'Latín', appLang) }
     ].forEach((opt) => {
       const b = el('button', `pill-btn${state.lang === opt.k ? ' active' : ''}`, opt.label);
       b.type = 'button';
@@ -359,7 +578,7 @@ async function renderBreviary() {
     // Sélecteur des Heures canoniales (ruban horizontal fluide sur 1 ligne)
     const hourBar = el('div', 'module-pills-scroll');
     hourBar.setAttribute('role', 'group');
-    hourBar.setAttribute('aria-label', 'Choisir l’Heure canoniale');
+    hourBar.setAttribute('aria-label', L('Choisir l’Heure canoniale', 'Choose Canonical Hour', 'Elegir la Hora canónica', appLang));
     const nowHourKey = getCurrentCanonicalHourInfo().key;
     let activeHourBtn = null;
     for (const h of activeHours) {
@@ -368,7 +587,7 @@ async function renderBreviary() {
       hb.type = 'button';
       hb.dataset.breviaryHour = h.key;
       hb.setAttribute('aria-pressed', String(isAct));
-      if (h.key === 'none') hb.title = 'None (office de 15 h)';
+      if (h.key === 'none') hb.title = L('None (office de 15 h)', 'None (3:00 PM hour)', 'Nona (oficio de las 15 h)', appLang);
       hb.addEventListener('click', () => {
         state.hour = h.key;
         hostCallbacks.onReplaceHistory?.();
@@ -387,10 +606,12 @@ async function renderBreviary() {
     // En-tête de l'Office du jour
     const headSheet = el('article', 'prayer-sheet missal-header-sheet');
     const hourObj = activeHours.find((x) => x.key === state.hour) || activeHours[1];
-    headSheet.appendChild(el('span', 'module-kicker', `${formatFrDate(state.dateIso)} · Breviarium Romanum 1962`));
-    const displayFeastFr = isDec24FirstVespers
-      ? ord.firstVespersChristmas?.titleFr || 'Premières Vêpres de la Nativité du Seigneur'
-      : formatLiturgicalLabel(proper?.titleFr || calEntry?.t || 'Office férial');
+    headSheet.appendChild(el('span', 'module-kicker', `${formatLocalizedDate(state.dateIso, appLang)} · Breviarium Romanum 1962`));
+    const displayFeastTitle = isDec24FirstVespers
+      ? (ord.firstVespersChristmas?.titleFr || L('Premières Vêpres de la Nativité du Seigneur', 'First Vespers of the Nativity of Our Lord', 'Primeras Vísperas de la Natividad del Señor', appLang))
+      : appLang === 'fr'
+        ? formatLiturgicalLabel(proper?.titleFr || calEntry?.t || 'Office férial')
+        : (calEntry?.t || locProper?.title || localizeMissalTitle(calEntry?.tFr || baseProper?.titleFr || '', '1962', appLang) || L('Office férial', 'Ferial Office', 'Oficio ferial', appLang));
     const displayFeastLa = isDec24FirstVespers
       ? ord.firstVespersChristmas?.titleLa || 'In I Vesperis Nativitatis Domini'
       : (proper?.titleLa || calEntry?.tl || '');
@@ -398,7 +619,7 @@ async function renderBreviary() {
       el(
         'h1',
         'prayer-cover-title',
-        isDec24FirstVespers ? displayFeastFr : `${hourObj.label} — ${displayFeastFr}`
+        isDec24FirstVespers ? displayFeastTitle : `${hourObj.label} — ${displayFeastTitle}`
       )
     );
     if (displayFeastLa) {
@@ -418,86 +639,101 @@ async function renderBreviary() {
     const marianKey = pickMarianSeasonKey(state.dateIso, calEntry, state.hour);
     const marianAnt = ord.marianAntiphons[marianKey] || ord.marianAntiphons.ordinary;
 
+    const lblOpening = L('Ouverture', 'Opening', 'Apertura', appLang);
+    const lblHymn = L('Hymne', 'Hymn', 'Himno', appLang);
+    const lblCapitulum = L('Capitule', 'Little Chapter', 'Capítulo', appLang);
+    const lblOratio = L('Oraison', 'Collect', 'Oración', appLang);
+    const lblConclusion = L('Conclusion', 'Conclusion', 'Conclusión', appLang);
+    const lblPsalm = L('Psaume', 'Psalm', 'Salmo', appLang);
+    const lblMarian = L('Antienne finale à la Sainte Vierge', 'Final Antiphon of the Blessed Virgin', 'Antífona final a la Santísima Virgen', appLang);
+    const lblShortResp = L('Répons bref', 'Short Responsory', 'Responsorio breve', appLang);
+
     if (state.hour === 'matines') {
-      appendLiturgicalBlock(bodySheet, 'Ouverture', ord.prayers.domineLabia, 'domineLabia', tocEntries);
-      appendLiturgicalBlock(bodySheet, 'Invocation', ord.prayers.deusInAdjutorium, 'deusInAdjutorium', tocEntries);
-      appendPsalmBlock(bodySheet, ps, ord.canticles.invitatory, 'Invitatoire — Psaume 94', proper?.invitatory?.fr, proper?.invitatory?.la, tocEntries);
-      appendLiturgicalBlock(bodySheet, 'Hymne', pickPair(proper?.hymnMatines, daySched.matines.hymn), '', tocEntries);
+      appendLiturgicalBlock(bodySheet, lblOpening, ord.prayers.domineLabia, 'domineLabia', tocEntries);
+      appendLiturgicalBlock(bodySheet, L('Invocation', 'Invocation', 'Invocación', appLang), ord.prayers.deusInAdjutorium, 'deusInAdjutorium', tocEntries);
+      appendPsalmBlock(bodySheet, ps, ord.canticles.invitatory, L('Invitatoire — Psaume 94', 'Invitatory — Psalm 94', 'Invitatorio — Salmo 94', appLang), proper?.invitatory?.fr, proper?.invitatory?.la, tocEntries, i18nPs);
+      appendLiturgicalBlock(bodySheet, lblHymn, pickPair(proper?.hymnMatines, daySched.matines.hymn), '', tocEntries);
       for (const item of daySched.matines.psalms || []) {
-        appendPsalmBlock(bodySheet, ps, item, `Psaume ${item.ps}`, item.antFr, item.antLa, tocEntries);
+        appendPsalmBlock(bodySheet, ps, item, `${lblPsalm} ${item.ps}`, item.antFr, item.antLa, tocEntries, i18nPs);
       }
       for (const lec of proper?.lessons || []) {
-        appendLiturgicalBlock(bodySheet, `Leçon ${lec.num}`, { fr: lec.fr, la: lec.la }, '', tocEntries, { isLesson: true });
+        appendLiturgicalBlock(bodySheet, `${L('Leçon', 'Lesson', 'Lección', appLang)} ${lec.num}`, { fr: lec.fr, la: lec.la }, '', tocEntries, { isLesson: true });
       }
       if (dow === 0 || (calEntry?.r && calEntry.r <= 3)) {
-        appendLiturgicalBlock(bodySheet, 'Hymne ambrosienne (Te Deum)', ord.prayers.teDeum, '', tocEntries);
+        appendLiturgicalBlock(bodySheet, L('Hymne ambrosienne (Te Deum)', 'Ambrosian Hymn (Te Deum)', 'Himno ambrosiano (Te Deum)', appLang), ord.prayers.teDeum, '', tocEntries);
       }
-      if (oratioDay.fr || oratioDay.la) appendLiturgicalBlock(bodySheet, 'Oraison', oratioDay, '', tocEntries);
+      if (oratioDay.fr || oratioDay.la) appendLiturgicalBlock(bodySheet, lblOratio, oratioDay, '', tocEntries);
     } else if (state.hour === 'laudes') {
-      appendLiturgicalBlock(bodySheet, 'Ouverture', ord.prayers.deusInAdjutorium, 'deusInAdjutorium', tocEntries);
+      appendLiturgicalBlock(bodySheet, lblOpening, ord.prayers.deusInAdjutorium, 'deusInAdjutorium', tocEntries);
       for (const item of daySched.laudes.psalms || []) {
-        const pLabel = Number(item.ps) >= 200 ? `Cantique biblique (${item.ps})` : `Psaume ${item.ps}`;
-        appendPsalmBlock(bodySheet, ps, item, pLabel, item.antFr, item.antLa, tocEntries);
+        const pLabel = Number(item.ps) >= 200
+          ? `${L('Cantique biblique', 'Biblical Canticle', 'Cántico bíblico', appLang)} (${item.ps})`
+          : `${lblPsalm} ${item.ps}`;
+        appendPsalmBlock(bodySheet, ps, item, pLabel, item.antFr, item.antLa, tocEntries, i18nPs);
       }
-      appendLiturgicalBlock(bodySheet, 'Capitule', pickPair(proper?.capitulumLaudes, daySched.laudes.capitulum), '', tocEntries);
-      appendLiturgicalBlock(bodySheet, 'Hymne', pickPair(proper?.hymnLaudes, daySched.laudes.hymn), '', tocEntries);
+      appendLiturgicalBlock(bodySheet, lblCapitulum, pickPair(proper?.capitulumLaudes, daySched.laudes.capitulum), '', tocEntries);
+      appendLiturgicalBlock(bodySheet, lblHymn, pickPair(proper?.hymnLaudes, daySched.laudes.hymn), '', tocEntries);
       const benAnt = pickPair(proper?.antBenedictus, daySched.laudes.benedictusAnt);
-      appendPsalmBlock(bodySheet, ps, ord.canticles.benedictus, 'Cantique de Zacharie (Benedictus)', benAnt.fr, benAnt.la, tocEntries);
-      if (oratioDay.fr || oratioDay.la) appendLiturgicalBlock(bodySheet, 'Oraison', oratioDay, '', tocEntries);
-      appendLiturgicalBlock(bodySheet, 'Conclusion', ord.prayers.benedicamus, '', tocEntries);
+      appendPsalmBlock(bodySheet, ps, ord.canticles.benedictus, L('Cantique de Zacharie (Benedictus)', 'Canticle of Zachary (Benedictus)', 'Cántico de Zacarías (Benedictus)', appLang), benAnt.fr, benAnt.la, tocEntries, i18nPs);
+      if (oratioDay.fr || oratioDay.la) appendLiturgicalBlock(bodySheet, lblOratio, oratioDay, '', tocEntries);
+      appendLiturgicalBlock(bodySheet, lblConclusion, ord.prayers.benedicamus, '', tocEntries);
     } else if (state.hour === 'vepres') {
-      appendLiturgicalBlock(bodySheet, 'Ouverture', ord.prayers.deusInAdjutorium, 'deusInAdjutorium', tocEntries);
+      appendLiturgicalBlock(bodySheet, lblOpening, ord.prayers.deusInAdjutorium, 'deusInAdjutorium', tocEntries);
       for (const item of daySched.vepres.psalms || []) {
-        appendPsalmBlock(bodySheet, ps, item, `Psaume ${item.ps}`, item.antFr, item.antLa, tocEntries);
+        appendPsalmBlock(bodySheet, ps, item, `${lblPsalm} ${item.ps}`, item.antFr, item.antLa, tocEntries, i18nPs);
       }
-      appendLiturgicalBlock(bodySheet, 'Capitule', pickPair(proper?.capitulumVepres, daySched.vepres.capitulum), '', tocEntries);
+      appendLiturgicalBlock(bodySheet, lblCapitulum, pickPair(proper?.capitulumVepres, daySched.vepres.capitulum), '', tocEntries);
       const vespHymn = isDec24FirstVespers
         ? pickPair(ord.firstVespersChristmas?.hymnVepres, daySched.vepres.hymn)
         : pickPair(proper?.hymnVepres, daySched.vepres.hymn);
-      appendLiturgicalBlock(bodySheet, 'Hymne', vespHymn, '', tocEntries);
+      appendLiturgicalBlock(bodySheet, lblHymn, vespHymn, '', tocEntries);
       // Grandes antiennes « Ô » du 17 au 23 décembre & Premières Vêpres de Noël le 24 décembre
       const oAnt = ord.oAntiphons?.[monthDay] || null;
       const magAnt = isDec24FirstVespers
         ? pickPair(ord.firstVespersChristmas?.antMagnificat, proper?.antMagnificat)
         : (oAnt ? oAnt : pickPair(proper?.antMagnificat, daySched.vepres.magnificatAnt));
-      appendPsalmBlock(bodySheet, ps, ord.canticles.magnificat, 'Cantique de la Sainte Vierge (Magnificat)', magAnt.fr, magAnt.la, tocEntries);
-      if (oratioDay.fr || oratioDay.la) appendLiturgicalBlock(bodySheet, 'Oraison', oratioDay, '', tocEntries);
-      appendLiturgicalBlock(bodySheet, 'Conclusion', ord.prayers.benedicamus, '', tocEntries);
-      appendLiturgicalBlock(bodySheet, 'Antienne finale à la Sainte Vierge', marianAnt, '', tocEntries);
+      appendPsalmBlock(bodySheet, ps, ord.canticles.magnificat, L('Cantique de la Sainte Vierge (Magnificat)', 'Canticle of the Blessed Virgin (Magnificat)', 'Cántico de la Santísima Virgen (Magnificat)', appLang), magAnt.fr, magAnt.la, tocEntries, i18nPs);
+      if (oratioDay.fr || oratioDay.la) appendLiturgicalBlock(bodySheet, lblOratio, oratioDay, '', tocEntries);
+      appendLiturgicalBlock(bodySheet, lblConclusion, ord.prayers.benedicamus, '', tocEntries);
+      appendLiturgicalBlock(bodySheet, lblMarian, marianAnt, '', tocEntries);
     } else if (state.hour === 'complies') {
       appendLiturgicalBlock(bodySheet, 'Confiteor', ord.prayers.confiteor, '', tocEntries);
-      appendLiturgicalBlock(bodySheet, 'Ouverture', ord.prayers.deusInAdjutorium, 'deusInAdjutorium', tocEntries);
+      appendLiturgicalBlock(bodySheet, lblOpening, ord.prayers.deusInAdjutorium, 'deusInAdjutorium', tocEntries);
       const compInfo = ord.minor.complies;
       const dayPs = compInfo?.byDay?.[String(dow)] || { antFr: '', antLa: '', psalms: ['4', '90', '133'] };
       for (const pEntry of dayPs.psalms || ['4', '90', '133']) {
         const pid = typeof pEntry === 'object' ? pEntry.ps : pEntry;
-        appendPsalmBlock(bodySheet, ps, pEntry, `Psaume ${pid}`, dayPs.antFr, dayPs.antLa, tocEntries);
+        appendPsalmBlock(bodySheet, ps, pEntry, `${lblPsalm} ${pid}`, dayPs.antFr, dayPs.antLa, tocEntries, i18nPs);
       }
-      appendLiturgicalBlock(bodySheet, 'Hymne (Te lucis ante terminum)', compInfo?.hymn, '', tocEntries);
-      appendLiturgicalBlock(bodySheet, 'Capitule', compInfo?.capitulum, '', tocEntries);
-      appendLiturgicalBlock(bodySheet, 'Répons bref', compInfo?.responsory, '', tocEntries);
-      appendPsalmBlock(bodySheet, ps, ord.canticles.nuncDimittis, 'Cantique de Syméon (Nunc dimittis)', '', '', tocEntries);
-      appendLiturgicalBlock(bodySheet, 'Oraison (Visita, quæsumus)', ord.prayers.complineOratio, 'complineOratio', tocEntries);
-      appendLiturgicalBlock(bodySheet, 'Antienne finale à la Sainte Vierge', marianAnt, '', tocEntries);
+      appendLiturgicalBlock(bodySheet, L('Hymne (Te lucis ante terminum)', 'Hymn (Te lucis ante terminum)', 'Himno (Te lucis ante terminum)', appLang), compInfo?.hymn, '', tocEntries);
+      appendLiturgicalBlock(bodySheet, lblCapitulum, compInfo?.capitulum, '', tocEntries);
+      appendLiturgicalBlock(bodySheet, lblShortResp, compInfo?.responsory, '', tocEntries);
+      appendPsalmBlock(bodySheet, ps, ord.canticles.nuncDimittis, L('Cantique de Syméon (Nunc dimittis)', 'Canticle of Simeon (Nunc dimittis)', 'Cántico de Simeón (Nunc dimittis)', appLang), '', '', tocEntries, i18nPs);
+      appendLiturgicalBlock(bodySheet, L('Oraison (Visita, quæsumus)', 'Collect (Visita, quæsumus)', 'Oración (Visita, quæsumus)', appLang), ord.prayers.complineOratio, 'complineOratio', tocEntries);
+      appendLiturgicalBlock(bodySheet, lblMarian, marianAnt, '', tocEntries);
     } else {
       // Petites Heures : Prime, Tierce, Sexte, None
       const minInfo = ord.minor[state.hour] || ord.minor.sexte;
       const dayPs = minInfo?.byDay?.[String(dow)] || { antFr: '', antLa: '', psalms: ['118'] };
-      appendLiturgicalBlock(bodySheet, 'Ouverture', ord.prayers.deusInAdjutorium, 'deusInAdjutorium', tocEntries);
-      appendLiturgicalBlock(bodySheet, 'Hymne', minInfo?.hymn, '', tocEntries);
+      appendLiturgicalBlock(bodySheet, lblOpening, ord.prayers.deusInAdjutorium, 'deusInAdjutorium', tocEntries);
+      appendLiturgicalBlock(bodySheet, lblHymn, minInfo?.hymn, '', tocEntries);
       for (const pEntry of dayPs.psalms || []) {
         const pid = typeof pEntry === 'object' ? pEntry.ps : pEntry;
-        appendPsalmBlock(bodySheet, ps, pEntry, `Psaume ${pid}`, dayPs.antFr, dayPs.antLa, tocEntries);
+        appendPsalmBlock(bodySheet, ps, pEntry, `${lblPsalm} ${pid}`, dayPs.antFr, dayPs.antLa, tocEntries, i18nPs);
       }
-      appendLiturgicalBlock(bodySheet, 'Capitule', minInfo?.capitulum, '', tocEntries);
-      appendLiturgicalBlock(bodySheet, 'Répons bref', minInfo?.responsory, '', tocEntries);
-      if (oratioDay.fr || oratioDay.la) appendLiturgicalBlock(bodySheet, 'Oraison', oratioDay, '', tocEntries);
-      appendLiturgicalBlock(bodySheet, 'Conclusion', ord.prayers.benedicamus, '', tocEntries);
+      appendLiturgicalBlock(bodySheet, lblCapitulum, minInfo?.capitulum, '', tocEntries);
+      appendLiturgicalBlock(bodySheet, lblShortResp, minInfo?.responsory, '', tocEntries);
+      if (oratioDay.fr || oratioDay.la) appendLiturgicalBlock(bodySheet, lblOratio, oratioDay, '', tocEntries);
+      appendLiturgicalBlock(bodySheet, lblConclusion, ord.prayers.benedicamus, '', tocEntries);
     }
 
     if (tocEntries.length >= 3) {
       const tocWrap = el('div', 'collapsible-toc-wrap');
-      const tocBtn = el('button', 'collapsible-trigger-btn', `Sommaire de l’Office (${tocEntries.length})`);
+      const tocBtn = el(
+        'button',
+        'collapsible-trigger-btn',
+        L(`Sommaire de l’Office (${tocEntries.length})`, `Office Contents (${tocEntries.length})`, `Índice del Oficio (${tocEntries.length})`, appLang)
+      );
       tocBtn.type = 'button';
       tocBtn.setAttribute('aria-expanded', 'false');
       const tocPanel = el('div', 'collapsible-drawer collapsible-toc-drawer hidden');
@@ -526,7 +762,12 @@ async function renderBreviary() {
       el(
         'p',
         'missal-source-credit',
-        'Breviarium Romanum (1962 · Rubriques 1960) — Textes bilingues issus de Divinum Officium (licence MIT), disponibles hors connexion.'
+        L(
+          'Breviarium Romanum (1962 · Rubriques 1960) — Textes bilingues issus de Divinum Officium (licence MIT), disponibles hors connexion.',
+          'Breviarium Romanum (1962 · 1960 Rubrics) — Bilingual texts from Divinum Officium (MIT license), available offline.',
+          'Breviarium Romanum (1962 · Rúbricas de 1960) — Textos bilingües de Divinum Officium (licencia MIT), disponibles sin conexión.',
+          appLang
+        )
       )
     );
     frag.appendChild(bodySheet);
@@ -538,9 +779,9 @@ async function renderBreviary() {
   } catch (err) {
     if (seq !== renderSeq) return;
     const box = el('div', 'ios-card lp-loading-card');
-    box.appendChild(el('h1', 'prayer-cover-title', 'Bréviaire romain 1962'));
-    box.appendChild(el('p', 'empty-sub', err?.message || 'Office indisponible hors connexion.'));
-    const retry = el('button', 'btn-outline-ios', 'Réessayer');
+    box.appendChild(el('h1', 'prayer-cover-title', L('Bréviaire romain 1962', '1962 Roman Breviary', 'Breviario Romano de 1962', appLang)));
+    box.appendChild(el('p', 'empty-sub', err?.message || L('Office indisponible hors connexion.', 'Office unavailable offline.', 'Oficio no disponible sin conexión.', appLang)));
+    const retry = el('button', 'btn-outline-ios', L('Réessayer', 'Retry', 'Reintentar', appLang));
     retry.type = 'button';
     retry.addEventListener('click', renderBreviary);
     box.appendChild(retry);
@@ -559,6 +800,11 @@ function bindOnce() {
   }
   $('btn-breviary-back')?.addEventListener('click', () => hostCallbacks.onExit?.());
   window.addEventListener('mpq:breviary-tutoiement-changed', () => {
+    if (!$('view-breviary')?.classList.contains('hidden')) {
+      renderBreviary();
+    }
+  });
+  window.addEventListener('mpq:lang-changed', () => {
     if (!$('view-breviary')?.classList.contains('hidden')) {
       renderBreviary();
     }
@@ -585,8 +831,7 @@ export async function openBreviary(opts = {}) {
     state.hour = opts.historySubState.hour || state.hour || getCurrentCanonicalHourInfo().key;
   } else {
     state.dateIso = opts.initialDateIso || toIso(new Date());
-    const validKeys = HOURS_1962.map((h) => h.key);
-    state.hour = validKeys.includes(opts.initialHour) ? opts.initialHour : getCurrentCanonicalHourInfo().key;
+    state.hour = HOURS_1962_KEYS.includes(opts.initialHour) ? opts.initialHour : getCurrentCanonicalHourInfo().key;
   }
   await renderBreviary();
 }

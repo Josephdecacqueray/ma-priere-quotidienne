@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr" data-i18n-doc-title="app.title">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -53,28 +53,28 @@
       <header id="main-list-header" class="ios-header ios-header-large is-home-hero">
         <div class="header-top-row">
           <div class="header-left-group">
-            <button id="sync-status-btn" class="icon-btn profile-icon-btn" type="button" title="Mon compte et synchronisation" aria-label="Mon compte">
+            <button id="sync-status-btn" class="icon-btn profile-icon-btn" type="button" title="Mon compte et synchronisation" aria-label="Mon compte" data-i18n-title="header.accountTitle" data-i18n-aria="common.account">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.05" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
                 <circle cx="12" cy="7" r="4"></circle>
               </svg>
             </button>
-            <time id="header-today-date" class="header-date-pill" aria-label="Date du jour">Aujourd’hui</time>
+            <time id="header-today-date" class="header-date-pill" aria-label="Date du jour" data-i18n-aria="header.todayAria" data-i18n="common.today">Aujourd’hui</time>
           </div>
 
           <div class="header-right-actions">
-            <button id="btn-header-search" class="icon-btn" type="button" aria-label="Rechercher dans toute l’application" title="Rechercher">
+            <button id="btn-header-search" class="icon-btn" type="button" aria-label="Rechercher dans toute l’application" title="Rechercher" data-i18n-aria="header.searchAria" data-i18n-title="common.search">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="11" cy="11" r="8"></circle>
                 <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
               </svg>
             </button>
-            <button id="btn-toggle-theme" class="icon-btn" type="button" aria-label="Changer de thème (Automatique, Sombre, Clair)" title="Thème d’affichage">
+            <button id="btn-toggle-theme" class="icon-btn" type="button" aria-label="Changer de thème (Automatique, Sombre, Clair)" title="Thème d’affichage" data-i18n-aria="header.themeAria" data-i18n-title="header.themeTitle">
               <svg id="theme-icon-svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
               </svg>
             </button>
-            <button id="btn-open-info" class="icon-btn" type="button" aria-label="Paramètres" title="Paramètres">
+            <button id="btn-open-info" class="icon-btn" type="button" aria-label="Paramètres" title="Paramètres" data-i18n-aria="common.settings" data-i18n-title="common.settings">
               <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="12" cy="12" r="3"></circle>
                 <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 .99-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51.99H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
@@ -83,25 +83,26 @@
           </div>
         </div>
 
-        <h1 id="main-brand-title" class="app-brand-title">Ma prière quotidienne</h1>
+        <h1 id="main-brand-title" class="app-brand-title" data-i18n="app.title">Ma prière quotidienne</h1>
 
         <div id="carnet-search-wrap" class="search-wrap hidden">
           <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="11" cy="11" r="8"></circle>
             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
           </svg>
-          <input id="search-input" type="search" class="search-input" placeholder="Rechercher dans toute l’application…" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Rechercher par mot-clé dans toute l’application">
+          <input id="search-input" type="search" class="search-input" placeholder="Rechercher dans toute l’application…" data-i18n-placeholder="home.searchPlaceholder" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Rechercher par mot-clé dans toute l’application" data-i18n-aria="home.searchInputAria">
           <span id="search-results-count" class="search-results-count hidden"></span>
-          <button id="btn-clear-search" class="search-clear hidden" type="button" aria-label="Effacer la recherche">✕</button>
+          <button id="btn-clear-search" class="search-clear hidden" type="button" aria-label="Effacer la recherche" data-i18n-aria="common.clearSearch">✕</button>
         </div>
       </header>
 
       <!-- Ouverture sanctuaire : La Vierge en prière (Sassoferrato) -->
-      <section id="home-sanctuary-hero" class="sanctuary-hero" aria-label="La Vierge en prière">
+      <section id="home-sanctuary-hero" class="sanctuary-hero" aria-label="La Vierge en prière" data-i18n-aria="header.heroAria">
         <div class="sanctuary-hero-frame">
           <img
             src="./img/vierge-en-priere.webp"
             alt="La Vierge en prière — Sassoferrato"
+            data-i18n-alt="header.heroAlt"
             class="sanctuary-hero-img"
             width="822"
             height="1024"
@@ -110,7 +111,7 @@
           >
           <div class="sanctuary-hero-veil" aria-hidden="true"></div>
           <div class="sanctuary-hero-caption">
-            <h1 class="sanctuary-hero-title">Ma prière quotidienne</h1>
+            <h1 class="sanctuary-hero-title" data-i18n="app.title">Ma prière quotidienne</h1>
             <div class="sanctuary-hero-rule" aria-hidden="true"></div>
           </div>
         </div>
@@ -125,37 +126,37 @@
               <circle cx="11" cy="11" r="8"></circle>
               <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
             </svg>
-            <input id="home-search-input" type="search" class="search-input" placeholder="Rechercher dans toute l’application…" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Rechercher dans toute l’application">
+            <input id="home-search-input" type="search" class="search-input" placeholder="Rechercher dans toute l’application…" data-i18n-placeholder="home.searchPlaceholder" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Rechercher dans toute l’application" data-i18n-aria="header.searchAria">
             <span id="home-search-count" class="search-results-count hidden"></span>
-            <button id="btn-clear-home-search" class="search-clear hidden" type="button" aria-label="Effacer la recherche">✕</button>
+            <button id="btn-clear-home-search" class="search-clear hidden" type="button" aria-label="Effacer la recherche" data-i18n-aria="common.clearSearch">✕</button>
           </div>
-          <div id="home-search-recent" class="home-search-recent hidden" aria-label="Recherches récentes"></div>
-          <div id="home-search-filters" class="home-search-filters hidden" role="group" aria-label="Filtrer les résultats par catégorie"></div>
-          <section id="home-global-search-results" class="global-search-results hidden" aria-label="Résultats de recherche globale"></section>
+          <div id="home-search-recent" class="home-search-recent hidden" aria-label="Recherches récentes" data-i18n-aria="home.searchRecentAria"></div>
+          <div id="home-search-filters" class="home-search-filters hidden" role="group" aria-label="Filtrer les résultats par catégorie" data-i18n-aria="home.searchFiltersAria"></div>
+          <section id="home-global-search-results" class="global-search-results hidden" aria-label="Résultats de recherche globale" data-i18n-aria="home.searchResultsAria"></section>
 
           <div id="home-main-body">
             <!-- Bloc « Aujourd'hui » épuré : Temps liturgique + Saint du jour + Accès rapides du moment -->
-            <section id="today-card" class="today-card" aria-label="Liturgie et saint du jour">
+            <section id="today-card" class="today-card" aria-label="Liturgie et saint du jour" data-i18n-aria="home.todayCardAria">
               <div class="today-card-top">
                 <span id="liturgy-pill" class="liturgy-pill">
                   <span class="liturgy-dot" aria-hidden="true"></span>
-                  <span id="liturgy-name">Liturgie du jour</span>
+                  <span id="liturgy-name" data-i18n="home.todayLiturgy">Liturgie du jour</span>
                 </span>
               </div>
-              <button id="today-saint-btn" class="today-saint-row" type="button" title="Ouvrir les lectures et la messe du jour">
+              <button id="today-saint-btn" class="today-saint-row" type="button" title="Ouvrir les lectures et la messe du jour" data-i18n-title="home.todaySaintTitle">
                 <span class="today-saint-dot" aria-hidden="true"></span>
                 <span class="today-saint-meta">
-                  <span id="today-saint-kicker" class="today-saint-kicker">Liturgie du jour</span>
-                  <span id="today-saint-name" class="today-saint-name">Chargement…</span>
+                  <span id="today-saint-kicker" class="today-saint-kicker" data-i18n="home.todayLiturgy">Liturgie du jour</span>
+                  <span id="today-saint-name" class="today-saint-name" data-i18n="common.loading">Chargement…</span>
                 </span>
                 <span class="today-saint-chevron" aria-hidden="true">›</span>
               </button>
-              <div id="today-quick-strip" class="today-quick-strip hidden" aria-label="Accès rapides du jour"></div>
+              <div id="today-quick-strip" class="today-quick-strip hidden" aria-label="Accès rapides du jour" data-i18n-aria="home.quickStripAria"></div>
               <div id="today-pinned-chips" class="today-pinned-chips hidden"></div>
             </section>
 
             <!-- Grille dynamique des sections de l’accueil (icône au-dessus du titre, personnalisable ↔ barre du bas) -->
-            <div id="home-shortcuts-group" class="home-shortcuts-grid" aria-label="Sections principales"></div>
+            <div id="home-shortcuts-group" class="home-shortcuts-grid" aria-label="Sections principales" data-i18n-aria="home.sectionsAria"></div>
 
             <div class="home-modules-link-wrap">
               <button id="btn-home-customize-modules" class="home-customize-modules-btn" type="button">
@@ -166,22 +167,22 @@
                   <line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line>
                   <line x1="17" y1="16" x2="23" y2="16"></line>
                 </svg>
-                <span>Personnaliser l’accueil et la barre du bas</span>
+                <span data-i18n="home.customizeBtn">Personnaliser l’accueil et la barre du bas</span>
               </button>
             </div>
 
             <!-- Accueil serein lorsque le carnet est vierge (nouvel utilisateur) -->
-            <section id="home-welcome-empty" class="ios-card home-welcome-empty-card hidden" aria-label="Commencer votre carnet">
-              <h2 class="section-heading-script home-welcome-title">Votre carnet est prêt</h2>
-              <p class="home-welcome-sub">Cet espace démarre entièrement vierge pour accueillir vos prières (notes, PDF, photos), vos intentions et vos neuvaines.</p>
+            <section id="home-welcome-empty" class="ios-card home-welcome-empty-card hidden" aria-label="Commencer votre carnet" data-i18n-aria="home.welcomeAria">
+              <h2 class="section-heading-script home-welcome-title" data-i18n="home.welcomeTitle">Votre carnet est prêt</h2>
+              <p class="home-welcome-sub" data-i18n="home.welcomeSub">Cet espace démarre entièrement vierge pour accueillir vos prières (notes, PDF, photos), vos intentions et vos neuvaines.</p>
               <div class="home-welcome-actions">
-                <button id="btn-welcome-add-prayer" class="btn-primary-ios" type="button">+ Ajouter ma première prière</button>
-                <button id="btn-welcome-classics" class="btn-outline-ios" type="button">Explorer le Recueil de prières (235)</button>
+                <button id="btn-welcome-add-prayer" class="btn-primary-ios" type="button" data-i18n="home.welcomeAdd">+ Ajouter ma première prière</button>
+                <button id="btn-welcome-classics" class="btn-outline-ios" type="button" data-i18n="home.welcomeClassics">Explorer le Recueil de prières (239)</button>
               </div>
             </section>
 
             <!-- Pied de page discret Liquid Glass : Installation, Contact privé & Partage -->
-            <div class="home-discrete-footer" aria-label="Installation, assistance et partage">
+            <div class="home-discrete-footer" aria-label="Installation, assistance et partage" data-i18n-aria="home.footerAria">
               <div class="home-footer-links">
                 <button id="btn-install-app-home" class="home-footer-btn home-install-btn hidden" type="button">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -189,13 +190,13 @@
                     <polyline points="7 10 12 15 17 10"></polyline>
                     <line x1="12" y1="15" x2="12" y2="3"></line>
                   </svg>
-                  <span>Installer l’application</span>
+                  <span data-i18n="home.installApp">Installer l’application</span>
                 </button>
                 <button id="btn-open-feedback" class="home-footer-btn" type="button">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
                   </svg>
-                  <span>Signaler un bug ou suggérer une amélioration</span>
+                  <span data-i18n="home.feedbackBtn">Signaler un bug ou suggérer une amélioration</span>
                 </button>
                 <button id="btn-share-app" class="home-footer-btn" type="button">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -203,7 +204,7 @@
                     <polyline points="16 6 12 2 8 6"></polyline>
                     <line x1="12" y1="2" x2="12" y2="15"></line>
                   </svg>
-                  <span>Partager l’application</span>
+                  <span data-i18n="home.shareApp">Partager l’application</span>
                 </button>
               </div>
             </div>
@@ -213,55 +214,55 @@
         <!-- ONGLET 2 : CARNET DE PRIÈRES (FILTRES RÉTRACTABLES + EXPORT/PARTAGE + RECUEIL EN BAS) -->
         <div id="panel-prayers" class="hidden">
           <!-- Résultats de recherche globale plein texte -->
-          <section id="global-search-results" class="global-search-results hidden" aria-label="Résultats de recherche globale"></section>
+          <section id="global-search-results" class="global-search-results hidden" aria-label="Résultats de recherche globale" data-i18n-aria="home.searchResultsAria"></section>
 
           <div id="carnet-toolbar-row" class="collapsible-toolbar-row">
             <button id="btn-toggle-carnet-filters" class="collapsible-trigger-btn" type="button" aria-expanded="false" aria-controls="carnet-filter-panel">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
               </svg>
-              <span>Filtres</span>
+              <span data-i18n="carnet.filters">Filtres</span>
               <span id="carnet-filter-active-badge" class="collapsible-active-dot hidden"></span>
             </button>
-            <button id="btn-carnet-select-mode" class="collapsible-trigger-btn" type="button" aria-pressed="false" title="Sélectionner des prières pour les exporter en PDF ou les partager">
+            <button id="btn-carnet-select-mode" class="collapsible-trigger-btn" type="button" aria-pressed="false" title="Sélectionner des prières pour les exporter en PDF ou les partager" data-i18n-title="carnet.selectModeTitle">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path>
                 <polyline points="16 6 12 2 8 6"></polyline>
                 <line x1="12" y1="2" x2="12" y2="15"></line>
               </svg>
-              <span>Exporter / Partager</span>
+              <span data-i18n="carnet.exportShare">Exporter / Partager</span>
             </button>
           </div>
 
           <div id="carnet-filter-panel" class="collapsible-drawer hidden">
-            <div class="filter-pills-scroll" role="group" aria-label="Filtrer par format ou dossier">
-              <button class="pill-btn active" type="button" data-filter="all">Toutes</button>
-              <button class="pill-btn" type="button" data-filter="pinned">Épinglées</button>
-              <button class="pill-btn" type="button" data-filter="text">Notes</button>
-              <button class="pill-btn" type="button" data-filter="pdf">PDF</button>
-              <button class="pill-btn" type="button" data-filter="image">Photos</button>
+            <div class="filter-pills-scroll" role="group" aria-label="Filtrer par format ou dossier" data-i18n-aria="carnet.filterGroupAria">
+              <button class="pill-btn active" type="button" data-filter="all" data-i18n="carnet.all">Toutes</button>
+              <button class="pill-btn" type="button" data-filter="pinned" data-i18n="carnet.pinned">Épinglées</button>
+              <button class="pill-btn" type="button" data-filter="text" data-i18n="carnet.notes">Notes</button>
+              <button class="pill-btn" type="button" data-filter="pdf" data-i18n="carnet.pdf">PDF</button>
+              <button class="pill-btn" type="button" data-filter="image" data-i18n="carnet.photos">Photos</button>
               <span id="folder-filter-pills" class="folder-filter-pills"></span>
             </div>
           </div>
 
           <!-- Barre de sélection multiple pour export PDF ou partage groupé -->
-          <div id="carnet-share-bar" class="carnet-share-bar hidden" role="region" aria-label="Actions de partage et export">
-            <span id="carnet-share-count" class="carnet-share-count">0 sélectionnée</span>
+          <div id="carnet-share-bar" class="carnet-share-bar hidden" role="region" aria-label="Actions de partage et export" data-i18n-aria="carnet.shareBarAria">
+            <span id="carnet-share-count" class="carnet-share-count" data-i18n="carnet.selectedZero">0 sélectionnée</span>
             <div class="carnet-share-actions">
-              <button id="btn-carnet-export-selected-pdf" class="pill-btn" type="button">PDF</button>
-              <button id="btn-carnet-share-selected-link" class="pill-btn active" type="button">Partager</button>
-              <button id="btn-carnet-select-cancel" class="pill-btn" type="button">Annuler</button>
+              <button id="btn-carnet-export-selected-pdf" class="pill-btn" type="button" data-i18n="carnet.pdf">PDF</button>
+              <button id="btn-carnet-share-selected-link" class="pill-btn active" type="button" data-i18n="common.share">Partager</button>
+              <button id="btn-carnet-select-cancel" class="pill-btn" type="button" data-i18n="common.cancel">Annuler</button>
             </div>
           </div>
 
           <div id="prayers-list" class="notes-group"></div>
           <div id="prayers-empty" class="empty-state hidden">
-            <p class="empty-title">Aucune prière trouvée</p>
-            <p class="empty-sub">Touchez le bouton + en bas à droite pour rédiger une prière, importer un PDF ou prendre une photo.</p>
+            <p class="empty-title" data-i18n="carnet.emptyTitle">Aucune prière trouvée</p>
+            <p class="empty-sub" data-i18n="carnet.emptySub">Touchez le bouton + en bas à droite pour rédiger une prière, importer un PDF ou prendre une photo.</p>
           </div>
 
           <!-- Recueil de prières déplacé tout en bas du Carnet (5.1) -->
-          <section id="carnet-recueil-section" class="carnet-recueil-section" aria-label="Recueil de prières">
+          <section id="carnet-recueil-section" class="carnet-recueil-section" aria-label="Recueil de prières" data-i18n-aria="carnet.recueilTitle">
             <button id="btn-open-treasury" class="shortcut-row-btn carnet-recueil-card" type="button">
               <div class="intentions-home-left">
                 <span class="shortcut-icon-pill shortcut-icon-gold" aria-hidden="true">
@@ -271,12 +272,12 @@
                   </svg>
                 </span>
                 <div class="intentions-home-text">
-                  <span class="intentions-home-title">Recueil de prières</span>
-                  <span class="intentions-home-sub">235 prières de saints et de la Tradition · vouvoiement</span>
+                  <span class="intentions-home-title" data-i18n="carnet.recueilTitle">Recueil de prières</span>
+                  <span class="intentions-home-sub" data-i18n="carnet.recueilSub">239 prières de saints et de la Tradition · vouvoiement</span>
                 </div>
               </div>
               <div class="intentions-home-right">
-                <span id="recueil-count-badge" class="missal-badge-pill">235</span>
+                <span id="recueil-count-badge" class="missal-badge-pill">239</span>
                 <span class="chevron" aria-hidden="true">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                     <polyline points="9 18 15 12 9 6"></polyline>
@@ -292,9 +293,9 @@
           <div id="novena-reminder-banner" class="reminder-banner hidden"></div>
           <div id="novenas-list" class="notes-group"></div>
           <div id="novenas-empty" class="empty-state hidden">
-            <p class="empty-title">Aucune neuvaine en cours</p>
-            <p class="empty-sub">Créez un module de neuvaine pour suivre vos jours et activer un rappel quotidien (notifications Push ou Calendrier).</p>
-            <button id="btn-empty-new-novena" class="btn-primary-soft" type="button">+ Créer une neuvaine</button>
+            <p class="empty-title" data-i18n="novena.emptyTitle">Aucune neuvaine en cours</p>
+            <p class="empty-sub" data-i18n="novena.emptySub">Créez un module de neuvaine pour suivre vos jours et activer un rappel quotidien (notifications Push ou Calendrier).</p>
+            <button id="btn-empty-new-novena" class="btn-primary-soft" type="button" data-i18n="novena.emptyCreate">+ Créer une neuvaine</button>
           </div>
         </div>
       </div>
@@ -303,24 +304,24 @@
     <!-- =========================================================
          VUE 2 : LECTURE / ÉDITION D'UNE PRIÈRE (TEXTE, PDF OU PHOTO)
          ========================================================= -->
-    <section id="view-prayer" class="view hidden" aria-label="Détail de la prière">
+    <section id="view-prayer" class="view hidden" aria-label="Détail de la prière" data-i18n-aria="prayer.viewAria">
       <header id="prayer-nav-bar" class="ios-nav-bar">
         <button id="btn-prayer-back" class="nav-back-btn" type="button">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="15 18 9 12 15 6"></polyline>
           </svg>
-          <span id="prayer-back-label">Prières</span>
+          <span id="prayer-back-label" data-i18n="nav.prayers">Prières</span>
         </button>
 
         <div class="nav-actions">
           <div class="nav-glass-group">
-            <button id="btn-prayer-pin" class="nav-group-icon" type="button" aria-label="Épingler cette prière" title="Épingler">
+            <button id="btn-prayer-pin" class="nav-group-icon" type="button" aria-label="Épingler cette prière" title="Épingler" data-i18n-aria="prayer.pinAria" data-i18n-title="prayer.pinTitle">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M12 17v5"></path>
                 <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path>
               </svg>
             </button>
-            <button id="btn-prayer-focus" class="nav-group-icon" type="button" aria-label="Mode recueillement (plein écran)" title="Mode recueillement">
+            <button id="btn-prayer-focus" class="nav-group-icon" type="button" aria-label="Mode recueillement (plein écran)" title="Mode recueillement" data-i18n-aria="prayer.focusAria" data-i18n-title="prayer.focusTitle">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polyline points="15 3 21 3 21 9"></polyline>
                 <polyline points="9 21 3 21 3 15"></polyline>
@@ -328,24 +329,24 @@
                 <line x1="3" y1="21" x2="10" y2="14"></line>
               </svg>
             </button>
-            <button id="btn-prayer-share" class="nav-group-icon" type="button" aria-label="Exporter en PDF ou partager cette prière" title="PDF / Partager">
+            <button id="btn-prayer-share" class="nav-group-icon" type="button" aria-label="Exporter en PDF ou partager cette prière" title="PDF / Partager" data-i18n-aria="prayer.shareAria" data-i18n-title="prayer.shareTitle">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path>
                 <polyline points="16 6 12 2 8 6"></polyline>
                 <line x1="12" y1="2" x2="12" y2="15"></line>
               </svg>
             </button>
-            <button id="btn-prayer-to-novena" class="nav-group-btn" type="button" aria-label="Mettre cette prière en neuvaine" title="Mettre cette prière en neuvaine">
+            <button id="btn-prayer-to-novena" class="nav-group-btn" type="button" aria-label="Mettre cette prière en neuvaine" title="Mettre cette prière en neuvaine" data-i18n-aria="prayer.toNovenaAria" data-i18n-title="prayer.toNovenaAria">
               <svg class="prayer-novena-btn-ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
                 <line x1="16" y1="2" x2="16" y2="6"></line>
                 <line x1="8" y1="2" x2="8" y2="6"></line>
                 <line x1="3" y1="10" x2="21" y2="10"></line>
               </svg>
-              <span class="prayer-novena-btn-lbl">Neuvaine</span>
+              <span class="prayer-novena-btn-lbl" data-i18n="prayer.novenaShort">Neuvaine</span>
             </button>
-            <button id="btn-prayer-edit-toggle" class="nav-group-btn nav-accent" type="button">Modifier</button>
-            <button id="btn-prayer-delete" class="nav-group-icon danger" type="button" aria-label="Supprimer cette prière" title="Supprimer">
+            <button id="btn-prayer-edit-toggle" class="nav-group-btn nav-accent" type="button" data-i18n="common.edit">Modifier</button>
+            <button id="btn-prayer-delete" class="nav-group-icon danger" type="button" aria-label="Supprimer cette prière" title="Supprimer" data-i18n-aria="prayer.deleteAria" data-i18n-title="common.delete">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polyline points="3 6 5 6 21 6"></polyline>
                 <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
@@ -359,15 +360,15 @@
       </header>
 
       <!-- Bouton flottant pour quitter le mode recueillement -->
-      <button id="btn-exit-focus" class="exit-focus-pill hidden" type="button">Afficher les menus</button>
+      <button id="btn-exit-focus" class="exit-focus-pill hidden" type="button" data-i18n="prayer.exitFocus">Afficher les menus</button>
 
       <!-- Contexte Neuvaine si ouverte depuis une neuvaine -->
       <div id="prayer-novena-bar" class="novena-context-bar hidden">
         <div class="novena-context-info">
-          <strong id="prayer-novena-name">Neuvaine</strong>
-          <span id="prayer-novena-progress">Jour 1 / 9</span>
+          <strong id="prayer-novena-name" data-i18n="prayer.novenaShort">Neuvaine</strong>
+          <span id="prayer-novena-progress" data-i18n="prayer.novenaDaySample">Jour 1 / 9</span>
         </div>
-        <button id="btn-prayer-novena-validate" class="btn-validate-day" type="button">✓ Valider aujourd'hui</button>
+        <button id="btn-prayer-novena-validate" class="btn-validate-day" type="button" data-i18n="prayer.validateToday">✓ Valider aujourd’hui</button>
       </div>
 
       <!-- Mode Lecture Texte -->
@@ -378,24 +379,24 @@
               <span id="prayer-meta-date"></span>
               <span id="prayer-folder-badge" class="folder-tag hidden"></span>
             </div>
-            <div class="font-size-controls" aria-label="Options de lecture">
-              <button id="btn-prayer-timer" class="wake-lock-btn timer-inline-btn" type="button" aria-label="Minuteur d’oraison silencieuse" title="Minuteur d’oraison">
+            <div class="font-size-controls" aria-label="Options de lecture" data-i18n-aria="prayer.readingOptionsAria">
+              <button id="btn-prayer-timer" class="wake-lock-btn timer-inline-btn" type="button" aria-label="Minuteur d’oraison silencieuse" title="Minuteur d’oraison" data-i18n-aria="common.timerAria" data-i18n-title="common.timerTitle">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <circle cx="12" cy="13" r="8"></circle>
                   <polyline points="12 9 12 13 15 15"></polyline>
                   <line x1="9" y1="2" x2="15" y2="2"></line>
                 </svg>
-                <span>Minuteur</span>
+                <span data-i18n="common.timer">Minuteur</span>
               </button>
-              <button id="btn-prayer-bookmark" class="wake-lock-btn prayer-bookmark-btn" type="button" data-open-bookmarks="1" aria-label="Marque-pages" title="Marque-pages">
+              <button id="btn-prayer-bookmark" class="wake-lock-btn prayer-bookmark-btn" type="button" data-open-bookmarks="1" aria-label="Marque-pages" title="Marque-pages" data-i18n-aria="bookmarks.title" data-i18n-title="bookmarks.title">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
                 </svg>
-                <span>Marquer</span>
+                <span data-i18n="common.bookmarkShort">Marquer</span>
               </button>
-              <button id="btn-wake-lock" class="wake-lock-btn" type="button" data-wake-lock="1" title="Empêcher la mise en veille de l’écran">Écran allumé</button>
-              <button id="btn-font-smaller" type="button" aria-label="Réduire la taille du texte">A-</button>
-              <button id="btn-font-larger" type="button" aria-label="Agrandir la taille du texte">A+</button>
+              <button id="btn-wake-lock" class="wake-lock-btn" type="button" data-wake-lock="1" title="Empêcher l’écran de s’éteindre" data-i18n-title="common.keepScreenTitle" data-i18n="common.screenOn">Écran allumé</button>
+              <button id="btn-font-smaller" type="button" aria-label="Réduire la taille du texte" data-i18n-aria="common.fontSmaller">A-</button>
+              <button id="btn-font-larger" type="button" aria-label="Agrandir la taille du texte" data-i18n-aria="common.fontLarger">A+</button>
             </div>
           </div>
           <h1 id="prayer-cover-title" class="prayer-cover-title"></h1>
@@ -407,7 +408,7 @@
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
               </svg>
-              <span>Consulter mes intentions</span>
+              <span data-i18n="prayer.quickIntentions">Consulter mes intentions</span>
             </button>
           </div>
         </article>
@@ -416,45 +417,45 @@
       <!-- Mode Édition Texte -->
       <div id="prayer-edit-pane" class="prayer-edit-area hidden">
         <div class="edit-card">
-          <label class="field-label" for="edit-prayer-title">Titre de la prière</label>
-          <input id="edit-prayer-title" type="text" class="edit-title-input" placeholder="Ex. Prière à saint Joseph">
+          <label class="field-label" for="edit-prayer-title" data-i18n="prayer.titleLabel">Titre de la prière</label>
+          <input id="edit-prayer-title" type="text" class="edit-title-input" placeholder="Ex. Prière à saint Joseph" data-i18n-placeholder="prayer.titlePlaceholder">
 
           <div class="form-field edit-folder-field">
-            <label class="field-label" for="edit-prayer-folder">Dossier</label>
+            <label class="field-label" for="edit-prayer-folder" data-i18n="prayer.folderLabel">Dossier</label>
             <select id="edit-prayer-folder" class="ios-input">
-              <option value="">Aucun dossier</option>
-              <option value="Matin">Matin</option>
-              <option value="Soir">Soir</option>
-              <option value="Saints">Saints</option>
-              <option value="Litanies">Litanies</option>
-              <option value="Messe">Messe</option>
-              <option value="Psaumes">Psaumes</option>
+              <option value="" data-i18n="prayer.folderNone">Aucun dossier</option>
+              <option value="Matin" data-i18n="prayer.folderMorning">Matin</option>
+              <option value="Soir" data-i18n="prayer.folderEvening">Soir</option>
+              <option value="Saints" data-i18n="prayer.folderSaints">Saints</option>
+              <option value="Litanies" data-i18n="prayer.folderLitanies">Litanies</option>
+              <option value="Messe" data-i18n="prayer.folderMass">Messe</option>
+              <option value="Psaumes" data-i18n="prayer.folderPsalms">Psaumes</option>
             </select>
           </div>
 
-          <div class="format-toolbar" aria-label="Outils de hiérarchie">
-            <button type="button" class="fmt-btn" data-prefix="# "><span class="fmt-dot fmt-dot-red"></span>I. Titre</button>
-            <button type="button" class="fmt-btn" data-prefix="## "><span class="fmt-dot fmt-dot-green"></span>1) Sous-titre</button>
-            <button type="button" class="fmt-btn" data-prefix="### "><span class="fmt-dot fmt-dot-green"></span>a) Sous-sous</button>
+          <div class="format-toolbar" aria-label="Outils de hiérarchie" data-i18n-aria="prayer.formatToolbarAria">
+            <button type="button" class="fmt-btn" data-prefix="# "><span class="fmt-dot fmt-dot-red"></span><span data-i18n="prayer.fmtH1">I. Titre</span></button>
+            <button type="button" class="fmt-btn" data-prefix="## "><span class="fmt-dot fmt-dot-green"></span><span data-i18n="prayer.fmtH2">1) Sous-titre</span></button>
+            <button type="button" class="fmt-btn" data-prefix="### "><span class="fmt-dot fmt-dot-green"></span><span data-i18n="prayer.fmtH3">a) Sous-sous</span></button>
           </div>
-          <p class="format-hint">Astuce : commencez une ligne par <code># </code> (titre rouge), <code>## </code> (sous-titre vert) ou <code>### </code> (sous-sous-titre vert) pour appliquer automatiquement la numérotation et la mise en page.</p>
+          <p class="format-hint"><span data-i18n="prayer.fmtHintBefore1">Astuce : commencez une ligne par </span><code># </code><span data-i18n="prayer.fmtHintAfter1"> (titre rouge), </span><code>## </code><span data-i18n="prayer.fmtHintAfter2"> (sous-titre vert) ou </span><code>### </code><span data-i18n="prayer.fmtHintAfter3"> (sous-sous-titre vert) pour appliquer automatiquement la numérotation et la mise en page.</span></p>
 
-          <label class="field-label" for="edit-prayer-content">Texte de la prière</label>
-          <textarea id="edit-prayer-content" class="edit-textarea" rows="14" placeholder="Écrivez ou collez votre prière ici…"></textarea>
+          <label class="field-label" for="edit-prayer-content" data-i18n="prayer.textLabel">Texte de la prière</label>
+          <textarea id="edit-prayer-content" class="edit-textarea" rows="14" placeholder="Écrivez ou collez votre prière ici…" data-i18n-placeholder="prayer.textPlaceholder"></textarea>
         </div>
       </div>
 
       <!-- Mode Lecteur PDF -->
       <div id="prayer-pdf-pane" class="pdf-pane hidden">
         <div class="pdf-toolbar">
-          <button id="pdf-page-info" class="pdf-info pdf-info-btn" type="button" title="Aller à une page">Chargement…</button>
+          <button id="pdf-page-info" class="pdf-info pdf-info-btn" type="button" title="Aller à une page" data-i18n-title="prayer.pdfGoPageTitle" data-i18n="common.loading">Chargement…</button>
           <div class="pdf-zoom-controls">
-            <button id="btn-pdf-zoom-out" type="button" aria-label="Dézoomer">−</button>
+            <button id="btn-pdf-zoom-out" type="button" aria-label="Dézoomer" data-i18n-aria="common.zoomOut">−</button>
             <span id="pdf-zoom-label">100%</span>
-            <button id="btn-pdf-zoom-in" type="button" aria-label="Zoomer">+</button>
-            <button id="btn-pdf-wake-lock" type="button" class="pdf-night-btn" data-wake-lock="1" aria-pressed="false" title="Garder l’écran allumé">Écran</button>
-            <button id="btn-pdf-night" type="button" class="pdf-night-btn" aria-pressed="false" title="Mode nuit PDF">Nuit</button>
-            <button id="btn-pdf-open-native" type="button" class="pdf-native-btn">Ouvrir</button>
+            <button id="btn-pdf-zoom-in" type="button" aria-label="Zoomer" data-i18n-aria="common.zoomIn">+</button>
+            <button id="btn-pdf-wake-lock" type="button" class="pdf-night-btn" data-wake-lock="1" aria-pressed="false" title="Garder l’écran allumé" data-i18n-title="common.keepScreenAria" data-i18n="common.screenShort">Écran</button>
+            <button id="btn-pdf-night" type="button" class="pdf-night-btn" aria-pressed="false" title="Mode nuit PDF" data-i18n-title="prayer.pdfNightTitle" data-i18n="common.night">Nuit</button>
+            <button id="btn-pdf-open-native" type="button" class="pdf-native-btn" data-i18n="common.open">Ouvrir</button>
           </div>
         </div>
         <div id="pdf-pages-container" class="pdf-pages-container"></div>
@@ -463,13 +464,13 @@
       <!-- Mode Lecteur Photo / Scan -->
       <div id="prayer-image-pane" class="pdf-pane hidden">
         <div class="pdf-toolbar">
-          <span id="image-title-info" class="pdf-info">Photo de prière</span>
+          <span id="image-title-info" class="pdf-info" data-i18n="prayer.photoTitle">Photo de prière</span>
           <div class="pdf-zoom-controls">
-            <button id="btn-image-zoom-out" type="button" aria-label="Dézoomer">−</button>
+            <button id="btn-image-zoom-out" type="button" aria-label="Dézoomer" data-i18n-aria="common.zoomOut">−</button>
             <span id="image-zoom-label">100%</span>
-            <button id="btn-image-zoom-in" type="button" aria-label="Zoomer">+</button>
-            <button id="btn-image-wake-lock" type="button" class="pdf-night-btn" data-wake-lock="1" aria-pressed="false" title="Garder l’écran allumé">Écran</button>
-            <button id="btn-image-open-native" type="button" class="pdf-native-btn">Ouvrir</button>
+            <button id="btn-image-zoom-in" type="button" aria-label="Zoomer" data-i18n-aria="common.zoomIn">+</button>
+            <button id="btn-image-wake-lock" type="button" class="pdf-night-btn" data-wake-lock="1" aria-pressed="false" title="Garder l’écran allumé" data-i18n-title="common.keepScreenAria" data-i18n="common.screenShort">Écran</button>
+            <button id="btn-image-open-native" type="button" class="pdf-native-btn" data-i18n="common.open">Ouvrir</button>
           </div>
         </div>
         <div id="prayer-image-container" class="image-viewer-container"></div>
@@ -479,20 +480,20 @@
     <!-- =========================================================
          VUE 3 : DÉTAIL D'UN MODULE NEUVAINE
          ========================================================= -->
-    <section id="view-novena" class="view hidden" aria-label="Détail de la neuvaine">
+    <section id="view-novena" class="view hidden" aria-label="Détail de la neuvaine" data-i18n-aria="novena.viewAria">
       <header class="ios-nav-bar">
         <button id="btn-novena-back" class="nav-back-btn" type="button">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="15 18 9 12 15 6"></polyline>
           </svg>
-          <span>Neuvaines</span>
+          <span data-i18n="nav.novenas">Neuvaines</span>
         </button>
 
         <div class="nav-actions">
           <div class="nav-glass-group">
-            <button id="btn-novena-wake-lock" class="nav-group-btn" type="button" data-wake-lock="1" title="Garder l’écran allumé" aria-pressed="false">Écran</button>
-            <button id="btn-novena-edit" class="nav-group-btn nav-accent" type="button">Modifier</button>
-            <button id="btn-novena-delete" class="nav-group-icon danger" type="button" aria-label="Supprimer cette neuvaine" title="Supprimer">
+            <button id="btn-novena-wake-lock" class="nav-group-btn" type="button" data-wake-lock="1" title="Garder l’écran allumé" data-i18n-title="common.keepScreenAria" aria-pressed="false" data-i18n="common.screenShort">Écran</button>
+            <button id="btn-novena-edit" class="nav-group-btn nav-accent" type="button" data-i18n="common.edit">Modifier</button>
+            <button id="btn-novena-delete" class="nav-group-icon danger" type="button" aria-label="Supprimer cette neuvaine" title="Supprimer" data-i18n-aria="novena.deleteAria" data-i18n-title="common.delete">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polyline points="3 6 5 6 21 6"></polyline>
                 <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
@@ -519,40 +520,40 @@
 
           <button id="btn-novena-open-prayer" class="linked-prayer-card" type="button">
             <div>
-              <span class="linked-label">Prière associée</span>
+              <span class="linked-label" data-i18n="novena.linkedPrayer">Prière associée</span>
               <strong id="novena-linked-prayer-title">—</strong>
             </div>
-            <span id="novena-linked-prayer-cta" class="chevron">Lire ›</span>
+            <span id="novena-linked-prayer-cta" class="chevron" data-i18n="common.readMore">Lire ›</span>
           </button>
         </div>
 
         <div class="ios-card">
           <div class="card-section-header">
-            <h2 class="section-heading-script">Jours de la neuvaine</h2>
-            <span class="section-sub-hint">Touchez un jour</span>
+            <h2 class="section-heading-script" data-i18n="novena.daysTitle">Jours de la neuvaine</h2>
+            <span class="section-sub-hint" data-i18n="novena.daysHint">Touchez un jour</span>
           </div>
           <div id="novena-days-grid" class="days-grid"></div>
         </div>
 
         <div class="ios-card">
           <div class="card-section-header">
-            <h2 class="section-heading-script">Rappel quotidien</h2>
-            <span id="novena-reminder-status-pill" class="mini-pill">Désactivé</span>
+            <h2 class="section-heading-script" data-i18n="novena.reminderTitle">Rappel quotidien</h2>
+            <span id="novena-reminder-status-pill" class="mini-pill" data-i18n="common.disabled">Désactivé</span>
           </div>
           <p id="novena-reminder-summary" class="reminder-summary-text"></p>
 
           <div class="reminder-actions-stack">
-            <button id="btn-novena-configure-reminder" class="btn-secondary-ios" type="button">Configurer l’heure et la durée</button>
+            <button id="btn-novena-configure-reminder" class="btn-secondary-ios" type="button" data-i18n="novena.configureReminder">Configurer l’heure et la durée</button>
 
             <button id="btn-novena-push-toggle" class="btn-primary-ios" type="button">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
                 <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
               </svg>
-              <span id="novena-push-toggle-label">Activer les notifications Push</span>
+              <span id="novena-push-toggle-label" data-i18n="novena.enablePush">Activer les notifications Push</span>
             </button>
 
-            <button id="btn-novena-push-test" class="btn-outline-ios hidden" type="button">Envoyer une notification Push de test</button>
+            <button id="btn-novena-push-test" class="btn-outline-ios hidden" type="button" data-i18n="novena.testPush">Envoyer une notification Push de test</button>
 
             <button id="btn-novena-download-ics" class="btn-outline-ios" type="button">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -561,11 +562,11 @@
                 <line x1="8" y1="2" x2="8" y2="6"></line>
                 <line x1="3" y1="10" x2="21" y2="10"></line>
               </svg>
-              <span>Ajouter au Calendrier (.ics)</span>
+              <span data-i18n="novena.addCalendar">Ajouter au Calendrier (.ics)</span>
             </button>
           </div>
           <p id="novena-push-note" class="ios-footnote">
-            Les notifications Push envoient un rappel directement sur l’écran verrouillé de votre appareil (lorsque l’application est installée sur l’écran d’accueil). Le fichier <strong>.ics</strong> reste disponible en secours 100 % hors connexion.
+            <span data-i18n="novena.pushNoteBefore">Les notifications Push envoient un rappel directement sur l’écran verrouillé de votre appareil (lorsque l’application est installée sur l’écran d’accueil). Le fichier </span><strong>.ics</strong><span data-i18n="novena.pushNoteAfter"> reste disponible en secours 100 % hors connexion.</span>
           </p>
         </div>
       </div>
@@ -574,42 +575,42 @@
     <!-- =========================================================
          VUE 4 : CARNET « MES INTENTIONS »
          ========================================================= -->
-    <section id="view-intentions" class="view hidden" aria-label="Mes intentions">
+    <section id="view-intentions" class="view hidden" aria-label="Mes intentions" data-i18n-aria="intentions.title">
       <header class="ios-nav-bar">
         <button id="btn-intentions-back" class="nav-back-btn" type="button">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="15 18 9 12 15 6"></polyline>
           </svg>
-          <span>Accueil</span>
+          <span data-i18n="common.home">Accueil</span>
         </button>
 
         <div class="nav-actions">
           <div class="nav-glass-group">
-            <button id="btn-intentions-wake-lock" class="nav-group-btn" type="button" data-wake-lock="1" title="Garder l’écran allumé" aria-pressed="false">Écran</button>
-            <button id="btn-intentions-export" class="nav-group-btn nav-accent" type="button">Copier</button>
+            <button id="btn-intentions-wake-lock" class="nav-group-btn" type="button" data-wake-lock="1" title="Garder l’écran allumé" data-i18n-title="common.keepScreenAria" aria-pressed="false" data-i18n="common.screenShort">Écran</button>
+            <button id="btn-intentions-export" class="nav-group-btn nav-accent" type="button" data-i18n="common.copy">Copier</button>
           </div>
         </div>
       </header>
 
       <div class="prayer-scroll-area intentions-scroll-area">
         <article class="prayer-sheet">
-          <h1 class="prayer-cover-title">Mes intentions</h1>
+          <h1 class="prayer-cover-title" data-i18n="intentions.title">Mes intentions</h1>
 
           <form id="intention-add-form" class="intentions-add-form">
-            <textarea id="intention-quick-input" class="ios-input intentions-textarea" rows="2" placeholder="Écrire une nouvelle intention de prière…"></textarea>
-            <button id="btn-add-intention" class="btn-primary-ios" type="submit">+ Ajouter l'intention</button>
+            <textarea id="intention-quick-input" class="ios-input intentions-textarea" rows="2" placeholder="Écrire une nouvelle intention de prière…" data-i18n-placeholder="intentions.inputPlaceholder"></textarea>
+            <button id="btn-add-intention" class="btn-primary-ios" type="submit" data-i18n="intentions.addBtn">+ Ajouter l’intention</button>
           </form>
 
           <div id="intentions-list" class="intentions-list"></div>
           <div id="intentions-empty" class="empty-state hidden">
-            <p class="empty-title">Aucune intention enregistrée</p>
-            <p class="empty-sub">Ajoutez une première intention ci-dessus pour la garder dans votre carnet.</p>
+            <p class="empty-title" data-i18n="intentions.emptyTitle">Aucune intention enregistrée</p>
+            <p class="empty-sub" data-i18n="intentions.emptySub">Ajoutez une première intention ci-dessus pour la garder dans votre carnet.</p>
           </div>
         </article>
 
         <div id="novena-intentions-section" class="ios-card hidden">
           <div class="card-section-header">
-            <h2 class="section-heading-script">Intentions des neuvaines</h2>
+            <h2 class="section-heading-script" data-i18n="intentions.novenasTitle">Intentions des neuvaines</h2>
           </div>
           <div id="novena-intentions-list" class="novena-intentions-list"></div>
         </div>
@@ -619,30 +620,30 @@
     <!-- =========================================================
          VUE 5 : MYSTÈRES DU CHAPELET
          ========================================================= -->
-    <section id="view-rosary" class="view hidden" aria-label="Mystères du chapelet">
+    <section id="view-rosary" class="view hidden" aria-label="Mystères du chapelet" data-i18n-aria="rosary.title">
       <header class="ios-nav-bar">
         <button id="btn-rosary-back" class="nav-back-btn" type="button">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="15 18 9 12 15 6"></polyline>
           </svg>
-          <span>Accueil</span>
+          <span data-i18n="common.home">Accueil</span>
         </button>
 
         <div class="nav-actions">
           <div class="nav-glass-group">
-            <button id="btn-rosary-wake-lock" class="nav-group-btn" type="button" data-wake-lock="1" title="Empêcher l'écran de s'éteindre">Écran allumé</button>
-            <button id="btn-rosary-today" class="nav-group-btn nav-accent" type="button">Mystère du jour</button>
+            <button id="btn-rosary-wake-lock" class="nav-group-btn" type="button" data-wake-lock="1" title="Empêcher l’écran de s’éteindre" data-i18n-title="common.keepScreenTitle" data-i18n="common.screenOn">Écran allumé</button>
+            <button id="btn-rosary-today" class="nav-group-btn nav-accent" type="button" data-i18n="rosary.todayMystery">Mystère du jour</button>
           </div>
         </div>
       </header>
 
       <div class="prayer-scroll-area rosary-scroll-area">
         <div class="rosary-header-block">
-          <h1 class="prayer-cover-title">Mystères du chapelet</h1>
+          <h1 class="prayer-cover-title" data-i18n="rosary.title">Mystères du chapelet</h1>
           <p id="rosary-today-banner" class="rosary-today-subtitle"></p>
-          <div id="rosary-cycle-switch" class="segmented-control rosary-cycle-switch" role="tablist" aria-label="Cycle des mystères du Rosaire">
-            <button type="button" class="segment-btn active" role="tab" aria-selected="true" data-rosary-cycle="trad">Rosaire (15)</button>
-            <button type="button" class="segment-btn" role="tab" aria-selected="false" data-rosary-cycle="20">Cycle à 20</button>
+          <div id="rosary-cycle-switch" class="segmented-control rosary-cycle-switch" role="tablist" aria-label="Cycle des mystères du Rosaire" data-i18n-aria="rosary.cycleAria">
+            <button type="button" class="segment-btn active" role="tab" aria-selected="true" data-rosary-cycle="trad" data-i18n="rosary.cycle15">Rosaire (15)</button>
+            <button type="button" class="segment-btn" role="tab" aria-selected="false" data-rosary-cycle="20" data-i18n="rosary.cycle20">Cycle à 20</button>
           </div>
         </div>
 
@@ -651,17 +652,17 @@
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
             </svg>
-            <span>Filtrer les mystères</span>
+            <span data-i18n="rosary.filterBtn">Filtrer les mystères</span>
             <span id="rosary-filter-active-badge" class="collapsible-active-dot hidden"></span>
           </button>
         </div>
         <div id="rosary-filter-drawer" class="collapsible-drawer hidden">
-          <div class="rosary-filter-scroll" role="tablist" aria-label="Filtrer les mystères">
-            <button class="pill-btn rosary-pill active" role="tab" aria-selected="true" type="button" data-rosary-filter="all">Tous</button>
-            <button class="pill-btn rosary-pill" role="tab" aria-selected="false" type="button" data-rosary-filter="joyeux">Joyeux</button>
-            <button class="pill-btn rosary-pill hidden" role="tab" aria-selected="false" type="button" data-rosary-filter="lumineux">Lumineux</button>
-            <button class="pill-btn rosary-pill" role="tab" aria-selected="false" type="button" data-rosary-filter="douloureux">Douloureux</button>
-            <button class="pill-btn rosary-pill" role="tab" aria-selected="false" type="button" data-rosary-filter="glorieux">Glorieux</button>
+          <div class="rosary-filter-scroll" role="tablist" aria-label="Filtrer les mystères" data-i18n-aria="rosary.filterBtn">
+            <button class="pill-btn rosary-pill active" role="tab" aria-selected="true" type="button" data-rosary-filter="all" data-i18n="rosary.filterAll">Tous</button>
+            <button class="pill-btn rosary-pill" role="tab" aria-selected="false" type="button" data-rosary-filter="joyeux" data-i18n="rosary.filterJoyful">Joyeux</button>
+            <button class="pill-btn rosary-pill hidden" role="tab" aria-selected="false" type="button" data-rosary-filter="lumineux" data-i18n="rosary.filterLuminous">Lumineux</button>
+            <button class="pill-btn rosary-pill" role="tab" aria-selected="false" type="button" data-rosary-filter="douloureux" data-i18n="rosary.filterSorrowful">Douloureux</button>
+            <button class="pill-btn rosary-pill" role="tab" aria-selected="false" type="button" data-rosary-filter="glorieux" data-i18n="rosary.filterGlorious">Glorieux</button>
           </div>
         </div>
 
@@ -669,7 +670,7 @@
 
         <details class="ios-card rosary-guide-card">
           <summary class="rosary-guide-summary">
-            <span class="section-heading-script">Prières du chapelet</span>
+            <span class="section-heading-script" data-i18n="rosary.prayers">Prières du chapelet</span>
           </summary>
           <div id="rosary-prayers-body" class="prayer-body rosary-guide-body"></div>
         </details>
@@ -679,40 +680,40 @@
     <!-- =========================================================
          VUE 6 : SECTION « LA PRIÈRE » (CEC, SAINT THOMAS & GUIDES)
          ========================================================= -->
-    <section id="view-la-priere" class="view hidden" aria-label="La prière : CEC, saint Thomas d’Aquin et guides pratiques">
+    <section id="view-la-priere" class="view hidden" aria-label="La prière : CEC, saint Thomas d’Aquin et guides pratiques" data-i18n-aria="laPriere.viewAria">
       <header class="ios-nav-bar">
         <button id="btn-lp-back" class="nav-back-btn" type="button">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="15 18 9 12 15 6"></polyline>
           </svg>
-          <span id="lp-back-label">Accueil</span>
+          <span id="lp-back-label" data-i18n="common.home">Accueil</span>
         </button>
 
         <div class="nav-actions">
           <div id="lp-nav-right-group" class="nav-glass-group">
-            <button id="btn-lp-wake-lock" class="nav-group-btn" type="button" data-wake-lock="1" title="Empêcher la mise en veille de l’écran">Écran allumé</button>
-            <button id="btn-lp-timer" class="nav-group-icon" type="button" aria-label="Minuteur d’oraison silencieuse" title="Minuteur d’oraison">
+            <button id="btn-lp-wake-lock" class="nav-group-btn" type="button" data-wake-lock="1" title="Empêcher l’écran de s’éteindre" data-i18n-title="common.keepScreenTitle" data-i18n="common.screenOn">Écran allumé</button>
+            <button id="btn-lp-timer" class="nav-group-icon" type="button" aria-label="Minuteur d’oraison silencieuse" title="Minuteur d’oraison" data-i18n-aria="common.timerAria" data-i18n-title="common.timerTitle">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="12" cy="13" r="8"></circle>
                 <polyline points="12 9 12 13 15 15"></polyline>
                 <line x1="9" y1="2" x2="15" y2="2"></line>
               </svg>
             </button>
-            <button id="btn-lp-bookmark" class="nav-group-icon nav-bookmark-btn" type="button" data-open-bookmarks="1" aria-label="Marque-pages" title="Marque-pages">
+            <button id="btn-lp-bookmark" class="nav-group-icon nav-bookmark-btn" type="button" data-open-bookmarks="1" aria-label="Marque-pages" title="Marque-pages" data-i18n-aria="bookmarks.title" data-i18n-title="bookmarks.title">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
               </svg>
             </button>
-            <button id="btn-lp-guides-shortcut" class="nav-group-btn nav-accent" type="button">Méthodes</button>
+            <button id="btn-lp-guides-shortcut" class="nav-group-btn nav-accent" type="button" data-i18n="laPriere.methods">Méthodes</button>
             <span id="lp-font-controls" class="lp-nav-font-controls hidden">
-              <button id="btn-lp-font-smaller" class="nav-group-btn" type="button" aria-label="Réduire la taille du texte">A-</button>
-              <button id="btn-lp-font-larger" class="nav-group-btn" type="button" aria-label="Agrandir la taille du texte">A+</button>
+              <button id="btn-lp-font-smaller" class="nav-group-btn" type="button" aria-label="Réduire la taille du texte" data-i18n-aria="common.fontSmaller">A-</button>
+              <button id="btn-lp-font-larger" class="nav-group-btn" type="button" aria-label="Agrandir la taille du texte" data-i18n-aria="common.fontLarger">A+</button>
             </span>
           </div>
         </div>
       </header>
 
-      <nav id="lp-breadcrumbs" class="lp-breadcrumbs hidden" aria-label="Fil d’Ariane"></nav>
+      <nav id="lp-breadcrumbs" class="lp-breadcrumbs hidden" aria-label="Fil d’Ariane" data-i18n-aria="common.breadcrumbAria"></nav>
 
       <div id="lp-content" class="prayer-scroll-area lp-scroll-area"></div>
     </section>
@@ -720,41 +721,41 @@
     <!-- =========================================================
          VUE 7 : LECTURES DU JOUR (MISSEL 1962 · FORME EXTRAORDINAIRE)
          ========================================================= -->
-    <section id="view-missal" class="view hidden" aria-label="Lectures du jour du calendrier extraordinaire (Missel 1962)">
+    <section id="view-missal" class="view hidden" aria-label="Lectures du jour du calendrier extraordinaire (Missel 1962)" data-i18n-aria="missal.viewAria1962">
       <header class="ios-nav-bar">
         <button id="btn-missal-back" class="nav-back-btn" type="button">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="15 18 9 12 15 6"></polyline>
           </svg>
-          <span>Accueil</span>
+          <span data-i18n="common.home">Accueil</span>
         </button>
 
         <div class="nav-actions">
           <div class="nav-glass-group">
-            <button id="btn-missal-wake-lock" class="nav-group-btn" type="button" data-wake-lock="1" title="Empêcher l’écran de s’éteindre" aria-pressed="false">Écran allumé</button>
-            <button id="btn-missal-timer" class="nav-group-icon" type="button" aria-label="Minuteur d’oraison silencieuse" title="Minuteur d’oraison">
+            <button id="btn-missal-wake-lock" class="nav-group-btn" type="button" data-wake-lock="1" title="Empêcher l’écran de s’éteindre" data-i18n-title="common.keepScreenTitle" aria-pressed="false" data-i18n="common.screenOn">Écran allumé</button>
+            <button id="btn-missal-timer" class="nav-group-icon" type="button" aria-label="Minuteur d’oraison silencieuse" title="Minuteur d’oraison" data-i18n-aria="common.timerAria" data-i18n-title="common.timerTitle">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="12" cy="13" r="8"></circle>
                 <polyline points="12 9 12 13 15 15"></polyline>
                 <line x1="9" y1="2" x2="15" y2="2"></line>
               </svg>
             </button>
-            <button id="btn-missal-bookmark" class="nav-group-icon nav-bookmark-btn" type="button" data-open-bookmarks="1" aria-label="Marque-pages" title="Marque-pages">
+            <button id="btn-missal-bookmark" class="nav-group-icon nav-bookmark-btn" type="button" data-open-bookmarks="1" aria-label="Marque-pages" title="Marque-pages" data-i18n-aria="bookmarks.title" data-i18n-title="bookmarks.title">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
               </svg>
             </button>
-            <button id="btn-missal-font-smaller" class="nav-group-btn" type="button" aria-label="Réduire la taille du texte">A-</button>
-            <button id="btn-missal-font-larger" class="nav-group-btn" type="button" aria-label="Agrandir la taille du texte">A+</button>
+            <button id="btn-missal-font-smaller" class="nav-group-btn" type="button" aria-label="Réduire la taille du texte" data-i18n-aria="common.fontSmaller">A-</button>
+            <button id="btn-missal-font-larger" class="nav-group-btn" type="button" aria-label="Agrandir la taille du texte" data-i18n-aria="common.fontLarger">A+</button>
           </div>
         </div>
       </header>
 
       <div class="missal-controls-bar missal-controls-bar-clean">
         <div class="missal-date-nav">
-          <button id="btn-missal-prev-day" class="missal-day-btn" type="button" aria-label="Jour précédent">‹</button>
-          <input id="missal-date-picker" class="missal-date-input" type="date" min="2025-01-01" max="2035-12-31" aria-label="Choisir une date">
-          <button id="btn-missal-next-day" class="missal-day-btn" type="button" aria-label="Jour suivant">›</button>
+          <button id="btn-missal-prev-day" class="missal-day-btn" type="button" aria-label="Jour précédent" data-i18n-aria="missal.prevDay">‹</button>
+          <input id="missal-date-picker" class="missal-date-input" type="date" min="2025-01-01" max="2035-12-31" aria-label="Choisir une date" data-i18n-aria="missal.pickDate">
+          <button id="btn-missal-next-day" class="missal-day-btn" type="button" aria-label="Jour suivant" data-i18n-aria="missal.nextDay">›</button>
         </div>
       </div>
 
@@ -764,22 +765,22 @@
     <!-- =========================================================
          VUE 8 : HUB BIBLIOTHÈQUE CATHOLIQUE (MODULES ACTIFS)
          ========================================================= -->
-    <section id="view-library" class="view hidden" aria-label="Bibliothèque catholique">
+    <section id="view-library" class="view hidden" aria-label="Bibliothèque catholique" data-i18n-aria="library.title">
       <header class="ios-nav-bar">
         <button id="btn-library-back" class="nav-back-btn" type="button">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="15 18 9 12 15 6"></polyline>
           </svg>
-          <span>Accueil</span>
+          <span data-i18n="common.home">Accueil</span>
         </button>
         <div class="nav-actions">
           <div class="nav-glass-group">
-            <button id="btn-library-bookmarks" class="nav-group-icon nav-bookmark-btn" type="button" data-open-bookmarks="1" aria-label="Mes marque-pages" title="Mes marque-pages">
+            <button id="btn-library-bookmarks" class="nav-group-icon nav-bookmark-btn" type="button" data-open-bookmarks="1" aria-label="Mes marque-pages" title="Mes marque-pages" data-i18n-aria="common.bookmarksAria" data-i18n-title="common.bookmarksAria">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
               </svg>
             </button>
-            <button id="btn-library-manage-modules" class="nav-group-btn" type="button">Modules</button>
+            <button id="btn-library-manage-modules" class="nav-group-btn" type="button" data-i18n="library.modulesBtn">Modules</button>
           </div>
         </div>
       </header>
@@ -789,24 +790,24 @@
     <!-- =========================================================
          VUE 9 : SAINTE BIBLE COMPLÈTE (AT & NT · CRAMPON & VULGATE)
          ========================================================= -->
-    <section id="view-bible" class="view hidden" aria-label="Sainte Bible">
+    <section id="view-bible" class="view hidden" aria-label="Sainte Bible" data-i18n-aria="library.bibleTitle">
       <header class="ios-nav-bar">
         <button id="btn-bible-back" class="nav-back-btn" type="button">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="15 18 9 12 15 6"></polyline>
           </svg>
-          <span id="bible-back-label">Bibliothèque</span>
+          <span id="bible-back-label" data-i18n="nav.library">Bibliothèque</span>
         </button>
         <div class="nav-actions">
           <div class="nav-glass-group">
-            <button id="btn-bible-wake-lock" class="nav-group-btn" type="button" data-wake-lock="1" title="Empêcher l’écran de s’éteindre" aria-pressed="false">Écran allumé</button>
-            <button id="btn-bible-bookmark" class="nav-group-icon nav-bookmark-btn" type="button" data-open-bookmarks="1" aria-label="Marque-pages" title="Marque-pages">
+            <button id="btn-bible-wake-lock" class="nav-group-btn" type="button" data-wake-lock="1" title="Empêcher l’écran de s’éteindre" data-i18n-title="common.keepScreenTitle" aria-pressed="false" data-i18n="common.screenOn">Écran allumé</button>
+            <button id="btn-bible-bookmark" class="nav-group-icon nav-bookmark-btn" type="button" data-open-bookmarks="1" aria-label="Marque-pages" title="Marque-pages" data-i18n-aria="bookmarks.title" data-i18n-title="bookmarks.title">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
               </svg>
             </button>
-            <button id="btn-bible-font-smaller" class="nav-group-btn" type="button" aria-label="Réduire la taille du texte">A-</button>
-            <button id="btn-bible-font-larger" class="nav-group-btn" type="button" aria-label="Agrandir la taille du texte">A+</button>
+            <button id="btn-bible-font-smaller" class="nav-group-btn" type="button" aria-label="Réduire la taille du texte" data-i18n-aria="common.fontSmaller">A-</button>
+            <button id="btn-bible-font-larger" class="nav-group-btn" type="button" aria-label="Agrandir la taille du texte" data-i18n-aria="common.fontLarger">A+</button>
           </div>
         </div>
       </header>
@@ -816,31 +817,31 @@
     <!-- =========================================================
          VUE 10 : BRÉVIAIRE ROMAIN 1962 (PRIÈRE DES HEURES)
          ========================================================= -->
-    <section id="view-breviary" class="view hidden" aria-label="Bréviaire romain 1962">
+    <section id="view-breviary" class="view hidden" aria-label="Bréviaire romain 1962" data-i18n-aria="library.breviaryTitle">
       <header class="ios-nav-bar">
         <button id="btn-breviary-back" class="nav-back-btn" type="button">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="15 18 9 12 15 6"></polyline>
           </svg>
-          <span>Accueil</span>
+          <span data-i18n="common.home">Accueil</span>
         </button>
         <div class="nav-actions">
           <div class="nav-glass-group">
-            <button id="btn-breviary-wake-lock" class="nav-group-btn" type="button" data-wake-lock="1" title="Empêcher l’écran de s’éteindre" aria-pressed="false">Écran allumé</button>
-            <button id="btn-breviary-timer" class="nav-group-icon" type="button" aria-label="Minuteur d’oraison silencieuse" title="Minuteur d’oraison">
+            <button id="btn-breviary-wake-lock" class="nav-group-btn" type="button" data-wake-lock="1" title="Empêcher l’écran de s’éteindre" data-i18n-title="common.keepScreenTitle" aria-pressed="false" data-i18n="common.screenOn">Écran allumé</button>
+            <button id="btn-breviary-timer" class="nav-group-icon" type="button" aria-label="Minuteur d’oraison silencieuse" title="Minuteur d’oraison" data-i18n-aria="common.timerAria" data-i18n-title="common.timerTitle">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="12" cy="13" r="8"></circle>
                 <polyline points="12 9 12 13 15 15"></polyline>
                 <line x1="9" y1="2" x2="15" y2="2"></line>
               </svg>
             </button>
-            <button id="btn-breviary-bookmark" class="nav-group-icon nav-bookmark-btn" type="button" data-open-bookmarks="1" aria-label="Marque-pages" title="Marque-pages">
+            <button id="btn-breviary-bookmark" class="nav-group-icon nav-bookmark-btn" type="button" data-open-bookmarks="1" aria-label="Marque-pages" title="Marque-pages" data-i18n-aria="bookmarks.title" data-i18n-title="bookmarks.title">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
               </svg>
             </button>
-            <button id="btn-breviary-font-smaller" class="nav-group-btn" type="button" aria-label="Réduire la taille du texte">A-</button>
-            <button id="btn-breviary-font-larger" class="nav-group-btn" type="button" aria-label="Agrandir la taille du texte">A+</button>
+            <button id="btn-breviary-font-smaller" class="nav-group-btn" type="button" aria-label="Réduire la taille du texte" data-i18n-aria="common.fontSmaller">A-</button>
+            <button id="btn-breviary-font-larger" class="nav-group-btn" type="button" aria-label="Agrandir la taille du texte" data-i18n-aria="common.fontLarger">A+</button>
           </div>
         </div>
       </header>
@@ -850,24 +851,24 @@
     <!-- =========================================================
          VUE 11 : SOMME THÉOLOGIQUE INTÉGRALE (SAINT THOMAS D’AQUIN)
          ========================================================= -->
-    <section id="view-summa" class="view hidden" aria-label="Somme théologique">
+    <section id="view-summa" class="view hidden" aria-label="Somme théologique" data-i18n-aria="library.summaTitle">
       <header class="ios-nav-bar">
         <button id="btn-summa-back" class="nav-back-btn" type="button">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="15 18 9 12 15 6"></polyline>
           </svg>
-          <span id="summa-back-label">Bibliothèque</span>
+          <span id="summa-back-label" data-i18n="nav.library">Bibliothèque</span>
         </button>
         <div class="nav-actions">
           <div class="nav-glass-group">
-            <button id="btn-summa-wake-lock" class="nav-group-btn" type="button" data-wake-lock="1" title="Empêcher l’écran de s’éteindre" aria-pressed="false">Écran</button>
-            <button id="btn-summa-bookmark" class="nav-group-icon nav-bookmark-btn" type="button" data-open-bookmarks="1" aria-label="Marque-pages" title="Marque-pages">
+            <button id="btn-summa-wake-lock" class="nav-group-btn" type="button" data-wake-lock="1" title="Empêcher l’écran de s’éteindre" data-i18n-title="common.keepScreenTitle" aria-pressed="false" data-i18n="common.screenShort">Écran</button>
+            <button id="btn-summa-bookmark" class="nav-group-icon nav-bookmark-btn" type="button" data-open-bookmarks="1" aria-label="Marque-pages" title="Marque-pages" data-i18n-aria="bookmarks.title" data-i18n-title="bookmarks.title">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
               </svg>
             </button>
-            <button id="btn-summa-font-smaller" class="nav-group-btn" type="button" aria-label="Réduire la taille du texte">A-</button>
-            <button id="btn-summa-font-larger" class="nav-group-btn" type="button" aria-label="Agrandir la taille du texte">A+</button>
+            <button id="btn-summa-font-smaller" class="nav-group-btn" type="button" aria-label="Réduire la taille du texte" data-i18n-aria="common.fontSmaller">A-</button>
+            <button id="btn-summa-font-larger" class="nav-group-btn" type="button" aria-label="Agrandir la taille du texte" data-i18n-aria="common.fontLarger">A+</button>
           </div>
         </div>
       </header>
@@ -877,24 +878,24 @@
     <!-- =========================================================
          VUE 12 : CATÉCHISME INTÉGRAL (CEC §§ 1–2865)
          ========================================================= -->
-    <section id="view-catechism" class="view hidden" aria-label="Catéchisme de l’Église Catholique">
+    <section id="view-catechism" class="view hidden" aria-label="Catéchisme de l’Église Catholique" data-i18n-aria="library.catechismTitle">
       <header class="ios-nav-bar">
         <button id="btn-catechism-back" class="nav-back-btn" type="button">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="15 18 9 12 15 6"></polyline>
           </svg>
-          <span id="catechism-back-label">Bibliothèque</span>
+          <span id="catechism-back-label" data-i18n="nav.library">Bibliothèque</span>
         </button>
         <div class="nav-actions">
           <div class="nav-glass-group">
-            <button id="btn-catechism-wake-lock" class="nav-group-btn" type="button" data-wake-lock="1" title="Empêcher l’écran de s’éteindre" aria-pressed="false">Écran</button>
-            <button id="btn-catechism-bookmark" class="nav-group-icon nav-bookmark-btn" type="button" data-open-bookmarks="1" aria-label="Marque-pages" title="Marque-pages">
+            <button id="btn-catechism-wake-lock" class="nav-group-btn" type="button" data-wake-lock="1" title="Empêcher l’écran de s’éteindre" data-i18n-title="common.keepScreenTitle" aria-pressed="false" data-i18n="common.screenShort">Écran</button>
+            <button id="btn-catechism-bookmark" class="nav-group-icon nav-bookmark-btn" type="button" data-open-bookmarks="1" aria-label="Marque-pages" title="Marque-pages" data-i18n-aria="bookmarks.title" data-i18n-title="bookmarks.title">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
               </svg>
             </button>
-            <button id="btn-catechism-font-smaller" class="nav-group-btn" type="button" aria-label="Réduire la taille du texte">A-</button>
-            <button id="btn-catechism-font-larger" class="nav-group-btn" type="button" aria-label="Agrandir la taille du texte">A+</button>
+            <button id="btn-catechism-font-smaller" class="nav-group-btn" type="button" aria-label="Réduire la taille du texte" data-i18n-aria="common.fontSmaller">A-</button>
+            <button id="btn-catechism-font-larger" class="nav-group-btn" type="button" aria-label="Agrandir la taille du texte" data-i18n-aria="common.fontLarger">A+</button>
           </div>
         </div>
       </header>
@@ -904,24 +905,24 @@
     <!-- =========================================================
          VUE 13 : L'IMITATION DE JÉSUS-CHRIST (4 LIVRES · 114 CHAPITRES)
          ========================================================= -->
-    <section id="view-imitation" class="view hidden" aria-label="L’Imitation de Jésus-Christ">
+    <section id="view-imitation" class="view hidden" aria-label="L’Imitation de Jésus-Christ" data-i18n-aria="library.imitationTitle">
       <header class="ios-nav-bar">
         <button id="btn-imitation-back" class="nav-back-btn" type="button">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="15 18 9 12 15 6"></polyline>
           </svg>
-          <span id="imitation-back-label">Bibliothèque</span>
+          <span id="imitation-back-label" data-i18n="nav.library">Bibliothèque</span>
         </button>
         <div class="nav-actions">
           <div class="nav-glass-group">
-            <button id="btn-imitation-wake-lock" class="nav-group-btn" type="button" data-wake-lock="1" title="Empêcher l’écran de s’éteindre" aria-label="Garder l’écran allumé" aria-pressed="false">Écran</button>
-            <button id="btn-imitation-bookmark" class="nav-group-icon nav-bookmark-btn" type="button" data-open-bookmarks="1" aria-label="Marque-pages" title="Marque-pages">
+            <button id="btn-imitation-wake-lock" class="nav-group-btn" type="button" data-wake-lock="1" title="Empêcher l’écran de s’éteindre" aria-label="Garder l’écran allumé" data-i18n-title="common.keepScreenTitle" data-i18n-aria="common.keepScreenAria" aria-pressed="false" data-i18n="common.screenShort">Écran</button>
+            <button id="btn-imitation-bookmark" class="nav-group-icon nav-bookmark-btn" type="button" data-open-bookmarks="1" aria-label="Marque-pages" title="Marque-pages" data-i18n-aria="bookmarks.title" data-i18n-title="bookmarks.title">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
               </svg>
             </button>
-            <button id="btn-imitation-font-smaller" class="nav-group-btn" type="button" aria-label="Réduire la taille du texte">A-</button>
-            <button id="btn-imitation-font-larger" class="nav-group-btn" type="button" aria-label="Agrandir la taille du texte">A+</button>
+            <button id="btn-imitation-font-smaller" class="nav-group-btn" type="button" aria-label="Réduire la taille du texte" data-i18n-aria="common.fontSmaller">A-</button>
+            <button id="btn-imitation-font-larger" class="nav-group-btn" type="button" aria-label="Agrandir la taille du texte" data-i18n-aria="common.fontLarger">A+</button>
           </div>
         </div>
       </header>
@@ -931,17 +932,17 @@
     <!-- =========================================================
          VUE 14 : CHANTS SACRÉS (GRÉGORIEN 1962 & POLYPHONIE SATB)
          ========================================================= -->
-    <section id="view-chants" class="view hidden" aria-label="Chants sacrés">
+    <section id="view-chants" class="view hidden" aria-label="Chants sacrés" data-i18n-aria="chants.title">
       <header class="ios-nav-bar">
         <button id="btn-chants-back" class="nav-back-btn" type="button">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="15 18 9 12 15 6"></polyline>
           </svg>
-          <span id="chants-back-label">Accueil</span>
+          <span id="chants-back-label" data-i18n="common.home">Accueil</span>
         </button>
         <div class="nav-actions">
           <div class="nav-glass-group">
-            <button id="btn-chants-wake-lock" class="nav-group-btn" type="button" data-wake-lock="1" title="Empêcher l’écran de s’éteindre" aria-pressed="false">Écran allumé</button>
+            <button id="btn-chants-wake-lock" class="nav-group-btn" type="button" data-wake-lock="1" title="Empêcher l’écran de s’éteindre" data-i18n-title="common.keepScreenTitle" aria-pressed="false" data-i18n="common.screenOn">Écran allumé</button>
           </div>
         </div>
       </header>
@@ -955,22 +956,22 @@
     <div id="modal-backdrop" class="modal-backdrop hidden" aria-hidden="true"></div>
 
     <!-- Action Sheet Ajout -->
-    <div id="sheet-add" class="action-sheet hidden" role="dialog" aria-modal="true" aria-label="Ajouter">
+    <div id="sheet-add" class="action-sheet hidden" role="dialog" aria-modal="true" aria-label="Ajouter" data-i18n-aria="common.add">
       <div class="action-sheet-group">
-        <div class="action-sheet-title">Ajouter au carnet</div>
+        <div class="action-sheet-title" data-i18n="add.title">Ajouter au carnet</div>
         <button id="act-new-text-prayer" class="action-sheet-btn" type="button">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 20h9"></path>
             <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
           </svg>
-          <span>Nouvelle prière (note)</span>
+          <span data-i18n="add.newPrayer">Nouvelle prière (note)</span>
         </button>
         <button id="act-classic-prayers" class="action-sheet-btn" type="button">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
             <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
           </svg>
-          <span>Recueil de prières (235 prières de saints)</span>
+          <span data-i18n="add.recueil">Recueil de prières (239 prières de saints)</span>
         </button>
         <button id="act-new-pdf-prayer" class="action-sheet-btn" type="button">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -979,14 +980,14 @@
             <line x1="16" y1="13" x2="8" y2="13"></line>
             <line x1="16" y1="17" x2="8" y2="17"></line>
           </svg>
-          <span>Importer un PDF</span>
+          <span data-i18n="add.pdf">Importer un PDF</span>
         </button>
         <button id="act-new-photo-prayer" class="action-sheet-btn" type="button">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
             <circle cx="12" cy="13" r="4"></circle>
           </svg>
-          <span>Photo / Scan d'une prière</span>
+          <span data-i18n="add.photo">Photo / Scan d’une prière</span>
         </button>
         <button id="act-new-novena" class="action-sheet-btn" type="button">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -995,47 +996,47 @@
             <line x1="8" y1="2" x2="8" y2="6"></line>
             <line x1="3" y1="10" x2="21" y2="10"></line>
           </svg>
-          <span>Nouvelle neuvaine</span>
+          <span data-i18n="add.novena">Nouvelle neuvaine</span>
         </button>
         <button id="act-new-intention" class="action-sheet-btn" type="button">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
           </svg>
-          <span>Ajouter une intention</span>
+          <span data-i18n="add.intention">Ajouter une intention</span>
         </button>
       </div>
-      <button id="act-cancel-add" class="action-sheet-cancel" type="button">Annuler</button>
+      <button id="act-cancel-add" class="action-sheet-cancel" type="button" data-i18n="common.cancel">Annuler</button>
     </div>
 
     <!-- Sheet Importer un PDF -->
     <div id="sheet-pdf" class="bottom-sheet hidden" role="dialog" aria-modal="true" aria-labelledby="sheet-pdf-title">
       <div class="sheet-header">
-        <button type="button" class="sheet-cancel" data-close-sheet>Annuler</button>
-        <h2 id="sheet-pdf-title" class="sheet-title">Importer un PDF</h2>
-        <button id="btn-save-pdf" type="button" class="sheet-done">Ajouter</button>
+        <button type="button" class="sheet-cancel" data-close-sheet data-i18n="common.cancel">Annuler</button>
+        <h2 id="sheet-pdf-title" class="sheet-title" data-i18n="add.pdf">Importer un PDF</h2>
+        <button id="btn-save-pdf" type="button" class="sheet-done" data-i18n="common.add">Ajouter</button>
       </div>
       <div class="sheet-body">
         <div class="form-field">
-          <label class="field-label" for="pdf-file-input">Fichier PDF de la prière</label>
+          <label class="field-label" for="pdf-file-input" data-i18n="add.pdfFileLabel">Fichier PDF de la prière</label>
           <input id="pdf-file-input" type="file" accept="application/pdf,.pdf" class="file-input-ios">
-          <p id="pdf-file-meta" class="field-help">Conservé hors connexion sur cet appareil (et synchronisable sur votre Google Drive personnel jusqu’à 5 Go).</p>
+          <p id="pdf-file-meta" class="field-help" data-i18n="add.pdfFileHelp">Conservé hors connexion sur cet appareil (et synchronisable sur votre Google Drive personnel jusqu’à 5 Go).</p>
         </div>
 
         <div class="form-field">
-          <label class="field-label" for="pdf-title-input">Titre dans le carnet</label>
-          <input id="pdf-title-input" type="text" class="ios-input" placeholder="Ex. Litanies de saint Joseph">
+          <label class="field-label" for="pdf-title-input" data-i18n="add.titleInNotebook">Titre dans le carnet</label>
+          <input id="pdf-title-input" type="text" class="ios-input" placeholder="Ex. Litanies de saint Joseph" data-i18n-placeholder="add.pdfPlaceholder">
         </div>
 
         <div class="form-field">
-          <label class="field-label" for="pdf-folder-select">Dossier (optionnel)</label>
+          <label class="field-label" for="pdf-folder-select" data-i18n="prayer.folderOptional">Dossier (optionnel)</label>
           <select id="pdf-folder-select" class="ios-input">
-            <option value="">Aucun dossier</option>
-            <option value="Matin">Matin</option>
-            <option value="Soir">Soir</option>
-            <option value="Saints">Saints</option>
-            <option value="Litanies">Litanies</option>
-            <option value="Messe">Messe</option>
-            <option value="Psaumes">Psaumes</option>
+            <option value="" data-i18n="prayer.folderNone">Aucun dossier</option>
+            <option value="Matin" data-i18n="prayer.folderMorning">Matin</option>
+            <option value="Soir" data-i18n="prayer.folderEvening">Soir</option>
+            <option value="Saints" data-i18n="prayer.folderSaints">Saints</option>
+            <option value="Litanies" data-i18n="prayer.folderLitanies">Litanies</option>
+            <option value="Messe" data-i18n="prayer.folderMass">Messe</option>
+            <option value="Psaumes" data-i18n="prayer.folderPsalms">Psaumes</option>
           </select>
         </div>
       </div>
@@ -1044,36 +1045,36 @@
     <!-- Sheet Photo / Scan d'une prière -->
     <div id="sheet-photo" class="bottom-sheet hidden" role="dialog" aria-modal="true" aria-labelledby="sheet-photo-title">
       <div class="sheet-header">
-        <button type="button" class="sheet-cancel" data-close-sheet>Annuler</button>
-        <h2 id="sheet-photo-title" class="sheet-title">Photo d'une prière</h2>
-        <button id="btn-save-photo" type="button" class="sheet-done">Ajouter</button>
+        <button type="button" class="sheet-cancel" data-close-sheet data-i18n="common.cancel">Annuler</button>
+        <h2 id="sheet-photo-title" class="sheet-title" data-i18n="add.photoSheetTitle">Photo d’une prière</h2>
+        <button id="btn-save-photo" type="button" class="sheet-done" data-i18n="common.add">Ajouter</button>
       </div>
       <div class="sheet-body">
         <div class="form-field">
-          <label class="field-label" for="photo-file-input">Prendre une photo ou choisir dans la galerie</label>
+          <label class="field-label" for="photo-file-input" data-i18n="add.photoFileLabel">Prendre une photo ou choisir dans la galerie</label>
           <input id="photo-file-input" type="file" accept="image/*" capture="environment" class="file-input-ios">
-          <p id="photo-file-meta" class="field-help">La photo est compressée proprement et conservée hors connexion sur votre appareil.</p>
+          <p id="photo-file-meta" class="field-help" data-i18n="add.photoFileHelp">La photo est compressée proprement et conservée hors connexion sur votre appareil.</p>
         </div>
 
         <div id="photo-preview-wrap" class="photo-preview-wrap hidden">
-          <img id="photo-preview-img" class="photo-preview-img" alt="Aperçu de la prière">
+          <img id="photo-preview-img" class="photo-preview-img" alt="Aperçu de la prière" data-i18n-alt="prayer.photoPreviewAlt">
         </div>
 
         <div class="form-field">
-          <label class="field-label" for="photo-title-input">Titre dans le carnet</label>
-          <input id="photo-title-input" type="text" class="ios-input" placeholder="Ex. Prière de la carte">
+          <label class="field-label" for="photo-title-input" data-i18n="add.titleInNotebook">Titre dans le carnet</label>
+          <input id="photo-title-input" type="text" class="ios-input" placeholder="Ex. Prière de la carte" data-i18n-placeholder="add.photoPlaceholder">
         </div>
 
         <div class="form-field">
-          <label class="field-label" for="photo-folder-select">Dossier (optionnel)</label>
+          <label class="field-label" for="photo-folder-select" data-i18n="prayer.folderOptional">Dossier (optionnel)</label>
           <select id="photo-folder-select" class="ios-input">
-            <option value="">Aucun dossier</option>
-            <option value="Matin">Matin</option>
-            <option value="Soir">Soir</option>
-            <option value="Saints">Saints</option>
-            <option value="Litanies">Litanies</option>
-            <option value="Messe">Messe</option>
-            <option value="Psaumes">Psaumes</option>
+            <option value="" data-i18n="prayer.folderNone">Aucun dossier</option>
+            <option value="Matin" data-i18n="prayer.folderMorning">Matin</option>
+            <option value="Soir" data-i18n="prayer.folderEvening">Soir</option>
+            <option value="Saints" data-i18n="prayer.folderSaints">Saints</option>
+            <option value="Litanies" data-i18n="prayer.folderLitanies">Litanies</option>
+            <option value="Messe" data-i18n="prayer.folderMass">Messe</option>
+            <option value="Psaumes" data-i18n="prayer.folderPsalms">Psaumes</option>
           </select>
         </div>
       </div>
@@ -1082,56 +1083,56 @@
     <!-- Sheet Créer / Modifier une Neuvaine -->
     <div id="sheet-novena" class="bottom-sheet hidden" role="dialog" aria-modal="true" aria-labelledby="sheet-novena-title">
       <div class="sheet-header">
-        <button type="button" class="sheet-cancel" data-close-sheet>Annuler</button>
-        <h2 id="sheet-novena-title" class="sheet-title">Nouvelle neuvaine</h2>
-        <button id="btn-save-novena" type="button" class="sheet-done">Enregistrer</button>
+        <button type="button" class="sheet-cancel" data-close-sheet data-i18n="common.cancel">Annuler</button>
+        <h2 id="sheet-novena-title" class="sheet-title" data-i18n="add.novena">Nouvelle neuvaine</h2>
+        <button id="btn-save-novena" type="button" class="sheet-done" data-i18n="common.save">Enregistrer</button>
       </div>
       <div class="sheet-body">
         <input type="hidden" id="novena-edit-id">
 
         <div class="form-field">
-          <label class="field-label" for="novena-title-input">Nom de la neuvaine</label>
-          <input id="novena-title-input" type="text" class="ios-input" placeholder="Ex. Neuvaine à saint Joseph">
+          <label class="field-label" for="novena-title-input" data-i18n="novena.nameLabel">Nom de la neuvaine</label>
+          <input id="novena-title-input" type="text" class="ios-input" placeholder="Ex. Neuvaine à saint Joseph" data-i18n-placeholder="novena.namePlaceholder">
         </div>
 
         <div class="form-field">
-          <label class="field-label" for="novena-prayer-select">Prière associée</label>
+          <label class="field-label" for="novena-prayer-select" data-i18n="novena.linkedPrayer">Prière associée</label>
           <select id="novena-prayer-select" class="ios-input"></select>
         </div>
 
         <div class="form-field">
-          <label class="field-label" for="novena-intention-input">Intention (optionnel)</label>
-          <textarea id="novena-intention-input" class="ios-input" rows="3" placeholder="Ex. Pour la paix et la providence dans ma famille…"></textarea>
+          <label class="field-label" for="novena-intention-input" data-i18n="novena.intentionLabel">Intention (optionnel)</label>
+          <textarea id="novena-intention-input" class="ios-input" rows="3" placeholder="Ex. Pour la paix et la providence dans ma famille…" data-i18n-placeholder="novena.intentionPlaceholder"></textarea>
         </div>
 
         <div class="form-field">
-          <label class="field-label" for="novena-days-input">Nombre de jours</label>
+          <label class="field-label" for="novena-days-input" data-i18n="novena.daysCountLabel">Nombre de jours</label>
           <div class="day-presets">
-            <button type="button" class="preset-chip" data-days="3">3 j</button>
-            <button type="button" class="preset-chip" data-days="7">7 j</button>
-            <button type="button" class="preset-chip" data-days="9">9 j</button>
-            <button type="button" class="preset-chip" data-days="30">30 j</button>
-            <button type="button" class="preset-chip" data-days="54">54 j</button>
+            <button type="button" class="preset-chip" data-days="3" data-i18n="novena.preset3">3 j</button>
+            <button type="button" class="preset-chip" data-days="7" data-i18n="novena.preset7">7 j</button>
+            <button type="button" class="preset-chip" data-days="9" data-i18n="novena.preset9">9 j</button>
+            <button type="button" class="preset-chip" data-days="30" data-i18n="novena.preset30">30 j</button>
+            <button type="button" class="preset-chip" data-days="54" data-i18n="novena.preset54">54 j</button>
           </div>
           <input id="novena-days-input" type="number" min="1" max="365" value="9" class="ios-input">
         </div>
 
         <div class="form-field">
-          <label class="field-label" for="novena-start-input">Date de début</label>
+          <label class="field-label" for="novena-start-input" data-i18n="novena.startDateLabel">Date de début</label>
           <input id="novena-start-input" type="date" class="ios-input">
         </div>
 
         <div class="toggle-row">
-          <label for="novena-reminder-enabled">Activer un rappel quotidien</label>
+          <label for="novena-reminder-enabled" data-i18n="novena.enableDailyReminder">Activer un rappel quotidien</label>
           <input id="novena-reminder-enabled" type="checkbox" class="ios-switch" checked>
         </div>
 
         <div id="novena-reminder-fields" class="reminder-fields-box">
           <div class="form-field">
-            <label class="field-label" for="novena-reminder-time">Heure du rappel quotidien</label>
+            <label class="field-label" for="novena-reminder-time" data-i18n="novena.reminderTimeLabel">Heure du rappel quotidien</label>
             <input id="novena-reminder-time" type="time" value="08:00" class="ios-input">
           </div>
-          <p class="field-help">Rappel par notification Push (après installation) ou via le fichier Calendrier (.ics).</p>
+          <p class="field-help" data-i18n="novena.reminderHelp">Rappel par notification Push (après installation) ou via le fichier Calendrier (.ics).</p>
         </div>
       </div>
     </div>
@@ -1140,15 +1141,15 @@
     <div id="sheet-quick-intentions" class="bottom-sheet hidden" role="dialog" aria-modal="true" aria-labelledby="sheet-qi-title">
       <div class="sheet-header">
         <span></span>
-        <h2 id="sheet-qi-title" class="sheet-title">Mes intentions</h2>
-        <button type="button" class="sheet-done" data-close-sheet>Fermer</button>
+        <h2 id="sheet-qi-title" class="sheet-title" data-i18n="intentions.title">Mes intentions</h2>
+        <button type="button" class="sheet-done" data-close-sheet data-i18n="common.close">Fermer</button>
       </div>
       <div class="sheet-body">
         <form id="quick-intention-form" class="quick-intention-form">
           <div class="form-field">
-            <input id="quick-intention-input" type="text" class="ios-input" placeholder="Ajouter une intention rapide…">
+            <input id="quick-intention-input" type="text" class="ios-input" placeholder="Ajouter une intention rapide…" data-i18n-placeholder="intentions.quickPlaceholder">
           </div>
-          <button class="btn-primary-ios" type="submit">+ Ajouter</button>
+          <button class="btn-primary-ios" type="submit" data-i18n="intentions.quickAdd">+ Ajouter</button>
         </form>
         <div id="quick-intentions-list" class="quick-intentions-list"></div>
       </div>
@@ -1159,7 +1160,7 @@
       <div class="sheet-header ios-settings-header">
         <button id="btn-settings-sub-back" type="button" class="sheet-cancel ios-settings-back-btn hidden">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>
-          <span>Paramètres</span>
+          <span data-i18n="settings.backToRoot">Paramètres</span>
         </button>
         <h2 id="sheet-info-title" class="sheet-title" data-i18n="settings.title">Paramètres</h2>
         <button type="button" class="sheet-done" data-close-sheet data-i18n="common.ok">OK</button>
@@ -1176,11 +1177,11 @@
               </svg>
             </span>
             <span class="ios-settings-profile-meta">
-              <strong id="ios-settings-account-title" class="ios-settings-profile-name">Compte local</strong>
-              <span id="ios-settings-account-sub" class="ios-settings-profile-sub">Connexion, création de compte &amp; synchronisation cloud</span>
+              <strong id="ios-settings-account-title" class="ios-settings-profile-name" data-i18n="settings.accountLocal">Compte local</strong>
+              <span id="ios-settings-account-sub" class="ios-settings-profile-sub" data-i18n="settings.accountSubLocal">Connexion, création de compte &amp; synchronisation cloud</span>
               <span id="settings-sync-pill" class="status-pill settings-sync-pill">
                 <span class="status-dot" aria-hidden="true"></span>
-                <span id="offline-label">Compte local</span>
+                <span id="offline-label" data-i18n="settings.accountLocal">Compte local</span>
               </span>
             </span>
             <span class="ios-settings-chevron" aria-hidden="true">›</span>
@@ -1194,7 +1195,7 @@
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
               </span>
               <span class="ios-settings-row-title" data-i18n="settings.rowLiturgy">Missel &amp; Liturgie</span>
-              <span id="ios-val-liturgy" class="ios-settings-row-val">Missel 1962</span>
+              <span id="ios-val-liturgy" class="ios-settings-row-val" data-i18n="home.missal1962">Missel 1962</span>
               <span class="ios-settings-chevron" aria-hidden="true">›</span>
             </button>
             <button type="button" class="ios-settings-row" data-open-settings-page="reminders">
@@ -1214,7 +1215,7 @@
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
               </span>
               <span class="ios-settings-row-title" data-i18n="settings.rowLanguage">Langue</span>
-              <span id="ios-val-language" class="ios-settings-row-val">Français</span>
+              <span id="ios-val-language" class="ios-settings-row-val" data-i18n="settings.missalLangFr">Français</span>
               <span class="ios-settings-chevron" aria-hidden="true">›</span>
             </button>
             <button type="button" class="ios-settings-row" data-open-settings-page="appearance">
@@ -1222,7 +1223,7 @@
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line></svg>
               </span>
               <span class="ios-settings-row-title" data-i18n="settings.rowAppearance">Affichage &amp; Lecture</span>
-              <span id="ios-val-appearance" class="ios-settings-row-val">Automatique</span>
+              <span id="ios-val-appearance" class="ios-settings-row-val" data-i18n="settings.themeAuto">Automatique</span>
               <span class="ios-settings-chevron" aria-hidden="true">›</span>
             </button>
             <button type="button" class="ios-settings-row" data-open-settings-page="navigation">
@@ -1249,7 +1250,7 @@
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12.7 15.1 C10.6 15.1 9.5 13.7 9.9 12.0 C10.2 10.3 11.9 9.4 13.7 10.0 C15.6 10.7 16.6 12.7 16.0 14.9 C15.4 17.1 13.1 18.3 10.5 17.7 C7.7 17.1 6.5 14.4 7.4 11.6 C8.3 8.8 11.8 7.0 13.5 4.8 C14.6 3.3 14.5 1.8 13.2 1.8 C11.9 1.8 11.0 3.3 11.3 5.6 L13.1 19.5 C13.3 21.1 12.3 22.2 10.8 22.2 C9.6 22.2 8.8 21.3 9.0 20.2"></path></svg>
               </span>
               <span class="ios-settings-row-title" data-i18n="settings.rowAudio">Audio &amp; Chants sacrés</span>
-              <span id="ios-val-audio" class="ios-settings-row-val">Orgue doux</span>
+              <span id="ios-val-audio" class="ios-settings-row-val" data-i18n="settings.timbreOrgan">Orgue doux</span>
               <span class="ios-settings-chevron" aria-hidden="true">›</span>
             </button>
           </div>
@@ -1302,7 +1303,7 @@
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
               </span>
               <span class="ios-settings-row-title" data-i18n="settings.rowAbout">Confidentialité &amp; À propos</span>
-              <span class="ios-settings-row-val">V20</span>
+              <span class="ios-settings-row-val" data-i18n="app.versionShort">V20</span>
               <span class="ios-settings-chevron" aria-hidden="true">›</span>
             </button>
             <a id="btn-ios-open-admin" href="./admin/" class="ios-settings-row ios-settings-link hidden">
@@ -1322,14 +1323,14 @@
           <div id="info-rite-block" class="info-block">
             <h3 data-i18n="settings.rowLiturgy">Missel &amp; Liturgie</h3>
             <p class="field-help" data-i18n="settings.riteChooseHelp">Choisissez votre calendrier pour le saint du jour, la Messe et les Offices (fonctionne sans connexion).</p>
-            <div id="settings-rite-switch" class="segmented-control" role="tablist" aria-label="Calendrier liturgique">
+            <div id="settings-rite-switch" class="segmented-control" role="tablist" aria-label="Calendrier liturgique" data-i18n-aria="settings.riteAria">
               <button type="button" class="segment-btn active" role="tab" aria-selected="true" data-liturgical-rite="1962" data-i18n="home.missal1962">Missel 1962</button>
               <button type="button" class="segment-btn" role="tab" aria-selected="false" data-liturgical-rite="ordinary" data-i18n="home.ordinaryTime">Temps ordinaire</button>
             </div>
-            <p id="settings-rite-desc" class="field-help">Forme extraordinaire (Missel et Bréviaire romains de 1962).</p>
+            <p id="settings-rite-desc" class="field-help" data-i18n="settings.riteDesc1962">Forme extraordinaire (Missel et Bréviaire romains de 1962).</p>
 
             <span class="settings-sub-label" data-i18n="settings.missalLangLabel">Langue des Lectures du jour</span>
-            <div id="settings-missal-lang-switch" class="segmented-control" role="tablist" aria-label="Langue des Lectures du jour">
+            <div id="settings-missal-lang-switch" class="segmented-control" role="tablist" aria-label="Langue des Lectures du jour" data-i18n-aria="settings.missalLangLabel">
               <button type="button" class="segment-btn active" role="tab" aria-selected="true" data-settings-missal-lang="fr" data-i18n="settings.missalLangFr">Français</button>
               <button type="button" class="segment-btn" role="tab" aria-selected="false" data-settings-missal-lang="bi" data-i18n="settings.missalLangBi">Bilingue</button>
               <button type="button" class="segment-btn" role="tab" aria-selected="false" data-settings-missal-lang="la" data-i18n="settings.missalLangLa">Latin</button>
@@ -1352,7 +1353,7 @@
         <div class="ios-settings-subpage hidden" data-settings-page="appearance">
           <div id="info-appearance-block" class="info-block">
             <h3 data-i18n="settings.rowAppearance">Affichage &amp; Lecture</h3>
-            <div id="settings-theme-switch" class="segmented-control" role="tablist" aria-label="Thème d’affichage">
+            <div id="settings-theme-switch" class="segmented-control" role="tablist" aria-label="Thème d’affichage" data-i18n-aria="header.themeTitle">
               <button type="button" class="segment-btn active" role="tab" aria-selected="true" data-theme-choice="auto" data-i18n="settings.themeAuto">Automatique</button>
               <button type="button" class="segment-btn" role="tab" aria-selected="false" data-theme-choice="light" data-i18n="settings.themeLight">Clair</button>
               <button type="button" class="segment-btn" role="tab" aria-selected="false" data-theme-choice="dark" data-i18n="settings.themeDark">Sombre</button>
@@ -1361,9 +1362,9 @@
             <div class="settings-font-row">
               <span class="settings-inline-label" data-i18n="settings.fontSize">Taille du texte</span>
               <div class="settings-font-controls">
-                <button id="btn-settings-font-smaller" class="btn-outline-ios btn-compact-glass" type="button" aria-label="Réduire la taille du texte">A−</button>
-                <span id="settings-font-size-label" class="settings-font-size-label">Normale</span>
-                <button id="btn-settings-font-larger" class="btn-outline-ios btn-compact-glass" type="button" aria-label="Agrandir la taille du texte">A+</button>
+                <button id="btn-settings-font-smaller" class="btn-outline-ios btn-compact-glass" type="button" aria-label="Réduire la taille du texte" data-i18n-aria="common.fontSmaller">A−</button>
+                <span id="settings-font-size-label" class="settings-font-size-label" data-i18n="settings.fontNormal">Normale</span>
+                <button id="btn-settings-font-larger" class="btn-outline-ios btn-compact-glass" type="button" aria-label="Agrandir la taille du texte" data-i18n-aria="common.fontLarger">A+</button>
               </div>
             </div>
 
@@ -1378,10 +1379,10 @@
         <div class="ios-settings-subpage hidden" data-settings-page="navigation">
           <div id="info-nav-block" class="info-block">
             <h3 data-i18n="settings.rowNavigation">Accueil &amp; Barre du bas</h3>
-            <p class="field-help">Déplacez librement vos sections entre la barre principale en bas de l’écran (jusqu’à 4 sections au total, Accueil inclus) et la grille de la page d’accueil.</p>
+            <p class="field-help" data-i18n="settings.navHelp">Déplacez librement vos sections entre la barre principale en bas de l’écran (jusqu’à 4 sections au total, Accueil inclus) et la grille de la page d’accueil.</p>
             <div id="nav-customizer-list" class="nav-customizer-list"></div>
             <div class="info-btn-stack">
-              <button id="btn-reset-nav-bar" class="btn-outline-ios" type="button">Rétablir la barre par défaut</button>
+              <button id="btn-reset-nav-bar" class="btn-outline-ios" type="button" data-i18n="settings.navReset">Rétablir la barre par défaut</button>
             </div>
           </div>
         </div>
@@ -1390,8 +1391,8 @@
         <div class="ios-settings-subpage hidden" data-settings-page="modules">
           <div id="info-modules-block" class="info-block">
             <h3 data-i18n="settings.rowModules">Bibliothèques &amp; Sections</h3>
-            <p class="field-help">Affichez uniquement les livres et rubriques dont vous avez besoin.</p>
-            <div id="modules-profiles-row" class="modules-profiles-row" role="group" aria-label="Réglages rapides"></div>
+            <p class="field-help" data-i18n="settings.modulesHelp">Affichez uniquement les livres et rubriques dont vous avez besoin.</p>
+            <div id="modules-profiles-row" class="modules-profiles-row" role="group" aria-label="Réglages rapides" data-i18n-aria="settings.modulesProfilesAria"></div>
             <div id="modules-toggles-list" class="modules-toggles-list"></div>
             <p id="info-storage-meter" class="field-help"></p>
             <div id="info-offline-modules-list" class="info-btn-stack"></div>
@@ -1409,10 +1410,10 @@
         <div class="ios-settings-subpage hidden" data-settings-page="reminders">
           <div class="info-block">
             <h3 data-i18n="settings.rowReminders">Rappels de neuvaines</h3>
-            <p id="info-push-status" class="field-help">Recevez une alerte discrète sur votre téléphone pour ne pas oublier un jour de neuvaine.</p>
+            <p id="info-push-status" class="field-help" data-i18n="settings.remindersHelp">Recevez une alerte discrète sur votre téléphone pour ne pas oublier un jour de neuvaine.</p>
             <div class="info-btn-stack">
-              <button id="btn-info-push-toggle" class="btn-primary-ios" type="button">Activer les rappels sur mon appareil</button>
-              <button id="btn-info-push-test" class="btn-outline-ios hidden" type="button">Envoyer un rappel d’essai</button>
+              <button id="btn-info-push-toggle" class="btn-primary-ios" type="button" data-i18n="settings.remindersEnableBtn">Activer les rappels sur mon appareil</button>
+              <button id="btn-info-push-test" class="btn-outline-ios hidden" type="button" data-i18n="settings.remindersTestBtn">Envoyer un rappel d’essai</button>
             </div>
           </div>
         </div>
@@ -1420,11 +1421,11 @@
         <!-- Sous-page : Sauvegarde & Export (déplacée exclusivement ici depuis l'accueil) -->
         <div class="ios-settings-subpage hidden" data-settings-page="backup">
           <div id="info-sync-block" class="info-block">
-            <h3>Synchronisation &amp; Sauvegarde</h3>
-            <p id="settings-sync-desc" class="field-help">Connectez-vous pour retrouver automatiquement vos prières, intentions et neuvaines sur tous vos appareils.</p>
+            <h3 data-i18n="settings.backupHeading">Synchronisation &amp; Sauvegarde</h3>
+            <p id="settings-sync-desc" class="field-help" data-i18n="settings.backupDesc">Connectez-vous pour retrouver automatiquement vos prières, intentions et neuvaines sur tous vos appareils.</p>
             <p id="info-backup-witness" class="field-help backup-witness-inline"></p>
             <div class="info-btn-stack">
-              <button id="btn-settings-open-account" class="btn-primary-ios" type="button">Gérer mon compte &amp; synchro cloud</button>
+              <button id="btn-settings-open-account" class="btn-primary-ios" type="button" data-i18n="settings.backupManageAccount">Gérer mon compte &amp; synchro cloud</button>
               <button id="btn-export-backup" class="btn-secondary-ios" type="button" data-i18n="settings.backupExport">Enregistrer une copie de secours (.json)</button>
               <button id="btn-import-backup" class="btn-outline-ios" type="button" data-i18n="settings.backupImport">Restaurer une copie de secours</button>
               <input id="backup-file-input" type="file" accept="application/json,.json" class="hidden">
@@ -1436,12 +1437,12 @@
         <div class="ios-settings-subpage hidden" data-settings-page="offline">
           <div class="info-block">
             <h3 data-i18n="settings.rowOffline">Mode hors connexion</h3>
-            <p id="info-offline-corpus-status" class="field-help">Enregistrement silencieux des guides de prière pour pouvoir prier sans réseau…</p>
-            <p id="info-missal-offline-status" class="field-help">Les lectures de la semaine à venir sont enregistrées automatiquement.</p>
+            <p id="info-offline-corpus-status" class="field-help" data-i18n="settings.offlineCorpusDefault">Enregistrement silencieux des guides de prière pour pouvoir prier sans réseau…</p>
+            <p id="info-missal-offline-status" class="field-help" data-i18n="settings.offlineMissalDefault">Les lectures de la semaine à venir sont enregistrées automatiquement.</p>
             <div class="info-btn-stack">
-              <button id="btn-trigger-offline-precache" class="btn-outline-ios" type="button">Télécharger les guides de prière</button>
-              <button id="btn-download-missal-month" class="btn-outline-ios" type="button">Télécharger les lectures du mois</button>
-              <button id="btn-download-missal-year" class="btn-outline-ios" type="button">Télécharger toute l’année liturgique</button>
+              <button id="btn-trigger-offline-precache" class="btn-outline-ios" type="button" data-i18n="settings.offlineDownloadGuides">Télécharger les guides de prière</button>
+              <button id="btn-download-missal-month" class="btn-outline-ios" type="button" data-i18n="settings.offlineDownloadMonth">Télécharger les lectures du mois</button>
+              <button id="btn-download-missal-year" class="btn-outline-ios" type="button" data-i18n="settings.offlineDownloadYear">Télécharger toute l’année liturgique</button>
             </div>
           </div>
         </div>
@@ -1452,9 +1453,9 @@
             <h3 data-i18n="settings.rowHelp">Installer, Partager &amp; Visite guidée</h3>
             <p id="info-install-status" class="field-help hidden"></p>
             <ol>
-              <li><strong>Sur Android :</strong> touchez <strong>« Installer l’application »</strong> ci-dessous (ou ouvrez le menu <strong>⋮</strong> puis <em>« Ajouter à l’écran d’accueil »</em>).</li>
-              <li><strong>Sur iPhone / iPad (Safari) :</strong> touchez le bouton <strong>Partager</strong> en bas puis <strong>« Sur l’écran d’accueil »</strong>.</li>
-              <li><strong>Connexion durable :</strong> une fois connecté, vous restez identifié pendant 6 mois et tout reste accessible sans réseau.</li>
+              <li><strong data-i18n="settings.helpAndroidBold">Sur Android :</strong><span data-i18n="settings.helpAndroidMid1"> touchez </span><strong data-i18n="settings.helpAndroidInstall">« Installer l’application »</strong><span data-i18n="settings.helpAndroidMid2"> ci-dessous (ou ouvrez le menu </span><strong>⋮</strong><span data-i18n="settings.helpAndroidMid3"> puis </span><em data-i18n="settings.helpAndroidAddHome">« Ajouter à l’écran d’accueil »</em><span data-i18n="settings.helpAndroidEnd">).</span></li>
+              <li><strong data-i18n="settings.helpIosBold">Sur iPhone / iPad (Safari) :</strong><span data-i18n="settings.helpIosMid1"> touchez le bouton </span><strong data-i18n="common.share">Partager</strong><span data-i18n="settings.helpIosMid2"> en bas puis </span><strong data-i18n="settings.helpIosAddHome">« Sur l’écran d’accueil »</strong><span data-i18n="settings.helpIosEnd">.</span></li>
+              <li><strong data-i18n="settings.helpSessionBold">Connexion durable :</strong><span data-i18n="settings.helpSessionRest"> une fois connecté, vous restez identifié pendant 6 mois et tout reste accessible sans réseau.</span></li>
             </ol>
             <div class="info-btn-stack">
               <button id="btn-info-install-app" class="btn-primary-ios hidden" type="button" data-i18n="home.installApp">Installer l’application</button>
@@ -1469,12 +1470,12 @@
           <div class="info-block">
             <h3 data-i18n="settings.rowAbout">Confidentialité &amp; À propos</h3>
             <p class="field-help">
-              Aucune publicité, aucun suivi publicitaire et aucune revente de données. Vos prières, intentions et neuvaines restent strictement privées. Vous pouvez les exporter ou supprimer votre compte à tout moment dans <strong>Mon compte</strong>.
+              <span data-i18n="settings.aboutBodyBefore">Aucune publicité, aucun suivi publicitaire et aucune revente de données. Vos prières, intentions et neuvaines restent strictement privées. Vous pouvez les exporter ou supprimer votre compte à tout moment dans </span><strong data-i18n="common.account">Mon compte</strong><span data-i18n="settings.aboutBodyAfter">.</span>
             </p>
             <p class="field-help">
-              <a href="./privacy.html">Politique de confidentialité</a> · <a href="./terms.html">Conditions d’utilisation</a>
+              <a href="./privacy.html" data-i18n="settings.privacyLink">Politique de confidentialité</a> · <a href="./terms.html" data-i18n="settings.termsLink">Conditions d’utilisation</a>
             </p>
-            <p id="info-app-version" class="field-help">Ma prière quotidienne · Version V20 (20.0.0)</p>
+            <p id="info-app-version" class="field-help" data-i18n="app.versionLine">Ma prière quotidienne · Version V20 (20.0.0)</p>
           </div>
         </div>
       </div>
@@ -1494,8 +1495,8 @@
     <div id="sheet-bookmarks" class="bottom-sheet hidden" role="dialog" aria-modal="true" aria-labelledby="sheet-bookmarks-title">
       <div class="sheet-header">
         <span></span>
-        <h2 id="sheet-bookmarks-title" class="sheet-title">Marque-pages</h2>
-        <button type="button" class="sheet-done" data-close-sheet>Fermer</button>
+        <h2 id="sheet-bookmarks-title" class="sheet-title" data-i18n="bookmarks.title">Marque-pages</h2>
+        <button type="button" class="sheet-done" data-close-sheet data-i18n="common.close">Fermer</button>
       </div>
       <div id="bookmarks-sheet-body" class="sheet-body info-sheet-body"></div>
     </div>
@@ -1503,8 +1504,8 @@
     <!-- Sheet Export PDF & Partage de prière(s) (5.1) -->
     <div id="sheet-share-prayer" class="bottom-sheet hidden" role="dialog" aria-modal="true" aria-labelledby="sheet-share-prayer-title">
       <div class="sheet-header">
-        <button type="button" class="sheet-cancel" data-close-sheet>Fermer</button>
-        <h2 id="sheet-share-prayer-title" class="sheet-title">Exporter ou partager</h2>
+        <button type="button" class="sheet-cancel" data-close-sheet data-i18n="common.close">Fermer</button>
+        <h2 id="sheet-share-prayer-title" class="sheet-title" data-i18n="share.sheetTitle">Exporter ou partager</h2>
         <span></span>
       </div>
       <div id="share-prayer-sheet-body" class="sheet-body info-sheet-body"></div>
@@ -1513,8 +1514,8 @@
     <!-- Sheet Lecture d'une ou plusieurs prières partagées via lien (5.1) -->
     <div id="sheet-shared-reader" class="bottom-sheet hidden" role="dialog" aria-modal="true" aria-labelledby="sheet-shared-reader-title">
       <div class="sheet-header">
-        <button type="button" class="sheet-cancel" data-close-sheet>Fermer</button>
-        <h2 id="sheet-shared-reader-title" class="sheet-title">Prière partagée</h2>
+        <button type="button" class="sheet-cancel" data-close-sheet data-i18n="common.close">Fermer</button>
+        <h2 id="sheet-shared-reader-title" class="sheet-title" data-i18n="share.readerTitle">Prière partagée</h2>
         <span></span>
       </div>
       <div id="shared-reader-sheet-body" class="sheet-body info-sheet-body"></div>
@@ -1524,8 +1525,8 @@
     <div id="sheet-account" class="bottom-sheet hidden" role="dialog" aria-modal="true" aria-labelledby="sheet-account-title">
       <div class="sheet-header">
         <span></span>
-        <h2 id="sheet-account-title" class="sheet-title">Compte &amp; Synchronisation</h2>
-        <button type="button" class="sheet-done" data-close-sheet>Fermer</button>
+        <h2 id="sheet-account-title" class="sheet-title" data-i18n="account.sheetTitle">Compte &amp; Synchronisation</h2>
+        <button type="button" class="sheet-done" data-close-sheet data-i18n="common.close">Fermer</button>
       </div>
       <div id="account-sheet-body" class="sheet-body info-sheet-body"></div>
     </div>
@@ -1533,61 +1534,61 @@
     <!-- Sheet Contact discret (Bug & Suggestion) -->
     <div id="sheet-feedback" class="bottom-sheet hidden" role="dialog" aria-modal="true" aria-labelledby="sheet-feedback-title">
       <div class="sheet-header">
-        <button type="button" class="sheet-cancel" data-close-sheet>Annuler</button>
-        <h2 id="sheet-feedback-title" class="sheet-title">Bug ou suggestion</h2>
+        <button type="button" class="sheet-cancel" data-close-sheet data-i18n="common.cancel">Annuler</button>
+        <h2 id="sheet-feedback-title" class="sheet-title" data-i18n="feedback.title">Suggestions &amp; Signaler un bug</h2>
         <span></span>
       </div>
       <div class="sheet-body">
         <form id="feedback-form" class="account-form">
-          <p class="field-help">Un bug repéré ou une idée pour améliorer l’application ? Votre message est transmis directement au créateur de façon privée.</p>
+          <p class="field-help" data-i18n="feedback.intro">Un bug repéré, un reproche constructif ou une idée d’amélioration ? Votre message arrive directement dans la boîte de réception du créateur.</p>
 
           <div class="form-field">
-            <span class="field-label">Catégorie</span>
-            <div id="feedback-category-group" class="feedback-category-group" role="group" aria-label="Catégorie du message">
-              <button type="button" class="pill-btn active" data-fb-cat="bug" aria-pressed="true">Signaler un bug</button>
-              <button type="button" class="pill-btn" data-fb-cat="suggestion" aria-pressed="false">Suggérer une amélioration</button>
-              <button type="button" class="pill-btn" data-fb-cat="other" aria-pressed="false">Autre</button>
+            <span class="field-label" data-i18n="feedback.category">Catégorie</span>
+            <div id="feedback-category-group" class="feedback-category-group" role="group" aria-label="Catégorie du message" data-i18n-aria="feedback.categoryAria">
+              <button type="button" class="pill-btn active" data-fb-cat="bug" aria-pressed="true" data-i18n="feedback.catBug">Signaler un bug</button>
+              <button type="button" class="pill-btn" data-fb-cat="suggestion" aria-pressed="false" data-i18n="feedback.catSuggestion">Suggérer une amélioration</button>
+              <button type="button" class="pill-btn" data-fb-cat="other" aria-pressed="false" data-i18n="feedback.catOther">Remarque / Reproche</button>
             </div>
           </div>
 
           <!-- Piège honeypot anti-spam (invisible pour les utilisateurs) -->
           <div class="hp-field" aria-hidden="true">
-            <label for="feedback-hp-input">Site web</label>
+            <label for="feedback-hp-input" data-i18n="feedback.hpLabel">Site web</label>
             <input id="feedback-hp-input" name="website" type="text" tabindex="-1" autocomplete="off">
           </div>
 
           <div class="form-field">
             <div class="feedback-char-row">
-              <label class="field-label" for="feedback-message-input">Votre message</label>
+              <label class="field-label" for="feedback-message-input" data-i18n="feedback.message">Votre message</label>
               <span id="feedback-char-count" class="feedback-char-count">0 / 3 000</span>
             </div>
-            <textarea id="feedback-message-input" class="ios-input" rows="5" maxlength="3000" required placeholder="Décrivez le problème rencontré ou votre idée d’amélioration…"></textarea>
+            <textarea id="feedback-message-input" class="ios-input" rows="5" maxlength="3000" required placeholder="Décrivez le problème rencontré, votre reproche ou votre idée…" data-i18n-placeholder="feedback.messagePlaceholder"></textarea>
           </div>
 
           <div class="form-field">
-            <label class="field-label" for="feedback-reply-input">Contact pour vous répondre (optionnel)</label>
-            <input id="feedback-reply-input" type="text" class="ios-input" maxlength="180" placeholder="Votre e-mail ou prénom (facultatif)">
+            <label class="field-label" for="feedback-reply-input" data-i18n="feedback.contact">Adresse e-mail pour vous répondre (optionnel)</label>
+            <input id="feedback-reply-input" type="text" class="ios-input" maxlength="180" placeholder="votre@email.fr (facultatif)" data-i18n-placeholder="feedback.contactPlaceholder">
           </div>
 
           <label class="feedback-context-label">
             <input id="feedback-include-context" type="checkbox" checked>
-            <span>Inclure le contexte technique (version, taille d’écran, navigateur — aucune prière ni donnée privée n’est envoyée)</span>
+            <span data-i18n="feedback.includeCtx">Inclure le contexte technique (version, écran, navigateur — aucune prière n’est envoyée)</span>
           </label>
 
           <div id="feedback-turnstile-slot" class="turnstile-slot hidden"></div>
           <p id="feedback-status-msg" class="feedback-status-msg hidden" role="status"></p>
 
-          <button id="btn-feedback-submit" class="btn-primary-ios" type="submit">Envoyer le message</button>
+          <button id="btn-feedback-submit" class="btn-primary-ios" type="submit" data-i18n="feedback.submit">Envoyer le message</button>
         </form>
       </div>
     </div>
 
     <!-- Barre de navigation fixe Liquid Glass (personnalisable ↔ accueil + Ajout) -->
-    <nav id="bottom-tab-bar" class="bottom-tab-dock" aria-label="Navigation principale">
+    <nav id="bottom-tab-bar" class="bottom-tab-dock" aria-label="Navigation principale" data-i18n-aria="nav.mainAria">
       <div id="bottom-nav-capsule" class="bottom-nav-capsule" role="tablist">
         <span id="bottom-tab-bubble" class="tab-glass-bubble" aria-hidden="true"></span>
       </div>
-      <button id="btn-add-menu" class="compose-btn bottom-compose-btn" type="button" aria-label="Ajouter une prière, un PDF, une neuvaine ou une intention" title="Ajouter">
+      <button id="btn-add-menu" class="compose-btn bottom-compose-btn" type="button" aria-label="Ajouter une prière, un PDF, une neuvaine ou une intention" title="Ajouter" data-i18n-aria="nav.addAria" data-i18n-title="common.add">
         <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <line x1="12" y1="5" x2="12" y2="19"></line>
           <line x1="5" y1="12" x2="19" y2="12"></line>
@@ -1597,12 +1598,12 @@
 
     <!-- Bandeau discret de mise à jour PWA -->
     <div id="pwa-update-banner" class="pwa-update-banner hidden" role="status">
-      <span>Nouvelle version disponible</span>
-      <button id="btn-pwa-reload" class="pwa-update-btn" type="button">Actualiser</button>
+      <span data-i18n="pwa.updateAvailable">Nouvelle version disponible</span>
+      <button id="btn-pwa-reload" class="pwa-update-btn" type="button" data-i18n="common.refresh">Actualiser</button>
     </div>
 
     <!-- Pilule flottante du minuteur d’oraison en cours -->
-    <button id="floating-timer-pill" class="floating-timer-pill hidden" type="button" aria-label="Ouvrir le minuteur d’oraison en cours"></button>
+    <button id="floating-timer-pill" class="floating-timer-pill hidden" type="button" aria-label="Ouvrir le minuteur d’oraison en cours" data-i18n-aria="common.timerRunningAria"></button>
 
     <!-- Toast discret -->
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>

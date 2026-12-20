@@ -1,16 +1,18 @@
 /* =========================================================
    MODULE 6 : L'IMITATION DE JÉSUS-CHRIST (INTÉGRAL)
-   - Thomas a Kempis · 4 Livres, 114 chapitres
-   - Traduction classique de l'abbé Félicité de Lamennais (1824, domaine public)
-   - Chargement paresseux (1 fichier par Livre, 380 Ko au total)
+   - Thomas a Kempis · 4 Livres (FR: 114 ch., EN: 114 ch., ES: 119 ch.)
+   - FR : abbé Félicité de Lamennais (1824) · EN : William Benham · ES : Fray Luis de Granada
+   - Chargement paresseux (1 fichier par Livre)
    - 100 % DOM pur (zéro innerHTML)
    ========================================================= */
 
-const INDEX_URL = './data/imitation/index.json';
-const LAST_READING_KEY = 'mpq_last_reading_v1';
 import { createCollapsibleFilterBar } from '../collapsible-ui.js';
+import { t, L, getLanguage, getLocaleCode } from '../i18n.js';
+
+const LAST_READING_KEY = 'mpq_last_reading_v1';
 
 let indexCache = null;
+let indexLang = '';
 const bookCache = new Map();
 let initialized = false;
 let renderSeq = 0;
@@ -46,26 +48,51 @@ function norm(s) {
     .trim();
 }
 
-async function loadIndex() {
-  if (!indexCache) {
-    const r = await fetch(INDEX_URL);
-    if (!r.ok) throw new Error('Index de L’Imitation indisponible hors connexion.');
-    indexCache = await r.json();
+function getImitIndexUrl(lang = getLanguage()) {
+  return lang === 'fr' ? './data/imitation/index.json' : `./data/i18n/${lang}/imitation/index.json`;
+}
+
+function getImitBookUrl(bookNum, lang = getLanguage()) {
+  const n = Math.max(1, Math.min(4, Number(bookNum) || 1));
+  return lang === 'fr' ? `./data/imitation/book-${n}.json` : `./data/i18n/${lang}/imitation/book-${n}.json`;
+}
+
+async function loadIndex(lang = getLanguage()) {
+  if (indexCache && indexLang === lang) return indexCache;
+  const r = await fetch(getImitIndexUrl(lang));
+  if (!r.ok) {
+    throw new Error(L(
+      'Index de L’Imitation indisponible hors connexion.',
+      'Imitation of Christ index unavailable offline.',
+      'Índice de La Imitación no disponible sin conexión.',
+      lang
+    ));
   }
+  indexCache = await r.json();
+  indexLang = lang;
   return indexCache;
 }
 
-async function loadBook(bookNum) {
+async function loadBook(bookNum, lang = getLanguage()) {
   const n = Math.max(1, Math.min(4, Number(bookNum) || 1));
-  if (bookCache.has(n)) return bookCache.get(n);
-  const r = await fetch(`./data/imitation/book-${n}.json`);
-  if (!r.ok) throw new Error('Livre indisponible hors connexion.');
+  const cacheKey = `${lang}:${n}`;
+  if (bookCache.has(cacheKey)) return bookCache.get(cacheKey);
+  const r = await fetch(getImitBookUrl(n, lang));
+  if (!r.ok) {
+    throw new Error(L(
+      'Livre indisponible hors connexion.',
+      'Book unavailable offline.',
+      'Libro no disponible sin conexión.',
+      lang
+    ));
+  }
   const data = await r.json();
-  bookCache.set(n, data);
+  bookCache.set(cacheKey, data);
   return data;
 }
 
 function saveLastImitationReading(bookNum, chap) {
+  const lang = getLanguage();
   try {
     localStorage.setItem(
       LAST_READING_KEY,
@@ -74,7 +101,12 @@ function saveLastImitationReading(bookNum, chap) {
         id: `${bookNum}-${chap.n}`,
         book: bookNum,
         chapter: chap.n,
-        title: `Imitation L.${bookNum} ch.${chap.n}`,
+        title: L(
+          `Imitation L.${bookNum} ch.${chap.n}`,
+          `Imitation Bk.${bookNum} ch.${chap.n}`,
+          `Imitación L.${bookNum} cap.${chap.n}`,
+          lang
+        ),
         ts: Date.now()
       })
     );
@@ -84,8 +116,8 @@ function saveLastImitationReading(bookNum, chap) {
 }
 
 function parseImitationRef(raw) {
-  const cleaned = norm(raw).replace(/^imitation\s+/, '');
-  const m = cleaned.match(/^(?:l(?:ivre)?\.?\s*)?([1-4]|i{1,3}|iv)\s*[,:.\s/-]+(?:ch(?:ap(?:itre)?)?\.?\s*)?(\d{1,2})$/i);
+  const cleaned = norm(raw).replace(/^(?:l['’]|la\s+|the\s+)?imita(?:tion|cion)(?:\s+de\s+(?:jesus[- ]christ|cristo)|\s+of\s+christ)?\s*/i, '');
+  const m = cleaned.match(/^(?:(?:l(?:ivre|ibro)?|b(?:ook|k))\.?\s*)?([1-4]|i{1,3}|iv)\s*[,:.\s/-]+(?:(?:ch(?:ap(?:itre|ter)?)?|cap(?:itulo)?)\.?\s*)?(\d{1,2})$/i);
   if (!m) return null;
   const rm = { i: 1, ii: 2, iii: 3, iv: 4 };
   const b = rm[m[1].toLowerCase()] || Number(m[1]);
@@ -94,9 +126,14 @@ function parseImitationRef(raw) {
   return null;
 }
 
-async function downloadAllImitationOffline(statusEl, btn) {
+async function downloadAllImitationOffline(booksCount, statusEl, btn) {
+  const lang = getLanguage();
+  const count = Math.max(1, Number(booksCount) || 4);
   btn.disabled = true;
-  const urls = [INDEX_URL, './data/imitation/book-1.json', './data/imitation/book-2.json', './data/imitation/book-3.json', './data/imitation/book-4.json'];
+  const urls = [getImitIndexUrl(lang)];
+  for (let i = 1; i <= count; i += 1) {
+    urls.push(getImitBookUrl(i, lang));
+  }
   let done = 0;
   let okCount = 0;
   let failCount = 0;
@@ -110,17 +147,60 @@ async function downloadAllImitationOffline(statusEl, btn) {
         failCount += 1;
       }
       done += 1;
-      if (statusEl) statusEl.textContent = `Téléchargement hors ligne : ${done} / ${urls.length}…`;
+      if (statusEl) {
+        statusEl.textContent = L(
+          `Téléchargement hors ligne : ${done} / ${urls.length}…`,
+          `Offline download: ${done} / ${urls.length}…`,
+          `Descarga sin conexión: ${done} / ${urls.length}…`,
+          lang
+        );
+      }
     }
     if (failCount === 0) {
-      if (statusEl) statusEl.textContent = 'L’Imitation de Jésus-Christ prête pour le mode avion ✓ (4 Livres · ~380 Ko)';
-      hostCallbacks.showToast?.('Imitation de Jésus-Christ prête hors connexion ✓');
+      if (statusEl) {
+        statusEl.textContent = L(
+          `L’Imitation de Jésus-Christ prête pour le mode avion ✓ (${count} Livres · ~380 Ko)`,
+          `The Imitation of Christ ready for offline mode ✓ (${count} Books · ~340 KB)`,
+          `La Imitación de Cristo lista para el modo sin conexión ✓ (${count} Libros · ~310 KB)`,
+          lang
+        );
+      }
+      hostCallbacks.showToast?.(L(
+        'Imitation de Jésus-Christ prête hors connexion ✓',
+        'Imitation of Christ ready offline ✓',
+        'Imitación de Cristo lista sin conexión ✓',
+        lang
+      ));
     } else if (okCount > 0) {
-      if (statusEl) statusEl.textContent = `Téléchargement partiel : ${okCount}/${urls.length} fichiers enregistrés.`;
-      hostCallbacks.showToast?.('Téléchargement partiel (vérifiez votre connexion).');
+      if (statusEl) {
+        statusEl.textContent = L(
+          `Téléchargement partiel : ${okCount}/${urls.length} fichiers enregistrés.`,
+          `Partial download: ${okCount}/${urls.length} files saved.`,
+          `Descarga parcial: ${okCount}/${urls.length} archivos guardados.`,
+          lang
+        );
+      }
+      hostCallbacks.showToast?.(L(
+        'Téléchargement partiel (vérifiez votre connexion).',
+        'Partial download (check your connection).',
+        'Descarga parcial (comprueba tu conexión).',
+        lang
+      ));
     } else {
-      if (statusEl) statusEl.textContent = 'Téléchargement impossible hors connexion.';
-      hostCallbacks.showToast?.('Connexion Internet requise pour le téléchargement.');
+      if (statusEl) {
+        statusEl.textContent = L(
+          'Téléchargement impossible hors connexion.',
+          'Unable to download while offline.',
+          'No es posible descargar sin conexión.',
+          lang
+        );
+      }
+      hostCallbacks.showToast?.(L(
+        'Connexion Internet requise pour le téléchargement.',
+        'Internet connection required for download.',
+        'Se requiere conexión a Internet para descargar.',
+        lang
+      ));
     }
   } finally {
     btn.disabled = false;
@@ -128,21 +208,46 @@ async function downloadAllImitationOffline(statusEl, btn) {
 }
 
 function renderCatalog(container, idx) {
+  const lang = getLanguage();
+  const books = idx.books || [];
+  const booksCount = books.length || 4;
+  const totalChapters = Number(idx.chaptersCount) || books.reduce((sum, b) => sum + (b.chapters?.length || 0), 0);
+
   const frag = document.createDocumentFragment();
   const hero = el('div', 'lp-header-block module-hero-card');
-  hero.appendChild(el('span', 'module-kicker', 'Spiritualité classique · 4 Livres · 114 chapitres'));
-  hero.appendChild(el('h1', 'prayer-cover-title', 'L’Imitation de Jésus-Christ'));
-  hero.appendChild(el('p', 'lp-intro-subtitle', 'Thomas a Kempis — Traduction française de l’abbé Félicité de Lamennais (1824).'));
+  hero.appendChild(el('span', 'module-kicker', L(
+    `Spiritualité classique · ${booksCount} Livres · ${totalChapters} chapitres`,
+    `Classic Spirituality · ${booksCount} Books · ${totalChapters} chapters`,
+    `Espiritualidad clásica · ${booksCount} Libros · ${totalChapters} capítulos`,
+    lang
+  )));
+  hero.appendChild(el('h1', 'prayer-cover-title', idx.title || L(
+    'L’Imitation de Jésus-Christ',
+    'The Imitation of Christ',
+    'La Imitación de Cristo',
+    lang
+  )));
+  hero.appendChild(el('p', 'lp-intro-subtitle', L(
+    'Thomas a Kempis — Traduction française de l’abbé Félicité de Lamennais (1824).',
+    'Thomas à Kempis — English translation by William Benham (public domain).',
+    'Tomás de Kempis — Traducción clásica de Fray Luis de Granada (dominio público).',
+    lang
+  )));
   frag.appendChild(hero);
 
   // Recherche ou saut direct (ex. "3, 5" ou "Eucharistie")
   const searchForm = el('form', 'module-search-row');
   const input = el('input', 'module-search-input');
   input.type = 'search';
-  input.placeholder = 'Ex. 1, 1 ou mot-clé…';
-  input.setAttribute('aria-label', 'Rechercher un chapitre dans L’Imitation de Jésus-Christ');
+  input.placeholder = L('Ex. 1, 1 ou mot-clé…', 'E.g. 1, 1 or keyword…', 'P. ej. 1, 1 o palabra clave…', lang);
+  input.setAttribute('aria-label', L(
+    'Rechercher un chapitre dans L’Imitation de Jésus-Christ',
+    'Search a chapter in The Imitation of Christ',
+    'Buscar un capítulo en La Imitación de Cristo',
+    lang
+  ));
   input.value = state.searchQuery;
-  const goBtn = el('button', 'btn-secondary-ios', 'Aller');
+  const goBtn = el('button', 'btn-secondary-ios', L('Aller', 'Go', 'Ir', lang));
   goBtn.type = 'submit';
   input.addEventListener('input', () => {
     state.searchQuery = input.value;
@@ -166,12 +271,17 @@ function renderCatalog(container, idx) {
   // Onglets des 4 Livres rétractables (fermés par défaut · 3.3)
   const pills = el('div', 'module-pills-scroll');
   pills.setAttribute('role', 'group');
-  pills.setAttribute('aria-label', 'Les quatre Livres de L’Imitation');
-  let activeBookLabel = `Livre ${state.bookNum}`;
-  for (const b of idx.books || []) {
+  pills.setAttribute('aria-label', L(
+    'Les quatre Livres de L’Imitation',
+    'The four Books of The Imitation',
+    'Los cuatro Libros de La Imitación',
+    lang
+  ));
+  let activeBookLabel = L(`Livre ${state.bookNum}`, `Book ${state.bookNum}`, `Libro ${state.bookNum}`, lang);
+  for (const b of books) {
     const act = state.bookNum === b.book;
     if (act) activeBookLabel = b.label;
-    const btn = el('button', `pill-btn${act ? ' active' : ''}`, `${b.label} (${b.chapters.length})`);
+    const btn = el('button', `pill-btn${act ? ' active' : ''}`, `${b.label} (${(b.chapters || []).length})`);
     btn.type = 'button';
     btn.dataset.imitBook = String(b.book);
     btn.setAttribute('aria-pressed', String(act));
@@ -182,17 +292,22 @@ function renderCatalog(container, idx) {
     pills.appendChild(btn);
   }
   const filterBar = createCollapsibleFilterBar({
-    label: 'Choisir un Livre',
+    label: L('Choisir un Livre', 'Choose a Book', 'Elegir un Libro', lang),
     activeSummary: activeBookLabel,
     contentEl: pills
   });
   frag.appendChild(filterBar.wrap);
 
-  const curBook = (idx.books || []).find((b) => b.book === state.bookNum);
+  const curBook = books.find((b) => b.book === state.bookNum);
   if (curBook && !state.searchQuery.trim()) {
     const desc = el('div', 'info-card');
     desc.appendChild(el('strong', '', `${curBook.label} — ${curBook.subtitle}`));
-    desc.appendChild(el('p', 'field-help', `${curBook.chapters.length} chapitres · Lecture méditative et oraison.`));
+    desc.appendChild(el('p', 'field-help', L(
+      `${(curBook.chapters || []).length} chapitres · Lecture méditative et oraison.`,
+      `${(curBook.chapters || []).length} chapters · Meditative reading and prayer.`,
+      `${(curBook.chapters || []).length} capítulos · Lectura meditativa y oración.`,
+      lang
+    )));
     frag.appendChild(desc);
   }
 
@@ -201,24 +316,35 @@ function renderCatalog(container, idx) {
   frag.appendChild(listWrap);
 
   const offBar = el('div', 'missal-offline-bar');
-  const dlBtn = el('button', 'btn-outline-ios missal-offline-btn', 'Mode avion : télécharger les 4 Livres (~380 Ko)');
+  const dlBtn = el('button', 'btn-outline-ios missal-offline-btn', L(
+    `Mode avion : télécharger les ${booksCount} Livres (~380 Ko)`,
+    `Offline mode: download all ${booksCount} Books (~340 KB)`,
+    `Modo sin conexión: descargar los ${booksCount} Libros (~310 KB)`,
+    lang
+  ));
   dlBtn.type = 'button';
   const dlStatus = el('span', 'field-help missal-offline-status', '');
-  dlBtn.addEventListener('click', () => downloadAllImitationOffline(dlStatus, dlBtn));
+  dlBtn.addEventListener('click', () => downloadAllImitationOffline(booksCount, dlStatus, dlBtn));
   offBar.append(dlBtn, dlStatus);
   frag.appendChild(offBar);
 
-  frag.appendChild(el('p', 'missal-source-credit', idx.translation || 'Traduction française de l’abbé Félicité de Lamennais (domaine public).'));
+  frag.appendChild(el('p', 'missal-source-credit', idx.translation || L(
+    'Traduction française de l’abbé Félicité de Lamennais (domaine public).',
+    'English translation by William Benham (public domain).',
+    'Traducción clásica de Fray Luis de Granada (dominio público).',
+    lang
+  )));
   container.replaceChildren(frag);
 }
 
 function renderChaptersList(wrap, idx) {
+  const lang = getLanguage();
   const q = norm(state.searchQuery);
   const items = [];
   for (const b of idx.books || []) {
     if (!q && b.book !== state.bookNum) continue;
     for (const c of b.chapters || []) {
-      const hay = norm(`livre ${b.book} chapitre ${c.n} ${c.title} ${b.subtitle}`);
+      const hay = norm(`livre book libro ${b.book} ${b.label} chapitre chapter capitulo ${c.n} ${c.title} ${b.subtitle}`);
       if (!q || hay.includes(q)) {
         items.push({ book: b.book, bookLabel: b.label, ...c });
       }
@@ -227,18 +353,26 @@ function renderChaptersList(wrap, idx) {
 
   wrap.replaceChildren();
   if (items.length === 0) {
-    wrap.appendChild(el('p', 'empty-sub', 'Aucun chapitre ne correspond à cette recherche.'));
+    wrap.appendChild(el('p', 'empty-sub', L(
+      'Aucun chapitre ne correspond à cette recherche.',
+      'No chapter matches this search.',
+      'Ningún capítulo coincide con esta búsqueda.',
+      lang
+    )));
     return;
   }
 
+  const chAbbr = L('Ch.', 'Ch.', 'Cap.', lang);
   const grid = el('div', 'module-grid');
   for (const it of items) {
     const card = el('button', 'module-card-btn');
     card.type = 'button';
     card.dataset.imitChap = `${it.book}-${it.n}`;
     const head = el('div', 'module-card-head');
-    head.appendChild(el('span', 'module-card-title', `${it.bookLabel} · Ch. ${it.n}`));
-    head.appendChild(el('span', 'missal-badge-pill', `${it.parasCount} §`));
+    head.appendChild(el('span', 'module-card-title', `${it.bookLabel} · ${chAbbr} ${it.n}`));
+    if (Number.isFinite(it.parasCount) && it.parasCount > 0) {
+      head.appendChild(el('span', 'missal-badge-pill', `${it.parasCount} §`));
+    }
     card.appendChild(head);
     card.appendChild(el('span', 'module-card-sub', it.title));
     card.addEventListener('click', () => {
@@ -257,19 +391,35 @@ function renderChaptersList(wrap, idx) {
 }
 
 async function renderChapterReader(container, idx, seq) {
-  container.replaceChildren(el('p', 'empty-sub', 'Ouverture du chapitre…'));
+  const lang = getLanguage();
+  container.replaceChildren(el('p', 'empty-sub', L(
+    'Ouverture du chapitre…',
+    'Opening chapter…',
+    'Abriendo el capítulo…',
+    lang
+  )));
   let bookData;
   try {
-    bookData = await loadBook(state.bookNum);
+    bookData = await loadBook(state.bookNum, lang);
   } catch (err) {
     if (seq !== renderSeq) return;
     const box = el('div', 'info-card');
-    box.appendChild(el('strong', '', 'Livre indisponible hors connexion'));
-    box.appendChild(el('p', 'field-help', err?.message || 'Téléchargez les 4 Livres depuis le sommaire pour le mode avion.'));
-    const retryBtn = el('button', 'btn-primary-soft', 'Réessayer');
+    box.appendChild(el('strong', '', L(
+      'Livre indisponible hors connexion',
+      'Book unavailable offline',
+      'Libro no disponible sin conexión',
+      lang
+    )));
+    box.appendChild(el('p', 'field-help', err?.message || L(
+      'Téléchargez les 4 Livres depuis le sommaire pour le mode avion.',
+      'Download all 4 Books from the contents screen for offline mode.',
+      'Descarga los 4 Libros desde el índice para el modo sin conexión.',
+      lang
+    )));
+    const retryBtn = el('button', 'btn-primary-soft', L('Réessayer', 'Retry', 'Reintentar', lang));
     retryBtn.type = 'button';
     retryBtn.addEventListener('click', () => renderImitation());
-    const backBtn = el('button', 'btn-outline-ios', '← Retour au sommaire');
+    const backBtn = el('button', 'btn-outline-ios', L('← Retour au sommaire', '← Back to contents', '← Volver al índice', lang));
     backBtn.type = 'button';
     backBtn.addEventListener('click', () => {
       state.screen = 'catalog';
@@ -289,7 +439,7 @@ async function renderChapterReader(container, idx, seq) {
   state.chapterNum = chap.n;
   saveLastImitationReading(state.bookNum, chap);
 
-  // Compute flat prev/next across all 4 books
+  // Compute flat prev/next dynamically across all books
   const allFlat = [];
   for (const b of idx.books || []) {
     for (const c of b.chapters || []) allFlat.push({ book: b.book, n: c.n });
@@ -308,17 +458,28 @@ async function renderChapterReader(container, idx, seq) {
   });
   topBar.appendChild(sumBtn);
 
-  const saveBtn = el('button', 'btn-outline-ios btn-compact-ios', '+ Carnet');
+  const saveBtn = el('button', 'btn-outline-ios btn-compact-ios', L('+ Carnet', '+ Notebook', '+ Cuaderno', lang));
   saveBtn.type = 'button';
   saveBtn.addEventListener('click', async () => {
     if (saveBtn.disabled) return;
     saveBtn.disabled = true;
     try {
       const body = (chap.paragraphs || []).join('\n\n');
+      const attribution = L(
+        '— Thomas a Kempis, L’Imitation de Jésus-Christ (trad. Lamennais)',
+        '— Thomas à Kempis, The Imitation of Christ (trans. William Benham)',
+        '— Tomás de Kempis, La Imitación de Cristo (trad. Fray Luis de Granada)',
+        lang
+      );
       await hostCallbacks.onSaveToCarnet?.({
-        title: `Imitation ${bookData.label}, ch. ${chap.n} — ${chap.title}`,
-        content: `${body}\n\n— Thomas a Kempis, L’Imitation de Jésus-Christ (trad. Lamennais)`,
-        folder: 'Lectures'
+        title: L(
+          `Imitation ${bookData.label}, ch. ${chap.n} — ${chap.title}`,
+          `Imitation ${bookData.label}, ch. ${chap.n} — ${chap.title}`,
+          `Imitación ${bookData.label}, cap. ${chap.n} — ${chap.title}`,
+          lang
+        ),
+        content: `${body}\n\n${attribution}`,
+        folder: L('Lectures', 'Readings', 'Lecturas', lang)
       });
     } finally {
       saveBtn.disabled = false;
@@ -328,11 +489,14 @@ async function renderChapterReader(container, idx, seq) {
   frag.appendChild(topBar);
 
   const sheet = el('article', 'prayer-sheet');
-  sheet.appendChild(el('span', 'module-kicker', `${bookData.label} · Chapitre ${chap.n}`));
+  sheet.appendChild(el('span', 'module-kicker', `${bookData.label} · ${L('Chapitre', 'Chapter', 'Capítulo', lang)} ${chap.n}`));
   sheet.appendChild(el('h1', 'prayer-cover-title', chap.title));
 
   for (const p of chap.paragraphs || []) {
-    const isSpeaker = /^(?:J[ÉE]SUS-CHRIST|LE\s+DISCIPLE|PRI[ÈE]RE|VOIX\s+DU\s+BIEN-AIM[ÉE])\s*[:.]?$/i.test(p.trim());
+    const trimmed = String(p || '').trim();
+    const isSpeaker =
+      /^(?:J[ÉE]SUS-CHRIST|LE\s+DISCIPLE|PRI[ÈE]RE|VOIX\s+DU\s+BIEN-AIM[ÉE]|JESUS\s+CHRIST|THE\s+DISCIPLE|THE\s+VOICE\s+OF\s+CHRIST|PRAYER|CRISTO|EL\s+DISC[ÍI]PULO|ORACI[ÓO]N)\s*[:.]?$/i.test(trimmed) ||
+      (trimmed.length <= 80 && /^A\s+PRAYER\b/.test(trimmed) && trimmed === trimmed.toUpperCase());
     if (isSpeaker) {
       sheet.appendChild(el('div', 'summa-section-tag', p));
     } else {
@@ -343,7 +507,7 @@ async function renderChapterReader(container, idx, seq) {
   if (Array.isArray(chap.reflection) && chap.reflection.length > 0) {
     const refSec = el('section', 'missal-section');
     const h2 = el('h2', 'missal-section-title');
-    h2.appendChild(el('span', '', 'Réflexion (abbé de Lamennais)'));
+    h2.appendChild(el('span', '', L('Réflexion (abbé de Lamennais)', 'Reflection', 'Reflexión', lang)));
     refSec.appendChild(h2);
     for (const r of chap.reflection) {
       refSec.appendChild(el('p', 'missal-body-text missal-para missal-col-latin', r));
@@ -351,9 +515,11 @@ async function renderChapterReader(container, idx, seq) {
     sheet.appendChild(refSec);
   }
 
+  const bkAbbr = L('L.', 'Bk.', 'L.', lang);
+  const chAbbr = L('Ch.', 'Ch.', 'Cap.', lang);
   const navBottom = el('div', 'module-controls-bar');
   if (prevRef) {
-    const pb = el('button', 'btn-outline-ios btn-compact-ios', `‹ L.${prevRef.book} Ch.${prevRef.n}`);
+    const pb = el('button', 'btn-outline-ios btn-compact-ios', `‹ ${bkAbbr}${prevRef.book} ${chAbbr}${prevRef.n}`);
     pb.type = 'button';
     pb.addEventListener('click', () => {
       state.bookNum = prevRef.book;
@@ -363,7 +529,7 @@ async function renderChapterReader(container, idx, seq) {
     navBottom.appendChild(pb);
   }
   if (nextRef) {
-    const nb = el('button', 'btn-primary-soft btn-compact-ios', `L.${nextRef.book} Ch.${nextRef.n} ›`);
+    const nb = el('button', 'btn-primary-soft btn-compact-ios', `${bkAbbr}${nextRef.book} ${chAbbr}${nextRef.n} ›`);
     nb.type = 'button';
     nb.addEventListener('click', () => {
       state.bookNum = nextRef.book;
@@ -373,7 +539,12 @@ async function renderChapterReader(container, idx, seq) {
     navBottom.appendChild(nb);
   }
   sheet.appendChild(navBottom);
-  sheet.appendChild(el('p', 'missal-source-credit', 'Thomas a Kempis, L’Imitation de Jésus-Christ — Traduction de l’abbé Félicité de Lamennais (1824, domaine public).'));
+  sheet.appendChild(el('p', 'missal-source-credit', L(
+    'Thomas a Kempis, L’Imitation de Jésus-Christ — Traduction de l’abbé Félicité de Lamennais (1824, domaine public).',
+    'Thomas à Kempis, The Imitation of Christ — English translation by William Benham (public domain).',
+    'Tomás de Kempis, La Imitación de Cristo — Traducción clásica de Fray Luis de Granada (dominio público).',
+    lang
+  )));
 
   frag.appendChild(sheet);
   container.replaceChildren(frag);
@@ -400,13 +571,22 @@ async function renderImitation() {
   const container = $('imitation-content');
   if (!container) return;
   const seq = ++renderSeq;
+  const lang = getLanguage();
   try {
-    const idx = await loadIndex();
+    const idx = await loadIndex(lang);
     if (seq !== renderSeq) return;
     const backLbl = $('imitation-back-label');
     if (backLbl && !hostCallbacks.directReturn) {
-      if (!backLbl.dataset.rootLabel) backLbl.dataset.rootLabel = backLbl.textContent || 'Bibliothèque';
-      backLbl.textContent = state.screen === 'reader' ? 'Sommaire' : backLbl.dataset.rootLabel;
+      if (!backLbl.dataset.rootLabel) backLbl.dataset.rootLabel = backLbl.textContent || t('nav.library', null, lang);
+      const rawRoot = backLbl.dataset.rootLabel;
+      const localizedRoot = rawRoot === 'Bibliothèque'
+        ? t('nav.library', null, lang)
+        : rawRoot === 'Accueil'
+          ? t('nav.home', null, lang)
+          : rawRoot;
+      backLbl.textContent = state.screen === 'reader'
+        ? L('Sommaire', 'Contents', 'Índice', lang)
+        : localizedRoot;
     }
     if (state.screen === 'reader') {
       await renderChapterReader(container, idx, seq);
@@ -417,9 +597,14 @@ async function renderImitation() {
   } catch (err) {
     if (seq !== renderSeq) return;
     const box = el('div', 'info-card');
-    box.appendChild(el('strong', '', 'L’Imitation de Jésus-Christ indisponible'));
-    box.appendChild(el('p', 'field-help', err?.message || 'Erreur de chargement.'));
-    const retryBtn = el('button', 'btn-outline-ios', 'Réessayer');
+    box.appendChild(el('strong', '', L(
+      'L’Imitation de Jésus-Christ indisponible',
+      'The Imitation of Christ unavailable',
+      'La Imitación de Cristo no disponible',
+      lang
+    )));
+    box.appendChild(el('p', 'field-help', err?.message || L('Erreur de chargement.', 'Loading error.', 'Error de carga.', lang)));
+    const retryBtn = el('button', 'btn-outline-ios', L('Réessayer', 'Retry', 'Reintentar', lang));
     retryBtn.type = 'button';
     retryBtn.addEventListener('click', () => renderImitation());
     box.appendChild(retryBtn);
@@ -442,6 +627,14 @@ function bindOnce() {
       renderImitation();
     } else {
       hostCallbacks.onExit?.();
+    }
+  });
+  window.addEventListener('mpq:lang-changed', () => {
+    indexCache = null;
+    indexLang = '';
+    const view = $('view-imitation');
+    if (view && !view.classList.contains('hidden')) {
+      renderImitation();
     }
   });
 }

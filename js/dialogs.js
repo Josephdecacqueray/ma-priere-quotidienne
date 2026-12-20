@@ -4,6 +4,8 @@
    - 100 % DOM pur (zéro innerHTML)
    ========================================================= */
 
+import { L, t } from './i18n.js';
+
 let undoTimer = null;
 let activeDialogClose = null;
 
@@ -15,12 +17,15 @@ function el(tag, className, text) {
 }
 
 export function uiConfirm({
-  title = 'Confirmation',
+  title = L('Confirmation', 'Confirmation', 'Confirmación'),
   message = '',
-  confirmLabel = 'Confirmer',
-  cancelLabel = 'Annuler',
+  confirmLabel = L('Confirmer', 'Confirm', 'Confirmar'),
+  cancelLabel = t('common.cancel'),
   danger = false
 } = {}) {
+  const resolvedTitle = title || L('Confirmation', 'Confirmation', 'Confirmación');
+  const resolvedConfirm = confirmLabel || L('Confirmer', 'Confirm', 'Confirmar');
+  const resolvedCancel = cancelLabel || t('common.cancel');
   return new Promise((resolve) => {
     if (typeof activeDialogClose === 'function') {
       activeDialogClose();
@@ -32,18 +37,18 @@ export function uiConfirm({
     overlay.id = 'mpq-dialog-overlay';
     overlay.setAttribute('role', 'alertdialog');
     overlay.setAttribute('aria-modal', 'true');
-    overlay.setAttribute('aria-label', title);
+    overlay.setAttribute('aria-label', resolvedTitle);
 
     const card = el('div', 'tour-card mpq-dialog-card');
-    card.appendChild(el('h2', 'tour-title', title));
+    card.appendChild(el('h2', 'tour-title', resolvedTitle));
     if (message) card.appendChild(el('p', 'tour-body', message));
 
     const actions = el('div', 'tour-actions');
-    const cancelBtn = el('button', 'btn-outline-ios', cancelLabel);
+    const cancelBtn = el('button', 'btn-outline-ios', resolvedCancel);
     cancelBtn.id = 'btn-dialog-cancel';
     cancelBtn.type = 'button';
 
-    const okBtn = el('button', danger ? 'btn-danger-ios' : 'btn-primary-ios', confirmLabel);
+    const okBtn = el('button', danger ? 'btn-danger-ios' : 'btn-primary-ios', resolvedConfirm);
     okBtn.id = 'btn-dialog-confirm';
     okBtn.type = 'button';
 
@@ -89,15 +94,18 @@ export function uiConfirm({
 }
 
 export function uiPrompt({
-  title = 'Saisir un texte',
+  title = L('Saisir un texte', 'Enter text', 'Escribir texto'),
   message = '',
   placeholder = '',
   initialValue = '',
-  confirmLabel = 'Enregistrer',
-  cancelLabel = 'Annuler',
+  confirmLabel = t('common.save'),
+  cancelLabel = t('common.cancel'),
   maxLength = 240,
   multiline = false
 } = {}) {
+  const resolvedTitle = title || L('Saisir un texte', 'Enter text', 'Escribir texto');
+  const resolvedConfirm = confirmLabel || t('common.save');
+  const resolvedCancel = cancelLabel || t('common.cancel');
   return new Promise((resolve) => {
     if (typeof activeDialogClose === 'function') {
       activeDialogClose();
@@ -109,10 +117,10 @@ export function uiPrompt({
     overlay.id = 'mpq-dialog-overlay';
     overlay.setAttribute('role', 'dialog');
     overlay.setAttribute('aria-modal', 'true');
-    overlay.setAttribute('aria-label', title);
+    overlay.setAttribute('aria-label', resolvedTitle);
 
     const card = el('div', 'tour-card mpq-dialog-card');
-    card.appendChild(el('h2', 'tour-title', title));
+    card.appendChild(el('h2', 'tour-title', resolvedTitle));
     if (message) card.appendChild(el('p', 'tour-body', message));
 
     const form = el('form', 'mpq-dialog-form');
@@ -122,17 +130,17 @@ export function uiPrompt({
     if (!multiline) input.type = 'text';
     else input.rows = 3;
     input.placeholder = placeholder;
-    input.setAttribute('aria-label', title || placeholder || 'Texte');
+    input.setAttribute('aria-label', resolvedTitle || placeholder || L('Texte', 'Text', 'Texto'));
     input.maxLength = maxLength;
     input.value = initialValue || '';
     form.appendChild(input);
 
     const actions = el('div', 'tour-actions');
-    const cancelBtn = el('button', 'btn-outline-ios', cancelLabel);
+    const cancelBtn = el('button', 'btn-outline-ios', resolvedCancel);
     cancelBtn.id = 'btn-dialog-cancel';
     cancelBtn.type = 'button';
 
-    const okBtn = el('button', 'btn-primary-ios', confirmLabel);
+    const okBtn = el('button', 'btn-primary-ios', resolvedConfirm);
     okBtn.id = 'btn-dialog-confirm';
     okBtn.type = 'submit';
 
@@ -183,7 +191,12 @@ export function uiPrompt({
   });
 }
 
-export function showUndoToast({ message, undoLabel = 'Annuler', onUndo, durationMs = 5200 } = {}) {
+export function showUndoToast({
+  message,
+  undoLabel = L('Annuler', 'Undo', 'Deshacer'),
+  onUndo,
+  durationMs = 5200
+} = {}) {
   const prev = document.getElementById('undo-toast-bar');
   if (prev) prev.remove();
   clearTimeout(undoTimer);
@@ -193,8 +206,8 @@ export function showUndoToast({ message, undoLabel = 'Annuler', onUndo, duration
   bar.setAttribute('role', 'status');
   bar.setAttribute('aria-live', 'polite');
 
-  const msgSpan = el('span', 'undo-toast-msg', message || 'Supprimé');
-  const btn = el('button', 'undo-toast-btn', undoLabel);
+  const msgSpan = el('span', 'undo-toast-msg', message || L('Supprimé', 'Deleted', 'Eliminado'));
+  const btn = el('button', 'undo-toast-btn', undoLabel || L('Annuler', 'Undo', 'Deshacer'));
   btn.id = 'btn-undo-action';
   btn.type = 'button';
 

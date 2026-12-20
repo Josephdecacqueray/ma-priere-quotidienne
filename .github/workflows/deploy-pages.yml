@@ -30,7 +30,7 @@ jobs:
           for item in index.html 404.html privacy.html terms.html manifest.webmanifest sw.js favicon.ico robots.txt sitemap.xml _headers admin css js data fonts icons img vendor; do
             cp -R "$item" _site/
           done
-          sed -i 's|href="/icons/favicon-64.png?v=3"|href="/ma-priere-quotidienne/icons/favicon-64.png?v=3"|g' _site/404.html
+          sed -i 's|href="/icons/favicon-64.png?v=3"|href="/ma-priere-quotidienne/icons/favicon-64.png?v=3"|g; s|src="/js/static-page-i18n.js"|src="/ma-priere-quotidienne/js/static-page-i18n.js"|g' _site/404.html
           sed -i 's|href="/"|href="/ma-priere-quotidienne/"|g' _site/404.html
           sed -i 's|"/admin/|"/ma-priere-quotidienne/admin/|g; s|"/icons/favicon-64.png"|"/ma-priere-quotidienne/icons/favicon-64.png"|g' _site/admin/index.html
 

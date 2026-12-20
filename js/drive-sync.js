@@ -16,6 +16,7 @@ import {
   getAccountEpoch
 } from './db.js';
 import { getGoogleClientId } from './config.js';
+import { L } from './i18n.js';
 
 const DRIVE_APPDATA_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 const DRIVE_SYNC_FLAG_KEY = 'mpq_drive_sync_enabled';
@@ -68,7 +69,7 @@ function loadGisScript() {
         if (window.google?.accounts?.oauth2) resolve(window.google.accounts.oauth2);
         else if (++tries > 120) {
           gisLoadPromise = null;
-          reject(new Error('Google Identity Services indisponible.'));
+          reject(new Error(L('Google Identity Services indisponible.', 'Google Identity Services unavailable.', 'Google Identity Services no disponible.')));
         } else {
           setTimeout(waitReady, 80);
         }
@@ -85,13 +86,13 @@ function loadGisScript() {
       else {
         gisLoadPromise = null;
         script.remove();
-        reject(new Error('Google Identity Services indisponible.'));
+        reject(new Error(L('Google Identity Services indisponible.', 'Google Identity Services unavailable.', 'Google Identity Services no disponible.')));
       }
     };
     script.onerror = () => {
       gisLoadPromise = null;
       script.remove();
-      reject(new Error('Impossible de charger Google Sign-In (vérifiez votre connexion).'));
+      reject(new Error(L('Impossible de charger Google Sign-In (vérifiez votre connexion).', 'Unable to load Google Sign-In (check your connection).', 'No se pudo cargar Google Sign-In (comprueba tu conexión).')));
     };
     document.head.appendChild(script);
   });
@@ -109,7 +110,9 @@ export async function connectGoogleDrive({ prompt = 'consent' } = {}) {
 
   const clientId = getGoogleClientId();
   if (!clientId) {
-    throw new Error('GOOGLE_CLIENT_ID_MISSING');
+    const err = new Error(L('Identifiant client Google manquant.', 'Google Client ID is missing.', 'Falta el identificador de cliente de Google.'));
+    err.code = 'GOOGLE_CLIENT_ID_MISSING';
+    throw err;
   }
 
   if (hasActiveDriveToken()) {
@@ -132,7 +135,7 @@ export async function connectGoogleDrive({ prompt = 'consent' } = {}) {
         resolve(memoryAccessToken);
       },
       error_callback: (err) => {
-        reject(new Error(err?.message || 'Autorisation Google Drive annulée.'));
+        reject(new Error(err?.message || L('Autorisation Google Drive annulée.', 'Google Drive authorization canceled.', 'Autorización de Google Drive cancelada.')));
       }
     });
     client.requestAccessToken({ prompt });
@@ -202,10 +205,10 @@ export async function uploadPrayerMediaToDrive(prayer) {
     body: form
   });
   if (!resp.ok) {
-    throw new Error(`Échec envoi Google Drive (HTTP ${resp.status})`);
+    throw new Error(L(`Échec envoi Google Drive (HTTP ${resp.status})`, `Google Drive upload failed (HTTP ${resp.status})`, `Error al subir a Google Drive (HTTP ${resp.status})`));
   }
   const data = await resp.json();
-  if (!data?.id) throw new Error('Réponse Google Drive incomplète.');
+  if (!data?.id) throw new Error(L('Réponse Google Drive incomplète.', 'Incomplete Google Drive response.', 'Respuesta incompleta de Google Drive.'));
 
   await updatePrayerDriveMeta(prayer.id, {
     driveFileId: data.id,
@@ -218,7 +221,9 @@ export async function uploadPrayerMediaToDrive(prayer) {
 
 export async function downloadPrayerMediaFromDrive(prayer) {
   if (!prayer?.driveFileId) {
-    throw new Error('NO_DRIVE_FILE_ID');
+    const err = new Error(L('Identifiant de fichier Google Drive manquant.', 'Missing Google Drive file ID.', 'Falta el identificador de archivo de Google Drive.'));
+    err.code = 'NO_DRIVE_FILE_ID';
+    throw err;
   }
 
   const mock = getMock();
@@ -232,19 +237,19 @@ export async function downloadPrayerMediaFromDrive(prayer) {
       { headers: { Authorization: `Bearer ${token}` } }
     );
     if (!resp.ok) {
-      throw new Error(`Téléchargement Google Drive impossible (HTTP ${resp.status})`);
+      throw new Error(L(`Téléchargement Google Drive impossible (HTTP ${resp.status})`, `Google Drive download failed (HTTP ${resp.status})`, `Error al descargar de Google Drive (HTTP ${resp.status})`));
     }
     blob = await resp.blob();
   }
 
   if (!blob || blob.size === 0) {
-    throw new Error('Fichier vide reçu depuis Google Drive.');
+    throw new Error(L('Fichier vide reçu depuis Google Drive.', 'Empty file received from Google Drive.', 'Archivo vacío recibido desde Google Drive.'));
   }
 
   if (prayer.fileSha256) {
     const actualSha = await computeBlobSha256(blob);
     if (actualSha && actualSha !== prayer.fileSha256) {
-      throw new Error('Intégrité du fichier non vérifiée (SHA-256 différent).');
+      throw new Error(L('Intégrité du fichier non vérifiée (SHA-256 différent).', 'File integrity check failed (SHA-256 mismatch).', 'Error de integridad del archivo (SHA-256 diferente).'));
     }
   }
 
@@ -311,7 +316,7 @@ export async function syncAllMediaWithDrive({ onProgress } = {}) {
         return { ok: false, aborted: true, uploaded, downloaded, skipped, failed };
       }
       step += 1;
-      onProgress?.(step, totalOps, p.title || p.fileName || 'Envoi fichier');
+      onProgress?.(step, totalOps, p.title || p.fileName || L('Envoi fichier', 'Uploading file', 'Subiendo archivo'));
       try {
         await uploadPrayerMediaToDrive(p);
         uploaded += 1;
@@ -325,7 +330,7 @@ export async function syncAllMediaWithDrive({ onProgress } = {}) {
         return { ok: false, aborted: true, uploaded, downloaded, skipped, failed };
       }
       step += 1;
-      onProgress?.(step, totalOps, p.title || p.fileName || 'Récupération fichier');
+      onProgress?.(step, totalOps, p.title || p.fileName || L('Récupération fichier', 'Downloading file', 'Descargando archivo'));
       try {
         await downloadPrayerMediaFromDrive(p);
         downloaded += 1;

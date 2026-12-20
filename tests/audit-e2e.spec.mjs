@@ -7,10 +7,13 @@
    ========================================================= */
 
 import fs from 'node:fs';
+import path from 'node:path';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { test, expect } = require('@playwright/test');
+
+const I18N_SHOT_DIR = 'C:\\Users\\compteadmin\\.gemini\\antigravity\\brain\\9a07d330-fa3a-43b0-8f80-5adfb8d9dfc5\\scratch\\v20_i18n_shots';
 
 const ADMIN_EMAIL = '__audit_test_admin@example.test';
 const ADMIN_PASS = 'AuditAdmin-2026!#99';
@@ -676,6 +679,238 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
     expect(await page.locator('#bottom-nav-capsule .bottom-tab-btn').count()).toBeLessThanOrEqual(4);
     await page.keyboard.press('Escape');
 
+    sentinel.assertZeroErrors();
+  });
+
+  test('9. Audit Multilingue 100 % EN & ES (Changement en direct, zéro fuite française, recherche & corpus)', async ({ page }, testInfo) => {
+    const isDesktop = testInfo.project.name === 'desktop';
+    const sentinel = attachStrictSentinel(page);
+    await premarkTourAndEnableAllModules(page);
+    fs.mkdirSync(I18N_SHOT_DIR, { recursive: true });
+
+    const FORBIDDEN_FR_LEAKS = [
+      'Ma prière quotidienne',
+      'Bibliothèque catholique',
+      'Chants sacrés',
+      'Recueil de prières',
+      'Rechercher dans toute',
+      'Écran allumé',
+      'Mes intentions',
+      'Lectures du jour',
+      'Bréviaire',
+      'Somme théologique',
+      'Catéchisme de l’Église',
+      'Mystères du chapelet',
+      'Liturgie du jour',
+      'Compte local',
+      'Aucune prière',
+      'Reprendre ma lecture',
+      'Mon répertoire actuel',
+      'Messe du jour',
+      'Mode avion',
+      'Synchronisé',
+      'Temps ordinaire',
+      'Forme ordinaire',
+      'Prière d’ouverture',
+      'Toutes époques',
+      'Tous les temps',
+      'Paramètres'
+    ];
+
+    const assertNoFrenchLeaks = async (lang, label) => {
+      const snap = await page.evaluate(() => {
+        const isVisible = (el) => {
+          if (!el || el.nodeType !== 1) return false;
+          const style = getComputedStyle(el);
+          if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) return false;
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.height > 0;
+        };
+        const visibleText = (document.body?.innerText || '').trim();
+        const placeholders = Array.from(document.querySelectorAll('input[placeholder], textarea[placeholder]'))
+          .filter(isVisible)
+          .map((e) => e.getAttribute('placeholder') || '');
+        const arias = Array.from(document.querySelectorAll('[aria-label]'))
+          .filter(isVisible)
+          .map((e) => e.getAttribute('aria-label') || '');
+        return {
+          title: document.title,
+          langAttr: document.documentElement.getAttribute('lang'),
+          text: `${visibleText}\n${placeholders.join('\n')}\n${arias.join('\n')}\n${document.title}`
+        };
+      });
+      expect(snap.langAttr, `[${lang} ${label}] <html lang>`).toBe(lang);
+      const found = FORBIDDEN_FR_LEAKS.filter((phrase) => snap.text.includes(phrase));
+      expect(found, `[${lang} ${label}] Fuites françaises détectées: ${found.join(' | ')}`).toEqual([]);
+    };
+
+    const waitAndCheck = async (lang, label, shotName = '') => {
+      await page.waitForTimeout(300);
+      await assertCleanLayout(page, `${lang} ${label}`);
+      await assertNoFrenchLeaks(lang, label);
+      if (shotName && isDesktop) {
+        await page.screenshot({ path: path.join(I18N_SHOT_DIR, `${shotName}.png`), fullPage: false });
+      }
+      if (shotName && !isDesktop) {
+        await page.screenshot({ path: path.join(I18N_SHOT_DIR, `${shotName}_mobile.png`), fullPage: false });
+      }
+    };
+
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(300);
+
+    for (const cfg of [
+      {
+        lang: 'en',
+        expectedHomeTitle: 'My Daily Prayer',
+        searchQueries: [
+          { q: 'Hail Mary', expectRe: /Hail Mary|Ave Maria/i },
+          { q: 'John 3:16', expectRe: /John 3|Jn 3/i },
+          { q: 'CCC 2558', expectRe: /2558/ }
+        ],
+        bibleExpect: /In the beginning God created/i,
+        cecExpect: /Great is the mystery of the faith|Prayer is the raising/i,
+        summaExpect: /Sacred Doctrine|THEOLOGY/i,
+        imitationExpect: /followeth me|walketh not in darkness/i,
+        staticCheck: /Privacy|Terms|Page not found/i
+      },
+      {
+        lang: 'es',
+        expectedHomeTitle: 'Mi Oración Diaria',
+        searchQueries: [
+          { q: 'Ave María', expectRe: /Ave María|Dios te salve|Ave Maria/i },
+          { q: 'Jn 3, 16', expectRe: /Juan 3|Jn 3/i },
+          { q: 'CIC 2558', expectRe: /2558/ }
+        ],
+        bibleExpect: /En el principio, Dios creó/i,
+        cecExpect: /Este es el misterio de la fe|oración/i,
+        summaExpect: /Doctrina Sagrada|Sagrada Doctrina|Teología/i,
+        imitationExpect: /sígueme|no anda en tinieblas|El que me sigue/i,
+        staticCheck: /Privacidad|Condiciones|no encontrada/i
+      }
+    ]) {
+      // Switch live via Settings -> Language (NO reload!)
+      await page.locator('#btn-open-info').click();
+      await expect(page.locator('#sheet-info')).toBeVisible();
+      await page.locator('#sheet-info [data-open-settings-page="language"]').click();
+      await page.locator(`#settings-lang-list [data-lang-choice="${cfg.lang}"]`).click();
+      await expect(page.locator('html')).toHaveAttribute('lang', cfg.lang);
+      await page.waitForTimeout(450);
+
+      // Check Settings root & subpage
+      await page.locator('#btn-settings-sub-back').click();
+      await waitAndCheck(cfg.lang, 'Settings', `${cfg.lang}_settings`);
+      await page.keyboard.press('Escape');
+      await expect(page.locator('#sheet-info')).toHaveClass(/hidden/);
+
+      // Home
+      await expect(page).toHaveTitle(cfg.expectedHomeTitle);
+      await waitAndCheck(cfg.lang, 'Home', `${cfg.lang}_home`);
+
+      // Live Global Search
+      const homeSearch = page.locator('#home-search-input');
+      for (const sq of cfg.searchQueries) {
+        await homeSearch.fill(sq.q);
+        await expect(page.locator('#home-global-search-results')).toBeVisible();
+        await page.waitForTimeout(450);
+        const sText = await page.locator('#home-global-search-results').textContent();
+        expect(sText, `[${cfg.lang}] Search "${sq.q}"`).toMatch(sq.expectRe);
+      }
+      await page.locator('#btn-clear-home-search').click();
+
+      // Carnet + Recueil
+      await page.locator('#bottom-nav-capsule [data-nav-tab="carnet"]').click();
+      await waitAndCheck(cfg.lang, 'Carnet');
+      await page.locator('#btn-open-treasury').click();
+      await expect(page.locator('#classic-prayers-overlay')).toBeVisible();
+      await waitAndCheck(cfg.lang, 'Recueil');
+      await page.keyboard.press('Escape');
+      await expect(page.locator('#classic-prayers-overlay')).toHaveCount(0);
+
+      // Novenas
+      await page.locator('#bottom-nav-capsule [data-nav-tab="novenas"]').click();
+      await waitAndCheck(cfg.lang, 'Novenas');
+
+      // Intentions
+      await page.goto('/?open=intentions', { waitUntil: 'domcontentloaded' });
+      await expect(page.locator('#view-intentions')).toBeVisible();
+      await waitAndCheck(cfg.lang, 'Intentions');
+
+      // Rosary + Accordion prayers check
+      await page.goto('/?open=rosary', { waitUntil: 'domcontentloaded' });
+      await expect(page.locator('#view-rosary')).toBeVisible();
+      await page.locator('.rosary-guide-card > .rosary-guide-summary').click();
+      await page.waitForTimeout(250);
+      await waitAndCheck(cfg.lang, 'Rosary');
+
+      // Missal 1962
+      await page.evaluate(() => localStorage.setItem('mpq_liturgical_rite', '1962'));
+      await page.goto('/?open=missal', { waitUntil: 'domcontentloaded' });
+      await expect(page.locator('#missal-content .missal-feast-title')).toBeVisible();
+      await waitAndCheck(cfg.lang, 'Missal1962', `${cfg.lang}_missal`);
+
+      // Missal Ordinary Form
+      await page.evaluate(() => localStorage.setItem('mpq_liturgical_rite', 'ordinary'));
+      await page.goto('/?open=missal', { waitUntil: 'domcontentloaded' });
+      await expect(page.locator('#missal-content .missal-feast-title')).toBeVisible();
+      await waitAndCheck(cfg.lang, 'MissalOrd');
+
+      // Breviary 1962
+      await page.evaluate(() => localStorage.setItem('mpq_liturgical_rite', '1962'));
+      await page.goto('/?open=breviary', { waitUntil: 'domcontentloaded' });
+      await expect(page.locator('#breviary-content h1')).toBeVisible();
+      await waitAndCheck(cfg.lang, 'Breviary');
+
+      // Library Hub
+      await page.goto('/?open=library', { waitUntil: 'domcontentloaded' });
+      await expect(page.locator('#view-library')).toBeVisible();
+      await waitAndCheck(cfg.lang, 'Library');
+
+      // Bible (Genesis 1)
+      await page.goto('/?open=bible&id=GEN%201', { waitUntil: 'domcontentloaded' });
+      await expect(page.locator('#bible-content')).toContainText(cfg.bibleExpect, { timeout: 7000 });
+      await waitAndCheck(cfg.lang, 'Bible', `${cfg.lang}_bible`);
+
+      // Catechism (§ 2558)
+      await page.goto('/?open=catechism&id=2558', { waitUntil: 'domcontentloaded' });
+      await expect(page.locator('#catechism-content')).toContainText(cfg.cecExpect, { timeout: 7000 });
+      await waitAndCheck(cfg.lang, 'Catechism');
+
+      // Imitation (1, 1)
+      await page.goto('/?open=imitation&id=1:1', { waitUntil: 'domcontentloaded' });
+      await expect(page.locator('#imitation-content')).toContainText(cfg.imitationExpect, { timeout: 7000 });
+      await waitAndCheck(cfg.lang, 'Imitation');
+
+      // Summa (I q. 1)
+      await page.goto('/?open=summa&id=I%20q.%201', { waitUntil: 'domcontentloaded' });
+      await expect(page.locator('#summa-content')).toContainText(cfg.summaExpect, { timeout: 7000 });
+      await waitAndCheck(cfg.lang, 'Summa');
+
+      // La Prière
+      await page.goto('/?open=la-priere', { waitUntil: 'domcontentloaded' });
+      await expect(page.locator('#lp-content')).toBeVisible();
+      await waitAndCheck(cfg.lang, 'LaPriere');
+
+      // Chants (Gregorian + Polyphony)
+      await page.goto('/?open=chants&id=polyphony', { waitUntil: 'domcontentloaded' });
+      await expect(page.locator('#chants-content .poly-catalog-meta')).toBeVisible({ timeout: 7000 });
+      await waitAndCheck(cfg.lang, 'Chants', `${cfg.lang}_chants`);
+
+      // Static pages (privacy, terms, admin)
+      for (const sp of ['/privacy.html', '/terms.html', '/admin/']) {
+        await page.goto(sp, { waitUntil: 'domcontentloaded' });
+        await page.waitForTimeout(250);
+        await assertCleanLayout(page, `${cfg.lang} ${sp}`);
+        await assertNoFrenchLeaks(cfg.lang, sp);
+      }
+
+      // Return home cleanly before next language iteration
+      await page.goto('/', { waitUntil: 'domcontentloaded' });
+      await page.waitForTimeout(250);
+    }
+
+    // Restore FR cleanly
+    await page.evaluate(() => localStorage.setItem('mpq_lang', 'fr'));
     sentinel.assertZeroErrors();
   });
 });

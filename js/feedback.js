@@ -9,6 +9,7 @@
 import { APP_VERSION, getApiBaseUrl, fetchServerConfig } from './config.js';
 import { enqueueFeedback, generateId } from './db.js';
 import { isSignedIn, authFetch } from './auth.js';
+import { t, L, getLanguage, translateApiError } from './i18n.js';
 
 let initialized = false;
 let openedAtMs = 0;
@@ -48,7 +49,7 @@ function loadTurnstileScript() {
           resolve(window.turnstile);
         } else if (++tries > 120) {
           turnstileScriptPromise = null;
-          reject(new Error('Turnstile indisponible'));
+          reject(new Error(L('Turnstile indisponible', 'Turnstile unavailable', 'Turnstile no disponible')));
         } else {
           setTimeout(waitReady, 80);
         }
@@ -65,7 +66,7 @@ function loadTurnstileScript() {
       if (ok && window.turnstile) resolve(window.turnstile);
       else {
         turnstileScriptPromise = null;
-        reject(new Error('Turnstile indisponible'));
+        reject(new Error(L('Turnstile indisponible', 'Turnstile unavailable', 'Turnstile no disponible')));
       }
     };
     window[cbName] = () => finish(true);
@@ -104,7 +105,7 @@ async function mountTurnstile() {
   slot.classList.remove('hidden');
   const waitSpan = document.createElement('span');
   waitSpan.className = 'field-help';
-  waitSpan.textContent = 'Vérification anti-spam en cours…';
+  waitSpan.textContent = L('Vérification anti-spam en cours…', 'Running anti-spam verification…', 'Realizando verificación antispam…');
   slot.replaceChildren(waitSpan);
 
   try {
@@ -115,7 +116,7 @@ async function mountTurnstile() {
       sitekey: cfg.turnstileSiteKey,
       theme: document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light',
       size: 'flexible',
-      language: 'fr',
+      language: getLanguage(),
       callback: (tok) => { turnstileToken = tok || ''; },
       'expired-callback': () => { turnstileToken = ''; },
       'timeout-callback': () => { turnstileToken = ''; },
@@ -155,7 +156,11 @@ function updateCharCounter() {
   const ta = $('feedback-message-input');
   const counter = $('feedback-char-count');
   if (!ta || !counter) return;
-  counter.textContent = `${ta.value.length} / 3 000`;
+  counter.textContent = L(
+    `${ta.value.length} / 3 000`,
+    `${ta.value.length} / 3,000`,
+    `${ta.value.length} / 3.000`
+  );
 }
 
 function showFeedbackStatus(text, isError = false) {
@@ -210,7 +215,14 @@ function bindOnce() {
       const message = String(msgEl?.value || '').trim();
 
       if (message.length < 10) {
-        showFeedbackStatus('Merci de décrire votre bug ou suggestion en au moins 10 caractères.', true);
+        showFeedbackStatus(
+          L(
+            'Merci de décrire votre bug ou suggestion en au moins 10 caractères.',
+            'Please describe your bug or suggestion in at least 10 characters.',
+            'Por favor, describe tu error o sugerencia en al menos 10 caracteres.'
+          ),
+          true
+        );
         msgEl?.focus();
         return;
       }
@@ -235,7 +247,11 @@ function bindOnce() {
       if (!navigator.onLine || !base) {
         if (navigator.onLine === false && base && !signedIn) {
           showFeedbackStatus(
-            'Vous êtes hors connexion : reconnectez-vous à Internet (ou à votre compte) pour valider l’envoi anti-spam. Votre texte est conservé ici.',
+            L(
+              'Vous êtes hors connexion : reconnectez-vous à Internet (ou à votre compte) pour valider l’envoi anti-spam. Votre texte est conservé ici.',
+              'You are offline: reconnect to the Internet (or sign in to your account) to complete anti-spam verification. Your message is safely kept here.',
+              'Estás sin conexión: vuelve a conectarte a Internet (o inicia sesión en tu cuenta) para validar el envío antispam. Tu texto se conserva aquí.'
+            ),
             true
           );
           return;
@@ -249,21 +265,36 @@ function bindOnce() {
         if (replyEl) replyEl.value = '';
         updateCharCounter();
         const msg = !navigator.onLine
-          ? 'Hors connexion : votre message est enregistré et partira automatiquement via votre session dès le retour d’Internet.'
-          : 'Message enregistré localement. Il sera transmis dès que le serveur Cloudflare sera relié.';
+          ? L(
+              'Hors connexion : votre message est enregistré et partira automatiquement via votre session dès le retour d’Internet.',
+              'Offline: your message is saved and will be sent automatically via your session once you are back online.',
+              'Sin conexión: tu mensaje se ha guardado y se enviará automáticamente a través de tu sesión al volver a tener Internet.'
+            )
+          : L(
+              'Message enregistré localement. Il sera transmis dès que le serveur Cloudflare sera relié.',
+              'Message saved locally. It will be delivered once the Cloudflare server is connected.',
+              'Mensaje guardado localmente. Se enviará en cuanto el servidor Cloudflare esté conectado.'
+            );
         showFeedbackStatus(msg, false);
-        hostCallbacks.showToast('Message mis en file d’envoi ✓');
+        hostCallbacks.showToast(L('Message mis en file d’envoi ✓', 'Message queued for delivery ✓', 'Mensaje puesto en cola de envío ✓'));
         return;
       }
 
       if (navigator.onLine && base && !signedIn && turnstileRequired && !turnstileToken) {
-        showFeedbackStatus('Patientez une seconde ou validez la vérification anti-spam ci-dessus, puis réessayez.', true);
+        showFeedbackStatus(
+          L(
+            'Patientez une seconde ou validez la vérification anti-spam ci-dessus, puis réessayez.',
+            'Wait a moment or complete the anti-spam check above, then try again.',
+            'Espera un segundo o completa la verificación antispam de arriba y vuelve a intentarlo.'
+          ),
+          true
+        );
         return;
       }
 
       if (submitBtn) {
         submitBtn.disabled = true;
-        submitBtn.textContent = 'Envoi en cours…';
+        submitBtn.textContent = L('Envoi en cours…', 'Sending…', 'Enviando…');
       }
 
       try {
@@ -278,7 +309,14 @@ function bindOnce() {
         const data = await resp.json().catch(() => ({}));
 
         if (!resp.ok) {
-          showFeedbackStatus(data?.error || 'Impossible d’envoyer votre message pour le moment.', true);
+          showFeedbackStatus(
+            translateApiError(data?.error) || L(
+              'Impossible d’envoyer votre message pour le moment.',
+              'Unable to send your message right now.',
+              'No se puede enviar tu mensaje en este momento.'
+            ),
+            true
+          );
           turnstileToken = '';
           if (window.turnstile && turnstileWidgetId !== null) {
             try { window.turnstile.reset(turnstileWidgetId); } catch { /* ignoré */ }
@@ -289,8 +327,15 @@ function bindOnce() {
         if (msgEl) msgEl.value = '';
         if (replyEl) replyEl.value = '';
         updateCharCounter();
-        showFeedbackStatus(data?.message || 'Merci ! Votre message a bien été transmis.', false);
-        hostCallbacks.showToast('Message envoyé, merci ! ✓');
+        showFeedbackStatus(
+          translateApiError(data?.message) || L(
+            'Merci ! Votre message a bien été transmis.',
+            'Thank you! Your message has been sent.',
+            '¡Gracias! Tu mensaje ha sido enviado.'
+          ),
+          false
+        );
+        hostCallbacks.showToast(L('Message envoyé, merci ! ✓', 'Message sent, thank you! ✓', '¡Mensaje enviado, gracias! ✓'));
         setTimeout(() => {
           if (!$('sheet-feedback')?.classList.contains('hidden')) {
             hostCallbacks.closeSheet();
@@ -299,7 +344,11 @@ function bindOnce() {
       } catch {
         if (!signedIn) {
           showFeedbackStatus(
-            'Connexion interrompue pendant l’envoi. Vérifiez votre accès Internet puis réessayez (votre message reste affiché ci-dessus).',
+            L(
+              'Connexion interrompue pendant l’envoi. Vérifiez votre accès Internet puis réessayez (votre message reste affiché ci-dessus).',
+              'Connection lost while sending. Check your Internet access and try again (your message is still shown above).',
+              'Conexión interrumpida durante el envío. Comprueba tu acceso a Internet e inténtalo de nuevo (tu mensaje sigue aquí arriba).'
+            ),
             true
           );
           return;
@@ -313,12 +362,19 @@ function bindOnce() {
         if (msgEl) msgEl.value = '';
         if (replyEl) replyEl.value = '';
         updateCharCounter();
-        showFeedbackStatus('Connexion interrompue : message enregistré sur l’appareil, il partira automatiquement dès le retour d’Internet.', false);
-        hostCallbacks.showToast('Enregistré hors connexion ✓');
+        showFeedbackStatus(
+          L(
+            'Connexion interrompue : message enregistré sur l’appareil, il partira automatiquement dès le retour d’Internet.',
+            'Connection lost: message saved on this device and will be sent automatically once you are back online.',
+            'Conexión interrumpida: mensaje guardado en este dispositivo, se enviará automáticamente al volver a tener Internet.'
+          ),
+          false
+        );
+        hostCallbacks.showToast(L('Enregistré hors connexion ✓', 'Saved offline ✓', 'Guardado sin conexión ✓'));
       } finally {
         if (submitBtn) {
           submitBtn.disabled = false;
-          submitBtn.textContent = 'Envoyer le message';
+          submitBtn.textContent = t('feedback.submit');
         }
       }
     });
@@ -337,8 +393,25 @@ export async function prepareFeedbackSheet(callbacks = {}) {
   }
   const hpEl = $('feedback-hp-input');
   if (hpEl) hpEl.value = '';
+  const submitBtn = $('btn-feedback-submit');
+  if (submitBtn && !submitBtn.disabled) {
+    submitBtn.textContent = t('feedback.submit');
+  }
   syncCategoryUi();
   updateCharCounter();
   clearFeedbackStatus();
   await mountTurnstile();
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('mpq:lang-changed', () => {
+    const sheet = $('sheet-feedback');
+    if (sheet && !sheet.classList.contains('hidden')) {
+      updateCharCounter();
+      const submitBtn = $('btn-feedback-submit');
+      if (submitBtn && !submitBtn.disabled) {
+        submitBtn.textContent = t('feedback.submit');
+      }
+    }
+  });
 }

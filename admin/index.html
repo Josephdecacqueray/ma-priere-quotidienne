@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr" data-i18n-doc-title="admin.pageTitle">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -15,58 +15,58 @@
   <div class="admin-app">
     <header class="admin-topbar">
       <div class="admin-brand">
-        <span class="admin-brand-kicker">Espace Administrateur Sécurisé</span>
-        <h1 class="admin-brand-title">Ma prière quotidienne</h1>
+        <span class="admin-brand-kicker" data-i18n="admin.kicker">Espace Administrateur Sécurisé</span>
+        <h1 class="admin-brand-title" data-i18n="app.title">Ma prière quotidienne</h1>
       </div>
       <div class="admin-topbar-actions">
-        <a href="../" class="btn-outline" title="Retourner sur le site">← Site principal</a>
+        <a href="../" class="btn-outline" title="Retourner sur le site" data-i18n="admin.backMainSite" data-i18n-title="admin.backMainSiteTitle">← Site principal</a>
         <span id="admin-user-pill" class="admin-user-pill hidden"></span>
-        <button id="btn-admin-logout" class="btn-outline hidden" type="button">Déconnexion</button>
+        <button id="btn-admin-logout" class="btn-outline hidden" type="button" data-i18n="admin.logout">Déconnexion</button>
       </div>
     </header>
 
     <!-- ÉCRAN DE CONNEXION ADMIN (CONTRÔLE STRICT CÔTÉ SERVEUR) -->
     <main id="admin-login-view" class="admin-login-wrap">
-      <section class="admin-card admin-login-card" aria-label="Connexion administrateur">
-        <h2>Connexion Administrateur</h2>
-        <p class="muted">Accès strictement réservé au compte administrateur. Toute requête est vérifiée côté serveur (JWT + session + rôle D1).</p>
+      <section class="admin-card admin-login-card" aria-label="Connexion administrateur" data-i18n-aria="admin.loginAria">
+        <h2 data-i18n="admin.loginHeading">Connexion Administrateur</h2>
+        <p class="muted" data-i18n="admin.loginDesc">Accès strictement réservé au compte administrateur. Toute requête est vérifiée côté serveur (JWT + session + rôle D1).</p>
         <form id="admin-login-form" class="admin-form">
           <div class="field">
-            <label for="admin-email">Adresse e-mail administrateur</label>
-            <input id="admin-email" type="email" required autocomplete="username" placeholder="admin@exemple.fr">
+            <label for="admin-email" data-i18n="admin.emailLabel">Adresse e-mail administrateur</label>
+            <input id="admin-email" type="email" required autocomplete="username" placeholder="admin@exemple.fr" data-i18n-placeholder="admin.emailPlaceholder">
           </div>
           <div class="field">
-            <label for="admin-password">Mot de passe</label>
+            <label for="admin-password" data-i18n="admin.passwordLabel">Mot de passe</label>
             <input id="admin-password" type="password" required autocomplete="current-password" placeholder="••••••••••">
           </div>
           <div id="admin-turnstile-wrap" class="hidden"></div>
           <p id="admin-login-error" class="error-box hidden" role="alert"></p>
-          <button id="btn-admin-login-submit" class="btn-primary" type="submit">Accéder à l’espace Admin</button>
-          <button id="btn-admin-forgot-toggle" class="btn-link-subtle" type="button">Mot de passe oublié ?</button>
+          <button id="btn-admin-login-submit" class="btn-primary" type="submit" data-i18n="admin.loginSubmit">Accéder à l’espace Admin</button>
+          <button id="btn-admin-forgot-toggle" class="btn-link-subtle" type="button" data-i18n="admin.forgotToggle">Mot de passe oublié ?</button>
         </form>
         <div id="admin-forgot-panel" class="admin-forgot-panel hidden">
-          <h3>Réinitialiser par e-mail</h3>
-          <p class="muted small-note">Recevez un code à 6 chiffres sur votre adresse administrateur.</p>
+          <h3 data-i18n="admin.forgotHeading">Réinitialiser par e-mail</h3>
+          <p class="muted small-note" data-i18n="admin.forgotDesc">Recevez un code à 6 chiffres sur votre adresse administrateur.</p>
           <form id="admin-forgot-req-form" class="admin-form">
             <div class="field">
-              <label for="admin-forgot-email">Adresse e-mail</label>
-              <input id="admin-forgot-email" type="email" required autocomplete="email" placeholder="joseph@exemple.fr">
+              <label for="admin-forgot-email" data-i18n="admin.forgotEmailLabel">Adresse e-mail</label>
+              <input id="admin-forgot-email" type="email" required autocomplete="email" placeholder="admin@exemple.fr" data-i18n-placeholder="admin.emailPlaceholder">
             </div>
             <div id="admin-forgot-turnstile-wrap" class="hidden"></div>
             <div class="btn-row">
-              <button id="btn-admin-forgot-send" class="btn-outline" type="submit">Envoyer un code</button>
+              <button id="btn-admin-forgot-send" class="btn-outline" type="submit" data-i18n="admin.forgotSendBtn">Envoyer un code</button>
             </div>
           </form>
           <form id="admin-forgot-reset-form" class="admin-form hidden">
             <div class="field">
-              <label for="admin-forgot-code">Code à 6 chiffres reçu</label>
+              <label for="admin-forgot-code" data-i18n="admin.forgotCodeLabel">Code à 6 chiffres reçu</label>
               <input id="admin-forgot-code" type="text" inputmode="numeric" pattern="\d{6}" maxlength="6" required placeholder="123456">
             </div>
             <div class="field">
-              <label for="admin-forgot-newpw">Nouveau mot de passe</label>
-              <input id="admin-forgot-newpw" type="password" required autocomplete="new-password" minlength="10" placeholder="Minimum 10 caractères">
+              <label for="admin-forgot-newpw" data-i18n="admin.forgotNewPwLabel">Nouveau mot de passe</label>
+              <input id="admin-forgot-newpw" type="password" required autocomplete="new-password" minlength="10" placeholder="Minimum 10 caractères" data-i18n-placeholder="admin.forgotNewPwPlaceholder">
             </div>
-            <button id="btn-admin-forgot-confirm" class="btn-primary" type="submit">Changer le mot de passe &amp; Se connecter</button>
+            <button id="btn-admin-forgot-confirm" class="btn-primary" type="submit" data-i18n="admin.forgotConfirmBtn">Changer le mot de passe &amp; Se connecter</button>
           </form>
           <p id="admin-forgot-msg" class="status-msg hidden" role="status"></p>
           <p id="admin-forgot-err" class="error-box hidden" role="alert"></p>
@@ -76,56 +76,56 @@
 
     <!-- TABLEAU DE BORD ADMIN (4 MODULES COMPLETS) -->
     <main id="admin-dashboard-view" class="admin-dashboard hidden">
-      <nav class="admin-tabs" role="tablist" aria-label="Modules d’administration">
-        <button type="button" class="admin-tab active" role="tab" aria-selected="true" data-admin-tab="stats">Statistiques</button>
-        <button type="button" class="admin-tab" role="tab" aria-selected="false" data-admin-tab="announcements">Nouveautés</button>
+      <nav class="admin-tabs" role="tablist" aria-label="Modules d’administration" data-i18n-aria="admin.tabsAria">
+        <button type="button" class="admin-tab active" role="tab" aria-selected="true" data-admin-tab="stats" data-i18n="admin.tabStats">Statistiques</button>
+        <button type="button" class="admin-tab" role="tab" aria-selected="false" data-admin-tab="announcements" data-i18n="admin.tabAnnouncements">Nouveautés</button>
         <button type="button" class="admin-tab" role="tab" aria-selected="false" data-admin-tab="inbox">
-          <span>Suggestions &amp; Reproches</span>
+          <span data-i18n="admin.tabInbox">Suggestions &amp; Reproches</span>
           <span id="admin-inbox-badge" class="tab-badge hidden">0</span>
         </button>
-        <button type="button" class="admin-tab" role="tab" aria-selected="false" data-admin-tab="broadcast">E-mail aux utilisateurs</button>
+        <button type="button" class="admin-tab" role="tab" aria-selected="false" data-admin-tab="broadcast" data-i18n="admin.tabBroadcast">E-mail aux utilisateurs</button>
       </nav>
 
       <!-- MODULE 1 : STATISTIQUES EN TEMPS RÉEL -->
       <section id="panel-stats" class="admin-panel" data-admin-panel="stats">
         <div class="panel-head-row">
           <div>
-            <h2>Statistiques du site en temps réel</h2>
-            <p id="stats-updated-at" class="muted">Chargement…</p>
+            <h2 data-i18n="admin.statsHeading">Statistiques du site en temps réel</h2>
+            <p id="stats-updated-at" class="muted" data-i18n="common.loading">Chargement…</p>
           </div>
-          <button id="btn-refresh-stats" class="btn-outline" type="button">↻ Actualiser</button>
+          <button id="btn-refresh-stats" class="btn-outline" type="button" data-i18n="admin.refreshBtn">↻ Actualiser</button>
         </div>
 
         <div class="kpi-grid">
           <div class="kpi-card">
-            <span class="kpi-label">Comptes créés (total)</span>
+            <span class="kpi-label" data-i18n="admin.kpiUsersTotal">Comptes créés (total)</span>
             <strong id="kpi-users-total" class="kpi-value">—</strong>
             <span id="kpi-users-sub" class="kpi-sub">…</span>
           </div>
           <div class="kpi-card kpi-accent">
-            <span class="kpi-label">Visiteurs uniques aujourd’hui</span>
+            <span class="kpi-label" data-i18n="admin.kpiVisitorsToday">Visiteurs uniques aujourd’hui</span>
             <strong id="kpi-visitors-today" class="kpi-value">—</strong>
             <span id="kpi-views-today" class="kpi-sub">…</span>
           </div>
           <div class="kpi-card">
-            <span class="kpi-label">Messages non lus</span>
+            <span class="kpi-label" data-i18n="admin.kpiInboxUnread">Messages non lus</span>
             <strong id="kpi-inbox-unread" class="kpi-value">—</strong>
             <span id="kpi-inbox-total" class="kpi-sub">…</span>
           </div>
           <div class="kpi-card">
-            <span class="kpi-label">Inscrits aux e-mails</span>
+            <span class="kpi-label" data-i18n="admin.kpiSubscribed">Inscrits aux e-mails</span>
             <strong id="kpi-users-subscribed" class="kpi-value">—</strong>
             <span id="kpi-ann-published" class="kpi-sub">…</span>
           </div>
         </div>
 
         <div class="admin-card">
-          <h3>Fréquentation des 14 derniers jours (visiteurs uniques &amp; visites)</h3>
+          <h3 data-i18n="admin.chartHeading">Fréquentation des 14 derniers jours (visiteurs uniques &amp; visites)</h3>
           <div id="stats-chart-wrap" class="stats-chart-wrap"></div>
         </div>
 
         <div class="admin-card">
-          <h3>Inscriptions récentes</h3>
+          <h3 data-i18n="admin.recentUsersHeading">Inscriptions récentes</h3>
           <div id="stats-recent-users" class="table-wrap"></div>
         </div>
       </section>
@@ -134,53 +134,53 @@
       <section id="panel-announcements" class="admin-panel hidden" data-admin-panel="announcements">
         <div class="panel-head-row">
           <div>
-            <h2>Annonces de nouveautés (modale sur le site)</h2>
-            <p class="muted">La dernière annonce au statut « Publiée » s’affiche automatiquement une fois aux visiteurs du site principal.</p>
+            <h2 data-i18n="admin.annHeading">Annonces de nouveautés (modale sur le site)</h2>
+            <p class="muted" data-i18n="admin.annDesc">La dernière annonce au statut « Publiée » s’affiche automatiquement une fois aux visiteurs du site principal.</p>
           </div>
-          <button id="btn-ann-new" class="btn-outline" type="button">+ Nouvelle annonce</button>
+          <button id="btn-ann-new" class="btn-outline" type="button" data-i18n="admin.annNewBtn">+ Nouvelle annonce</button>
         </div>
 
         <div class="two-col-grid">
           <form id="ann-form" class="admin-card admin-form">
-            <h3 id="ann-form-heading">Rédiger une annonce</h3>
+            <h3 id="ann-form-heading" data-i18n="admin.annFormHeading">Rédiger une annonce</h3>
             <input type="hidden" id="ann-edit-id">
             <div class="field-row">
               <div class="field">
-                <label for="ann-title">Titre de la mise à jour</label>
-                <input id="ann-title" type="text" maxlength="160" required placeholder="Ex. Nouveautés de printemps : audio haute fidélité &amp; multilingue">
+                <label for="ann-title" data-i18n="admin.annTitleLabel">Titre de la mise à jour</label>
+                <input id="ann-title" type="text" maxlength="160" required placeholder="Ex. Nouveautés : application 100 % multilingue" data-i18n-placeholder="admin.annTitlePlaceholder">
               </div>
               <div class="field field-sm">
-                <label for="ann-version">Version</label>
-                <input id="ann-version" type="text" maxlength="40" placeholder="Ex. V19">
+                <label for="ann-version" data-i18n="admin.annVersionLabel">Version</label>
+                <input id="ann-version" type="text" maxlength="40" placeholder="Ex. V20" data-i18n-placeholder="admin.annVersionPlaceholder">
               </div>
             </div>
             <div class="field">
-              <label for="ann-body">Message (sauts de ligne et puces « - » pris en charge)</label>
-              <textarea id="ann-body" rows="8" maxlength="8000" required placeholder="- Nouveau moteur audio haute qualité sans grésillement&#10;- Paramètres façon iPhone + traduction Anglais &amp; Espagnol&#10;- Partage direct de chaque partition…"></textarea>
+              <label for="ann-body" data-i18n="admin.annBodyLabel">Message (sauts de ligne et puces « - » pris en charge)</label>
+              <textarea id="ann-body" rows="8" maxlength="8000" required placeholder="- Traduction complète en français, anglais et espagnol&#10;- Nouveaux textes liturgiques et bibliques&#10;- Améliorations diverses…" data-i18n-placeholder="admin.annBodyPlaceholder"></textarea>
             </div>
             <div class="field">
-              <label for="ann-status">Statut</label>
+              <label for="ann-status" data-i18n="admin.annStatusLabel">Statut</label>
               <select id="ann-status">
-                <option value="published">Publiée (visible sur le site)</option>
-                <option value="draft">Brouillon (non visible)</option>
-                <option value="archived">Archivée</option>
+                <option value="published" data-i18n="admin.annStatusPublished">Publiée (visible sur le site)</option>
+                <option value="draft" data-i18n="admin.annStatusDraft">Brouillon (non visible)</option>
+                <option value="archived" data-i18n="admin.annStatusArchived">Archivée</option>
               </select>
             </div>
             <div class="btn-row">
-              <button id="btn-ann-save" class="btn-primary" type="submit">Enregistrer &amp; Publier</button>
-              <button id="btn-ann-reset" class="btn-outline" type="button">Effacer</button>
+              <button id="btn-ann-save" class="btn-primary" type="submit" data-i18n="admin.annSaveBtn">Enregistrer &amp; Publier</button>
+              <button id="btn-ann-reset" class="btn-outline" type="button" data-i18n="admin.annResetBtn">Effacer</button>
             </div>
             <p id="ann-status-msg" class="status-msg hidden" role="status"></p>
           </form>
 
           <div class="admin-card">
-            <h3>Prévisualisation (telle que vue par les utilisateurs)</h3>
+            <h3 data-i18n="admin.annPreviewHeading">Prévisualisation (telle que vue par les utilisateurs)</h3>
             <div id="ann-preview-box" class="preview-modal-mock"></div>
           </div>
         </div>
 
         <div class="admin-card">
-          <h3>Toutes les annonces</h3>
+          <h3 data-i18n="admin.annListHeading">Toutes les annonces</h3>
           <div id="ann-list-wrap" class="stack-list"></div>
         </div>
       </section>
@@ -189,22 +189,22 @@
       <section id="panel-inbox" class="admin-panel hidden" data-admin-panel="inbox">
         <div class="panel-head-row">
           <div>
-            <h2>Boîte de réception — Suggestions, Bugs &amp; Reproches</h2>
-            <p class="muted">Tous les messages envoyés depuis le formulaire du site principal.</p>
+            <h2 data-i18n="admin.inboxHeading">Boîte de réception — Suggestions, Bugs &amp; Reproches</h2>
+            <p class="muted" data-i18n="admin.inboxDesc">Tous les messages envoyés depuis le formulaire du site principal.</p>
           </div>
           <div class="filter-bar">
-            <select id="inbox-filter-status" aria-label="Filtrer par statut">
-              <option value="all">Tous les statuts</option>
-              <option value="unread">Non lus</option>
-              <option value="handled">Traités</option>
+            <select id="inbox-filter-status" aria-label="Filtrer par statut" data-i18n-aria="admin.inboxFilterStatusAria">
+              <option value="all" data-i18n="admin.inboxStatusAll">Tous les statuts</option>
+              <option value="unread" data-i18n="admin.inboxStatusUnread">Non lus</option>
+              <option value="handled" data-i18n="admin.inboxStatusHandled">Traités</option>
             </select>
-            <select id="inbox-filter-cat" aria-label="Filtrer par catégorie">
-              <option value="all">Toutes catégories</option>
-              <option value="bug">Bugs</option>
-              <option value="suggestion">Suggestions</option>
-              <option value="other">Remarques / Reproches</option>
+            <select id="inbox-filter-cat" aria-label="Filtrer par catégorie" data-i18n-aria="admin.inboxFilterCatAria">
+              <option value="all" data-i18n="admin.inboxCatAll">Toutes catégories</option>
+              <option value="bug" data-i18n="admin.inboxCatBug">Bugs</option>
+              <option value="suggestion" data-i18n="admin.inboxCatSuggestion">Suggestions</option>
+              <option value="other" data-i18n="admin.inboxCatOther">Remarques / Reproches</option>
             </select>
-            <button id="btn-refresh-inbox" class="btn-outline" type="button">↻ Actualiser</button>
+            <button id="btn-refresh-inbox" class="btn-outline" type="button" data-i18n="admin.refreshBtn">↻ Actualiser</button>
           </div>
         </div>
         <div id="inbox-list-wrap" class="stack-list"></div>
@@ -214,38 +214,38 @@
       <section id="panel-broadcast" class="admin-panel hidden" data-admin-panel="broadcast">
         <div class="panel-head-row">
           <div>
-            <h2>Envoyer un e-mail à tous les utilisateurs</h2>
-            <p id="broadcast-meta-line" class="muted">Chargement des destinataires…</p>
+            <h2 data-i18n="admin.bcastHeading">Envoyer un e-mail à tous les utilisateurs</h2>
+            <p id="broadcast-meta-line" class="muted" data-i18n="admin.bcastLoading">Chargement des destinataires…</p>
           </div>
         </div>
 
         <div class="two-col-grid">
           <form id="broadcast-form" class="admin-card admin-form">
-            <h3>Rédiger l’e-mail</h3>
+            <h3 data-i18n="admin.bcastComposeHeading">Rédiger l’e-mail</h3>
             <div class="field">
-              <label for="bcast-subject">Objet de l’e-mail</label>
-              <input id="bcast-subject" type="text" maxlength="180" required placeholder="Ex. Nouveautés de Ma prière quotidienne (V19)">
+              <label for="bcast-subject" data-i18n="admin.bcastSubjectLabel">Objet de l’e-mail</label>
+              <input id="bcast-subject" type="text" maxlength="180" required placeholder="Ex. Nouveautés de Ma prière quotidienne (V20)" data-i18n-placeholder="admin.bcastSubjectPlaceholder">
             </div>
             <div class="field">
-              <label for="bcast-body">Contenu (paragraphes et listes « - » mis en forme automatiquement)</label>
-              <textarea id="bcast-body" rows="9" maxlength="12000" required placeholder="Bonjour,&#10;&#10;Nous sommes heureux de vous annoncer les nouveautés de Ma prière quotidienne :&#10;&#10;- Audio haute fidélité sans grésillement&#10;- Paramètres réorganisés façon iPhone…"></textarea>
+              <label for="bcast-body" data-i18n="admin.bcastBodyLabel">Contenu (paragraphes et listes « - » mis en forme automatiquement)</label>
+              <textarea id="bcast-body" rows="9" maxlength="12000" required placeholder="Bonjour,&#10;&#10;Nous sommes heureux de vous annoncer les nouveautés de Ma prière quotidienne :&#10;&#10;- Application entièrement disponible en français, anglais et espagnol…" data-i18n-placeholder="admin.bcastBodyPlaceholder"></textarea>
             </div>
-            <p class="muted small-note">Un lien individuel de désinscription en 1 clic est ajouté automatiquement en bas de chaque e-mail.</p>
+            <p class="muted small-note" data-i18n="admin.bcastUnsubNote">Un lien individuel de désinscription en 1 clic est ajouté automatiquement en bas de chaque e-mail.</p>
             <div class="btn-row">
-              <button id="btn-bcast-test" class="btn-outline" type="button">M’envoyer un e-mail de test</button>
-              <button id="btn-bcast-send" class="btn-primary" type="submit">Envoyer à tous les inscrits</button>
+              <button id="btn-bcast-test" class="btn-outline" type="button" data-i18n="admin.bcastTestBtn">M’envoyer un e-mail de test</button>
+              <button id="btn-bcast-send" class="btn-primary" type="submit" data-i18n="admin.bcastSendBtn">Envoyer à tous les inscrits</button>
             </div>
             <p id="bcast-status-msg" class="status-msg hidden" role="status"></p>
           </form>
 
           <div class="admin-card">
-            <h3>Prévisualisation de l’e-mail</h3>
+            <h3 data-i18n="admin.bcastPreviewHeading">Prévisualisation de l’e-mail</h3>
             <div id="bcast-preview-box" class="email-preview-mock"></div>
           </div>
         </div>
 
         <div class="admin-card">
-          <h3>Historique des envois</h3>
+          <h3 data-i18n="admin.bcastHistoryHeading">Historique des envois</h3>
           <div id="bcast-history-wrap" class="table-wrap"></div>
         </div>
       </section>

@@ -1,3 +1,5 @@
+import { L } from './i18n.js';
+
 /**
  * Calcul de la date de Pâques (calendrier grégorien, algorithme de Meeus/Jones/Butcher).
  */
@@ -63,6 +65,23 @@ export function setLiturgicalRite(rite) {
   return clean;
 }
 
+export function getLiturgicalRiteLabel(rite = getLiturgicalRite()) {
+  return rite === 'ordinary'
+    ? L('Temps ordinaire', 'Ordinary Time', 'Tiempo ordinario')
+    : L('Missel 1962', '1962 Missal', 'Misal 1962');
+}
+
+const colGoldWhite = () => L('Or & Blanc', 'Gold & White', 'Oro y Blanco');
+const colWhite = () => L('Blanc', 'White', 'Blanco');
+const colViolet = () => L('Violet', 'Violet', 'Morado');
+const colRose = () => L('Rose', 'Rose', 'Rosa');
+const colRed = () => L('Rouge', 'Red', 'Rojo');
+const colMarianBlue = () => L('Bleu marial & Blanc', 'Marian Blue & White', 'Azul mariano y Blanco');
+const colGreen = () => L('Vert', 'Green', 'Verde');
+const colRedViolet = () => L('Rouge & Violet', 'Red & Violet', 'Rojo y Morado');
+const colBlack = () => L('Noir', 'Black', 'Negro');
+const colVioletWhite = () => L('Violet & Blanc', 'Violet & White', 'Morado y Blanco');
+
 /**
  * Retourne le temps liturgique selon le calendrier romain général actuel (Forme ordinaire / Temps ordinaire).
  */
@@ -100,45 +119,45 @@ export function getOrdinaryLiturgicalSeason(date = new Date()) {
   const assumption = dayNum(new Date(y, 7, 15));
   const immaculate = dayNum(new Date(y, 11, 8));
 
-  if (cur === christmas) return { key: 'christmas', name: 'Nativité du Seigneur', colorLabel: 'Or & Blanc', rgb: '154, 120, 68', accentHex: '#9A7844' };
-  if (cur === jan1) return { key: 'christmas', name: 'Sainte Marie, Mère de Dieu', colorLabel: 'Or & Blanc', rgb: '154, 120, 68', accentHex: '#9A7844' };
-  if (cur === epiphany) return { key: 'christmas', name: 'Épiphanie du Seigneur', colorLabel: 'Or & Blanc', rgb: '154, 120, 68', accentHex: '#9A7844' };
-  if (cur === baptism) return { key: 'christmas', name: 'Baptême du Seigneur', colorLabel: 'Blanc', rgb: '154, 120, 68', accentHex: '#9A7844' };
-  if (cur === ashWednesday) return { key: 'lent', name: 'Mercredi des Cendres', colorLabel: 'Violet', rgb: '103, 74, 138', accentHex: '#674A8A' };
-  if (cur === laetare) return { key: 'lent', name: 'Dimanche de Lætare', colorLabel: 'Rose', rgb: '176, 98, 122', accentHex: '#B0627A' };
-  if (cur === palmSunday) return { key: 'holy_week', name: 'Dimanche des Rameaux', colorLabel: 'Rouge', rgb: '164, 69, 48', accentHex: '#A44530' };
-  if (cur === holyThursday) return { key: 'holy_week', name: 'Jeudi Saint', colorLabel: 'Blanc', rgb: '154, 120, 68', accentHex: '#9A7844' };
-  if (cur === goodFriday) return { key: 'holy_week', name: 'Vendredi Saint', colorLabel: 'Rouge', rgb: '164, 69, 48', accentHex: '#A44530' };
-  if (cur === holySaturday) return { key: 'holy_week', name: 'Samedi Saint', colorLabel: 'Violet', rgb: '103, 74, 138', accentHex: '#674A8A' };
-  if (cur === easter) return { key: 'easter', name: 'Dimanche de Pâques', colorLabel: 'Or & Blanc', rgb: '154, 120, 68', accentHex: '#9A7844' };
-  if (cur === ascension) return { key: 'easter', name: 'Ascension du Seigneur', colorLabel: 'Or & Blanc', rgb: '154, 120, 68', accentHex: '#9A7844' };
-  if (cur === pentecost) return { key: 'pentecost', name: 'Dimanche de la Pentecôte', colorLabel: 'Rouge', rgb: '164, 69, 48', accentHex: '#A44530' };
-  if (cur === trinity) return { key: 'solemnity', name: 'Sainte Trinité', colorLabel: 'Blanc', rgb: '154, 120, 68', accentHex: '#9A7844' };
-  if (cur === corpusChristi) return { key: 'solemnity', name: 'Saint-Sacrement (Fête-Dieu)', colorLabel: 'Blanc', rgb: '154, 120, 68', accentHex: '#9A7844' };
-  if (cur === sacredHeart) return { key: 'solemnity', name: 'Sacré-Cœur de Jésus', colorLabel: 'Blanc', rgb: '154, 120, 68', accentHex: '#9A7844' };
-  if (cur === assumption) return { key: 'solemnity', name: 'Assomption de la Vierge Marie', colorLabel: 'Bleu marial & Blanc', rgb: '46, 62, 130', accentHex: '#2E3E82' };
-  if (cur === allSaints) return { key: 'solemnity', name: 'Toussaint', colorLabel: 'Blanc', rgb: '154, 120, 68', accentHex: '#9A7844' };
-  if (cur === allSouls) return { key: 'all_souls', name: 'Commémoration des fidèles défunts', colorLabel: 'Violet', rgb: '103, 74, 138', accentHex: '#674A8A' };
-  if (cur === christKing) return { key: 'solemnity', name: 'Christ, Roi de l’Univers', colorLabel: 'Blanc', rgb: '154, 120, 68', accentHex: '#9A7844' };
-  if (cur === immaculate) return { key: 'solemnity', name: 'Immaculée Conception', colorLabel: 'Bleu marial & Blanc', rgb: '46, 62, 130', accentHex: '#2E3E82' };
-  if (cur === gaudete) return { key: 'advent', name: 'Dimanche de Gaudete', colorLabel: 'Rose', rgb: '176, 98, 122', accentHex: '#B0627A' };
+  if (cur === christmas) return { key: 'christmas', name: L('Nativité du Seigneur', 'Nativity of the Lord', 'Natividad del Señor'), colorLabel: colGoldWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
+  if (cur === jan1) return { key: 'christmas', name: L('Sainte Marie, Mère de Dieu', 'Mary, Mother of God', 'Santa María, Madre de Dios'), colorLabel: colGoldWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
+  if (cur === epiphany) return { key: 'christmas', name: L('Épiphanie du Seigneur', 'Epiphany of the Lord', 'Epifanía del Señor'), colorLabel: colGoldWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
+  if (cur === baptism) return { key: 'christmas', name: L('Baptême du Seigneur', 'Baptism of the Lord', 'Bautismo del Señor'), colorLabel: colWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
+  if (cur === ashWednesday) return { key: 'lent', name: L('Mercredi des Cendres', 'Ash Wednesday', 'Miércoles de Ceniza'), colorLabel: colViolet(), rgb: '103, 74, 138', accentHex: '#674A8A' };
+  if (cur === laetare) return { key: 'lent', name: L('Dimanche de Lætare', 'Laetare Sunday', 'Domingo de Lætare'), colorLabel: colRose(), rgb: '176, 98, 122', accentHex: '#B0627A' };
+  if (cur === palmSunday) return { key: 'holy_week', name: L('Dimanche des Rameaux', 'Palm Sunday', 'Domingo de Ramos'), colorLabel: colRed(), rgb: '164, 69, 48', accentHex: '#A44530' };
+  if (cur === holyThursday) return { key: 'holy_week', name: L('Jeudi Saint', 'Holy Thursday', 'Jueves Santo'), colorLabel: colWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
+  if (cur === goodFriday) return { key: 'holy_week', name: L('Vendredi Saint', 'Good Friday', 'Viernes Santo'), colorLabel: colRed(), rgb: '164, 69, 48', accentHex: '#A44530' };
+  if (cur === holySaturday) return { key: 'holy_week', name: L('Samedi Saint', 'Holy Saturday', 'Sábado Santo'), colorLabel: colViolet(), rgb: '103, 74, 138', accentHex: '#674A8A' };
+  if (cur === easter) return { key: 'easter', name: L('Dimanche de Pâques', 'Easter Sunday', 'Domingo de Pascua'), colorLabel: colGoldWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
+  if (cur === ascension) return { key: 'easter', name: L('Ascension du Seigneur', 'Ascension of the Lord', 'Ascensión del Señor'), colorLabel: colGoldWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
+  if (cur === pentecost) return { key: 'pentecost', name: L('Dimanche de la Pentecôte', 'Pentecost Sunday', 'Domingo de Pentecostés'), colorLabel: colRed(), rgb: '164, 69, 48', accentHex: '#A44530' };
+  if (cur === trinity) return { key: 'solemnity', name: L('Sainte Trinité', 'Most Holy Trinity', 'Santísima Trinidad'), colorLabel: colWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
+  if (cur === corpusChristi) return { key: 'solemnity', name: L('Saint-Sacrement (Fête-Dieu)', 'Corpus Christi', 'Corpus Christi'), colorLabel: colWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
+  if (cur === sacredHeart) return { key: 'solemnity', name: L('Sacré-Cœur de Jésus', 'Most Sacred Heart of Jesus', 'Sagrado Corazón de Jesús'), colorLabel: colWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
+  if (cur === assumption) return { key: 'solemnity', name: L('Assomption de la Vierge Marie', 'Assumption of the Blessed Virgin Mary', 'Asunción de la Virgen María'), colorLabel: colMarianBlue(), rgb: '46, 62, 130', accentHex: '#2E3E82' };
+  if (cur === allSaints) return { key: 'solemnity', name: L('Toussaint', 'All Saints’ Day', 'Todos los Santos'), colorLabel: colWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
+  if (cur === allSouls) return { key: 'all_souls', name: L('Commémoration des fidèles défunts', 'All Souls’ Day', 'Conmemoración de los Fieles Difuntos'), colorLabel: colViolet(), rgb: '103, 74, 138', accentHex: '#674A8A' };
+  if (cur === christKing) return { key: 'solemnity', name: L('Christ, Roi de l’Univers', 'Christ the King of the Universe', 'Cristo, Rey del Universo'), colorLabel: colWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
+  if (cur === immaculate) return { key: 'solemnity', name: L('Immaculée Conception', 'Immaculate Conception', 'Inmaculada Concepción'), colorLabel: colMarianBlue(), rgb: '46, 62, 130', accentHex: '#2E3E82' };
+  if (cur === gaudete) return { key: 'advent', name: L('Dimanche de Gaudete', 'Gaudete Sunday', 'Domingo de Gaudete'), colorLabel: colRose(), rgb: '176, 98, 122', accentHex: '#B0627A' };
 
   if (cur <= baptism || cur >= christmas) {
-    return { key: 'christmas', name: 'Temps de Noël', colorLabel: 'Blanc', rgb: '154, 120, 68', accentHex: '#9A7844' };
+    return { key: 'christmas', name: L('Temps de Noël', 'Christmas Time', 'Tiempo de Navidad'), colorLabel: colWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
   }
   if (cur >= advent && cur < christmas) {
-    return { key: 'advent', name: 'Temps de l’Avent', colorLabel: 'Violet', rgb: '103, 74, 138', accentHex: '#674A8A' };
+    return { key: 'advent', name: L('Temps de l’Avent', 'Advent', 'Tiempo de Adviento'), colorLabel: colViolet(), rgb: '103, 74, 138', accentHex: '#674A8A' };
   }
   if (cur >= ashWednesday && cur < palmSunday) {
-    return { key: 'lent', name: 'Temps du Carême', colorLabel: 'Violet', rgb: '103, 74, 138', accentHex: '#674A8A' };
+    return { key: 'lent', name: L('Temps du Carême', 'Lent', 'Tiempo de Cuaresma'), colorLabel: colViolet(), rgb: '103, 74, 138', accentHex: '#674A8A' };
   }
   if (cur > palmSunday && cur < easter) {
-    return { key: 'holy_week', name: 'Semaine Sainte', colorLabel: 'Violet', rgb: '103, 74, 138', accentHex: '#674A8A' };
+    return { key: 'holy_week', name: L('Semaine Sainte', 'Holy Week', 'Semana Santa'), colorLabel: colViolet(), rgb: '103, 74, 138', accentHex: '#674A8A' };
   }
   if (cur >= easter && cur < pentecost) {
-    return { key: 'easter', name: 'Temps Pascal', colorLabel: 'Blanc', rgb: '154, 120, 68', accentHex: '#9A7844' };
+    return { key: 'easter', name: L('Temps Pascal', 'Easter Time', 'Tiempo Pascual'), colorLabel: colWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
   }
-  return { key: 'ordinary', name: 'Temps ordinaire', colorLabel: 'Vert', rgb: '47, 104, 74', accentHex: '#2F684A' };
+  return { key: 'ordinary', name: L('Temps ordinaire', 'Ordinary Time', 'Tiempo ordinario'), colorLabel: colGreen(), rgb: '47, 104, 74', accentHex: '#2F684A' };
 }
 
 /**
@@ -183,37 +202,37 @@ export function getLiturgicalSeason(date = new Date(), rite = getLiturgicalRite(
   const sacredHeart = dayNum(addDays(easterDate, 68));
 
   // Fêtes de 1re classe majeures (couleurs selon les rubriques de 1962)
-  if (cur === christmas) return { key: 'christmas', name: 'Nativité du Seigneur', colorLabel: 'Or & Blanc', rgb: '154, 120, 68', accentHex: '#9A7844' };
-  if (cur === jan1) return { key: 'christmas', name: 'Octave de la Nativité', colorLabel: 'Or & Blanc', rgb: '154, 120, 68', accentHex: '#9A7844' };
-  if (cur === epiphany) return { key: 'christmas', name: 'Épiphanie du Seigneur', colorLabel: 'Or & Blanc', rgb: '154, 120, 68', accentHex: '#9A7844' };
-  if (cur === purification && cur < septuagesima) return { key: 'christmas', name: 'Purification de la Sainte Vierge', colorLabel: 'Blanc', rgb: '154, 120, 68', accentHex: '#9A7844' };
-  if (cur === ashWednesday) return { key: 'lent', name: 'Mercredi des Cendres', colorLabel: 'Violet', rgb: '103, 74, 138', accentHex: '#674A8A' };
-  if (cur === laetare) return { key: 'lent', name: 'Dimanche de Lætare', colorLabel: 'Rose', rgb: '176, 98, 122', accentHex: '#B0627A' };
-  if (cur === palmSunday) return { key: 'holy_week', name: 'Dimanche des Rameaux', colorLabel: 'Rouge & Violet', rgb: '164, 69, 48', accentHex: '#A44530' };
-  if (cur === holyThursday) return { key: 'holy_week', name: 'Jeudi Saint', colorLabel: 'Or & Blanc', rgb: '154, 120, 68', accentHex: '#9A7844' };
-  if (cur === goodFriday) return { key: 'holy_week', name: 'Vendredi Saint', colorLabel: 'Noir', rgb: '62, 66, 82', accentHex: '#3E4252' };
-  if (cur === holySaturday) return { key: 'holy_week', name: 'Samedi Saint', colorLabel: 'Violet & Blanc', rgb: '103, 74, 138', accentHex: '#674A8A' };
-  if (cur === easter) return { key: 'easter', name: 'Dimanche de Pâques', colorLabel: 'Or & Blanc', rgb: '154, 120, 68', accentHex: '#9A7844' };
-  if (cur === ascension) return { key: 'easter', name: 'Ascension du Seigneur', colorLabel: 'Or & Blanc', rgb: '154, 120, 68', accentHex: '#9A7844' };
-  if (cur === pentecost) return { key: 'pentecost', name: 'Dimanche de la Pentecôte', colorLabel: 'Rouge', rgb: '164, 69, 48', accentHex: '#A44530' };
-  if (cur === trinitySunday) return { key: 'solemnity', name: 'Très Sainte Trinité', colorLabel: 'Or & Blanc', rgb: '154, 120, 68', accentHex: '#9A7844' };
-  if (cur === corpusChristi) return { key: 'solemnity', name: 'Fête-Dieu (Saint-Sacrement)', colorLabel: 'Or & Blanc', rgb: '154, 120, 68', accentHex: '#9A7844' };
-  if (cur === sacredHeart) return { key: 'solemnity', name: 'Sacré-Cœur de Jésus', colorLabel: 'Or & Blanc', rgb: '154, 120, 68', accentHex: '#9A7844' };
-  if (cur === stJoseph && cur < palmSunday) return { key: 'solemnity', name: 'Saint Joseph', colorLabel: 'Or & Blanc', rgb: '154, 120, 68', accentHex: '#9A7844' };
-  if (cur === stsPeterPaul) return { key: 'pentecost', name: 'Saints Pierre et Paul', colorLabel: 'Rouge', rgb: '164, 69, 48', accentHex: '#A44530' };
-  if (cur === assumption) return { key: 'solemnity', name: 'Assomption de la Sainte Vierge', colorLabel: 'Bleu marial & Blanc', rgb: '46, 62, 130', accentHex: '#2E3E82' };
-  if (cur === christKing) return { key: 'solemnity', name: 'Fête du Christ-Roi', colorLabel: 'Or & Blanc', rgb: '154, 120, 68', accentHex: '#9A7844' };
-  if (cur === allSaints) return { key: 'solemnity', name: 'Toussaint', colorLabel: 'Or & Blanc', rgb: '154, 120, 68', accentHex: '#9A7844' };
-  if (cur === allSouls) return { key: 'all_souls', name: 'Commémoration des fidèles défunts', colorLabel: 'Noir', rgb: '62, 66, 82', accentHex: '#3E4252' };
-  if (cur === immaculate) return { key: 'solemnity', name: 'Immaculée Conception', colorLabel: 'Bleu marial & Blanc', rgb: '46, 62, 130', accentHex: '#2E3E82' };
-  if (cur === gaudete) return { key: 'advent', name: 'Dimanche de Gaudete', colorLabel: 'Rose', rgb: '176, 98, 122', accentHex: '#B0627A' };
+  if (cur === christmas) return { key: 'christmas', name: L('Nativité du Seigneur', 'Nativity of the Lord', 'Natividad del Señor'), colorLabel: colGoldWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
+  if (cur === jan1) return { key: 'christmas', name: L('Octave de la Nativité', 'Octave of the Nativity', 'Octava de la Natividad'), colorLabel: colGoldWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
+  if (cur === epiphany) return { key: 'christmas', name: L('Épiphanie du Seigneur', 'Epiphany of the Lord', 'Epifanía del Señor'), colorLabel: colGoldWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
+  if (cur === purification && cur < septuagesima) return { key: 'christmas', name: L('Purification de la Sainte Vierge', 'Purification of the Blessed Virgin Mary', 'Purificación de la Santísima Virgen'), colorLabel: colWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
+  if (cur === ashWednesday) return { key: 'lent', name: L('Mercredi des Cendres', 'Ash Wednesday', 'Miércoles de Ceniza'), colorLabel: colViolet(), rgb: '103, 74, 138', accentHex: '#674A8A' };
+  if (cur === laetare) return { key: 'lent', name: L('Dimanche de Lætare', 'Laetare Sunday', 'Domingo de Lætare'), colorLabel: colRose(), rgb: '176, 98, 122', accentHex: '#B0627A' };
+  if (cur === palmSunday) return { key: 'holy_week', name: L('Dimanche des Rameaux', 'Palm Sunday', 'Domingo de Ramos'), colorLabel: colRedViolet(), rgb: '164, 69, 48', accentHex: '#A44530' };
+  if (cur === holyThursday) return { key: 'holy_week', name: L('Jeudi Saint', 'Holy Thursday', 'Jueves Santo'), colorLabel: colGoldWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
+  if (cur === goodFriday) return { key: 'holy_week', name: L('Vendredi Saint', 'Good Friday', 'Viernes Santo'), colorLabel: colBlack(), rgb: '62, 66, 82', accentHex: '#3E4252' };
+  if (cur === holySaturday) return { key: 'holy_week', name: L('Samedi Saint', 'Holy Saturday', 'Sábado Santo'), colorLabel: colVioletWhite(), rgb: '103, 74, 138', accentHex: '#674A8A' };
+  if (cur === easter) return { key: 'easter', name: L('Dimanche de Pâques', 'Easter Sunday', 'Domingo de Pascua'), colorLabel: colGoldWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
+  if (cur === ascension) return { key: 'easter', name: L('Ascension du Seigneur', 'Ascension of the Lord', 'Ascensión del Señor'), colorLabel: colGoldWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
+  if (cur === pentecost) return { key: 'pentecost', name: L('Dimanche de la Pentecôte', 'Pentecost Sunday', 'Domingo de Pentecostés'), colorLabel: colRed(), rgb: '164, 69, 48', accentHex: '#A44530' };
+  if (cur === trinitySunday) return { key: 'solemnity', name: L('Très Sainte Trinité', 'Most Holy Trinity', 'Santísima Trinidad'), colorLabel: colGoldWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
+  if (cur === corpusChristi) return { key: 'solemnity', name: L('Fête-Dieu (Saint-Sacrement)', 'Corpus Christi', 'Corpus Christi'), colorLabel: colGoldWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
+  if (cur === sacredHeart) return { key: 'solemnity', name: L('Sacré-Cœur de Jésus', 'Most Sacred Heart of Jesus', 'Sagrado Corazón de Jesús'), colorLabel: colGoldWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
+  if (cur === stJoseph && cur < palmSunday) return { key: 'solemnity', name: L('Saint Joseph', 'St. Joseph', 'San José'), colorLabel: colGoldWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
+  if (cur === stsPeterPaul) return { key: 'pentecost', name: L('Saints Pierre et Paul', 'Sts. Peter and Paul', 'Santos Pedro y Pablo'), colorLabel: colRed(), rgb: '164, 69, 48', accentHex: '#A44530' };
+  if (cur === assumption) return { key: 'solemnity', name: L('Assomption de la Sainte Vierge', 'Assumption of the Blessed Virgin Mary', 'Asunción de la Santísima Virgen'), colorLabel: colMarianBlue(), rgb: '46, 62, 130', accentHex: '#2E3E82' };
+  if (cur === christKing) return { key: 'solemnity', name: L('Fête du Christ-Roi', 'Feast of Christ the King', 'Fiesta de Cristo Rey'), colorLabel: colGoldWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
+  if (cur === allSaints) return { key: 'solemnity', name: L('Toussaint', 'All Saints’ Day', 'Todos los Santos'), colorLabel: colGoldWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
+  if (cur === allSouls) return { key: 'all_souls', name: L('Commémoration des fidèles défunts', 'All Souls’ Day', 'Conmemoración de los Fieles Difuntos'), colorLabel: colBlack(), rgb: '62, 66, 82', accentHex: '#3E4252' };
+  if (cur === immaculate) return { key: 'solemnity', name: L('Immaculée Conception', 'Immaculate Conception', 'Inmaculada Concepción'), colorLabel: colMarianBlue(), rgb: '46, 62, 130', accentHex: '#2E3E82' };
+  if (cur === gaudete) return { key: 'advent', name: L('Dimanche de Gaudete', 'Gaudete Sunday', 'Domingo de Gaudete'), colorLabel: colRose(), rgb: '176, 98, 122', accentHex: '#B0627A' };
 
   // Temps de Noël (25 déc. -> 13 janvier inclus dans le rite de 1962)
   if (cur <= baptism1962 || cur >= christmas) {
     return {
       key: 'christmas',
-      name: 'Temps de Noël',
-      colorLabel: 'Or & Blanc',
+      name: L('Temps de Noël', 'Christmastide', 'Tiempo de Navidad'),
+      colorLabel: colGoldWhite(),
       rgb: '154, 120, 68',
       accentHex: '#9A7844'
     };
@@ -223,8 +242,8 @@ export function getLiturgicalSeason(date = new Date(), rite = getLiturgicalRite(
   if (cur >= advent && cur < christmas) {
     return {
       key: 'advent',
-      name: "Temps de l'Avent",
-      colorLabel: 'Violet',
+      name: L("Temps de l'Avent", 'Advent', 'Tiempo de Adviento'),
+      colorLabel: colViolet(),
       rgb: '103, 74, 138',
       accentHex: '#674A8A'
     };
@@ -234,8 +253,8 @@ export function getLiturgicalSeason(date = new Date(), rite = getLiturgicalRite(
   if (cur > baptism1962 && cur < septuagesima) {
     return {
       key: 'after_epiphany',
-      name: "Temps après l'Épiphanie",
-      colorLabel: 'Vert',
+      name: L("Temps après l'Épiphanie", 'Time after Epiphany', 'Tiempo después de Epifanía'),
+      colorLabel: colGreen(),
       rgb: '47, 104, 74',
       accentHex: '#2F684A'
     };
@@ -245,8 +264,8 @@ export function getLiturgicalSeason(date = new Date(), rite = getLiturgicalRite(
   if (cur >= septuagesima && cur < ashWednesday) {
     return {
       key: 'septuagesima',
-      name: 'Temps de la Septuagésime',
-      colorLabel: 'Violet',
+      name: L('Temps de la Septuagésime', 'Septuagesimatide', 'Tiempo de Septuagésima'),
+      colorLabel: colViolet(),
       rgb: '103, 74, 138',
       accentHex: '#674A8A'
     };
@@ -256,8 +275,8 @@ export function getLiturgicalSeason(date = new Date(), rite = getLiturgicalRite(
   if (cur >= ashWednesday && cur < passionSunday) {
     return {
       key: 'lent',
-      name: 'Temps du Carême',
-      colorLabel: 'Violet',
+      name: L('Temps du Carême', 'Lent', 'Tiempo de Cuaresma'),
+      colorLabel: colViolet(),
       rgb: '103, 74, 138',
       accentHex: '#674A8A'
     };
@@ -267,8 +286,8 @@ export function getLiturgicalSeason(date = new Date(), rite = getLiturgicalRite(
   if (cur >= passionSunday && cur < palmSunday) {
     return {
       key: 'passiontide',
-      name: 'Temps de la Passion',
-      colorLabel: 'Violet',
+      name: L('Temps de la Passion', 'Passiontide', 'Tiempo de Pasión'),
+      colorLabel: colViolet(),
       rgb: '103, 74, 138',
       accentHex: '#674A8A'
     };
@@ -278,8 +297,8 @@ export function getLiturgicalSeason(date = new Date(), rite = getLiturgicalRite(
   if (cur > palmSunday && cur < easter) {
     return {
       key: 'holy_week',
-      name: 'Semaine Sainte',
-      colorLabel: 'Violet',
+      name: L('Semaine Sainte', 'Holy Week', 'Semana Santa'),
+      colorLabel: colViolet(),
       rgb: '103, 74, 138',
       accentHex: '#674A8A'
     };
@@ -289,8 +308,8 @@ export function getLiturgicalSeason(date = new Date(), rite = getLiturgicalRite(
   if (cur > pentecost && cur < trinitySunday) {
     return {
       key: 'pentecost',
-      name: 'Octave de la Pentecôte',
-      colorLabel: 'Rouge',
+      name: L('Octave de la Pentecôte', 'Octave of Pentecost', 'Octava de Pentecostés'),
+      colorLabel: colRed(),
       rgb: '164, 69, 48',
       accentHex: '#A44530'
     };
@@ -300,8 +319,8 @@ export function getLiturgicalSeason(date = new Date(), rite = getLiturgicalRite(
   if (cur >= easter && cur < pentecost) {
     return {
       key: 'easter',
-      name: 'Temps Pascal',
-      colorLabel: 'Or & Blanc',
+      name: L('Temps Pascal', 'Eastertide', 'Tiempo Pascual'),
+      colorLabel: colGoldWhite(),
       rgb: '154, 120, 68',
       accentHex: '#9A7844'
     };
@@ -310,8 +329,8 @@ export function getLiturgicalSeason(date = new Date(), rite = getLiturgicalRite(
   // Temps après la Pentecôte (Vert)
   return {
     key: 'after_pentecost',
-    name: 'Temps après la Pentecôte',
-    colorLabel: 'Vert',
+    name: L('Temps après la Pentecôte', 'Time after Pentecost', 'Tiempo después de Pentecostés'),
+    colorLabel: colGreen(),
     rgb: '47, 104, 74',
     accentHex: '#2F684A'
   };
@@ -336,12 +355,50 @@ export function getTodayRosarySummary(date = new Date()) {
   const dow = date.getDay();
   const mode = getRosaryCycleMode();
   if (mode === 'trad') {
-    if (dow === 1 || dow === 4) return { key: 'joyeux', title: 'Mystères joyeux', daysLabel: 'Lundi et Jeudi' };
-    if (dow === 2 || dow === 5) return { key: 'douloureux', title: 'Mystères douloureux', daysLabel: 'Mardi et Vendredi' };
-    return { key: 'glorieux', title: 'Mystères glorieux', daysLabel: 'Mercredi, Samedi et Dimanche' };
+    if (dow === 1 || dow === 4) {
+      return {
+        key: 'joyeux',
+        title: L('Mystères joyeux', 'Joyful Mysteries', 'Misterios Gozosos'),
+        daysLabel: L('Lundi et Jeudi', 'Monday & Thursday', 'Lunes y Jueves')
+      };
+    }
+    if (dow === 2 || dow === 5) {
+      return {
+        key: 'douloureux',
+        title: L('Mystères douloureux', 'Sorrowful Mysteries', 'Misterios Dolorosos'),
+        daysLabel: L('Mardi et Vendredi', 'Tuesday & Friday', 'Martes y Viernes')
+      };
+    }
+    return {
+      key: 'glorieux',
+      title: L('Mystères glorieux', 'Glorious Mysteries', 'Misterios Gloriosos'),
+      daysLabel: L('Mercredi, Samedi et Dimanche', 'Wednesday, Saturday & Sunday', 'Miércoles, Sábado y Domingo')
+    };
   }
-  if (dow === 1 || dow === 6) return { key: 'joyeux', title: 'Mystères joyeux', daysLabel: 'Lundi et Samedi' };
-  if (dow === 4) return { key: 'lumineux', title: 'Mystères lumineux', daysLabel: 'Jeudi' };
-  if (dow === 2 || dow === 5) return { key: 'douloureux', title: 'Mystères douloureux', daysLabel: 'Mardi et Vendredi' };
-  return { key: 'glorieux', title: 'Mystères glorieux', daysLabel: 'Mercredi et Dimanche' };
+  if (dow === 1 || dow === 6) {
+    return {
+      key: 'joyeux',
+      title: L('Mystères joyeux', 'Joyful Mysteries', 'Misterios Gozosos'),
+      daysLabel: L('Lundi et Samedi', 'Monday & Saturday', 'Lunes y Sábado')
+    };
+  }
+  if (dow === 4) {
+    return {
+      key: 'lumineux',
+      title: L('Mystères lumineux', 'Luminous Mysteries', 'Misterios Luminosos'),
+      daysLabel: L('Jeudi', 'Thursday', 'Jueves')
+    };
+  }
+  if (dow === 2 || dow === 5) {
+    return {
+      key: 'douloureux',
+      title: L('Mystères douloureux', 'Sorrowful Mysteries', 'Misterios Dolorosos'),
+      daysLabel: L('Mardi et Vendredi', 'Tuesday & Friday', 'Martes y Viernes')
+    };
+  }
+  return {
+    key: 'glorieux',
+    title: L('Mystères glorieux', 'Glorious Mysteries', 'Misterios Gloriosos'),
+    daysLabel: L('Mercredi et Dimanche', 'Wednesday & Sunday', 'Miércoles y Domingo')
+  };
 }

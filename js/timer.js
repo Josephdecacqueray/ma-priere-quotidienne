@@ -4,6 +4,8 @@
    - Doux tintement harmonique Web Audio API à la fin (0 fichier audio, 100 % hors-ligne)
    ========================================================= */
 
+import { L, t } from './i18n.js';
+
 let intervalId = null;
 let endAtMs = 0;
 let remainingSec = 0;
@@ -13,6 +15,35 @@ let audioCtx = null;
 let timerWakeLock = null;
 let timerWakeLockRequesting = false;
 let visibilityBound = false;
+let langListenerBound = false;
+
+function getWakeLockReadyText() {
+  return L(
+    'Écran maintenu allumé · sonnerie prête',
+    'Screen kept awake · bell ready',
+    'Pantalla encendida · campana lista'
+  );
+}
+
+function getRunningReadyText() {
+  return L(
+    'Minuteur en cours · sonnerie prête',
+    'Timer running · bell ready',
+    'Temporizador en curso · campana lista'
+  );
+}
+
+function updateFloatingTimerPill() {
+  const badge = document.getElementById('floating-timer-pill');
+  if (!badge) return;
+  badge.setAttribute('aria-label', t('common.timerRunningAria'));
+  if (running && remainingSec > 0) {
+    badge.textContent = `${L('Oraison', 'Prayer', 'Oración')} · ${formatMmSs(remainingSec)}`;
+    badge.classList.remove('hidden');
+  } else {
+    badge.classList.add('hidden');
+  }
+}
 
 function unlockAudio() {
   try {
@@ -52,7 +83,7 @@ async function acquireTimerWakeLock() {
       if (st && !running) st.textContent = '';
     });
     const st = document.getElementById('prayer-timer-status');
-    if (st && running) st.textContent = 'Écran maintenu allumé · sonnerie prête';
+    if (st && running) st.textContent = getWakeLockReadyText();
   } catch {
     // Silencieux si refusé
   } finally {
@@ -81,6 +112,12 @@ function bindVisibilityWakeLockOnce() {
       acquireTimerWakeLock();
     }
   });
+  if (!langListenerBound) {
+    langListenerBound = true;
+    window.addEventListener('mpq:lang-changed', () => {
+      updateFloatingTimerPill();
+    });
+  }
 }
 
 function formatMmSs(totalSec) {
@@ -129,7 +166,7 @@ export function openPrayerTimerSheet({ showToast, onOpen, onClose } = {}) {
   overlay.className = 'tour-overlay';
   overlay.setAttribute('role', 'dialog');
   overlay.setAttribute('aria-modal', 'true');
-  overlay.setAttribute('aria-label', 'Minuteur d’oraison');
+  overlay.setAttribute('aria-label', t('common.timerTitle'));
 
   const closeOverlay = () => {
     overlay.remove();
@@ -143,19 +180,20 @@ export function openPrayerTimerSheet({ showToast, onOpen, onClose } = {}) {
   head.className = 'tour-top-bar';
   const title = document.createElement('span');
   title.className = 'tour-kicker';
-  title.textContent = 'Oraison silencieuse';
+  title.textContent = L('Oraison silencieuse', 'Silent Prayer', 'Oración silenciosa');
   const closeBtn = document.createElement('button');
   closeBtn.id = 'btn-timer-close';
   closeBtn.type = 'button';
   closeBtn.className = 'tour-skip-btn';
-  closeBtn.textContent = 'Fermer';
+  closeBtn.textContent = t('common.close');
+  closeBtn.setAttribute('aria-label', t('common.close'));
   closeBtn.addEventListener('click', closeOverlay);
   head.append(title, closeBtn);
   card.appendChild(head);
 
   const h2 = document.createElement('h2');
   h2.className = 'tour-title';
-  h2.textContent = 'Minuteur de recueillement';
+  h2.textContent = L('Minuteur de recueillement', 'Recollection Timer', 'Temporizador de recogimiento');
   card.appendChild(h2);
 
   const display = document.createElement('div');
@@ -168,16 +206,19 @@ export function openPrayerTimerSheet({ showToast, onOpen, onClose } = {}) {
   statusLine.id = 'prayer-timer-status';
   statusLine.className = 'field-help timer-status-line';
   if (running) {
-    statusLine.textContent = timerWakeLock ? 'Écran maintenu allumé · sonnerie prête' : 'Minuteur en cours · sonnerie prête';
+    statusLine.textContent = timerWakeLock ? getWakeLockReadyText() : getRunningReadyText();
   }
   card.appendChild(statusLine);
 
   const presetsRow = document.createElement('div');
   presetsRow.className = 'timer-presets-row';
+  presetsRow.setAttribute('role', 'group');
+  presetsRow.setAttribute('aria-label', L('Durées prédéfinies', 'Preset durations', 'Duraciones predefinidas'));
   const presetBtns = [];
   const syncPresetActive = () => {
     presetBtns.forEach(({ btn, min }) => {
       btn.classList.toggle('active', min === selectedMinutes);
+      btn.setAttribute('aria-pressed', String(min === selectedMinutes));
     });
   };
   [5, 10, 15, 20, 30, 60].forEach((min) => {
@@ -185,7 +226,13 @@ export function openPrayerTimerSheet({ showToast, onOpen, onClose } = {}) {
     b.type = 'button';
     b.className = 'pill-btn';
     b.dataset.timerMin = String(min);
-    b.textContent = min === 60 ? '1 h' : `${min} min`;
+    b.textContent = min === 60 ? L('1 h', '1 hr', '1 h') : `${min} min`;
+    b.setAttribute(
+      'aria-label',
+      min === 60
+        ? L('1 heure', '1 hour', '1 hora')
+        : L(`${min} minutes`, `${min} minutes`, `${min} minutos`)
+    );
     b.addEventListener('click', () => {
       stopTimer();
       selectedMinutes = min;
@@ -202,7 +249,11 @@ export function openPrayerTimerSheet({ showToast, onOpen, onClose } = {}) {
 
   const note = document.createElement('p');
   note.className = 'field-help timer-note';
-  note.textContent = 'Un tintement discret retentit à la fin du temps choisi, sans interrompre votre prière.';
+  note.textContent = L(
+    'Un tintement discret retentit à la fin du temps choisi, sans interrompre votre prière.',
+    'A gentle bell chimes softly when your chosen time ends, without disturbing your prayer.',
+    'Una campana suave suena al finalizar el tiempo elegido, sin interrumpir tu oración.'
+  );
   card.appendChild(note);
 
   const ctrlRow = document.createElement('div');
@@ -215,17 +266,10 @@ export function openPrayerTimerSheet({ showToast, onOpen, onClose } = {}) {
   resetBtn.id = 'btn-timer-reset';
   resetBtn.type = 'button';
   resetBtn.className = 'btn-outline-ios';
-  resetBtn.textContent = 'Réinitialiser';
+  resetBtn.textContent = L('Réinitialiser', 'Reset', 'Reiniciar');
 
   const updateFloatingBadge = () => {
-    const badge = document.getElementById('floating-timer-pill');
-    if (!badge) return;
-    if (running && remainingSec > 0) {
-      badge.textContent = `Oraison · ${formatMmSs(remainingSec)}`;
-      badge.classList.remove('hidden');
-    } else {
-      badge.classList.add('hidden');
-    }
+    updateFloatingTimerPill();
   };
 
   const stopTimer = () => {
@@ -239,8 +283,10 @@ export function openPrayerTimerSheet({ showToast, onOpen, onClose } = {}) {
   const syncButtons = () => {
     const liveToggle = document.getElementById('btn-timer-toggle') || toggleBtn;
     liveToggle.textContent = running
-      ? 'Pause'
-      : (remainingSec > 0 && remainingSec < selectedMinutes * 60 ? 'Reprendre' : 'Démarrer');
+      ? L('Pause', 'Pause', 'Pausa')
+      : (remainingSec > 0 && remainingSec < selectedMinutes * 60
+        ? L('Reprendre', 'Resume', 'Reanudar')
+        : L('Démarrer', 'Start', 'Iniciar'));
   };
 
   toggleBtn.addEventListener('click', () => {
@@ -255,7 +301,13 @@ export function openPrayerTimerSheet({ showToast, onOpen, onClose } = {}) {
     endAtMs = Date.now() + remainingSec * 1000;
     running = true;
     const st = document.getElementById('prayer-timer-status');
-    if (st) st.textContent = 'Sonnerie activée · minuteur en cours';
+    if (st) {
+      st.textContent = L(
+        'Sonnerie activée · minuteur en cours',
+        'Bell enabled · timer running',
+        'Campana activada · temporizador en curso'
+      );
+    }
     acquireTimerWakeLock();
     syncButtons();
     updateFloatingBadge();
@@ -267,7 +319,11 @@ export function openPrayerTimerSheet({ showToast, onOpen, onClose } = {}) {
       if (remainingSec <= 0) {
         stopTimer();
         playGentleBell();
-        showToast?.('Temps d’oraison terminé. Gloire à Dieu.');
+        showToast?.(L(
+          'Temps d’oraison terminé. Gloire à Dieu.',
+          'Prayer time complete. Glory be to God.',
+          'Tiempo de oración finalizado. Gloria a Dios.'
+        ));
         syncButtons();
       }
     }, 500);

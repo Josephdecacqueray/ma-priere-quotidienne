@@ -6,6 +6,8 @@
    - 100 % DOM pur (zéro innerHTML) · Multilingue FR / EN / ES
    ========================================================= */
 
+import { getLanguage, t } from './i18n.js';
+
 const TOUR_SEEN_KEY = 'mpq_tour_seen_v1';
 
 let currentStep = 0;
@@ -38,10 +40,18 @@ function buildStepSvg(shapes) {
   return svg;
 }
 
-function getTourCopy(lang = 'fr') {
+function getTourCopy(lang = getLanguage()) {
   const l = ['en', 'es'].includes(lang) ? lang : 'fr';
+  const appTitle = t('app.title', null, l);
+  const ordinaryTitle = t('home.ordinaryTime', null, l);
+  const missal1962Title = t('home.missal1962', null, l);
+  const heroAlt = t('header.heroAlt', null, l);
+
   if (l === 'en') {
     return {
+      lang: l,
+      dialogAriaLabel: `Guided tour of ${appTitle}`,
+      heroAlt,
       stepOf: (i, n) => `Step ${i} / ${n}`,
       skip: 'Skip',
       prev: 'Back',
@@ -49,14 +59,19 @@ function getTourCopy(lang = 'fr') {
       start: 'Get started',
       chooseMissalLabel: 'Choose your Missal',
       chooseMissalHint: 'You can change this choice anytime in Settings.',
-      ordinaryTitle: 'Ordinary Time',
+      ordinaryTitle,
       ordinarySub: 'Ordinary Roman Calendar · Daily Mass & Readings',
-      missal1962Title: '1962 Missal',
+      missal1962Title,
       missal1962Sub: 'Extraordinary Form · Traditional Roman Missal & Breviary',
+      riteSelectedToast: (rite) => (
+        rite === 'ordinary'
+          ? 'Calendar & readings set to Ordinary Time ✓'
+          : 'Calendar & readings set to 1962 Missal ✓'
+      ),
       steps: [
         {
           kicker: 'Welcome',
-          title: 'Ma prière quotidienne',
+          title: appTitle,
           body: 'Welcome to your sober, offline-ready Catholic prayer companion. Start by choosing the Missal you wish to follow each day:',
           tip: 'Everything works offline on mobile and desktop.',
           portrait: './img/vierge-en-priere.webp',
@@ -90,6 +105,9 @@ function getTourCopy(lang = 'fr') {
   }
   if (l === 'es') {
     return {
+      lang: l,
+      dialogAriaLabel: `Visita guiada de ${appTitle}`,
+      heroAlt,
       stepOf: (i, n) => `Paso ${i} / ${n}`,
       skip: 'Omitir',
       prev: 'Anterior',
@@ -97,14 +115,19 @@ function getTourCopy(lang = 'fr') {
       start: 'Comenzar',
       chooseMissalLabel: 'Elige tu Misal',
       chooseMissalHint: 'Podrás cambiar esta opción en cualquier momento en Ajustes.',
-      ordinaryTitle: 'Tiempo ordinario',
+      ordinaryTitle,
       ordinarySub: 'Calendario romano ordinario · Misa y lecturas del día',
-      missal1962Title: 'Misal de 1962',
+      missal1962Title,
       missal1962Sub: 'Forma extraordinaria · Misal y Breviario romanos de 1962',
+      riteSelectedToast: (rite) => (
+        rite === 'ordinary'
+          ? 'Calendario y lecturas ajustados al Tiempo ordinario ✓'
+          : 'Calendario y lecturas ajustados al Misal 1962 ✓'
+      ),
       steps: [
         {
           kicker: 'Bienvenido',
-          title: 'Ma prière quotidienne',
+          title: appTitle,
           body: 'Bienvenido a tu cuaderno de oración católica, sobrio y disponible sin conexión. Elige primero el Misal que deseas seguir cada día:',
           tip: 'Todo funciona incluso en modo avión, en móvil y en ordenador.',
           portrait: './img/vierge-en-priere.webp',
@@ -137,6 +160,9 @@ function getTourCopy(lang = 'fr') {
     };
   }
   return {
+    lang: 'fr',
+    dialogAriaLabel: `Visite guidée de ${appTitle}`,
+    heroAlt,
     stepOf: (i, n) => `Étape ${i} / ${n}`,
     skip: 'Passer',
     prev: 'Précédent',
@@ -144,14 +170,19 @@ function getTourCopy(lang = 'fr') {
     start: 'Commencer',
     chooseMissalLabel: 'Choisissez votre Missel',
     chooseMissalHint: 'Modifiable à tout moment dans les Paramètres.',
-    ordinaryTitle: 'Temps ordinaire',
+    ordinaryTitle,
     ordinarySub: 'Calendrier romain ordinaire · Messe et lectures du jour',
-    missal1962Title: 'Missel de 1962',
+    missal1962Title,
     missal1962Sub: 'Forme extraordinaire · Missel et Bréviaire romains de 1962',
+    riteSelectedToast: (rite) => (
+      rite === 'ordinary'
+        ? 'Calendrier & lectures réglés sur le Temps ordinaire ✓'
+        : 'Calendrier & lectures réglés sur le Missel 1962 ✓'
+    ),
     steps: [
       {
         kicker: 'Bienvenue',
-        title: 'Ma prière quotidienne',
+        title: appTitle,
         body: 'Votre carnet de prière catholique, sobre et disponible hors connexion. Choisissez dès maintenant le Missel que vous souhaitez suivre au quotidien :',
         tip: 'Tout fonctionne même en mode avion, sur mobile comme sur ordinateur.',
         portrait: './img/vierge-en-priere.webp',
@@ -224,7 +255,7 @@ function renderStep(overlay, state, copy, onClose) {
     const cameo = el('div', 'tour-portrait-cameo');
     const img = document.createElement('img');
     img.src = step.portrait;
-    img.alt = 'La Vierge en prière';
+    img.alt = copy.heroAlt;
     img.width = 76;
     img.height = 76;
     cameo.appendChild(img);
@@ -278,6 +309,7 @@ function renderStep(overlay, state, copy, onClose) {
           if (chk) chk.textContent = isSel ? '✓' : '';
         });
         state.onSelectRite?.(opt.id);
+        state.showToast?.(copy.riteSelectedToast(opt.id));
       });
       grid.appendChild(btn);
     });
@@ -329,35 +361,45 @@ function renderStep(overlay, state, copy, onClose) {
   card.appendChild(footer);
 }
 
-export function openGuidedTour({ currentRite = '1962', onSelectRite, onFinish, onOpen, onClose } = {}) {
+export function openGuidedTour({ currentRite = '1962', onSelectRite, onFinish, onOpen, onClose, showToast } = {}) {
   const existing = document.getElementById('guided-tour-overlay');
   if (existing) existing.remove();
 
   currentStep = 0;
-  let lang = 'fr';
-  try {
-    lang = localStorage.getItem('mpq_lang') || document.documentElement.lang || 'fr';
-  } catch { /* ignoré */ }
-  const copy = getTourCopy(lang);
+  let copy = getTourCopy(getLanguage());
   const state = {
     selectedRite: currentRite === 'ordinary' ? 'ordinary' : '1962',
-    onSelectRite
+    onSelectRite,
+    showToast
   };
 
   const overlay = el('div', 'tour-overlay');
   overlay.id = 'guided-tour-overlay';
   overlay.setAttribute('role', 'dialog');
   overlay.setAttribute('aria-modal', 'true');
-  overlay.setAttribute('aria-label', 'Visite guidée de Ma prière quotidienne');
+  overlay.setAttribute('aria-label', copy.dialogAriaLabel);
 
   const card = el('div', 'tour-card tour-card-structured');
   overlay.appendChild(card);
 
+  const onLangChanged = () => {
+    if (!overlay.isConnected) {
+      window.removeEventListener('mpq:lang-changed', onLangChanged);
+      return;
+    }
+    copy = getTourCopy(getLanguage());
+    overlay.setAttribute('aria-label', copy.dialogAriaLabel);
+    renderStep(overlay, state, copy, close);
+  };
+
   const close = () => {
+    window.removeEventListener('mpq:lang-changed', onLangChanged);
     overlay.remove();
     onClose?.();
     onFinish?.();
   };
+
+  window.addEventListener('mpq:lang-changed', onLangChanged);
 
   overlay.addEventListener('click', (e) => {
     if (e.target === overlay) {

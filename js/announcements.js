@@ -7,7 +7,7 @@
    ========================================================= */
 
 import { getApiBaseUrl } from './config.js';
-import { getLocaleCode, t } from './i18n.js';
+import { getLocaleCode, t, L } from './i18n.js';
 
 export const LAST_SEEN_ANNOUNCEMENT_KEY = 'mpq_last_seen_announcement';
 const DAILY_TOKEN_KEY = 'mpq_visit_daily_token';
@@ -109,7 +109,17 @@ export function renderAnnouncementsSheet(container, { items = [], highlightLates
     const empty = el('div', 'info-block');
     const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
     empty.appendChild(
-      el('p', 'field-help', isOffline ? 'Connexion Internet requise pour consulter les dernières nouveautés.' : t('whatsnew.empty'))
+      el(
+        'p',
+        'field-help',
+        isOffline
+          ? L(
+              'Connexion Internet requise pour consulter les dernières nouveautés.',
+              'An Internet connection is required to view the latest announcements.',
+              'Se requiere conexión a Internet para consultar las últimas novedades.'
+            )
+          : t('whatsnew.empty')
+      )
     );
     frag.appendChild(empty);
     container.replaceChildren(frag);

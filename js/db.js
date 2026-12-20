@@ -1,3 +1,5 @@
+import { L } from './i18n.js';
+
 const DB_NAME = 'ma_priere_quotidienne_db';
 const DB_VERSION = 3;
 
@@ -86,7 +88,7 @@ function openDb() {
     };
     req.onblocked = () => {
       dbPromise = null;
-      reject(new Error('Base locale IndexedDB bloquée par un autre onglet.'));
+      reject(new Error(L('Base locale IndexedDB bloquée par un autre onglet.', 'Local IndexedDB database is blocked by another tab.', 'La base de datos local IndexedDB está bloqueada por otra pestaña.')));
     };
   });
   return dbPromise;
@@ -102,11 +104,11 @@ function txPromise(storeName, mode, operation) {
       result = req.result;
       if (mode === 'readonly') resolve(result);
     };
-    req.onerror = () => reject(req.error || tx.error || new Error('Erreur IndexedDB'));
+    req.onerror = () => reject(req.error || tx.error || new Error(L('Erreur IndexedDB', 'IndexedDB error', 'Error de IndexedDB')));
     if (mode !== 'readonly') {
       tx.oncomplete = () => resolve(result);
-      tx.onerror = () => reject(tx.error || req.error || new Error('Échec de la transaction IndexedDB'));
-      tx.onabort = () => reject(tx.error || new Error('Transaction IndexedDB annulée'));
+      tx.onerror = () => reject(tx.error || req.error || new Error(L('Échec de la transaction IndexedDB', 'IndexedDB transaction failed', 'Error en la transacción de IndexedDB')));
+      tx.onabort = () => reject(tx.error || new Error(L('Transaction IndexedDB annulée', 'IndexedDB transaction aborted', 'Transacción de IndexedDB cancelada')));
     }
   }));
 }
@@ -150,7 +152,7 @@ export async function clearUserStoresLocal() {
     mStore.delete('lastBackupExportAt');
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
-    tx.onabort = () => reject(tx.error || new Error('Effacement local interrompu'));
+    tx.onabort = () => reject(tx.error || new Error(L('Effacement local interrompu', 'Local clear interrupted', 'Borrado local interrumpido')));
   });
   localMutationSeq += 1;
   try {
@@ -691,7 +693,19 @@ export async function replaceAllFromMergedState(mergedState, { syncStartedAt = 0
             localStorage.setItem('mpq_breviary_tutoiement', mergedState.settings.uiPrefs.breviaryTutoiement ? '1' : '0');
           }
           if (['fr', 'en', 'es'].includes(mergedState.settings.uiPrefs.lang)) {
-            localStorage.setItem('mpq_lang', mergedState.settings.uiPrefs.lang);
+            const prevLang = localStorage.getItem('mpq_lang') || 'fr';
+            const nextLang = mergedState.settings.uiPrefs.lang;
+            localStorage.setItem('mpq_lang', nextLang);
+            if (prevLang !== nextLang) {
+              if (typeof document !== 'undefined' && document.documentElement) {
+                document.documentElement.lang = nextLang;
+              }
+              if (typeof window !== 'undefined') {
+                try {
+                  window.dispatchEvent(new CustomEvent('mpq:lang-changed', { detail: { lang: nextLang, fromSync: true } }));
+                } catch { /* ignoré */ }
+              }
+            }
           }
           if (['organ', 'choir', 'piano'].includes(mergedState.settings.uiPrefs.audioTimbre)) {
             localStorage.setItem('mpq_audio_timbre', mergedState.settings.uiPrefs.audioTimbre);
@@ -739,19 +753,19 @@ export async function isValidPdfBlob(blob) {
 function dataUrlToBlob(dataUrl, expectedType = 'pdf') {
   const str = String(dataUrl || '');
   const commaIdx = str.indexOf(',');
-  if (commaIdx === -1) throw new Error('Data URL invalide');
+  if (commaIdx === -1) throw new Error(L('Data URL invalide', 'Invalid Data URL', 'Data URL no válida'));
   const header = str.slice(0, commaIdx);
   const b64 = str.slice(commaIdx + 1);
   const rawMime = ((header.match(/^data:([^;,]+)/i) || [])[1] || '').trim().toLowerCase();
   let safeMime = '';
   if (expectedType === 'image') {
     if (!SAFE_IMAGE_MIMES.has(rawMime)) {
-      throw new Error('Type d’image non autorisé');
+      throw new Error(L('Type d’image non autorisé', 'Unsupported image type', 'Tipo de imagen no permitido'));
     }
     safeMime = rawMime;
   } else {
     if (rawMime !== 'application/pdf') {
-      throw new Error('Type PDF requis');
+      throw new Error(L('Type PDF requis', 'PDF file type required', 'Se requiere formato PDF'));
     }
     safeMime = 'application/pdf';
   }
@@ -760,7 +774,7 @@ function dataUrlToBlob(dataUrl, expectedType = 'pdf') {
   for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
   if (safeMime === 'application/pdf') {
     if (bytes.length < 5 || bytes[0] !== 0x25 || bytes[1] !== 0x50 || bytes[2] !== 0x44 || bytes[3] !== 0x46 || bytes[4] !== 0x2d) {
-      throw new Error('Signature PDF invalide');
+      throw new Error(L('Signature PDF invalide', 'Invalid PDF signature', 'Firma PDF no válida'));
     }
   }
   return new Blob([bytes], { type: safeMime });
@@ -818,7 +832,7 @@ function sanitizeBackupId(rawId, prefix) {
 
 export async function importBackupData(backup) {
   if (!backup || typeof backup !== 'object' || Array.isArray(backup)) {
-    throw new Error('Sauvegarde invalide');
+    throw new Error(L('Sauvegarde invalide', 'Invalid backup file', 'Copia de seguridad no válida'));
   }
   const now = Date.now();
   const preparedPrayers = [];
@@ -833,7 +847,7 @@ export async function importBackupData(backup) {
     const item = {
       id: sanitizeBackupId(p.id, 'prayer'),
       type,
-      title: String(p.title || 'Prière sans titre').slice(0, 200),
+      title: String(p.title || L('Prière sans titre', 'Untitled prayer', 'Oración sin título')).slice(0, 200),
       content: type === 'text' ? String(p.content || '').slice(0, 100000) : '',
       folder: String(p.folder || '').slice(0, 60),
       pinned: Boolean(p.pinned),
@@ -855,7 +869,7 @@ export async function importBackupData(backup) {
         item.fileSha256 = await computeBlobSha256(blob);
         item.pdfSynced = false;
       } catch {
-        throw new Error(`Fichier intégré invalide ou corrompu dans la prière « ${item.title} ».`);
+        throw new Error(L(`Fichier intégré invalide ou corrompu dans la prière « ${item.title} ».`, `Invalid or corrupted embedded file in prayer “${item.title}”.`, `Archivo integrado no válido o dañado en la oración «${item.title}».`));
       }
     }
     preparedPrayers.push(item);
@@ -870,7 +884,7 @@ export async function importBackupData(backup) {
     const rem = n.reminder && typeof n.reminder === 'object' ? n.reminder : {};
     preparedNovenas.push({
       id: sanitizeBackupId(n.id, 'novena'),
-      title: String(n.title || 'Neuvaine').slice(0, 200),
+      title: String(n.title || L('Neuvaine', 'Novena', 'Novena')).slice(0, 200),
       prayerId: n.prayerId ? sanitizeBackupId(n.prayerId, 'prayer') : '',
       intention: String(n.intention || '').slice(0, 1500),
       totalDays,
@@ -944,7 +958,7 @@ export async function importBackupData(backup) {
     mStore.put({ key: 'syncDirty', value: true });
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
-    tx.onabort = () => reject(tx.error || new Error('Importation interrompue'));
+    tx.onabort = () => reject(tx.error || new Error(L('Importation interrompue', 'Import interrupted', 'Importación interrumpida')));
   });
   localMutationSeq += 1;
 

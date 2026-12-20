@@ -8,6 +8,36 @@
    ========================================================= */
 
 import { createCollapsibleFilterBar } from './collapsible-ui.js';
+import { t, L, getLanguage } from './i18n.js';
+
+const SECTION_LABELS_FALLBACK = {
+  en: {
+    all: 'All',
+    Matin: 'Morning',
+    'Avant la Messe': 'Before Mass',
+    'Après la Communion': 'After Communion',
+    Confession: 'Confession',
+    'Jésus-Christ & Passion': 'Jesus Christ & Passion',
+    'Esprit Saint & Trinité': 'Holy Spirit & Trinity',
+    'Sainte Vierge': 'Blessed Virgin Mary',
+    'Confiance & Épreuve': 'Trust & Trial',
+    'Saints & Vertus': 'Saints & Virtues',
+    'Soir & Complies': 'Evening & Compline'
+  },
+  es: {
+    all: 'Todas',
+    Matin: 'Mañana',
+    'Avant la Messe': 'Antes de la Misa',
+    'Après la Communion': 'Después de la Comunión',
+    Confession: 'Confesión',
+    'Jésus-Christ & Passion': 'Jesucristo y Pasión',
+    'Esprit Saint & Trinité': 'Espíritu Santo y Trinidad',
+    'Sainte Vierge': 'Santísima Virgen',
+    'Confiance & Épreuve': 'Confianza y Prueba',
+    'Saints & Vertus': 'Santos y Virtudes',
+    'Soir & Complies': 'Noche y Completas'
+  }
+};
 
 export const PRAYER_SECTIONS = [
   { id: 'all', label: 'Toutes' },
@@ -911,18 +941,130 @@ function normalizeQuery(str) {
     .trim();
 }
 
-let allPrayersCache = null;
-let allPrayersPromise = null;
+const recueilPackCache = new Map();
+const recueilPackPromises = new Map();
+const allPrayersCacheByLang = new Map();
+const allPrayersPromiseByLang = new Map();
 
-export async function loadAllClassicPrayers() {
-  if (allPrayersCache) return allPrayersCache;
-  if (!allPrayersPromise) {
-    allPrayersPromise = fetch('./data/recueil/saints-prayers.json')
+export function getLocalizedPrayerSections(lang = getLanguage()) {
+  if (lang === 'fr') return PRAYER_SECTIONS;
+  const packMap = recueilPackCache.get(lang)?.prayerSections || SECTION_LABELS_FALLBACK[lang] || {};
+  return PRAYER_SECTIONS.map((sec) => ({
+    id: sec.id,
+    label: packMap[sec.id] || sec.label
+  }));
+}
+
+function getSectionLabelById(sectionId, lang = getLanguage()) {
+  if (sectionId === 'all') return '';
+  const list = getLocalizedPrayerSections(lang);
+  return list.find((s) => s.id === sectionId)?.label || sectionId;
+}
+
+function resolveSectionId(rawSection, lang = getLanguage()) {
+  if (!rawSection || rawSection === 'all') return 'all';
+  if (PRAYER_SECTIONS.some((s) => s.id === rawSection)) return rawSection;
+  const list = getLocalizedPrayerSections(lang);
+  const hit = list.find((s) => s.label === rawSection);
+  return hit ? hit.id : rawSection;
+}
+
+function itemMatchesSection(item, sectionId, lang = getLanguage()) {
+  if (!sectionId || sectionId === 'all') return true;
+  if (item.sectionId === sectionId || item.section === sectionId) return true;
+  const locLbl = getSectionLabelById(sectionId, lang);
+  return Boolean(locLbl && item.section === locLbl);
+}
+
+function buildLocalizedRecueilList(lang, pack) {
+  const secMap = pack?.prayerSections || SECTION_LABELS_FALLBACK[lang] || {};
+  const labelToId = new Map();
+  for (const [frId, locLbl] of Object.entries(secMap)) {
+    if (locLbl) labelToId.set(locLbl, frId);
+  }
+  const classicMap = pack?.classicPrayers || {};
+  const seen = new Set();
+  const merged = [];
+
+  for (const base of CLASSIC_PRAYERS) {
+    seen.add(base.key);
+    const loc = classicMap[base.key];
+    if (loc && typeof loc === 'object') {
+      merged.push({
+        key: base.key,
+        sectionId: base.section,
+        title: loc.title || base.title,
+        section: loc.section || secMap[base.section] || base.section,
+        folder: loc.folder || base.folder,
+        author: loc.author || base.author,
+        source: loc.source || base.source,
+        subtitle: loc.subtitle || base.subtitle,
+        content: loc.content || base.content
+      });
+    } else {
+      merged.push({
+        ...base,
+        sectionId: base.section,
+        section: secMap[base.section] || base.section
+      });
+    }
+  }
+
+  const saints = Array.isArray(pack?.saintsPrayers) ? pack.saintsPrayers : [];
+  for (const item of saints) {
+    if (item && item.key && !seen.has(item.key)) {
+      seen.add(item.key);
+      merged.push({
+        ...item,
+        sectionId: labelToId.get(item.section) || item.section
+      });
+    }
+  }
+  return merged;
+}
+
+export async function ensureRecueilLocalized(lang = getLanguage()) {
+  if (lang !== 'en' && lang !== 'es') return null;
+  if (recueilPackCache.has(lang)) return recueilPackCache.get(lang);
+  if (!recueilPackPromises.has(lang)) {
+    const p = fetch(`./data/i18n/${lang}/recueil.json`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data && typeof data === 'object') {
+          recueilPackCache.set(lang, data);
+          allPrayersCacheByLang.set(lang, buildLocalizedRecueilList(lang, data));
+          return data;
+        }
+        return null;
+      })
+      .catch(() => null)
+      .finally(() => {
+        recueilPackPromises.delete(lang);
+      });
+    recueilPackPromises.set(lang, p);
+  }
+  return recueilPackPromises.get(lang);
+}
+
+export function getAllClassicPrayers(lang = getLanguage()) {
+  if (allPrayersCacheByLang.has(lang)) return allPrayersCacheByLang.get(lang);
+  return CLASSIC_PRAYERS;
+}
+
+export async function loadAllClassicPrayers(lang = getLanguage()) {
+  if (allPrayersCacheByLang.has(lang)) return allPrayersCacheByLang.get(lang);
+  if (lang === 'en' || lang === 'es') {
+    await ensureRecueilLocalized(lang);
+    if (allPrayersCacheByLang.has(lang)) return allPrayersCacheByLang.get(lang);
+    return loadAllClassicPrayers('fr');
+  }
+  if (!allPrayersPromiseByLang.has('fr')) {
+    const p = fetch('./data/recueil/saints-prayers.json')
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         const extra = Array.isArray(d?.prayers) ? d.prayers : (Array.isArray(d) ? d : []);
         if (extra.length === 0) return CLASSIC_PRAYERS;
-        const seen = new Set(CLASSIC_PRAYERS.map((p) => p.key));
+        const seen = new Set(CLASSIC_PRAYERS.map((pr) => pr.key));
         const merged = [...CLASSIC_PRAYERS];
         for (const item of extra) {
           if (item && item.key && !seen.has(item.key)) {
@@ -930,13 +1072,14 @@ export async function loadAllClassicPrayers() {
             merged.push(item);
           }
         }
-        allPrayersCache = merged;
+        allPrayersCacheByLang.set('fr', merged);
         return merged;
       })
       .catch(() => CLASSIC_PRAYERS)
-      .finally(() => { allPrayersPromise = null; });
+      .finally(() => { allPrayersPromiseByLang.delete('fr'); });
+    allPrayersPromiseByLang.set('fr', p);
   }
-  return allPrayersPromise;
+  return allPrayersPromiseByLang.get('fr');
 }
 
 export function openClassicPrayersLibrary({
@@ -953,22 +1096,35 @@ export function openClassicPrayersLibrary({
   const prev = document.getElementById('classic-prayers-overlay');
   if (prev) prev.remove();
 
-  let activeSection = initialSection || 'all';
+  let currentLang = getLanguage();
+  let activeSection = resolveSectionId(initialSection || 'all', currentLang);
   let searchTerm = '';
-  let allPrayers = allPrayersCache || [...CLASSIC_PRAYERS];
-  let previewItem = initialKey ? (allPrayers.find((p) => p.key === initialKey) || null) : null;
+  let isLoadingLocalized = currentLang !== 'fr' && !allPrayersCacheByLang.has(currentLang);
+  let allPrayers = allPrayersCacheByLang.get(currentLang) || [...CLASSIC_PRAYERS];
+  let previewItem = !isLoadingLocalized && initialKey
+    ? (allPrayers.find((p) => p.key === initialKey) || null)
+    : null;
+  let pendingKey = initialKey || '';
   const addedSet = new Set(existingTitles);
 
   const prevFocused = document.activeElement;
   let searchDebounce = null;
   let kickerNode = null;
   let currentRenderRows = null;
+  let loadSeq = 0;
+
+  const formatKicker = (count, lang) => L(
+    `${count} prières sourcées · Tradition catholique`,
+    `${count} sourced prayers · Catholic Tradition`,
+    `${count} oraciones con fuentes · Tradición católica`,
+    lang
+  );
 
   const overlay = el('div', 'tour-overlay');
   overlay.id = 'classic-prayers-overlay';
   overlay.setAttribute('role', 'dialog');
   overlay.setAttribute('aria-modal', 'true');
-  overlay.setAttribute('aria-label', 'Recueil de prières catholiques');
+  overlay.setAttribute('aria-label', L('Recueil de prières catholiques', 'Catholic Prayer Treasury', 'Devocionario católico', currentLang));
 
   const onKeyDown = (e) => {
     if (e.key === 'Escape') {
@@ -979,9 +1135,39 @@ export function openClassicPrayersLibrary({
   };
   document.addEventListener('keydown', onKeyDown, true);
 
+  const onLangChanged = (ev) => {
+    if (!overlay.isConnected) return;
+    const nextLang = ev?.detail?.lang || getLanguage();
+    if (nextLang === currentLang) return;
+    currentLang = nextLang;
+    overlay.setAttribute('aria-label', L('Recueil de prières catholiques', 'Catholic Prayer Treasury', 'Devocionario católico', currentLang));
+    const currentPreviewKey = previewItem?.key || pendingKey || '';
+    const seq = ++loadSeq;
+    if (allPrayersCacheByLang.has(currentLang)) {
+      isLoadingLocalized = false;
+      allPrayers = allPrayersCacheByLang.get(currentLang);
+      previewItem = currentPreviewKey ? (allPrayers.find((p) => p.key === currentPreviewKey) || null) : null;
+      renderModal();
+    } else {
+      isLoadingLocalized = currentLang !== 'fr';
+      renderModal();
+      loadAllClassicPrayers(currentLang).then((merged) => {
+        if (!overlay.isConnected || seq !== loadSeq) return;
+        isLoadingLocalized = false;
+        allPrayers = merged;
+        if (currentPreviewKey) {
+          previewItem = allPrayers.find((p) => p.key === currentPreviewKey) || null;
+        }
+        renderModal();
+      });
+    }
+  };
+  window.addEventListener('mpq:lang-changed', onLangChanged);
+
   const closeOverlay = () => {
     clearTimeout(searchDebounce);
     document.removeEventListener('keydown', onKeyDown, true);
+    window.removeEventListener('mpq:lang-changed', onLangChanged);
     overlay.remove();
     onClose?.();
     if (prevFocused && typeof prevFocused.focus === 'function' && prevFocused.isConnected) {
@@ -992,31 +1178,33 @@ export function openClassicPrayersLibrary({
   const card = el('div', 'tour-card classic-library-card');
 
   const renderModal = () => {
+    const lang = currentLang;
     card.replaceChildren();
 
     const head = el('div', 'tour-top-bar');
     if (previewItem) {
-      const backBtn = el('button', 'tour-skip-btn', '← Recueil');
+      const backBtn = el('button', 'tour-skip-btn', L('← Recueil', '← Treasury', '← Devocionario', lang));
       backBtn.type = 'button';
       backBtn.addEventListener('click', () => {
         previewItem = null;
+        pendingKey = '';
         renderModal();
       });
       head.appendChild(backBtn);
     } else {
-      kickerNode = el('span', 'tour-kicker', `${allPrayers.length} prières sourcées · Tradition catholique`);
+      kickerNode = el('span', 'tour-kicker', formatKicker(allPrayers.length, lang));
       head.appendChild(kickerNode);
     }
     const headRight = el('div', 'tour-top-actions');
     if (previewItem && typeof onToggleWakeLock === 'function') {
-      const wlBtn = el('button', 'tour-skip-btn classic-wake-btn', 'Écran');
+      const wlBtn = el('button', 'tour-skip-btn classic-wake-btn', t('common.screenShort', null, lang));
       wlBtn.type = 'button';
       wlBtn.id = 'btn-classic-wake-lock';
       wlBtn.dataset.wakeLock = '1';
       wlBtn.addEventListener('click', () => onToggleWakeLock());
       headRight.appendChild(wlBtn);
     }
-    const closeBtn = el('button', 'tour-skip-btn', 'Fermer');
+    const closeBtn = el('button', 'tour-skip-btn', t('common.close', null, lang));
     closeBtn.id = 'btn-classics-close';
     closeBtn.type = 'button';
     closeBtn.addEventListener('click', closeOverlay);
@@ -1024,6 +1212,12 @@ export function openClassicPrayersLibrary({
     head.appendChild(headRight);
     card.appendChild(head);
     if (previewItem) onSyncWakeLockUi?.();
+
+    if (isLoadingLocalized) {
+      card.appendChild(el('h2', 'tour-title', L('Recueil de prières', 'Prayer Treasury', 'Devocionario de oraciones', lang)));
+      card.appendChild(el('p', 'field-help classic-library-intro', L('Chargement du Recueil…', 'Loading Prayer Treasury…', 'Cargando el Devocionario…', lang)));
+      return;
+    }
 
     if (previewItem) {
       const item = previewItem;
@@ -1066,7 +1260,9 @@ export function openClassicPrayersLibrary({
       const addBtn = el(
         'button',
         already ? 'btn-outline-ios' : 'btn-primary-ios',
-        already ? 'Déjà ajoutée dans votre carnet ✓' : '+ Ajouter à mon carnet'
+        already
+          ? L('Déjà ajoutée dans votre carnet ✓', 'Already in your notebook ✓', 'Ya añadida a tu cuaderno ✓', lang)
+          : L('+ Ajouter à mon carnet', '+ Add to my notebook', '+ Añadir a mi cuaderno', lang)
       );
       addBtn.type = 'button';
       addBtn.disabled = already;
@@ -1081,7 +1277,7 @@ export function openClassicPrayersLibrary({
           await onAddPrayer?.(enriched);
           addedSet.add(item.title.toLowerCase());
           addBtn.className = 'btn-outline-ios';
-          addBtn.textContent = 'Ajoutée dans votre carnet ✓';
+          addBtn.textContent = L('Ajoutée dans votre carnet ✓', 'Added to your notebook ✓', 'Añadida a tu cuaderno ✓', lang);
         } catch {
           addBtn.disabled = false;
         }
@@ -1089,7 +1285,7 @@ export function openClassicPrayersLibrary({
       actionStack.appendChild(addBtn);
 
       if (typeof onSharePrayer === 'function') {
-        const shareBtn = el('button', 'btn-secondary-ios', 'Exporter en PDF / Partager');
+        const shareBtn = el('button', 'btn-secondary-ios', L('Exporter en PDF / Partager', 'Export PDF / Share', 'Exportar a PDF / Compartir', lang));
         shareBtn.type = 'button';
         shareBtn.addEventListener('click', () => {
           closeOverlay();
@@ -1101,12 +1297,17 @@ export function openClassicPrayersLibrary({
       return;
     }
 
-    card.appendChild(el('h2', 'tour-title', 'Recueil de prières'));
+    card.appendChild(el('h2', 'tour-title', L('Recueil de prières', 'Prayer Treasury', 'Devocionario de oraciones', lang)));
     card.appendChild(
       el(
         'p',
         'field-help classic-library-intro',
-        'Prières authentiques des saints et de la Tradition catholique au vouvoiement. Consultez-les sur place, exportez-les en PDF ou ajoutez-les à votre carnet.'
+        L(
+          'Prières authentiques des saints et de la Tradition catholique au vouvoiement. Consultez-les sur place, exportez-les en PDF ou ajoutez-les à votre carnet.',
+          'Authentic prayers of the saints and Catholic Tradition. Read them here, export them to PDF, or add them to your notebook.',
+          'Oraciones auténticas de los santos y de la Tradición católica. Léelas aquí, expórtalas a PDF o añádelas a tu cuaderno.',
+          lang
+        )
       )
     );
 
@@ -1114,8 +1315,8 @@ export function openClassicPrayersLibrary({
     const searchInput = el('input', 'ios-input classic-search-input');
     searchInput.type = 'search';
     searchInput.id = 'classic-library-search';
-    searchInput.placeholder = 'Rechercher un saint, un titre, un mot…';
-    searchInput.setAttribute('aria-label', 'Rechercher une prière dans le Recueil');
+    searchInput.placeholder = L('Rechercher un saint, un titre, un mot…', 'Search a saint, title, or word…', 'Buscar un santo, un título, una palabra…', lang);
+    searchInput.setAttribute('aria-label', L('Rechercher une prière dans le Recueil', 'Search for a prayer in the Treasury', 'Buscar una oración en el Devocionario', lang));
     searchInput.value = searchTerm;
     searchInput.addEventListener('input', (e) => {
       searchTerm = e.currentTarget.value;
@@ -1125,13 +1326,14 @@ export function openClassicPrayersLibrary({
     card.appendChild(searchInput);
 
     // Filtres par section rétractables (fermés par défaut · 3.3)
+    const sectionsList = getLocalizedPrayerSections(lang);
     const tabsWrap = el('div', 'classic-sections-scroll');
     tabsWrap.setAttribute('role', 'tablist');
     let filterBarRef = null;
-    for (const sec of PRAYER_SECTIONS) {
+    for (const sec of sectionsList) {
       const count = sec.id === 'all'
         ? allPrayers.length
-        : allPrayers.filter((p) => p.section === sec.id).length;
+        : allPrayers.filter((p) => itemMatchesSection(p, sec.id, lang)).length;
       if (sec.id !== 'all' && count === 0) continue;
       const pill = el(
         'button',
@@ -1149,14 +1351,14 @@ export function openClassicPrayersLibrary({
           b.classList.toggle('active', isAct);
           b.setAttribute('aria-selected', String(isAct));
         });
-        filterBarRef?.setActiveSummary(activeSection === 'all' ? '' : activeSection);
+        filterBarRef?.setActiveSummary(activeSection === 'all' ? '' : getSectionLabelById(activeSection, lang));
         renderRows();
       });
       tabsWrap.appendChild(pill);
     }
     filterBarRef = createCollapsibleFilterBar({
-      label: 'Filtrer par thème',
-      activeSummary: activeSection === 'all' ? '' : activeSection,
+      label: L('Filtrer par thème', 'Filter by theme', 'Filtrar por tema', lang),
+      activeSummary: activeSection === 'all' ? '' : getSectionLabelById(activeSection, lang),
       contentEl: tabsWrap
     });
     card.appendChild(filterBarRef.wrap);
@@ -1169,15 +1371,15 @@ export function openClassicPrayersLibrary({
       const q = normalizeQuery(searchTerm);
       const qTerms = q ? q.split(/[^a-z0-9]+/).filter((w) => w.length >= 2) : [];
       const items = allPrayers.filter((item) => {
-        if (activeSection !== 'all' && item.section !== activeSection) return false;
+        if (!itemMatchesSection(item, activeSection, lang)) return false;
         if (!q) return true;
         const hay = normalizeQuery(`${item.title} ${item.author} ${item.source} ${item.section} ${item.subtitle || ''} ${item.content || ''}`);
         if (hay.includes(q)) return true;
-        return qTerms.length > 0 && qTerms.every((t) => hay.includes(t));
+        return qTerms.length > 0 && qTerms.every((term) => hay.includes(term));
       });
 
       if (items.length === 0) {
-        list.appendChild(el('p', 'field-help', 'Aucune prière ne correspond à cette recherche.'));
+        list.appendChild(el('p', 'field-help', L('Aucune prière ne correspond à cette recherche.', 'No prayer matches this search.', 'Ninguna oración coincide con esta búsqueda.', lang)));
         return;
       }
 
@@ -1200,7 +1402,9 @@ export function openClassicPrayersLibrary({
         const addBtn = el(
           'button',
           already ? 'btn-outline-ios classic-add-btn' : 'btn-primary-ios classic-add-btn',
-          already ? 'Ajoutée ✓' : '+ Ajouter'
+          already
+            ? L('Ajoutée ✓', 'Added ✓', 'Añadida ✓', lang)
+            : L('+ Ajouter', '+ Add', '+ Añadir', lang)
         );
         addBtn.type = 'button';
         addBtn.dataset.classicKey = item.key;
@@ -1216,7 +1420,7 @@ export function openClassicPrayersLibrary({
             await onAddPrayer?.(enriched);
             addedSet.add(item.title.toLowerCase());
             addBtn.className = 'btn-outline-ios classic-add-btn';
-            addBtn.textContent = 'Ajoutée ✓';
+            addBtn.textContent = L('Ajoutée ✓', 'Added ✓', 'Añadida ✓', lang);
           } catch {
             addBtn.disabled = false;
           }
@@ -1240,13 +1444,15 @@ export function openClassicPrayersLibrary({
   document.body.appendChild(overlay);
   onOpen?.(closeOverlay);
 
-  // Charger les 200 prières de saints complémentaires sans voler le focus de recherche
-  if (!allPrayersCache) {
-    loadAllClassicPrayers().then((merged) => {
-      if (!overlay.isConnected) return;
+  // Charger les 200 prières de saints complémentaires (et la langue active EN/ES) sans voler le focus de recherche
+  if (!allPrayersCacheByLang.has(currentLang)) {
+    const seq = ++loadSeq;
+    loadAllClassicPrayers(currentLang).then((merged) => {
+      if (!overlay.isConnected || seq !== loadSeq) return;
+      isLoadingLocalized = false;
       allPrayers = merged;
-      if (initialKey && !previewItem) {
-        const hit = allPrayers.find((p) => p.key === initialKey);
+      if (pendingKey && !previewItem) {
+        const hit = allPrayers.find((p) => p.key === pendingKey);
         if (hit) {
           previewItem = hit;
           renderModal();
@@ -1254,7 +1460,7 @@ export function openClassicPrayersLibrary({
         }
       }
       if (!previewItem) {
-        if (kickerNode) kickerNode.textContent = `${allPrayers.length} prières sourcées · Tradition catholique`;
+        if (kickerNode) kickerNode.textContent = formatKicker(allPrayers.length, currentLang);
         const activeSearch = document.activeElement?.id === 'classic-library-search';
         if (activeSearch && typeof currentRenderRows === 'function') {
           currentRenderRows();

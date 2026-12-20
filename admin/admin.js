@@ -8,6 +8,7 @@
    ========================================================= */
 
 import { getApiBaseUrl, fetchServerConfig } from '../js/config.js';
+import { t, L, getLanguage, getLocaleCode, translateApiError, applyI18nToDom } from '../js/i18n.js';
 
 const ADMIN_TOKEN_KEY = 'mpq_admin_session_v1';
 const $ = (id) => document.getElementById(id);
@@ -42,7 +43,7 @@ function showToast(msg) {
 function formatDate(ts) {
   if (!ts) return '—';
   try {
-    return new Date(ts).toLocaleDateString('fr-FR', {
+    return new Date(ts).toLocaleDateString(getLocaleCode(), {
       day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
     });
   } catch { return '—'; }
@@ -92,7 +93,7 @@ async function refreshAdminTokenOnce() {
   activeRefreshPromise = fetch(`${base}/api/auth/refresh`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ refreshToken: session.refreshToken, deviceLabel: 'Espace Admin' })
+    body: JSON.stringify({ refreshToken: session.refreshToken, deviceLabel: L('Espace Admin', 'Admin Portal', 'Panel de Admin') })
   })
     .then(async (r) => {
       if (!r.ok || epochAtStart !== sessionEpoch || !session) return false;
@@ -130,11 +131,18 @@ async function apiFetch(path, options = {}) {
 
   const data = await resp.json().catch(() => ({}));
   if (!resp.ok) {
+    const apiErrMsg = data?.error ? translateApiError(data.error) : '';
     if ((resp.status === 401 || resp.status === 403) && path !== '/api/admin/me') {
       saveSession(null);
-      showLoginScreen(data?.error || 'Votre session administrateur a expiré. Veuillez vous reconnecter.');
+      showLoginScreen(
+        apiErrMsg || L(
+          'Votre session administrateur a expiré. Veuillez vous reconnecter.',
+          'Your administrator session has expired. Please sign in again.',
+          'Tu sesión de administrador ha caducado. Vuelve a iniciar sesión.'
+        )
+      );
     }
-    const err = new Error(data?.error || `Erreur HTTP ${resp.status}`);
+    const err = new Error(apiErrMsg || L(`Erreur HTTP ${resp.status}`, `HTTP error ${resp.status}`, `Error HTTP ${resp.status}`));
     err.status = resp.status;
     err.code = data?.code || '';
     throw err;
@@ -162,7 +170,7 @@ async function mountAdminTurnstileIfNeeded(containerId = 'admin-turnstile-wrap',
       s.onerror = () => {
         s.remove();
         turnstileScriptPromise = null;
-        reject(new Error('Turnstile load failed'));
+        reject(new Error(L('Échec du chargement de Turnstile', 'Turnstile load failed', 'Error al cargar Turnstile')));
       };
       document.head.appendChild(s);
     });
@@ -179,6 +187,7 @@ async function mountAdminTurnstileIfNeeded(containerId = 'admin-turnstile-wrap',
   const wid = window.turnstile.render(wrap, {
     sitekey: siteKey,
     theme: 'light',
+    language: getLanguage(),
     callback: (tok) => assignTok(tok || ''),
     'expired-callback': () => assignTok('')
   });
@@ -188,7 +197,9 @@ async function mountAdminTurnstileIfNeeded(containerId = 'admin-turnstile-wrap',
 function renderFormattedBlocks(container, text) {
   const blocks = String(text || '').split(/\n{2,}/).map((b) => b.trim()).filter(Boolean);
   if (!blocks.length) {
-    container.appendChild(el('p', 'muted', 'Commencez à rédiger pour voir l’aperçu…'));
+    container.appendChild(
+      el('p', 'muted', L('Commencez à rédiger pour voir l’aperçu…', 'Start typing to see the preview…', 'Empieza a escribir para ver la vista previa…'))
+    );
     return;
   }
   for (const blk of blocks) {
@@ -227,7 +238,7 @@ function renderStatsChart(series) {
   svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
   svg.setAttribute('width', '100%');
   svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', 'Courbe des visiteurs et visites sur 14 jours');
+  svg.setAttribute('aria-label', L('Courbe des visiteurs et visites sur 14 jours', '14-day visitors and views chart', 'Gráfico de visitantes y visitas de los últimos 14 días'));
 
   const plotW = w - padL - padR;
   const plotH = h - padT - padB;
@@ -296,15 +307,35 @@ async function loadStats() {
   const seq = ++statsSeq;
   const data = await apiFetch('/api/admin/stats');
   if (seq !== statsSeq) return;
-  $('stats-updated-at').textContent = `Mis à jour : ${formatDate(data.generatedAt)}`;
+  $('stats-updated-at').textContent = L(
+    `Mis à jour : ${formatDate(data.generatedAt)}`,
+    `Updated: ${formatDate(data.generatedAt)}`,
+    `Actualizado: ${formatDate(data.generatedAt)}`
+  );
   $('kpi-users-total').textContent = String(data.accounts.total);
-  $('kpi-users-sub').textContent = `+${data.accounts.newToday} aujourd’hui · +${data.accounts.newLast7Days} (7 j) · +${data.accounts.newLast30Days} (30 j)`;
+  $('kpi-users-sub').textContent = L(
+    `+${data.accounts.newToday} aujourd’hui · +${data.accounts.newLast7Days} (7 j) · +${data.accounts.newLast30Days} (30 j)`,
+    `+${data.accounts.newToday} today · +${data.accounts.newLast7Days} (7d) · +${data.accounts.newLast30Days} (30d)`,
+    `+${data.accounts.newToday} hoy · +${data.accounts.newLast7Days} (7 d) · +${data.accounts.newLast30Days} (30 d)`
+  );
   $('kpi-visitors-today').textContent = String(data.visitors.todayUnique);
-  $('kpi-views-today').textContent = `${data.visitors.todayPageViews} visites totales aujourd’hui (${data.visitors.todayIso})`;
+  $('kpi-views-today').textContent = L(
+    `${data.visitors.todayPageViews} visites totales aujourd’hui (${data.visitors.todayIso})`,
+    `${data.visitors.todayPageViews} total views today (${data.visitors.todayIso})`,
+    `${data.visitors.todayPageViews} visitas totales hoy (${data.visitors.todayIso})`
+  );
   $('kpi-inbox-unread').textContent = String(data.inbox.unread);
-  $('kpi-inbox-total').textContent = `${data.inbox.total} au total · ${data.inbox.handled} traités`;
+  $('kpi-inbox-total').textContent = L(
+    `${data.inbox.total} au total · ${data.inbox.handled} traités`,
+    `${data.inbox.total} total · ${data.inbox.handled} handled`,
+    `${data.inbox.total} en total · ${data.inbox.handled} atendidos`
+  );
   $('kpi-users-subscribed').textContent = String(data.accounts.subscribed);
-  $('kpi-ann-published').textContent = `${data.announcements.published} nouveauté(s) publiée(s)`;
+  $('kpi-ann-published').textContent = L(
+    `${data.announcements.published} nouveauté(s) publiée(s)`,
+    `${data.announcements.published} published announcement(s)`,
+    `${data.announcements.published} anuncio(s) publicado(s)`
+  );
 
   const badge = $('admin-inbox-badge');
   if (badge) {
@@ -318,7 +349,13 @@ async function loadStats() {
   const tbl = el('table', 'admin-table');
   const thead = document.createElement('thead');
   const hr = document.createElement('tr');
-  ['Adresse e-mail', 'Rôle', 'E-mail vérifié', 'Actualités', 'Inscription'].forEach((h) => hr.appendChild(el('th', '', h)));
+  [
+    L('Adresse e-mail', 'Email address', 'Correo electrónico'),
+    L('Rôle', 'Role', 'Rol'),
+    L('E-mail vérifié', 'Email verified', 'Correo verificado'),
+    L('Actualités', 'Newsletter', 'Boletín'),
+    L('Inscription', 'Sign-up date', 'Registro')
+  ].forEach((h) => hr.appendChild(el('th', '', h)));
   thead.appendChild(hr);
   tbl.appendChild(thead);
   const tbody = document.createElement('tbody');
@@ -327,10 +364,10 @@ async function loadStats() {
     tr.appendChild(el('td', '', u.email));
     tr.appendChild(el('td', '', u.role));
     const tdV = document.createElement('td');
-    tdV.appendChild(el('span', `pill ${u.emailVerified ? 'pill-green' : 'pill-muted'}`, u.emailVerified ? 'Confirmé' : 'En attente'));
+    tdV.appendChild(el('span', `pill ${u.emailVerified ? 'pill-green' : 'pill-muted'}`, u.emailVerified ? L('Confirmé', 'Verified', 'Verificado') : L('En attente', 'Pending', 'Pendiente')));
     tr.appendChild(tdV);
     const tdM = document.createElement('td');
-    tdM.appendChild(el('span', `pill ${u.marketingOptOut ? 'pill-red' : 'pill-blue'}`, u.marketingOptOut ? 'Désinscrit' : 'Abonné'));
+    tdM.appendChild(el('span', `pill ${u.marketingOptOut ? 'pill-red' : 'pill-blue'}`, u.marketingOptOut ? L('Désinscrit', 'Unsubscribed', 'Dado de baja') : L('Abonné', 'Subscribed', 'Suscrito')));
     tr.appendChild(tdM);
     tr.appendChild(el('td', '', formatDate(u.createdAt)));
     tbody.appendChild(tr);
@@ -347,7 +384,7 @@ function updateAnnouncementPreview() {
   if (!box) return;
   box.replaceChildren();
   const ver = $('ann-version').value.trim();
-  const title = $('ann-title').value.trim() || 'Titre de votre annonce';
+  const title = $('ann-title').value.trim() || L('Titre de votre annonce', 'Your announcement title', 'Título de tu anuncio');
   const body = $('ann-body').value.trim();
   if (ver) box.appendChild(el('span', 'pill pill-blue', ver));
   const h = el('h3', '', title);
@@ -362,8 +399,8 @@ function resetAnnouncementForm() {
   $('ann-version').value = '';
   $('ann-body').value = '';
   $('ann-status').value = 'published';
-  $('ann-form-heading').textContent = 'Rédiger une annonce';
-  $('btn-ann-save').textContent = 'Enregistrer & Publier';
+  $('ann-form-heading').textContent = t('admin.annFormHeading');
+  $('btn-ann-save').textContent = t('admin.annSaveBtn');
   updateAnnouncementPreview();
 }
 
@@ -374,7 +411,7 @@ async function loadAnnouncements() {
   const wrap = $('ann-list-wrap');
   wrap.replaceChildren();
   if (!data.items?.length) {
-    wrap.appendChild(el('p', 'muted', 'Aucune annonce créée pour le moment.'));
+    wrap.appendChild(el('p', 'muted', L('Aucune annonce créée pour le moment.', 'No announcements created yet.', 'Aún no se ha creado ningún anuncio.')));
     return;
   }
   for (const ann of data.items) {
@@ -382,14 +419,18 @@ async function loadAnnouncements() {
     const head = el('div', 'item-card-head');
     const left = el('div', 'item-meta');
     const pillCls = ann.status === 'published' ? 'pill-green' : ann.status === 'draft' ? 'pill-blue' : 'pill-muted';
-    const statusLbl = ann.status === 'published' ? 'Publiée' : ann.status === 'draft' ? 'Brouillon' : 'Archivée';
+    const statusLbl = ann.status === 'published'
+      ? L('Publiée', 'Published', 'Publicada')
+      : ann.status === 'draft'
+        ? L('Brouillon', 'Draft', 'Borrador')
+        : L('Archivée', 'Archived', 'Archivada');
     left.appendChild(el('span', `pill ${pillCls}`, statusLbl));
     if (ann.versionLabel) left.appendChild(el('span', 'pill pill-muted', ann.versionLabel));
     left.appendChild(el('strong', '', ann.title));
     left.appendChild(el('span', '', formatDate(ann.publishedAt || ann.updatedAt)));
 
     const actions = el('div', 'btn-row');
-    const editBtn = el('button', 'btn-outline btn-sm', 'Modifier');
+    const editBtn = el('button', 'btn-outline btn-sm', t('common.edit'));
     editBtn.type = 'button';
     editBtn.addEventListener('click', () => {
       $('ann-edit-id').value = ann.id;
@@ -397,23 +438,23 @@ async function loadAnnouncements() {
       $('ann-version').value = ann.versionLabel || '';
       $('ann-body').value = ann.body;
       $('ann-status').value = ann.status;
-      $('ann-form-heading').textContent = 'Modifier l’annonce';
-      $('btn-ann-save').textContent = 'Mettre à jour';
+      $('ann-form-heading').textContent = L('Modifier l’annonce', 'Edit announcement', 'Editar anuncio');
+      $('btn-ann-save').textContent = L('Mettre à jour', 'Update', 'Actualizar');
       updateAnnouncementPreview();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });
 
-    const delBtn = el('button', 'btn-danger btn-sm', 'Supprimer');
+    const delBtn = el('button', 'btn-danger btn-sm', t('common.delete'));
     delBtn.type = 'button';
     delBtn.addEventListener('click', async () => {
-      if (!window.confirm(`Supprimer définitivement l’annonce « ${ann.title} » ?`)) return;
+      if (!window.confirm(L(`Supprimer définitivement l’annonce « ${ann.title} » ?`, `Permanently delete the announcement “${ann.title}”?`, `¿Eliminar permanentemente el anuncio «${ann.title}»?`))) return;
       delBtn.disabled = true;
       try {
         await apiFetch(`/api/admin/announcements/${encodeURIComponent(ann.id)}`, { method: 'DELETE' });
-        showToast('Annonce supprimée');
+        showToast(L('Annonce supprimée', 'Announcement deleted', 'Anuncio eliminado'));
         await Promise.allSettled([loadAnnouncements(), loadStats()]);
       } catch (err) {
-        showToast(err?.message || 'Erreur lors de la suppression.');
+        showToast(translateApiError(err?.message) || L('Erreur lors de la suppression.', 'Error while deleting.', 'Error al eliminar.'));
       } finally {
         delBtn.disabled = false;
       }
@@ -439,31 +480,48 @@ async function loadInbox() {
   const wrap = $('inbox-list-wrap');
   wrap.replaceChildren();
   if (!data.items?.length) {
-    wrap.appendChild(el('div', 'admin-card', 'Aucun message dans cette vue.'));
+    wrap.appendChild(el('div', 'admin-card', L('Aucun message dans cette vue.', 'No messages in this view.', 'No hay mensajes en esta vista.')));
     return;
   }
 
-  const catLabels = { bug: 'Bug', suggestion: 'Suggestion', other: 'Remarque / Reproche' };
+  const catLabels = {
+    bug: L('Bug', 'Bug', 'Error'),
+    suggestion: L('Suggestion', 'Suggestion', 'Sugerencia'),
+    other: L('Remarque / Reproche', 'Comment / Concern', 'Comentario / Queja')
+  };
   for (const item of data.items) {
     const isUnread = item.adminStatus === 'unread';
     const card = el('article', `item-card${isUnread ? ' is-unread' : ''}`);
     const head = el('div', 'item-card-head');
     const meta = el('div', 'item-meta');
     meta.appendChild(el('span', `pill ${item.category === 'bug' ? 'pill-red' : 'pill-blue'}`, catLabels[item.category] || item.category));
-    meta.appendChild(el('span', `pill ${item.adminStatus === 'handled' ? 'pill-green' : 'pill-muted'}`, item.adminStatus === 'handled' ? 'Traité' : 'Non lu'));
+    meta.appendChild(
+      el(
+        'span',
+        `pill ${item.adminStatus === 'handled' ? 'pill-green' : 'pill-muted'}`,
+        item.adminStatus === 'handled' ? L('Traité', 'Handled', 'Atendido') : L('Non lu', 'Unread', 'No leído')
+      )
+    );
     meta.appendChild(el('span', '', formatDate(item.createdAt)));
     if (item.replyContact) {
-      meta.appendChild(el('strong', '', `Contact : ${item.replyContact}`));
+      meta.appendChild(el('strong', '', L(`Contact : ${item.replyContact}`, `Contact: ${item.replyContact}`, `Contacto: ${item.replyContact}`)));
     }
 
     const actions = el('div', 'btn-row');
     const cleanReplyEmail = String(item.replyContact || '').trim();
     if (/^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(cleanReplyEmail) && !/[?&#\r\n]/.test(cleanReplyEmail)) {
-      const mailLink = el('a', 'btn-outline btn-sm', 'Répondre');
-      mailLink.href = `mailto:${encodeURIComponent(cleanReplyEmail)}?subject=${encodeURIComponent('Re : Ma prière quotidienne')}`;
+      const mailLink = el('a', 'btn-outline btn-sm', L('Répondre', 'Reply', 'Responder'));
+      const replySubject = L(`Re : ${t('app.title')}`, `Re: ${t('app.title')}`, `Re: ${t('app.title')}`);
+      mailLink.href = `mailto:${encodeURIComponent(cleanReplyEmail)}?subject=${encodeURIComponent(replySubject)}`;
       actions.appendChild(mailLink);
     }
-    const toggleBtn = el('button', 'btn-outline btn-sm', item.adminStatus === 'handled' ? 'Marquer non lu' : 'Marquer traité');
+    const toggleBtn = el(
+      'button',
+      'btn-outline btn-sm',
+      item.adminStatus === 'handled'
+        ? L('Marquer non lu', 'Mark as unread', 'Marcar como no leído')
+        : L('Marquer traité', 'Mark as handled', 'Marcar como atendido')
+    );
     toggleBtn.type = 'button';
     toggleBtn.addEventListener('click', async () => {
       toggleBtn.disabled = true;
@@ -473,26 +531,30 @@ async function loadInbox() {
           method: 'PATCH',
           body: JSON.stringify({ adminStatus: next })
         });
-        showToast(next === 'handled' ? 'Message marqué comme traité ✓' : 'Message remis en non lu');
+        showToast(
+          next === 'handled'
+            ? L('Message marqué comme traité ✓', 'Message marked as handled ✓', 'Mensaje marcado como atendido ✓')
+            : L('Message remis en non lu', 'Message marked as unread', 'Mensaje marcado como no leído')
+        );
         await Promise.allSettled([loadInbox(), loadStats()]);
       } catch (err) {
-        showToast(err?.message || 'Erreur de mise à jour.');
+        showToast(translateApiError(err?.message) || L('Erreur de mise à jour.', 'Update failed.', 'Error al actualizar.'));
       } finally {
         toggleBtn.disabled = false;
       }
     });
 
-    const delBtn = el('button', 'btn-danger btn-sm', 'Supprimer');
+    const delBtn = el('button', 'btn-danger btn-sm', t('common.delete'));
     delBtn.type = 'button';
     delBtn.addEventListener('click', async () => {
-      if (!window.confirm('Supprimer définitivement ce message ?')) return;
+      if (!window.confirm(L('Supprimer définitivement ce message ?', 'Permanently delete this message?', '¿Eliminar permanentemente este mensaje?'))) return;
       delBtn.disabled = true;
       try {
         await apiFetch(`/api/admin/feedback/${encodeURIComponent(item.id)}`, { method: 'DELETE' });
-        showToast('Message supprimé');
+        showToast(L('Message supprimé', 'Message deleted', 'Mensaje eliminado'));
         await Promise.allSettled([loadInbox(), loadStats()]);
       } catch (err) {
-        showToast(err?.message || 'Erreur lors de la suppression.');
+        showToast(translateApiError(err?.message) || L('Erreur lors de la suppression.', 'Error while deleting.', 'Error al eliminar.'));
       } finally {
         delBtn.disabled = false;
       }
@@ -503,7 +565,7 @@ async function loadInbox() {
     card.appendChild(head);
     card.appendChild(el('p', 'item-message', item.message));
     if (item.appContext) {
-      card.appendChild(el('span', 'muted small-note', `Contexte technique : ${item.appContext}`));
+      card.appendChild(el('span', 'muted small-note', L(`Contexte technique : ${item.appContext}`, `Technical context: ${item.appContext}`, `Contexto técnico: ${item.appContext}`)));
     }
     wrap.appendChild(card);
   }
@@ -516,10 +578,18 @@ function updateBroadcastPreview() {
   const box = $('bcast-preview-box');
   if (!box) return;
   box.replaceChildren();
-  box.appendChild(el('div', 'email-preview-banner', 'Ma prière quotidienne'));
-  box.appendChild(el('h3', '', $('bcast-subject').value.trim() || 'Objet de votre e-mail'));
+  box.appendChild(el('div', 'email-preview-banner', t('app.title')));
+  box.appendChild(el('h3', '', $('bcast-subject').value.trim() || L('Objet de votre e-mail', 'Your email subject', 'Asunto de tu correo')));
   renderFormattedBlocks(box, $('bcast-body').value.trim());
-  const foot = el('div', 'email-preview-footer', 'Vous recevez cet e-mail car vous avez un compte sur Ma prière quotidienne · Se désinscrire en 1 clic');
+  const foot = el(
+    'div',
+    'email-preview-footer',
+    L(
+      'Vous recevez cet e-mail car vous avez un compte sur Ma prière quotidienne · Se désinscrire en 1 clic',
+      'You are receiving this email because you have an account on My Daily Prayer · 1-click unsubscribe',
+      'Recibes este correo porque tienes una cuenta en Mi Oración Diaria · Darse de baja en 1 clic'
+    )
+  );
   box.appendChild(foot);
 }
 
@@ -528,19 +598,37 @@ async function loadBroadcasts() {
   const [me, data] = await Promise.all([apiFetch('/api/admin/me'), apiFetch('/api/admin/broadcasts')]);
   if (seq !== broadcastsSeq) return;
   const relayTxt = me.emailRelay?.configured
-    ? `Relais actif : ${me.emailRelay.provider.toUpperCase()}`
-    : 'Mode simulation locale (ajoutez EMAIL_RELAY_KEY dans worker/.dev.vars pour un envoi SMTP réel)';
-  $('broadcast-meta-line').textContent = `${data.eligibleRecipients} utilisateur(s) abonné(s) éligible(s) · ${relayTxt}`;
+    ? L(
+        `Relais actif : ${me.emailRelay.provider.toUpperCase()}`,
+        `Active relay: ${me.emailRelay.provider.toUpperCase()}`,
+        `Servicio activo: ${me.emailRelay.provider.toUpperCase()}`
+      )
+    : L(
+        'Mode simulation locale (ajoutez EMAIL_RELAY_KEY dans worker/.dev.vars pour un envoi SMTP réel)',
+        'Local simulation mode (add EMAIL_RELAY_KEY in worker/.dev.vars for real SMTP delivery)',
+        'Modo de simulación local (añade EMAIL_RELAY_KEY en worker/.dev.vars para envío SMTP real)'
+      );
+  $('broadcast-meta-line').textContent = L(
+    `${data.eligibleRecipients} utilisateur(s) abonné(s) éligible(s) · ${relayTxt}`,
+    `${data.eligibleRecipients} eligible subscribed user(s) · ${relayTxt}`,
+    `${data.eligibleRecipients} usuario(s) suscrito(s) elegible(s) · ${relayTxt}`
+  );
 
   const wrap = $('bcast-history-wrap');
   if (!data.items?.length) {
-    wrap.replaceChildren(el('p', 'muted', 'Aucun envoi effectué pour le moment.'));
+    wrap.replaceChildren(el('p', 'muted', L('Aucun envoi effectué pour le moment.', 'No emails sent yet.', 'Aún no se ha realizado ningún envío.')));
     return;
   }
   const tbl = el('table', 'admin-table');
   const thead = document.createElement('thead');
   const hr = document.createElement('tr');
-  ['Date', 'Type', 'Objet', 'Envoyés', 'Fournisseur'].forEach((h) => hr.appendChild(el('th', '', h)));
+  [
+    L('Date', 'Date', 'Fecha'),
+    L('Type', 'Type', 'Tipo'),
+    L('Objet', 'Subject', 'Asunto'),
+    L('Envoyés', 'Sent', 'Enviados'),
+    L('Fournisseur', 'Provider', 'Proveedor')
+  ].forEach((h) => hr.appendChild(el('th', '', h)));
   thead.appendChild(hr);
   tbl.appendChild(thead);
   const tbody = document.createElement('tbody');
@@ -548,7 +636,7 @@ async function loadBroadcasts() {
     const tr = document.createElement('tr');
     tr.appendChild(el('td', '', formatDate(b.createdAt)));
     const tdT = document.createElement('td');
-    tdT.appendChild(el('span', `pill ${b.isTest ? 'pill-muted' : 'pill-green'}`, b.isTest ? 'Test' : 'Campagne'));
+    tdT.appendChild(el('span', `pill ${b.isTest ? 'pill-muted' : 'pill-green'}`, b.isTest ? L('Test', 'Test', 'Prueba') : L('Campagne', 'Campaign', 'Campaña')));
     tr.appendChild(tdT);
     tr.appendChild(el('td', '', b.subject));
     tr.appendChild(el('td', '', `${b.sentCount} / ${b.recipientCount}`));
@@ -572,7 +660,7 @@ function switchAdminTab(tab) {
   document.querySelectorAll('[data-admin-panel]').forEach((p) => {
     p.classList.toggle('hidden', p.dataset.adminPanel !== tab);
   });
-  const onTabErr = (err) => showToast(err?.message || 'Erreur de chargement.');
+  const onTabErr = (err) => showToast(translateApiError(err?.message) || L('Erreur de chargement.', 'Loading error.', 'Error de carga.'));
   if (tab === 'stats') loadStats().catch(onTabErr);
   else if (tab === 'announcements') loadAnnouncements().catch(onTabErr);
   else if (tab === 'inbox') loadInbox().catch(onTabErr);
@@ -606,6 +694,22 @@ function showLoginScreen(errMsg = '') {
 }
 
 async function boot() {
+  applyI18nToDom(document);
+
+  window.addEventListener('storage', (ev) => {
+    if (ev.key !== 'mpq_lang') return;
+    applyI18nToDom(document);
+    if ($('ann-edit-id')?.value?.trim()) {
+      $('ann-form-heading').textContent = L('Modifier l’annonce', 'Edit announcement', 'Editar anuncio');
+      $('btn-ann-save').textContent = L('Mettre à jour', 'Update', 'Actualizar');
+    }
+    updateAnnouncementPreview();
+    updateBroadcastPreview();
+    if (session?.accessToken && !$('admin-dashboard-view')?.classList.contains('hidden')) {
+      Promise.allSettled([loadStats(), loadAnnouncements(), loadInbox(), loadBroadcasts()]);
+    }
+  });
+
   document.querySelectorAll('.admin-tab').forEach((b) => {
     b.addEventListener('click', () => switchAdminTab(b.dataset.adminTab));
   });
@@ -625,7 +729,7 @@ async function boot() {
         body: JSON.stringify({
           email: $('admin-email').value.trim(),
           password: $('admin-password').value,
-          deviceLabel: 'Espace Admin',
+          deviceLabel: L('Espace Admin', 'Admin Portal', 'Panel de Admin'),
           ...(adminTurnstileToken ? { turnstileToken: adminTurnstileToken } : {})
         })
       });
@@ -634,7 +738,7 @@ async function boot() {
         if (data?.code === 'TURNSTILE_REQUIRED') {
           await mountAdminTurnstileIfNeeded();
         }
-        throw new Error(data?.error || 'Identifiants invalides.');
+        throw new Error(translateApiError(data?.error) || L('Identifiants invalides.', 'Invalid credentials.', 'Credenciales no válidas.'));
       }
 
       candidateSession = {
@@ -649,13 +753,13 @@ async function boot() {
       $('admin-password').value = '';
       adminTurnstileToken = '';
       await enterDashboard(me);
-      showToast('Connecté à l’espace Administrateur ✓');
+      showToast(L('Connecté à l’espace Administrateur ✓', 'Signed in to Admin Portal ✓', 'Sesión iniciada en el panel de Admin ✓'));
     } catch (err) {
       if (candidateSession) {
         await revokeSessionOnServer(candidateSession);
       }
       saveSession(null);
-      showLoginScreen(err?.message || 'Accès refusé.');
+      showLoginScreen(translateApiError(err?.message) || L('Accès refusé.', 'Access denied.', 'Acceso denegado.'));
     } finally {
       btn.disabled = false;
     }
@@ -692,12 +796,12 @@ async function boot() {
         })
       });
       const data = await resp.json().catch(() => ({}));
-      if (!resp.ok) throw new Error(data?.error || 'Impossible d’envoyer le code.');
-      msgEl.textContent = data.message || 'Code envoyé par e-mail (valable 15 minutes).';
+      if (!resp.ok) throw new Error(translateApiError(data?.error) || L('Impossible d’envoyer le code.', 'Unable to send code.', 'No se pudo enviar el código.'));
+      msgEl.textContent = translateApiError(data.message) || L('Code envoyé par e-mail (valable 15 minutes).', 'Code sent by email (valid for 15 minutes).', 'Código enviado por correo electrónico (válido 15 minutos).');
       msgEl.classList.remove('hidden');
       $('admin-forgot-reset-form')?.classList.remove('hidden');
     } catch (err) {
-      errEl.textContent = err?.message || 'Erreur lors de la demande.';
+      errEl.textContent = translateApiError(err?.message) || L('Erreur lors de la demande.', 'Request failed.', 'Error durante la solicitud.');
       errEl.classList.remove('hidden');
       mountAdminTurnstileIfNeeded('admin-forgot-turnstile-wrap', (tok) => { forgotTurnstileToken = tok; });
     } finally {
@@ -722,11 +826,11 @@ async function boot() {
           email: $('admin-forgot-email').value.trim(),
           code: $('admin-forgot-code').value.trim(),
           newPassword: $('admin-forgot-newpw').value,
-          deviceLabel: 'Espace Admin'
+          deviceLabel: L('Espace Admin', 'Admin Portal', 'Panel de Admin')
         })
       });
       const data = await resp.json().catch(() => ({}));
-      if (!resp.ok) throw new Error(data?.error || 'Impossible de réinitialiser le mot de passe.');
+      if (!resp.ok) throw new Error(translateApiError(data?.error) || L('Impossible de réinitialiser le mot de passe.', 'Unable to reset password.', 'No se pudo restablecer la contraseña.'));
       candidateSession = {
         accessToken: data.accessToken,
         refreshToken: data.refreshToken,
@@ -739,11 +843,11 @@ async function boot() {
       $('admin-forgot-panel')?.classList.add('hidden');
       msgEl.classList.add('hidden');
       await enterDashboard(me);
-      showToast('Mot de passe mis à jour & connecté ✓');
+      showToast(L('Mot de passe mis à jour & connecté ✓', 'Password updated & signed in ✓', 'Contraseña actualizada e inicio de sesión completado ✓'));
     } catch (err) {
       if (candidateSession) await revokeSessionOnServer(candidateSession);
       saveSession(null);
-      errEl.textContent = err?.message || 'Erreur lors de la réinitialisation.';
+      errEl.textContent = translateApiError(err?.message) || L('Erreur lors de la réinitialisation.', 'Password reset failed.', 'Error al restablecer la contraseña.');
       errEl.classList.remove('hidden');
     } finally {
       btn.disabled = false;
@@ -756,13 +860,13 @@ async function boot() {
     $('admin-password').value = '';
     showLoginScreen();
     await revokeSessionOnServer(prev);
-    showToast('Déconnecté (session révoquée) ✓');
+    showToast(L('Déconnecté (session révoquée) ✓', 'Signed out (session revoked) ✓', 'Sesión cerrada y revocada ✓'));
   });
 
-  $('btn-refresh-stats').addEventListener('click', () => loadStats().then(() => showToast('Statistiques actualisées ✓')).catch((e) => showToast(e?.message || 'Erreur')));
-  $('btn-refresh-inbox').addEventListener('click', () => loadInbox().then(() => showToast('Boîte actualisée ✓')).catch((e) => showToast(e?.message || 'Erreur')));
-  $('inbox-filter-status').addEventListener('change', () => loadInbox().catch((e) => showToast(e?.message || 'Erreur')));
-  $('inbox-filter-cat').addEventListener('change', () => loadInbox().catch((e) => showToast(e?.message || 'Erreur')));
+  $('btn-refresh-stats').addEventListener('click', () => loadStats().then(() => showToast(L('Statistiques actualisées ✓', 'Statistics refreshed ✓', 'Estadísticas actualizadas ✓'))).catch((e) => showToast(translateApiError(e?.message) || L('Erreur', 'Error', 'Error'))));
+  $('btn-refresh-inbox').addEventListener('click', () => loadInbox().then(() => showToast(L('Boîte actualisée ✓', 'Inbox refreshed ✓', 'Bandeja actualizada ✓'))).catch((e) => showToast(translateApiError(e?.message) || L('Erreur', 'Error', 'Error'))));
+  $('inbox-filter-status').addEventListener('change', () => loadInbox().catch((e) => showToast(translateApiError(e?.message) || L('Erreur', 'Error', 'Error'))));
+  $('inbox-filter-cat').addEventListener('change', () => loadInbox().catch((e) => showToast(translateApiError(e?.message) || L('Erreur', 'Error', 'Error'))));
 
   ['ann-title', 'ann-version', 'ann-body'].forEach((id) => {
     $(id).addEventListener('input', updateAnnouncementPreview);
@@ -789,21 +893,21 @@ async function boot() {
           method: 'PUT',
           body: JSON.stringify(payload)
         });
-        msgBox.textContent = 'Annonce mise à jour ✓';
+        msgBox.textContent = L('Annonce mise à jour ✓', 'Announcement updated ✓', 'Anuncio actualizado ✓');
       } else {
         await apiFetch('/api/admin/announcements', {
           method: 'POST',
           body: JSON.stringify(payload)
         });
         msgBox.textContent = payload.status === 'published'
-          ? 'Annonce publiée sur le site principal ✓'
-          : 'Brouillon enregistré ✓';
+          ? L('Annonce publiée sur le site principal ✓', 'Announcement published on the main site ✓', 'Anuncio publicado en el sitio principal ✓')
+          : L('Brouillon enregistré ✓', 'Draft saved ✓', 'Borrador guardado ✓');
       }
       msgBox.classList.remove('hidden');
       resetAnnouncementForm();
       await Promise.allSettled([loadAnnouncements(), loadStats()]);
     } catch (err) {
-      showToast(err?.message || 'Erreur lors de l’enregistrement.');
+      showToast(translateApiError(err?.message) || L('Erreur lors de l’enregistrement.', 'Error while saving.', 'Error al guardar.'));
     } finally {
       saveBtn.disabled = false;
     }
@@ -819,7 +923,7 @@ async function boot() {
     const subject = $('bcast-subject').value.trim();
     const body = $('bcast-body').value.trim();
     if (!subject || !body) {
-      showToast('Veuillez remplir l’objet et le contenu.');
+      showToast(L('Veuillez remplir l’objet et le contenu.', 'Please fill in both subject and body.', 'Rellena el asunto y el contenido.'));
       return;
     }
     const msgBox = $('bcast-status-msg');
@@ -835,12 +939,13 @@ async function boot() {
         method: 'POST',
         body: JSON.stringify({ subject, body })
       });
-      msgBox.textContent = res.message || 'Envoi terminé ✓';
+      const resMsg = res.message ? translateApiError(res.message) : '';
+      msgBox.textContent = resMsg || L('Envoi terminé ✓', 'Delivery complete ✓', 'Envío completado ✓');
       msgBox.classList.remove('hidden');
-      showToast(res.message || 'Terminé ✓');
+      showToast(resMsg || L('Terminé ✓', 'Done ✓', 'Completado ✓'));
       await loadBroadcasts();
     } catch (err) {
-      showToast(err?.message || 'Erreur d’envoi.');
+      showToast(translateApiError(err?.message) || L('Erreur d’envoi.', 'Sending failed.', 'Error de envío.'));
     } finally {
       broadcastSending = false;
       testBtn.disabled = false;
@@ -851,7 +956,7 @@ async function boot() {
   $('btn-bcast-test').addEventListener('click', () => sendBroadcast(true));
   $('broadcast-form').addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (!window.confirm('Confirmer l’envoi de cet e-mail à tous les utilisateurs abonnés ?')) return;
+    if (!window.confirm(L('Confirmer l’envoi de cet e-mail à tous les utilisateurs abonnés ?', 'Confirm sending this email to all subscribed users?', '¿Confirmar el envío de este correo a todos los usuarios suscritos?'))) return;
     await sendBroadcast(false);
   });
 

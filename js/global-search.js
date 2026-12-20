@@ -11,7 +11,10 @@
      tolérance aux fautes de frappe (Levenshtein-1) et classement par pertinence.
    ========================================================= */
 
+import { L, getLanguage } from './i18n.js';
+
 const STOPWORDS = new Set([
+  // Français
   'les', 'des', 'une', 'que', 'qui', 'pour', 'dans', 'par', 'sur', 'avec', 'est', 'sont',
   'mais', 'plus', 'comme', 'tout', 'tous', 'toute', 'toutes', 'elle', 'elles', 'ils', 'lui',
   'nous', 'vous', 'leur', 'leurs', 'ainsi', 'donc', 'etre', 'avoir', 'fait', 'cette', 'cet',
@@ -21,7 +24,25 @@ const STOPWORDS = new Set([
   'celles', 'son', 'ses', 'notre', 'votre', 'nos', 'vos', 'tres', 'peu', 'trop', 'rien',
   'non', 'oui', 'soit', 'etait', 'etant', 'ete', 'ont', 'avait', 'avaient', 'sera', 'serait',
   'doit', 'doivent', 'faut', 'dire', 'dit', 'selon', 'parce', 'puisque',
-  'objection', 'reponse', 'conclusion', 'solution', 'article'
+  'objection', 'reponse', 'conclusion', 'solution', 'article',
+  // English
+  'the', 'and', 'that', 'for', 'with', 'not', 'are', 'from', 'this', 'but', 'have', 'was',
+  'they', 'his', 'her', 'their', 'our', 'your', 'which', 'who', 'whom', 'will', 'would',
+  'shall', 'should', 'can', 'could', 'may', 'might', 'must', 'also', 'all', 'any', 'one',
+  'more', 'most', 'other', 'some', 'such', 'than', 'then', 'there', 'these', 'those',
+  'into', 'unto', 'upon', 'about', 'after', 'before', 'between', 'through', 'under', 'over',
+  'because', 'therefore', 'wherefore', 'hence', 'thus', 'since', 'while', 'when', 'where',
+  'what', 'how', 'why', 'been', 'being', 'were', 'has', 'had', 'does', 'did', 'done', 'said',
+  'reply', 'answer', 'contrary', 'question', 'further', 'however', 'indeed',
+  // Español
+  'los', 'las', 'una', 'uno', 'unos', 'unas', 'por', 'para', 'con', 'sin', 'sobre',
+  'desde', 'hasta', 'hacia', 'como', 'mas', 'pero', 'sino', 'porque', 'pues', 'cuando',
+  'donde', 'quien', 'quienes', 'cual', 'cuales', 'todo', 'toda', 'todos', 'todas', 'este',
+  'esta', 'estos', 'estas', 'ese', 'esa', 'esos', 'esas', 'aquel', 'aquella', 'del', 'era',
+  'fue', 'ser', 'estar', 'haber', 'tiene', 'tienen', 'puede', 'pueden', 'debe', 'deben',
+  'dice', 'dicen', 'segun', 'tambien', 'asi', 'solo', 'mismo', 'misma', 'otro', 'otra',
+  'otros', 'otras', 'sus', 'nuestro', 'nuestra', 'vuestro', 'vuestra', 'hay', 'sido',
+  'objecion', 'respuesta', 'solucion', 'cambio', 'articulo', 'cuestion'
 ]);
 
 const SUMMA_BUCKETS = [
@@ -37,20 +58,45 @@ const SUMMA_BUCKETS = [
 
 const LITURGICAL_ALIAS_PAIRS = [
   ['ave maria', 'je vous salue marie'],
+  ['ave maria', 'hail mary'],
+  ['ave maria', 'dios te salve maria'],
   ['pater noster', 'notre pere'],
+  ['pater noster', 'our father'],
+  ['pater noster', 'padre nuestro'],
   ['credo', 'symbole des apotres'],
   ['credo', 'je crois en dieu'],
+  ['credo', 'apostles creed'],
+  ['credo', 'credo de los apostoles'],
   ['gloria patri', 'gloire au pere'],
+  ['gloria patri', 'glory be'],
+  ['gloria patri', 'gloria al padre'],
   ['salve regina', 'salut o reine'],
+  ['salve regina', 'hail holy queen'],
+  ['salve regina', 'dios te salve reina'],
   ['magnificat', 'mon ame exalte'],
+  ['magnificat', 'my soul magnifies'],
+  ['magnificat', 'proclama mi alma'],
   ['miserere', 'psaume 50'],
+  ['miserere', 'psalm 51'],
+  ['miserere', 'salmo 51'],
   ['de profundis', 'des profondeurs'],
+  ['de profundis', 'out of the depths'],
   ['angelus', 'ange du seigneur'],
+  ['angelus', 'angel of the lord'],
   ['memorare', 'souvenez vous'],
+  ['memorare', 'remember o most gracious'],
+  ['memorare', 'acordaos'],
   ['sub tuum', 'sous l abri'],
+  ['sub tuum', 'we fly to thy patronage'],
+  ['sub tuum', 'bajo tu amparo'],
   ['anima christi', 'ame du christ'],
+  ['anima christi', 'soul of christ'],
+  ['anima christi', 'alma de cristo'],
   ['veni creator', 'venez esprit createur'],
-  ['rosaire', 'chapelet']
+  ['veni creator', 'come creator spirit'],
+  ['veni creator', 'ven espiritu creador'],
+  ['rosaire', 'chapelet'],
+  ['rosary', 'rosario']
 ];
 
 const SEARCH_FILTER_GROUP_MAP = {
@@ -276,6 +322,7 @@ function truncateAtWord(str, maxLen) {
 }
 
 const cache = {
+  lang: 'fr',
   core: null,
   corePromise: null,
   polyphony: null,
@@ -291,27 +338,54 @@ const cache = {
   summaShards: new Map()
 };
 
+function ensureCacheLang() {
+  const lang = getLanguage();
+  if (cache.lang !== lang) {
+    cache.lang = lang;
+    cache.core = null;
+    cache.corePromise = null;
+    cache.cec = null;
+    cache.cecPromise = null;
+    cache.bibleNt = null;
+    cache.bibleNtPromise = null;
+    cache.bibleAt = null;
+    cache.bibleAtPromise = null;
+    cache.summaDocs = null;
+    cache.summaDocsPromise = null;
+    cache.summaShards.clear();
+  }
+  return lang;
+}
+
+function searchBasePath(lang) {
+  return lang === 'fr' ? './data/search' : `./data/i18n/${lang}/search`;
+}
+
 async function fetchJsonCached(key, url) {
   if (cache[key]) return cache[key];
   const pKey = `${key}Promise`;
+  const reqLang = cache.lang;
   if (!cache[pKey]) {
     cache[pKey] = fetch(url)
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
-        if (d) cache[key] = d;
+        if (d && cache.lang === reqLang) cache[key] = d;
         return d;
       })
       .catch(() => null)
-      .finally(() => { cache[pKey] = null; });
+      .finally(() => { if (cache.lang === reqLang) cache[pKey] = null; });
   }
   return cache[pKey];
 }
 
 async function loadCoreIndex() {
-  const d = await fetchJsonCached('core', './data/search/core.json');
+  const lang = ensureCacheLang();
+  const d = await fetchJsonCached('core', `${searchBasePath(lang)}/core.json`);
   if (d && !d._normReady) {
+    const bookWord = L('livre', 'book', 'libro', lang);
+    const chapWord = L('chapitre', 'chapter', 'capitulo', lang);
     for (const it of d.imitation || []) {
-      it._nt = normalizeQuery(`livre ${it.b} chapitre ${it.c} ${it.title}`);
+      it._nt = normalizeQuery(`${bookWord} ${it.b} ${chapWord} ${it.c} ${it.title}`);
       it._n = normalizeQuery(`${it.title} ${it.t}`);
     }
     for (const it of d.laPriereTexts || []) {
@@ -368,7 +442,8 @@ async function loadPolyphonySearchIndex() {
 }
 
 async function loadCecIndex() {
-  const d = await fetchJsonCached('cec', './data/search/cec.json');
+  const lang = ensureCacheLang();
+  const d = await fetchJsonCached('cec', `${searchBasePath(lang)}/cec.json`);
   if (Array.isArray(d) && !d._normReady) {
     for (const it of d) {
       it._n = normalizeQuery(it.t);
@@ -378,8 +453,9 @@ async function loadCecIndex() {
   return d;
 }
 
-async function loadBiblePart(key, url) {
-  const d = await fetchJsonCached(key, url);
+async function loadBiblePart(key, filename) {
+  const lang = ensureCacheLang();
+  const d = await fetchJsonCached(key, `${searchBasePath(lang)}/${filename}`);
   if (d && !d._normReady) {
     d._nb = (d.books || []).map(([bid, bname, bshort]) => ({
       id: bid,
@@ -397,7 +473,8 @@ async function loadBiblePart(key, url) {
 }
 
 async function loadSummaDocs() {
-  const docs = await fetchJsonCached('summaDocs', './data/search/summa/docs.json');
+  const lang = ensureCacheLang();
+  const docs = await fetchJsonCached('summaDocs', `${searchBasePath(lang)}/summa/docs.json`);
   if (Array.isArray(docs) && !docs._normReady) {
     const n = docs.length;
     const nt = new Array(n);
@@ -415,13 +492,15 @@ async function loadSummaDocs() {
 }
 
 async function loadSummaShard(bucket) {
-  if (cache.summaShards.has(bucket)) return cache.summaShards.get(bucket);
-  const p = fetch(`./data/search/summa/idx-${bucket}.json`)
+  const lang = ensureCacheLang();
+  const cacheKey = `${lang}:${bucket}`;
+  if (cache.summaShards.has(cacheKey)) return cache.summaShards.get(cacheKey);
+  const p = fetch(`${searchBasePath(lang)}/summa/idx-${bucket}.json`)
     .then((r) => (r.ok ? r.json() : null))
     .catch(() => null);
-  cache.summaShards.set(bucket, p);
+  cache.summaShards.set(cacheKey, p);
   const res = await p;
-  if (!res) cache.summaShards.delete(bucket);
+  if (!res) cache.summaShards.delete(cacheKey);
   return res;
 }
 
@@ -440,8 +519,8 @@ function normalizeSummaPartQuery(rawPart) {
 }
 
 function parseSummaDirectRef(qNorm) {
-  const clean = qNorm.replace(/^(?:somme(?:\s+theologique)?|saint\s+thomas|st)\s+/i, '').trim();
-  const m = clean.match(/^(iia[\s-]*iiae|ia[\s-]*iiae|2a[\s-]*2ae|1a[\s-]*2ae|ii[\s-]+ii|i[\s-]+ii|iiia|iii|3a|ia|1a|suppl?(?:ement)?)?\s*[,]?\s*(?:q\.?|quest(?:ion)?)\s*(\d{1,3})(?:\s*[,]?\s*(?:a\.?|art(?:icle)?)\s*(\d{1,2}))?\b/i);
+  const clean = qNorm.replace(/^(?:somme(?:\s+theologique)?|summa(?:\s+theologiae)?|suma(?:\s+teologica)?|saint\s+thomas|st\.?\s+thomas|santo\s+tomas|st)\s+/i, '').trim();
+  const m = clean.match(/^(iia[\s-]*iiae|ia[\s-]*iiae|2a[\s-]*2ae|1a[\s-]*2ae|ii[\s-]+ii|i[\s-]+ii|iiia|iii|3a|ia|1a|suppl?(?:ement(?:o)?)?)?\s*[,]?\s*(?:q\.?|quest(?:ion)?|c\.?|cuest(?:ion)?)\s*(\d{1,3})(?:\s*[,]?\s*(?:a\.?|art(?:icle|iculo)?)\s*(\d{1,2}))?\b/i);
   if (!m) return null;
   const partNorm = m[1] ? normalizeSummaPartQuery(m[1]) : '';
   return { partNorm, qnum: Number(m[2]), artNum: m[3] ? Number(m[3]) : 0 };
@@ -528,7 +607,7 @@ async function searchSummaFullText(qNorm, terms, variants, maxHits = 8) {
 
   return ranked.map(([idx, sc]) => {
     const [qid, part, qnum, qtitle, artIdx, artTitle, excerpt] = docs[idx];
-    const displayPart = part === 'Suppl' ? 'Supplément' : part;
+    const displayPart = part === 'Suppl' ? L('Supplément', 'Supplement', 'Suplemento') : part;
     return {
       qid,
       part: displayPart,
@@ -542,9 +621,9 @@ async function searchSummaFullText(qNorm, terms, variants, maxHits = 8) {
 }
 
 function parseCecDirectRef(qNorm) {
-  // Accepter uniquement : "2558", "§ 2558", "#2558", "cec 2558", "catechisme 2558", "cec § 2558"
+  // Accepter uniquement : "2558", "§ 2558", "#2558", "cec 2558", "ccc 2558", "cic 2558", "catechism 2558", "catecismo 2558"
   // NE JAMAIS capturer un nombre dans "BWV 227", "Missel 1962", "Psaume 50", "Jn 3, 16"
-  const m = qNorm.match(/^(?:(?:cec|catechisme)\s*(?:§|#|n°?)?|§|#|n°)\s*(\d{1,4})(?:\s*[-–]\s*\d{1,4})?$/i)
+  const m = qNorm.match(/^(?:(?:cec|ccc|cic|catechisme|catechism|catecismo)\s*(?:§|#|n°?)?|§|#|n°)\s*(\d{1,4})(?:\s*[-–]\s*\d{1,4})?$/i)
     || qNorm.match(/^(\d{1,4})$/);
   if (!m) return 0;
   const n = Number(m[1]);
@@ -555,13 +634,14 @@ function searchCecSync(cecItems, qNorm, terms, variants, maxHits = 8) {
   if (!Array.isArray(cecItems)) return [];
   const exactNum = parseCecDirectRef(qNorm);
   const hits = [];
+  const cecAbbr = L('CEC', 'CCC', 'CIC');
 
   if (exactNum >= 1 && exactNum <= 2865) {
     const exact = cecItems.find((it) => it.n === exactNum);
     if (exact) {
       hits.push({
         n: exact.n,
-        title: `CEC § ${exact.n}`,
+        title: `${cecAbbr} § ${exact.n}`,
         snippet: makeSnippet(exact.t, qNorm, terms),
         section: exact.s,
         score: 210
@@ -569,7 +649,7 @@ function searchCecSync(cecItems, qNorm, terms, variants, maxHits = 8) {
     }
   }
 
-  const onlyCecNumber = exactNum > 0 && /^(?:(?:cec|catechisme)\s*(?:§|#|n°?)?|§|#|n°)?\s*\d{1,4}(?:\s*[-–]\s*\d{1,4})?$/i.test(qNorm);
+  const onlyCecNumber = exactNum > 0 && /^(?:(?:cec|ccc|cic|catechisme|catechism|catecismo)\s*(?:§|#|n°?)?|§|#|n°)?\s*\d{1,4}(?:\s*[-–]\s*\d{1,4})?$/i.test(qNorm);
   if (terms.length > 0 && !onlyCecNumber) {
     for (const it of cecItems) {
       if (it.n === exactNum) continue;
@@ -577,7 +657,7 @@ function searchCecSync(cecItems, qNorm, terms, variants, maxHits = 8) {
       if (sc > 0) {
         hits.push({
           n: it.n,
-          title: `CEC § ${it.n}`,
+          title: `${cecAbbr} § ${it.n}`,
           snippet: makeSnippet(it.t, qNorm, terms),
           section: it.s,
           score: sc
@@ -590,13 +670,28 @@ function searchCecSync(cecItems, qNorm, terms, variants, maxHits = 8) {
 }
 
 const EXTRA_BIBLE_ALIASES = {
-  gn: 'GEN', gen: 'GEN', ex: 'EXO', lv: 'LEV', nb: 'NUM', dt: 'DEU',
-  ps: 'PSA', psa: 'PSA', psaume: 'PSA', psaumes: 'PSA',
-  is: 'ISA', es: 'ISA', isaie: 'ISA', esaie: 'ISA', jr: 'JER', ez: 'EZK', dn: 'DAN',
-  mt: 'MAT', mat: 'MAT', mc: 'MRK', mrk: 'MRK', lc: 'LUK', luc: 'LUK', jn: 'JHN', jean: 'JHN',
-  ac: 'ACT', rm: 'ROM', '1co': '1CO', '2co': '2CO', ga: 'GAL', ep: 'EPH', ph: 'PHP', col: 'COL',
-  '1th': '1TH', '2th': '2TH', '1tm': '1TI', '2tm': '2TI', tt: 'TIT', he: 'HEB', jc: 'JAS',
-  '1p': '1PE', '2p': '2PE', '1jn': '1JN', '2jn': '2JN', '3jn': '3JN', ap: 'REV', apoc: 'REV'
+  // FR
+  gn: 'GEN', gen: 'GEN', genesis: 'GEN', ex: 'EXO', exod: 'EXO', exodo: 'EXO', lv: 'LEV', lev: 'LEV',
+  nb: 'NUM', num: 'NUM', dt: 'DEU', deut: 'DEU',
+  ps: 'PSA', psa: 'PSA', psaume: 'PSA', psaumes: 'PSA', psalm: 'PSA', psalms: 'PSA', sal: 'PSA', salmo: 'PSA', salmos: 'PSA',
+  is: 'ISA', es: 'ISA', isa: 'ISA', isaie: 'ISA', esaie: 'ISA', isaiah: 'ISA', isaias: 'ISA',
+  jr: 'JER', jer: 'JER', ez: 'EZK', ezek: 'EZK', dn: 'DAN', dan: 'DAN',
+  mt: 'MAT', mat: 'MAT', matt: 'MAT', matthew: 'MAT', mateo: 'MAT',
+  mc: 'MRK', mk: 'MRK', mrk: 'MRK', mark: 'MRK', marcos: 'MRK',
+  lc: 'LUK', lk: 'LUK', luk: 'LUK', luc: 'LUK', luke: 'LUK', lucas: 'LUK',
+  jn: 'JHN', joh: 'JHN', jhn: 'JHN', jean: 'JHN', john: 'JHN', juan: 'JHN',
+  ac: 'ACT', act: 'ACT', acts: 'ACT', hch: 'ACT', hechos: 'ACT',
+  rm: 'ROM', rom: 'ROM', romans: 'ROM', romanos: 'ROM',
+  '1co': '1CO', '2co': '2CO', '1cor': '1CO', '2cor': '2CO',
+  ga: 'GAL', gal: 'GAL', ep: 'EPH', eph: 'EPH', ef: 'EPH',
+  ph: 'PHP', phil: 'PHP', flp: 'PHP', col: 'COL',
+  '1th': '1TH', '2th': '2TH', '1ts': '1TH', '2ts': '2TH',
+  '1tm': '1TI', '2tm': '2TI', '1tim': '1TI', '2tim': '2TI',
+  tt: 'TIT', tit: 'TIT', he: 'HEB', heb: 'HEB',
+  jc: 'JAS', jas: 'JAS', james: 'JAS', stg: 'JAS', santiago: 'JAS',
+  '1p': '1PE', '2p': '2PE', '1pe': '1PE', '2pe': '2PE', '1pet': '1PE', '2pet': '2PE',
+  '1jn': '1JN', '2jn': '2JN', '3jn': '3JN',
+  ap: 'REV', apoc: 'REV', rev: 'REV', revelation: 'REV', apocalipsis: 'REV'
 };
 
 function parseBibleDirectRef(qNorm, booksNorm) {
@@ -643,7 +738,7 @@ function searchBibleSync(bibleData, qNorm, terms, variants, maxHits = 6) {
         chapter: direct.chapter,
         verse: direct.verse,
         title: `${direct.book.name} ${direct.chapter}${direct.verse ? `, ${direct.verse}` : ''}`,
-        snippet: verseText ? truncateAtWord(verseText, 145) : 'Ouvrir ce passage dans la Sainte Bible',
+        snippet: verseText ? truncateAtWord(verseText, 145) : L('Ouvrir ce passage dans la Sainte Bible', 'Open this passage in the Holy Bible', 'Abrir este pasaje en la Santa Biblia'),
         score: 215
       });
     }
@@ -660,7 +755,7 @@ function searchBibleSync(bibleData, qNorm, terms, variants, maxHits = 6) {
           chapter: 1,
           verse: 0,
           title: bn.name,
-          snippet: 'Ouvrir le livre dans la Sainte Bible',
+          snippet: L('Ouvrir le livre dans la Sainte Bible', 'Open book in the Holy Bible', 'Abrir el libro en la Santa Biblia'),
           score: 80 + sc
         });
       }
@@ -692,7 +787,8 @@ function searchBibleSync(bibleData, qNorm, terms, variants, maxHits = 6) {
 
 function sortAndTrimGroup(id, label, scoredHits, limit) {
   if (!scoredHits.length) return null;
-  scoredHits.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title, 'fr'));
+  const lang = getLanguage();
+  scoredHits.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title, lang));
   const topScore = scoredHits[0].score;
   return {
     id,
@@ -746,13 +842,13 @@ export async function runGlobalFullTextSearch({
     if (sc > 0) {
       myPrayers.push({
         score: sc + 15,
-        title: p.title || 'Prière sans titre',
-        subtitle: p.type === 'text' ? makeSnippet(p.content, qNorm, terms) : (p.type === 'pdf' ? 'Document PDF' : 'Photo de prière'),
+        title: p.title || L('Prière sans titre', 'Untitled prayer', 'Oración sin título'),
+        subtitle: p.type === 'text' ? makeSnippet(p.content, qNorm, terms) : (p.type === 'pdf' ? L('Document PDF', 'PDF Document', 'Documento PDF') : L('Photo de prière', 'Prayer photo', 'Foto de oración')),
         action: { type: 'prayer', id: p.id }
       });
     }
   }
-  const gPrayers = sortAndTrimGroup('prayers', 'Mon carnet de prières', myPrayers, 8);
+  const gPrayers = sortAndTrimGroup('prayers', L('Mon carnet de prières', 'My Prayer Notebook', 'Mi cuaderno de oraciones'), myPrayers, 8);
   if (gPrayers) groups.push(gPrayers);
 
   // 2. Mes neuvaines
@@ -766,13 +862,13 @@ export async function runGlobalFullTextSearch({
     if (sc > 0) {
       myNovenas.push({
         score: sc + 12,
-        title: n.title || 'Neuvaine',
-        subtitle: n.intention ? makeSnippet(n.intention, qNorm, terms) : `${n.totalDays || 9} jours`,
+        title: n.title || L('Neuvaine', 'Novena', 'Novena'),
+        subtitle: n.intention ? makeSnippet(n.intention, qNorm, terms) : L(`${n.totalDays || 9} jours`, `${n.totalDays || 9} days`, `${n.totalDays || 9} días`),
         action: { type: 'novena', id: n.id }
       });
     }
   }
-  const gNovenas = sortAndTrimGroup('novenas', 'Mes neuvaines', myNovenas, 6);
+  const gNovenas = sortAndTrimGroup('novenas', L('Mes neuvaines', 'My Novenas', 'Mis novenas'), myNovenas, 6);
   if (gNovenas) groups.push(gNovenas);
 
   // 3. Mes intentions
@@ -783,12 +879,12 @@ export async function runGlobalFullTextSearch({
       myIntentions.push({
         score: sc + 10,
         title: makeSnippet(it.text, qNorm, terms, 120),
-        subtitle: 'Ouvrir Mes intentions',
+        subtitle: L('Ouvrir Mes intentions', 'Open My Intentions', 'Abrir Mis intenciones'),
         action: { type: 'intentions' }
       });
     }
   }
-  const gIntentions = sortAndTrimGroup('intentions', 'Mes intentions', myIntentions, 6);
+  const gIntentions = sortAndTrimGroup('intentions', L('Mes intentions', 'My Intentions', 'Mis intenciones'), myIntentions, 6);
   if (gIntentions) groups.push(gIntentions);
 
   // 4. Recueil de prières (base inline + 200 prières de saints)
@@ -806,7 +902,7 @@ export async function runGlobalFullTextSearch({
       });
     }
   }
-  const gRecueilInit = sortAndTrimGroup('recueil', 'Recueil de prières', Array.from(recueilHitsMap.values()), 8);
+  const gRecueilInit = sortAndTrimGroup('recueil', L('Recueil de prières', 'Prayer Treasury', 'Tesoro de oraciones'), Array.from(recueilHitsMap.values()), 8);
   if (gRecueilInit) groups.push(gRecueilInit);
 
   // 5. Mystères du chapelet
@@ -828,7 +924,7 @@ export async function runGlobalFullTextSearch({
       }
     }
   }
-  const gRosary = sortAndTrimGroup('rosary', 'Chapelet', rosaryHits, 6);
+  const gRosary = sortAndTrimGroup('rosary', L('Chapelet', 'Rosary', 'Rosario'), rosaryHits, 6);
   if (gRosary) groups.push(gRosary);
 
   // 6. Lectures du jour (calendrier Missel 1962 & Forme ordinaire)
@@ -851,7 +947,7 @@ export async function runGlobalFullTextSearch({
       });
     }
   }
-  const gMissal = sortAndTrimGroup('missal', 'Lectures du jour', missalHits, 6);
+  const gMissal = sortAndTrimGroup('missal', L('Lectures du jour', 'Daily Readings', 'Lecturas del día'), missalHits, 6);
   if (gMissal) groups.push(gMissal);
 
   groups.sort((a, b) => (b.topScore || 0) - (a.topScore || 0));
@@ -867,8 +963,8 @@ export async function runGlobalFullTextSearch({
     loadCoreIndex(),
     isModOn('chants') ? loadPolyphonySearchIndex() : Promise.resolve(null),
     isModOn('catechism') ? loadCecIndex() : Promise.resolve(null),
-    isModOn('bible') ? loadBiblePart('bibleNt', './data/search/bible-nt.json') : Promise.resolve(null),
-    (isModOn('bible') && qNorm.length >= 2) ? loadBiblePart('bibleAt', './data/search/bible-at.json') : Promise.resolve(null),
+    isModOn('bible') ? loadBiblePart('bibleNt', 'bible-nt.json') : Promise.resolve(null),
+    (isModOn('bible') && qNorm.length >= 2) ? loadBiblePart('bibleAt', 'bible-at.json') : Promise.resolve(null),
     (isModOn('summa') && qNorm.length >= 2) ? searchSummaFullText(qNorm, terms, variants, 8) : Promise.resolve([])
   ]);
 
@@ -890,7 +986,7 @@ export async function runGlobalFullTextSearch({
         });
       }
     }
-    const gRecueilMerged = sortAndTrimGroup('recueil', 'Recueil de prières', Array.from(recueilHitsMap.values()), 10);
+    const gRecueilMerged = sortAndTrimGroup('recueil', L('Recueil de prières', 'Prayer Treasury', 'Tesoro de oraciones'), Array.from(recueilHitsMap.values()), 10);
     const existingIdx = deepGroups.findIndex((g) => g.id === 'recueil');
     if (gRecueilMerged) {
       if (existingIdx >= 0) deepGroups[existingIdx] = gRecueilMerged;
@@ -898,7 +994,7 @@ export async function runGlobalFullTextSearch({
     }
   }
 
-  // Imitation de Jésus-Christ (plein texte, 114 chapitres)
+  // Imitation de Jésus-Christ (plein texte, 114/119 chapitres)
   if (isModOn('imitation') && core?.imitation?.length) {
     const imHits = [];
     for (const ch of core.imitation) {
@@ -906,13 +1002,13 @@ export async function runGlobalFullTextSearch({
       if (sc > 0) {
         imHits.push({
           score: sc,
-          title: `Livre ${ch.b}, chap. ${ch.c} — ${ch.title}`,
+          title: L(`Livre ${ch.b}, chap. ${ch.c} — ${ch.title}`, `Book ${ch.b}, ch. ${ch.c} — ${ch.title}`, `Libro ${ch.b}, cap. ${ch.c} — ${ch.title}`),
           subtitle: makeSnippet(ch.t, qNorm, terms),
           action: { type: 'imitation', book: ch.b, chapter: ch.c }
         });
       }
     }
-    const gIm = sortAndTrimGroup('imitation', 'Imitation de Jésus-Christ', imHits, 8);
+    const gIm = sortAndTrimGroup('imitation', L('Imitation de Jésus-Christ', 'The Imitation of Christ', 'La Imitación de Cristo'), imHits, 8);
     if (gIm) deepGroups.push(gIm);
   }
 
@@ -924,7 +1020,7 @@ export async function runGlobalFullTextSearch({
       subtitle: h.snippet,
       action: { type: 'cec', para: h.n }
     }));
-    const gCec = sortAndTrimGroup('cec', 'Catéchisme (CEC)', cecHits, 8);
+    const gCec = sortAndTrimGroup('cec', L('Catéchisme (CEC)', 'Catechism (CCC)', 'Catecismo (CIC)'), cecHits, 8);
     if (gCec) deepGroups.push(gCec);
   }
 
@@ -932,7 +1028,7 @@ export async function runGlobalFullTextSearch({
   if (summaHits.length) {
     const gSum = sortAndTrimGroup(
       'summa',
-      'Somme théologique (saint Thomas)',
+      L('Somme théologique (saint Thomas)', 'Summa Theologiae (St. Thomas)', 'Suma Teológica (Santo Tomás)'),
       summaHits.map((h) => ({
         score: h.score,
         title: h.title,
@@ -961,7 +1057,7 @@ export async function runGlobalFullTextSearch({
       subtitle: h.snippet,
       action: { type: 'bible', bookId: h.bookId, chapter: h.chapter, verse: h.verse || 0 }
     }));
-  const gBible = sortAndTrimGroup('bible', 'Sainte Bible', bibleMerged, 8);
+  const gBible = sortAndTrimGroup('bible', L('Sainte Bible', 'Holy Bible', 'Santa Biblia'), bibleMerged, 8);
   if (gBible) deepGroups.push(gBible);
 
   // La prière (66 textes + 10 guides plein texte)
@@ -973,7 +1069,7 @@ export async function runGlobalFullTextSearch({
         if (sc > 0) {
           lpHits.push({
             score: sc + 6,
-            title: `Guide : ${g.title}`,
+            title: L(`Guide : ${g.title}`, `Guide: ${g.title}`, `Guía: ${g.title}`),
             subtitle: g.sub || makeSnippet(g.t, qNorm, terms, 110),
             action: { type: 'lp-guide', id: g.id }
           });
@@ -990,7 +1086,7 @@ export async function runGlobalFullTextSearch({
           });
         }
       }
-      const gLp = sortAndTrimGroup('la-priere', 'La prière & Guides', lpHits, 8);
+      const gLp = sortAndTrimGroup('la-priere', L('La prière & Guides', 'Prayer & Guides', 'La oración y Guías'), lpHits, 8);
       if (gLp) deepGroups.push(gLp);
     }
 
@@ -1003,7 +1099,7 @@ export async function runGlobalFullTextSearch({
           scoredChants.push({
             score: sc + 14,
             title: g.title,
-            subtitle: `Grégorien · ${g.cat}`,
+            subtitle: L(`Grégorien · ${g.cat}`, `Gregorian · ${g.cat}`, `Gregoriano · ${g.cat}`),
             action: { type: 'chant-greg', id: g.id }
           });
         }
@@ -1041,7 +1137,7 @@ export async function runGlobalFullTextSearch({
           }
         }
       }
-      const gChants = sortAndTrimGroup('chants', 'Chants sacrés', scoredChants, 12);
+      const gChants = sortAndTrimGroup('chants', L('Chants sacrés', 'Sacred Chants', 'Cantos sagrados'), scoredChants, 12);
       if (gChants) deepGroups.push(gChants);
     }
 
@@ -1059,25 +1155,26 @@ export async function runGlobalFullTextSearch({
           });
         }
       }
-      const gBrev = sortAndTrimGroup('breviary', 'Bréviaire · Prière des Heures', brevHits, 6);
+      const gBrev = sortAndTrimGroup('breviary', L('Bréviaire · Prière des Heures', 'Breviary · Liturgy of the Hours', 'Breviario · Liturgia de las Horas'), brevHits, 6);
       if (gBrev) deepGroups.push(gBrev);
     }
   }
 
   // Fallback tolérant aux fautes de frappe (Levenshtein-1) sur les titres si 0 résultat exact
   if (deepGroups.length === 0 && terms.length > 0 && terms.length <= 3) {
+    const approxLbl = L('correspondance approchée', 'close match', 'coincidencia aproximada');
     const fuzzyPrayers = [];
     for (const cp of classicPrayers) {
       if (fuzzyMatchesTitle(normalizeQuery(`${cp.title} ${cp.author || ''}`), terms)) {
         fuzzyPrayers.push({
           score: 15,
           title: cp.title,
-          subtitle: `${cp.section} · correspondance approchée`,
+          subtitle: `${cp.section} · ${approxLbl}`,
           action: { type: 'classic', key: cp.key }
         });
       }
     }
-    const gFzP = sortAndTrimGroup('recueil', 'Recueil de prières (proches)', fuzzyPrayers, 6);
+    const gFzP = sortAndTrimGroup('recueil', L('Recueil de prières (proches)', 'Prayer Treasury (close matches)', 'Tesoro de oraciones (aprox.)'), fuzzyPrayers, 6);
     if (gFzP) deepGroups.push(gFzP);
 
     if (isModOn('chants') && polyIdx && Array.isArray(polyIdx.items)) {
@@ -1088,12 +1185,12 @@ export async function runGlobalFullTextSearch({
           fuzzyChants.push({
             score: 12,
             title: r[1],
-            subtitle: `${r[2]} · ${r[6]} · correspondance approchée`,
+            subtitle: `${r[2]} · ${r[6]} · ${approxLbl}`,
             action: { type: 'chant-poly', id: r[0] }
           });
         }
       }
-      const gFzC = sortAndTrimGroup('chants', 'Chants sacrés (proches)', fuzzyChants, 8);
+      const gFzC = sortAndTrimGroup('chants', L('Chants sacrés (proches)', 'Sacred Chants (close matches)', 'Cantos sagrados (aprox.)'), fuzzyChants, 8);
       if (gFzC) deepGroups.push(gFzC);
     }
   }

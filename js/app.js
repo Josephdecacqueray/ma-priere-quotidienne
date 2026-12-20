@@ -23,7 +23,7 @@ import {
 } from './db.js';
 import { syncWithServer, flushFeedbackQueue } from './sync.js';
 import { initAuth, isSignedIn, getAuthState, onAuthChange } from './auth.js';
-import { getLanguage, getLocaleCode, setLanguage, applyI18nToDom, t } from './i18n.js';
+import { getLanguage, getLocaleCode, setLanguage, applyI18nToDom, t, L, formatBytes as i18nFormatBytes } from './i18n.js';
 import {
   initIosSettings,
   navigateSettingsPage,
@@ -134,15 +134,34 @@ const PDF_NIGHT_KEY = 'mpq_pdf_night';
 const AUTO_WAKE_LOCK_KEY = 'mpq_auto_wake_lock';
 const TODAY_LITURGY_CACHE_KEY = 'mpq_today_liturgy_cache_v1';
 const RECENT_SEARCHES_KEY = 'mpq_recent_searches_v1';
-const HOME_SEARCH_FILTER_DEFS = [
-  { id: 'all', label: 'Tout' },
-  { id: 'prayers', label: 'Prières' },
-  { id: 'readings', label: 'Lectures' },
-  { id: 'chants', label: 'Chants' },
-  { id: 'library', label: 'Bibliothèque' }
-];
-const DEFAULT_SEARCH_SUGGESTIONS = ['Ave Maria', 'Jn 3, 16', 'CEC 2558', 'IIa-IIae q. 83'];
+function getHomeSearchFilterDefs(lang = getLanguage()) {
+  return [
+    { id: 'all', label: L('Tout', 'All', 'Todo', lang) },
+    { id: 'prayers', label: L('Prières', 'Prayers', 'Oraciones', lang) },
+    { id: 'readings', label: L('Lectures', 'Readings', 'Lecturas', lang) },
+    { id: 'chants', label: L('Chants', 'Chants', 'Cantos', lang) },
+    { id: 'library', label: L('Bibliothèque', 'Library', 'Biblioteca', lang) }
+  ];
+}
+function getDefaultSearchSuggestions(lang = getLanguage()) {
+  if (lang === 'en') return ['Hail Mary', 'John 3:16', 'CCC 2558', 'IIa-IIae q. 83'];
+  if (lang === 'es') return ['Ave María', 'Jn 3, 16', 'CIC 2558', 'IIa-IIae q. 83'];
+  return ['Ave Maria', 'Jn 3, 16', 'CEC 2558', 'IIa-IIae q. 83'];
+}
 const STANDARD_FOLDERS = ['Matin', 'Soir', 'Saints', 'Litanies', 'Messe', 'Psaumes'];
+function localizeFolderLabel(folder, lang = getLanguage()) {
+  switch (folder) {
+    case 'Matin': return L('Matin', 'Morning', 'Mañana', lang);
+    case 'Soir': return L('Soir', 'Evening', 'Noche', lang);
+    case 'Saints': return L('Saints', 'Saints', 'Santos', lang);
+    case 'Litanies': return L('Litanies', 'Litanies', 'Letanías', lang);
+    case 'Messe': return L('Messe', 'Mass', 'Misa', lang);
+    case 'Psaumes': return L('Psaumes', 'Psalms', 'Salmos', lang);
+    case 'Écriture': return L('Écriture', 'Scripture', 'Escritura', lang);
+    case 'Lectures': return L('Lectures', 'Readings', 'Lecturas', lang);
+    default: return folder;
+  }
+}
 const NEW_FOLDER_SENTINEL = '__new__';
 const TOUR_SEEN_KEY = 'mpq_tour_seen_v1';
 
@@ -194,6 +213,7 @@ let missalSearchCalCache = null;
 let missalSearchCalCacheKey = '';
 let missalSearchCalPromise = null;
 let classicSearchListCache = null;
+let classicSearchListLang = '';
 let classicSearchPromise = null;
 let missalModuleRef = null;
 let laPriereModuleRef = null;
@@ -214,28 +234,31 @@ function ensureMissalModule() {
   return missalModulePromise;
 }
 
-const VIEW_TITLE_MAP = {
-  home: 'Ma prière quotidienne',
-  carnet: 'Carnet de prières — Ma prière quotidienne',
-  novenas: 'Mes neuvaines — Ma prière quotidienne',
-  missal: 'Lectures du jour — Ma prière quotidienne',
-  breviary: 'Bréviaire — Ma prière quotidienne',
-  rosary: 'Chapelet — Ma prière quotidienne',
-  intentions: 'Mes intentions — Ma prière quotidienne',
-  library: 'Bibliothèque catholique — Ma prière quotidienne',
-  bible: 'Sainte Bible — Ma prière quotidienne',
-  summa: 'Somme théologique — Ma prière quotidienne',
-  catechism: 'Catéchisme (CEC) — Ma prière quotidienne',
-  imitation: 'L’Imitation de Jésus-Christ — Ma prière quotidienne',
-  'la-priere': 'La prière & Guides — Ma prière quotidienne',
-  chants: 'Chants sacrés — Ma prière quotidienne',
-  prayer: 'Prière — Ma prière quotidienne',
-  novena: 'Neuvaine — Ma prière quotidienne'
-};
+function getViewTitle(key, lang = getLanguage()) {
+  const appTitle = t('app.title', null, lang);
+  switch (key) {
+    case 'carnet': return `${L('Carnet de prières', 'Prayer Journal', 'Cuaderno de oraciones', lang)} — ${appTitle}`;
+    case 'novenas': return `${L('Mes neuvaines', 'My Novenas', 'Mis novenas', lang)} — ${appTitle}`;
+    case 'missal': return `${L('Lectures du jour', 'Daily Readings', 'Lecturas del día', lang)} — ${appTitle}`;
+    case 'breviary': return `${L('Bréviaire', 'Breviary', 'Breviario', lang)} — ${appTitle}`;
+    case 'rosary': return `${L('Chapelet', 'Rosary', 'Rosario', lang)} — ${appTitle}`;
+    case 'intentions': return `${L('Mes intentions', 'My Intentions', 'Mis intenciones', lang)} — ${appTitle}`;
+    case 'library': return `${L('Bibliothèque catholique', 'Catholic Library', 'Biblioteca católica', lang)} — ${appTitle}`;
+    case 'bible': return `${L('Sainte Bible', 'Holy Bible', 'Santa Biblia', lang)} — ${appTitle}`;
+    case 'summa': return `${L('Somme théologique', 'Summa Theologiae', 'Suma Teológica', lang)} — ${appTitle}`;
+    case 'catechism': return `${L('Catéchisme (CEC)', 'Catechism (CCC)', 'Catecismo (CIC)', lang)} — ${appTitle}`;
+    case 'imitation': return `${L('L’Imitation de Jésus-Christ', 'The Imitation of Christ', 'La Imitación de Cristo', lang)} — ${appTitle}`;
+    case 'la-priere': return `${L('La prière & Guides', 'Prayer & Guides', 'La oración y Guías', lang)} — ${appTitle}`;
+    case 'chants': return `${L('Chants sacrés', 'Sacred Chants', 'Cantos sagrados', lang)} — ${appTitle}`;
+    case 'prayer': return `${L('Prière', 'Prayer', 'Oración', lang)} — ${appTitle}`;
+    case 'novena': return `${L('Neuvaine', 'Novena', 'Novena', lang)} — ${appTitle}`;
+    default: return appTitle;
+  }
+}
 
 function syncDocumentTitle(viewName = currentViewName, activeTab = state.activeTab) {
   const key = viewName === 'list' ? (activeTab || 'home') : viewName;
-  document.title = VIEW_TITLE_MAP[key] || VIEW_TITLE_MAP.home;
+  document.title = getViewTitle(key);
 }
 
 function buildUrlForSnapshot(snapshot) {
@@ -558,14 +581,12 @@ function computeCurrentDay(novena) {
 
 function formatShortDate(ts) {
   if (!ts) return '';
-  return new Date(ts).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+  return new Date(ts).toLocaleDateString(getLocaleCode(), { day: 'numeric', month: 'short' });
 }
 
 function formatBytes(bytes) {
   if (!bytes) return '';
-  if (bytes < 1024) return `${bytes} o`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} Ko`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} Mo`;
+  return i18nFormatBytes(bytes);
 }
 
 let toastTimer = null;
@@ -637,7 +658,11 @@ function setThemeMode(mode, { announce = true } = {}) {
   applyTheme();
   scheduleServerSync();
   if (announce) {
-    const labels = { auto: 'Thème automatique (selon l’appareil)', dark: 'Mode sombre activé', light: 'Mode clair activé' };
+    const labels = {
+      auto: L('Thème automatique (selon l’appareil)', 'Automatic theme (matches device)', 'Tema automático (según el dispositivo)'),
+      dark: L('Mode sombre activé', 'Dark mode enabled', 'Modo oscuro activado'),
+      light: L('Mode clair activé', 'Light mode enabled', 'Modo claro activado')
+    };
     showToast(labels[next]);
   }
 }
@@ -648,28 +673,31 @@ function cycleTheme() {
   setThemeMode(next, { announce: true });
 }
 
-const MISSAL_COLOR_TOKENS = {
-  w: { rgb: '154, 120, 68', accentHex: '#9A7844', label: 'Blanc' },
-  r: { rgb: '164, 69, 48', accentHex: '#A44530', label: 'Rouge' },
-  g: { rgb: '47, 104, 74', accentHex: '#2F684A', label: 'Vert' },
-  v: { rgb: '103, 74, 138', accentHex: '#674A8A', label: 'Violet' },
-  b: { rgb: '78, 84, 96', accentHex: '#4E5460', label: 'Noir' },
-  p: { rgb: '158, 88, 122', accentHex: '#9E587A', label: 'Rose' }
-};
+function getMissalColorToken(code, lang = getLanguage()) {
+  switch (code) {
+    case 'w': return { rgb: '154, 120, 68', accentHex: '#9A7844', label: L('Blanc', 'White', 'Blanco', lang) };
+    case 'r': return { rgb: '164, 69, 48', accentHex: '#A44530', label: L('Rouge', 'Red', 'Rojo', lang) };
+    case 'g': return { rgb: '47, 104, 74', accentHex: '#2F684A', label: L('Vert', 'Green', 'Verde', lang) };
+    case 'v': return { rgb: '103, 74, 138', accentHex: '#674A8A', label: L('Violet', 'Violet', 'Morado', lang) };
+    case 'b': return { rgb: '78, 84, 96', accentHex: '#4E5460', label: L('Noir', 'Black', 'Negro', lang) };
+    case 'p': return { rgb: '158, 88, 122', accentHex: '#9E587A', label: L('Rose', 'Rose', 'Rosa', lang) };
+    default: return null;
+  }
+}
 
-function readTodayLiturgyCache(iso, rite) {
+function readTodayLiturgyCache(iso, rite, lang = getLanguage()) {
   try {
     const raw = localStorage.getItem(TODAY_LITURGY_CACHE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    if (parsed && parsed.iso === iso && parsed.rite === rite && parsed.saintText) return parsed;
+    if (parsed && parsed.iso === iso && parsed.rite === rite && (parsed.lang || 'fr') === lang && parsed.saintText) return parsed;
   } catch { /* ignoré */ }
   return null;
 }
 
 function writeTodayLiturgyCache(entry) {
   try {
-    localStorage.setItem(TODAY_LITURGY_CACHE_KEY, JSON.stringify(entry));
+    localStorage.setItem(TODAY_LITURGY_CACHE_KEY, JSON.stringify({ ...entry, lang: getLanguage() }));
   } catch { /* ignoré */ }
 }
 
@@ -677,6 +705,7 @@ function applyLiturgicalSeason() {
   const seq = ++liturgySeasonSeq;
   const now = new Date();
   const iso = todayIso();
+  const appLang = getLanguage();
   const rite = getLiturgicalRite();
   const isOrdinary = rite === 'ordinary';
   const season = getLiturgicalSeason(now, rite);
@@ -694,41 +723,44 @@ function applyLiturgicalSeason() {
   }
 
   const missalBadge = $('missal-home-badge');
-  if (missalBadge) missalBadge.textContent = isOrdinary ? 'Ordinaire' : '1962';
+  if (missalBadge) missalBadge.textContent = isOrdinary ? L('Ordinaire', 'Ordinary', 'Ordinario', appLang) : '1962';
   const missalSub = $('missal-home-sub');
   if (missalSub) {
     missalSub.textContent = isOrdinary
-      ? 'Forme ordinaire · Lectures & prières du jour'
-      : 'Missel 1962 · Introït à Postcommunion';
+      ? L('Forme ordinaire · Lectures & prières du jour', 'Ordinary Form · Daily readings & prayers', 'Forma ordinaria · Lecturas y oraciones del día', appLang)
+      : L('Missel 1962 · Introït à Postcommunion', '1962 Missal · Introit to Postcommunion', 'Misal 1962 · Introito a Poscomunión', appLang);
   }
   const brevSub = $('breviary-home-sub');
   if (brevSub) {
     brevSub.textContent = isOrdinary
-      ? 'Liturgie des Heures · Forme ordinaire'
-      : 'Office divin 1962 · Matines à Complies';
+      ? L('Liturgie des Heures · Forme ordinaire', 'Liturgy of the Hours · Ordinary Form', 'Liturgia de las Horas · Forma ordinaria', appLang)
+      : L('Office divin 1962 · Matines à Complies', '1962 Divine Office · Matins to Compline', 'Oficio divino 1962 · Maitines a Completas', appLang);
   }
 
   const saintKicker = $('today-saint-kicker');
   const saintNameEl = $('today-saint-name');
+  const loadingStr = t('common.loading', null, appLang);
 
-  // Éviter tout flash de fausse couleur / faux saint avant résolution :
-  // si le cache du jour existe pour ce rite, l'appliquer immédiatement ; sinon conserver un état neutre jusqu'à la réponse exacte.
-  const cached = readTodayLiturgyCache(iso, rite);
+  // Éviter tout flash de fausse couleur / faux saint avant résolution
+  const cached = readTodayLiturgyCache(iso, rite, appLang);
   if (cached) {
-    const col = MISSAL_COLOR_TOKENS[cached.color];
+    const col = getMissalColorToken(cached.color, appLang);
     document.documentElement.style.setProperty('--liturgy-rgb', col?.rgb || season.rgb);
     document.documentElement.style.setProperty('--liturgy-accent', col?.accentHex || season.accentHex);
     if (nameEl) nameEl.textContent = `${cached.seasonName || season.name} · ${col?.label || season.colorLabel}`;
-    if (saintKicker) saintKicker.textContent = cached.kickerText || (isOrdinary ? 'Liturgie du jour (Temps ordinaire)' : 'Liturgie du jour (1962)');
+    if (saintKicker) saintKicker.textContent = cached.kickerText || (isOrdinary
+      ? L('Liturgie du jour (Temps ordinaire)', 'Today’s Liturgy (Ordinary Time)', 'Liturgia del día (Tiempo ordinario)', appLang)
+      : L('Liturgie du jour (1962)', 'Today’s Liturgy (1962)', 'Liturgia del día (1962)', appLang));
     if (saintNameEl) saintNameEl.textContent = cached.saintText;
     if (missalSub) missalSub.textContent = cached.saintText;
   } else {
     if (nameEl) nameEl.textContent = season.name;
-    if (saintKicker) saintKicker.textContent = isOrdinary ? 'Liturgie du jour (Temps ordinaire)' : 'Liturgie du jour (1962)';
-    if (saintNameEl) saintNameEl.textContent = 'Chargement…';
+    if (saintKicker) saintKicker.textContent = isOrdinary
+      ? L('Liturgie du jour (Temps ordinaire)', 'Today’s Liturgy (Ordinary Time)', 'Liturgia del día (Tiempo ordinario)', appLang)
+      : L('Liturgie du jour (1962)', 'Today’s Liturgy (1962)', 'Liturgia del día (1962)', appLang);
+    if (saintNameEl) saintNameEl.textContent = loadingStr;
   }
 
-  // Aligner l'accueil sur le saint du jour, la fête et la couleur liturgique exacts du rite choisi
   ensureMissalModule()
     .then((m) => m.getTodayMissalSummary(now, rite))
     .then((summary) => {
@@ -740,17 +772,22 @@ function applyLiturgicalSeason() {
         if (saintNameEl) saintNameEl.textContent = season.name;
         return;
       }
-      const col = MISSAL_COLOR_TOKENS[summary.color];
+      const col = getMissalColorToken(summary.color, appLang);
       document.documentElement.style.setProperty('--liturgy-rgb', col?.rgb || season.rgb);
       document.documentElement.style.setProperty('--liturgy-accent', col?.accentHex || season.accentHex);
       const rawSaintText = summary.saint || summary.title || season.name;
-      const saintText = String(rawSaintText || '')
-        .replace(/\bEvêque/g, 'Évêque')
-        .replace(/\b([Ll])[’']Eglise\b/g, '$1’Église')
-        .replace(/\b1ère\b/g, '1re');
-      const isSaint = /^st\b|^ste\b|^s\.|^saint|^bienheureu/i.test(saintText);
+      const saintText = appLang === 'fr'
+        ? String(rawSaintText || '')
+            .replace(/\bEvêque/g, 'Évêque')
+            .replace(/\b([Ll])[’']Eglise\b/g, '$1’Église')
+            .replace(/\b1ère\b/g, '1re')
+        : String(rawSaintText || '');
+      const isSaint = /^(?:st|ste|sts|s\.|sta\.|ss\.|san\b|santa\b|santo\b|saint|bienheureu|blessed|beato)/i.test(saintText);
       const gradeTxt = summary.grade ? ` · ${summary.grade}` : '';
-      const kickerText = `${isSaint ? 'Saint du jour' : 'Fête du jour'}${gradeTxt}`;
+      const kickerBase = isSaint
+        ? L('Saint du jour', 'Saint of the Day', 'Santo del día', appLang)
+        : L('Fête du jour', 'Feast of the Day', 'Fiesta del día', appLang);
+      const kickerText = `${kickerBase}${gradeTxt}`;
       if (saintText) {
         if (saintNameEl) saintNameEl.textContent = saintText;
         if (saintKicker) saintKicker.textContent = kickerText;
@@ -773,7 +810,7 @@ function applyLiturgicalSeason() {
       document.documentElement.style.setProperty('--liturgy-rgb', season.rgb);
       document.documentElement.style.setProperty('--liturgy-accent', season.accentHex);
       if (nameEl) nameEl.textContent = `${season.name} · ${season.colorLabel}`;
-      if (saintNameEl && saintNameEl.textContent === 'Chargement…') saintNameEl.textContent = season.name;
+      if (saintNameEl && saintNameEl.textContent === loadingStr) saintNameEl.textContent = season.name;
     });
 }
 
@@ -795,8 +832,8 @@ function syncRiteAndWakeLockSettingsUi() {
   const desc = $('settings-rite-desc');
   if (desc) {
     desc.textContent = rite === 'ordinary'
-      ? 'Forme ordinaire (Temps ordinaire · Calendrier romain général de France).'
-      : 'Forme extraordinaire (Missel et Bréviaire romains de 1962).';
+      ? L('Forme ordinaire (Temps ordinaire · Calendrier romain général de France).', 'Ordinary Form (Ordinary Time · General Roman Calendar).', 'Forma ordinaria (Tiempo ordinario · Calendario romano general).')
+      : L('Forme extraordinaire (Missel et Bréviaire romains de 1962).', 'Extraordinary Form (1962 Roman Missal and Breviary).', 'Forma extraordinaria (Misal y Breviario romanos de 1962).');
   }
   const autoWl = $('toggle-auto-wake-lock');
   if (autoWl) autoWl.checked = isAutoWakeLockEnabled();
@@ -824,7 +861,13 @@ function syncRiteAndWakeLockSettingsUi() {
   const fontLbl = $('settings-font-size-label');
   if (fontLbl) {
     const sz = Number(state.fontSizePx) || 15.5;
-    fontLbl.textContent = sz <= 14 ? 'Petite' : sz >= 18 ? 'Grande' : sz >= 16.5 ? 'Moyenne +' : 'Normale';
+    fontLbl.textContent = sz <= 14
+      ? L('Petite', 'Small', 'Pequeña')
+      : sz >= 18
+        ? L('Grande', 'Large', 'Grande')
+        : sz >= 16.5
+          ? L('Moyenne +', 'Medium +', 'Mediana +')
+          : L('Normale', 'Normal', 'Normal');
   }
 
   // Option tutoiement Offices des Heures uniquement (4.4)
@@ -893,14 +936,18 @@ function updateWakeLockButtons() {
   for (const btn of buttons) {
     const span = document.createElement('span');
     span.className = 'wl-label';
-    span.textContent = active ? 'Écran actif' : 'Écran';
+    span.textContent = active ? L('Écran actif', 'Awake', 'Activa') : L('Écran', 'Screen', 'Pantalla');
     btn.replaceChildren(buildWakeLockIconSvg(), span);
     btn.classList.add('nav-wake-btn');
     btn.classList.toggle('is-active', active);
     btn.classList.toggle('is-active-wake', active);
     btn.setAttribute('aria-pressed', String(active));
-    btn.setAttribute('aria-label', active ? 'Écran maintenu allumé (toucher pour désactiver)' : 'Garder l’écran allumé');
-    btn.title = active ? 'Écran maintenu allumé' : 'Empêcher l’écran de s’éteindre';
+    btn.setAttribute('aria-label', active
+      ? L('Écran maintenu allumé (toucher pour désactiver)', 'Screen kept awake (tap to disable)', 'Pantalla activa (toca para desactivar)')
+      : L('Garder l’écran allumé', 'Keep screen awake', 'Mantener la pantalla encendida'));
+    btn.title = active
+      ? L('Écran maintenu allumé', 'Screen kept awake', 'Pantalla activa')
+      : L('Empêcher l’écran de s’éteindre', 'Prevent screen from turning off', 'Evitar que la pantalla se apague');
   }
 }
 
@@ -929,13 +976,13 @@ async function enableWakeLockQuietly() {
 
 async function toggleWakeLock() {
   if (!('wakeLock' in navigator)) {
-    showToast("Le maintien d'écran n'est pas supporté sur ce navigateur.");
+    showToast(L("Le maintien d'écran n'est pas supporté sur ce navigateur.", 'Screen wake lock is not supported in this browser.', 'Mantener la pantalla encendida no es compatible con este navegador.'));
     return;
   }
   if (wakeLockRequesting) return;
   if (wakeLockSentinel) {
     await releaseWakeLock();
-    showToast('Mise en veille normale rétablie');
+    showToast(L('Mise en veille normale rétablie', 'Normal screen sleep restored', 'Reposo normal de pantalla restaurado'));
     return;
   }
   wakeLockRequesting = true;
@@ -952,10 +999,10 @@ async function toggleWakeLock() {
       updateWakeLockButtons();
     });
     updateWakeLockButtons();
-    showToast("L'écran restera allumé pendant la prière");
+    showToast(L("L'écran restera allumé pendant la prière", 'Screen will stay awake during prayer', 'La pantalla permanecerá encendida durante la oración'));
   } catch {
     wakeLockDesired = false;
-    showToast("Impossible de maintenir l'écran allumé.");
+    showToast(L("Impossible de maintenir l'écran allumé.", 'Unable to keep screen awake.', 'No se pudo mantener la pantalla encendida.'));
   } finally {
     wakeLockRequesting = false;
   }
@@ -990,35 +1037,63 @@ function setSyncStatus(status) {
   const desc = $('settings-sync-desc');
   if (pill) pill.classList.remove('is-offline', 'is-syncing', 'is-error', 'is-local');
 
-  let txt = 'Synchronisé ✓';
-  let helper = 'Vos prières, intentions, neuvaines et préférences sont synchronisées sur votre compte.';
+  let txt = L('Synchronisé ✓', 'Synced ✓', 'Sincronizado ✓');
+  let helper = L(
+    'Vos prières, intentions, neuvaines et préférences sont synchronisées sur votre compte.',
+    'Your prayers, intentions, novenas, and preferences are synced to your account.',
+    'Tus oraciones, intenciones, novenas y preferencias están sincronizadas con tu cuenta.'
+  );
 
   if (!navigator.onLine || status === 'offline') {
     pill?.classList.add('is-offline');
-    txt = 'Hors ligne';
-    helper = 'Mode avion actif : toutes vos données restent accessibles sur cet appareil et se synchroniseront au retour du réseau.';
+    txt = L('Hors ligne', 'Offline', 'Sin conexión');
+    helper = L(
+      'Mode avion actif : toutes vos données restent accessibles sur cet appareil et se synchroniseront au retour du réseau.',
+      'Airplane mode active: all your data remains accessible on this device and will sync when you are back online.',
+      'Modo avión activo: todos tus datos siguen accesibles en este dispositivo y se sincronizarán al volver la conexión.'
+    );
   } else if (status === 'syncing') {
     pill?.classList.add('is-syncing');
-    txt = 'Synchronisation…';
-    helper = 'Mise à jour en cours avec votre espace personnel…';
+    txt = L('Synchronisation…', 'Syncing…', 'Sincronizando…');
+    helper = L(
+      'Mise à jour en cours avec votre espace personnel…',
+      'Updating your personal account…',
+      'Actualizando tu espacio personal…'
+    );
   } else if (status === 'quota') {
     pill?.classList.add('is-error');
-    txt = 'Limite atteinte';
-    helper = 'La limite de 2 Mo de texte est atteinte. Utilisez Google Drive pour vos fichiers PDF.';
+    txt = L('Limite atteinte', 'Limit reached', 'Límite alcanzado');
+    helper = L(
+      'La limite de 2 Mo de texte est atteinte. Utilisez Google Drive pour vos fichiers PDF.',
+      'The 2 MB text limit has been reached. Use Google Drive for your PDF files.',
+      'Se alcanzó el límite de 2 MB de texto. Usa Google Drive para tus archivos PDF.'
+    );
   } else if (status === 'revoked') {
     pill?.classList.add('is-error');
-    txt = 'Session expirée';
-    helper = 'Reconnectez-vous dans Mon compte pour reprendre la synchronisation.';
+    txt = L('Session expirée', 'Session expired', 'Sesión expirada');
+    helper = L(
+      'Reconnectez-vous dans Mon compte pour reprendre la synchronisation.',
+      'Sign in again in My Account to resume syncing.',
+      'Vuelve a iniciar sesión en Mi cuenta para reanudar la sincronización.'
+    );
   } else if (status === 'error') {
     pill?.classList.add('is-error');
-    txt = 'Enregistré sur l’appareil';
-    helper = 'La synchronisation reprendra automatiquement dans quelques instants.';
+    txt = L('Enregistré sur l’appareil', 'Saved on device', 'Guardado en el dispositivo');
+    helper = L(
+      'La synchronisation reprendra automatiquement dans quelques instants.',
+      'Sync will resume automatically in a moment.',
+      'La sincronización se reanudará automáticamente en unos instantes.'
+    );
   } else if (status === 'synced') {
-    txt = 'Synchronisé ✓';
+    txt = L('Synchronisé ✓', 'Synced ✓', 'Sincronizado ✓');
   } else if (!isSignedIn() || status === 'local') {
     pill?.classList.add('is-local');
-    txt = 'Compte local';
-    helper = 'Connectez-vous pour retrouver automatiquement vos prières, intentions et neuvaines sur tous vos appareils.';
+    txt = L('Compte local', 'Local account', 'Cuenta local');
+    helper = L(
+      'Connectez-vous pour retrouver automatiquement vos prières, intentions et neuvaines sur tous vos appareils.',
+      'Sign in to automatically sync your prayers, intentions, and novenas across all your devices.',
+      'Inicia sesión para encontrar automáticamente tus oraciones, intenciones y novenas en todos tus dispositivos.'
+    );
   }
 
   if (label) label.textContent = txt;
@@ -1035,7 +1110,7 @@ function scheduleServerSync() {
     if (res?.ok && !res.skipped) {
       await refreshFromDbOnly();
     } else if (res?.quotaExceeded) {
-      showToast('Plafond 2 Mo de texte atteint. Utilisez Google Drive pour vos PDF.');
+      showToast(L('Plafond 2 Mo de texte atteint. Utilisez Google Drive pour vos PDF.', '2 MB text limit reached. Use Google Drive for your PDFs.', 'Límite de 2 MB de texto alcanzado. Usa Google Drive para tus PDF.'));
     }
   }, 6000);
 }
@@ -1137,7 +1212,7 @@ function updateInstallPwaUi() {
     homeBtn?.classList.add('hidden');
     infoBtn?.classList.add('hidden');
     if (statusEl) {
-      statusEl.textContent = 'Application déjà installée sur votre appareil ✓';
+      statusEl.textContent = L('Application déjà installée sur votre appareil ✓', 'App already installed on your device ✓', 'Aplicación ya instalada en tu dispositivo ✓');
       statusEl.classList.remove('hidden');
     }
     return;
@@ -1148,7 +1223,7 @@ function updateInstallPwaUi() {
   infoBtn?.classList.toggle('hidden', !canPrompt);
   if (statusEl) {
     if (canPrompt) {
-      statusEl.textContent = 'Cet appareil prend en charge l’installation directe en un clic.';
+      statusEl.textContent = L('Cet appareil prend en charge l’installation directe en un clic.', 'This device supports one-tap direct installation.', 'Este dispositivo admite la instalación directa en un toque.');
       statusEl.classList.remove('hidden');
     } else {
       statusEl.classList.add('hidden');
@@ -1158,12 +1233,12 @@ function updateInstallPwaUi() {
 
 async function promptInstallApplication() {
   if (isStandaloneInstalled()) {
-    showToast('L’application est déjà installée sur cet appareil ✓');
+    showToast(L('L’application est déjà installée sur cet appareil ✓', 'The app is already installed on this device ✓', 'La aplicación ya está instalada en este dispositivo ✓'));
     updateInstallPwaUi();
     return;
   }
   if (!deferredInstallPrompt) {
-    showToast('Menu ⋮ de Chrome → « Installer l’application » (ou Partager sur iPhone).');
+    showToast(L('Menu ⋮ de Chrome → « Installer l’application » (ou Partager sur iPhone).', 'Chrome menu ⋮ → “Install app” (or Share on iPhone).', 'Menú ⋮ de Chrome → «Instalar aplicación» (o Compartir en iPhone).'));
     return;
   }
   const promptEvt = deferredInstallPrompt;
@@ -1172,7 +1247,7 @@ async function promptInstallApplication() {
     await promptEvt.prompt();
     const choice = await promptEvt.userChoice;
     if (choice?.outcome === 'accepted') {
-      showToast('Installation de l’application en cours…');
+      showToast(L('Installation de l’application en cours…', 'Installing the app…', 'Instalando la aplicación…'));
     }
   } catch {
     // Prompt annulé ou indisponible
@@ -1190,7 +1265,7 @@ function initPwaInstallPrompt() {
   window.addEventListener('appinstalled', () => {
     deferredInstallPrompt = null;
     updateInstallPwaUi();
-    showToast('Application installée sur votre écran d’accueil ✓');
+    showToast(L('Application installée sur votre écran d’accueil ✓', 'App installed on your home screen ✓', 'Aplicación instalada en tu pantalla de inicio ✓'));
   });
   updateInstallPwaUi();
 }
@@ -1278,8 +1353,12 @@ async function handleLaunchShortcutQuery() {
 async function shareApplication() {
   const url = 'https://ma-priere-quotidienne.pages.dev/';
   const shareData = {
-    title: 'Ma prière quotidienne',
-    text: 'Carnet de prières hors connexion, Missel 1962, 235 prières de saints, mystères du chapelet et neuvaines. Gratuit sur iPhone et Android.',
+    title: t('app.title'),
+    text: L(
+      'Carnet de prières hors connexion, Missel 1962, 235 prières de saints, mystères du chapelet et neuvaines. Gratuit sur iPhone et Android.',
+      'Offline prayer journal, 1962 Roman Missal, 239 prayers of the saints, Rosary mysteries, and novenas. Free on iPhone and Android.',
+      'Cuaderno de oraciones sin conexión, Misal de 1962, 239 oraciones de santos, misterios del Rosario y novenas. Gratis en iPhone y Android.'
+    ),
     url
   };
   if (isMobileShareContext() && navigator.share) {
@@ -1292,7 +1371,7 @@ async function shareApplication() {
   }
   try {
     await navigator.clipboard.writeText(url);
-    showToast('Lien de l’application copié ✓');
+    showToast(L('Lien de l’application copié ✓', 'App link copied ✓', 'Enlace de la aplicación copiado ✓'));
   } catch {
     showToast(url);
   }
@@ -1318,12 +1397,18 @@ let laPriereSearchIndex = null;
 let laPriereSearchPromise = null;
 
 function ensureLaPriereSearchIndex() {
-  if (laPriereSearchIndex) return Promise.resolve(laPriereSearchIndex);
+  const lang = getLanguage();
+  if (laPriereSearchIndex && laPriereSearchIndex.__lang === lang) return Promise.resolve(laPriereSearchIndex);
   if (!laPriereSearchPromise) {
-    laPriereSearchPromise = fetch('./data/la-priere/index.json')
+    const url = lang === 'fr' ? './data/la-priere/index.json' : `./data/i18n/${lang}/la-priere/bundle.json`;
+    laPriereSearchPromise = fetch(url)
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
-        if (d) laPriereSearchIndex = d;
+        const idx = lang === 'fr' ? d : (d?.index || d);
+        if (idx) {
+          idx.__lang = lang;
+          laPriereSearchIndex = idx;
+        }
         return laPriereSearchIndex;
       })
       .catch(() => null)
@@ -1352,14 +1437,14 @@ function consumePendingReturn() {
   return true;
 }
 
-async function openGuidedResource(res = {}, returnCtx = { view: 'la-priere', label: 'Guide' }) {
+async function openGuidedResource(res = {}, returnCtx = { view: 'la-priere', label: L('Guide', 'Guide', 'Guía') }) {
   const type = String(res?.type || '').trim().toLowerCase();
   if (!type) return;
   if (type === 'recueil' || type === 'prayer') {
     await openClassicLibraryModal(res.key || '');
     return;
   }
-  const returnLabel = returnCtx?.label || 'Guide';
+  const returnLabel = returnCtx?.label || L('Guide', 'Guide', 'Guía');
   pendingGuideReturn = {
     view: returnCtx?.view || 'la-priere',
     scrollY: window.scrollY || 0,
@@ -1404,7 +1489,7 @@ async function openLaPriereView(opts = '') {
     await mod.openLaPriere({
       initialTextId,
       initialGuideId,
-      rootBackLabel: fromHub ? 'Bibliothèque' : 'Accueil',
+      rootBackLabel: fromHub ? L('Bibliothèque', 'Library', 'Biblioteca') : t('nav.home'),
       onExit: () => {
         releaseWakeLock();
         popAppHistoryOrFallback(() => {
@@ -1419,7 +1504,7 @@ async function openLaPriereView(opts = '') {
           replaceAppHistory();
         });
       },
-      openExternalResource: (res) => openGuidedResource(res, { view: 'la-priere', label: 'Guide' }),
+      openExternalResource: (res) => openGuidedResource(res, { view: 'la-priere', label: L('Guide', 'Guide', 'Guía') }),
       adjustFontSize: adjustPrayerFontSize,
       enableWakeLock: enableWakeLockQuietly,
       releaseWakeLock,
@@ -1430,7 +1515,7 @@ async function openLaPriereView(opts = '') {
     pushAppHistory();
   } catch (err) {
     console.error('Erreur ouverture section La prière:', err);
-    showToast("Impossible d'ouvrir la section La prière.");
+    showToast(L("Impossible d'ouvrir la section La prière.", 'Unable to open the Prayer section.', 'No se pudo abrir la sección La oración.'));
   }
 }
 
@@ -1514,13 +1599,13 @@ function getSectionDynamicBadge(sectionId) {
   if (sectionId === 'carnet') return state.prayers.length > 0 ? String(state.prayers.length) : '';
   if (sectionId === 'novenas') return state.novenas.length > 0 ? String(state.novenas.length) : '';
   if (sectionId === 'intentions') return state.intentions.length > 0 ? String(state.intentions.length) : '';
-  if (sectionId === 'missal') return getLiturgicalRite() === 'ordinary' ? 'Ordinaire' : '1962';
+  if (sectionId === 'missal') return getLiturgicalRite() === 'ordinary' ? L('Ordinaire', 'Ordinary', 'Ordinario') : '1962';
   if (sectionId === 'breviary') return getCurrentCanonicalHourInfo().shortLabel;
   if (sectionId === 'library') {
     const activeLib = getActiveLibraryModules();
     return activeLib.length > 1 ? String(activeLib.length) : (activeLib[0]?.badge || '');
   }
-  if (sectionId === 'chants') return 'Chœur';
+  if (sectionId === 'chants') return L('Chœur', 'Choir', 'Coro');
   return '';
 }
 
@@ -1738,7 +1823,9 @@ function renderNavCustomizerPanel() {
     t.textContent = sec.title;
     const sub = document.createElement('span');
     sub.className = 'module-toggle-sub';
-    sub.textContent = inBar ? 'Affichée dans la barre du bas' : 'Affichée sur la page d’accueil';
+    sub.textContent = inBar
+      ? L('Affichée dans la barre du bas', 'Shown in the bottom bar', 'Mostrada en la barra inferior')
+      : L('Affichée sur la page d’accueil', 'Shown on the home screen', 'Mostrada en la pantalla de inicio');
     txt.append(t, sub);
     left.append(ic, txt);
 
@@ -1746,24 +1833,30 @@ function renderNavCustomizerPanel() {
     toggleBtn.type = 'button';
     toggleBtn.className = inBar ? 'pill-btn active nav-cust-btn' : 'pill-btn nav-cust-btn';
     toggleBtn.dataset.navCustomizeSection = sec.id;
-    toggleBtn.textContent = inBar ? 'Barre du bas' : 'Accueil';
-    toggleBtn.title = inBar ? 'Déplacer vers la page d’accueil' : 'Ajouter à la barre du bas';
+    toggleBtn.textContent = inBar ? L('Barre du bas', 'Bottom bar', 'Barra inferior') : L('Accueil', 'Home', 'Inicio');
+    toggleBtn.title = inBar
+      ? L('Déplacer vers la page d’accueil', 'Move to home screen', 'Mover a la pantalla de inicio')
+      : L('Ajouter à la barre du bas', 'Add to bottom bar', 'Añadir a la barra inferior');
     toggleBtn.addEventListener('click', () => {
       const cur = getNavBarItems();
       if (cur.includes(sec.id)) {
         if (cur.length <= 1) {
-          showToast('Gardez au moins une section dans la barre du bas.');
+          showToast(L('Gardez au moins une section dans la barre du bas.', 'Keep at least one section in the bottom bar.', 'Mantén al menos una sección en la barra inferior.'));
           return;
         }
         saveNavBarItems(cur.filter((k) => k !== sec.id));
-        showToast(`« ${sec.title} » déplacée sur l’accueil ✓`);
+        showToast(L(`« ${sec.title} » déplacée sur l’accueil ✓`, `“${sec.title}” moved to Home ✓`, `«${sec.title}» movida a Inicio ✓`));
       } else {
         if (cur.length >= MAX_CUSTOM_NAV_ITEMS) {
-          showToast('La barre du bas accepte 4 sections au total (Accueil + 3 sections). Retirez-en une d’abord.');
+          showToast(L(
+            'La barre du bas accepte 4 sections au total (Accueil + 3 sections). Retirez-en une d’abord.',
+            'The bottom bar holds 4 sections total (Home + 3 sections). Remove one first.',
+            'La barra inferior admite 4 secciones en total (Inicio + 3 secciones). Retira una primero.'
+          ));
           return;
         }
         saveNavBarItems([...cur, sec.id]);
-        showToast(`« ${sec.title} » ajoutée à la barre du bas ✓`);
+        showToast(L(`« ${sec.title} » ajoutée à la barre du bas ✓`, `“${sec.title}” added to bottom bar ✓`, `«${sec.title}» añadida a la barra inferior ✓`));
       }
       safeLsSet(SETTINGS_UPDATED_KEY, Date.now());
       renderNavigationAndHomeGrid();
@@ -1815,7 +1908,7 @@ async function renderModulesSettingsPanel() {
       btn.addEventListener('click', () => {
         applyModuleProfile(prof.id);
         notifyModulesChanged();
-        showToast(`Profil « ${prof.label} » appliqué ✓`);
+        showToast(L(`Profil « ${prof.label} » appliqué ✓`, `“${prof.label}” profile applied ✓`, `Perfil «${prof.label}» aplicado ✓`));
       });
       profRow.appendChild(btn);
     }
@@ -1843,13 +1936,15 @@ async function renderModulesSettingsPanel() {
       sw.className = 'module-switch-btn';
       sw.setAttribute('role', 'switch');
       sw.setAttribute('aria-checked', String(Boolean(enabled[mod.id])));
-      sw.setAttribute('aria-label', `Activer ou masquer ${mod.title}`);
+      sw.setAttribute('aria-label', L(`Activer ou masquer ${mod.title}`, `Show or hide ${mod.title}`, `Mostrar u ocultar ${mod.title}`));
       sw.dataset.moduleToggle = mod.id;
       sw.addEventListener('click', () => {
         const nextVal = !isModuleEnabled(mod.id);
         setModuleEnabled(mod.id, nextVal);
         notifyModulesChanged();
-        showToast(nextVal ? `« ${mod.shortTitle} » activé ✓` : `« ${mod.shortTitle} » masqué`);
+        showToast(nextVal
+          ? L(`« ${mod.shortTitle} » activé ✓`, `“${mod.shortTitle}” enabled ✓`, `«${mod.shortTitle}» activado ✓`)
+          : L(`« ${mod.shortTitle} » masqué`, `“${mod.shortTitle}” hidden`, `«${mod.shortTitle}» oculto`));
       });
 
       row.append(info, sw);
@@ -1861,13 +1956,25 @@ async function renderModulesSettingsPanel() {
   if (meter) {
     const { usageBytes, quotaBytes } = await estimateStorageUsage();
     if (usageBytes > 0) {
-      const mbUsed = (usageBytes / 1048576).toFixed(1);
-      const mbQuota = quotaBytes > 0 ? Math.round(quotaBytes / 1048576) : 0;
-      meter.textContent = mbQuota > 0
-        ? `Stockage hors connexion utilisé : ${mbUsed} Mo (espace disponible : ~${mbQuota} Mo).`
-        : `Stockage hors connexion utilisé : ${mbUsed} Mo.`;
+      const usedStr = i18nFormatBytes(usageBytes);
+      const quotaStr = quotaBytes > 0 ? i18nFormatBytes(quotaBytes) : '';
+      meter.textContent = quotaStr
+        ? L(
+            `Stockage hors connexion utilisé : ${usedStr} (espace disponible : ~${quotaStr}).`,
+            `Offline storage used: ${usedStr} (available space: ~${quotaStr}).`,
+            `Almacenamiento sin conexión usado: ${usedStr} (espacio disponible: ~${quotaStr}).`
+          )
+        : L(
+            `Stockage hors connexion utilisé : ${usedStr}.`,
+            `Offline storage used: ${usedStr}.`,
+            `Almacenamiento sin conexión usado: ${usedStr}.`
+          );
     } else {
-      meter.textContent = 'Les modules ne téléchargent leurs textes qu’à la demande (0 octet pour les modules masqués).';
+      meter.textContent = L(
+        'Les modules ne téléchargent leurs textes qu’à la demande (0 octet pour les modules masqués).',
+        'Modules only download their texts on demand (0 bytes for hidden modules).',
+        'Los módulos solo descargan sus textos bajo demanda (0 bytes para los módulos ocultos).'
+      );
     }
   }
 
@@ -1879,10 +1986,12 @@ async function renderModulesSettingsPanel() {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'btn-outline-ios';
-      btn.textContent = `Vider le cache local : ${mod.shortTitle}`;
+      btn.textContent = L(`Vider le cache local : ${mod.shortTitle}`, `Clear local cache: ${mod.shortTitle}`, `Vaciar caché local: ${mod.shortTitle}`);
       btn.addEventListener('click', async () => {
         const n = await clearModuleCachePrefix(mod.dataPrefix);
-        showToast(n > 0 ? `${n} fichiers supprimés du cache (${mod.shortTitle})` : `Aucun fichier en cache pour ${mod.shortTitle}`);
+        showToast(n > 0
+          ? L(`${n} fichiers supprimés du cache (${mod.shortTitle})`, `${n} files cleared from cache (${mod.shortTitle})`, `${n} archivos eliminados de la caché (${mod.shortTitle})`)
+          : L(`Aucun fichier en cache pour ${mod.shortTitle}`, `No cached files for ${mod.shortTitle}`, `Sin archivos en caché para ${mod.shortTitle}`));
         renderModulesSettingsPanel();
       });
       offList.appendChild(btn);
@@ -2015,7 +2124,11 @@ function openBookmarksSheet() {
         viewName,
         context,
         onPicked: (saved) => {
-          showToast(`Marque-page posé${saved.positionLabel ? ` (${saved.positionLabel})` : ''} ✓`);
+          showToast(L(
+            `Marque-page posé${saved.positionLabel ? ` (${saved.positionLabel})` : ''} ✓`,
+            `Bookmark added${saved.positionLabel ? ` (${saved.positionLabel})` : ''} ✓`,
+            `Marcador añadido${saved.positionLabel ? ` (${saved.positionLabel})` : ''} ✓`
+          ));
         }
       });
     },
@@ -2037,10 +2150,14 @@ function renderLibraryHubView() {
   hero.className = 'lp-header-block module-hero-card';
   const h1 = document.createElement('h1');
   h1.className = 'prayer-cover-title';
-  h1.textContent = 'Bibliothèque catholique';
+  h1.textContent = L('Bibliothèque catholique', 'Catholic Library', 'Biblioteca católica');
   const sub = document.createElement('p');
   sub.className = 'lp-intro-subtitle';
-  sub.textContent = 'Écriture Sainte, Imitation de Jésus-Christ, Doctrine, saint Thomas et guides — personnalisables dans Paramètres.';
+  sub.textContent = L(
+    'Écriture Sainte, Imitation de Jésus-Christ, Doctrine, saint Thomas et guides — personnalisables dans Paramètres.',
+    'Sacred Scripture, Imitation of Christ, Doctrine, St. Thomas, and guides — customizable in Settings.',
+    'Sagrada Escritura, Imitación de Cristo, Doctrina, Santo Tomás y guías — personalizables en Ajustes.'
+  );
   hero.append(h1, sub);
   frag.appendChild(hero);
 
@@ -2054,7 +2171,7 @@ function renderLibraryHubView() {
       resumeCard.className = 'library-resume-card';
       const kicker = document.createElement('span');
       kicker.className = 'library-resume-kicker';
-      kicker.textContent = 'Reprendre ma lecture';
+      kicker.textContent = L('Reprendre ma lecture', 'Resume Reading', 'Retomar lectura');
       const rTitle = document.createElement('strong');
       rTitle.className = 'library-resume-title';
       rTitle.textContent = last.title;
@@ -2087,17 +2204,17 @@ function renderLibraryHubView() {
       const bmCard = document.createElement('section');
       bmCard.id = 'library-bookmarks-card';
       bmCard.className = 'library-bookmarks-card';
-      bmCard.setAttribute('aria-label', 'Mes marque-pages');
+      bmCard.setAttribute('aria-label', L('Mes marque-pages', 'My Bookmarks', 'Mis marcadores'));
 
       const bmHead = document.createElement('div');
       bmHead.className = 'library-bookmarks-head';
       const bmTitle = document.createElement('span');
       bmTitle.className = 'library-bookmarks-title';
-      bmTitle.textContent = `Mes marque-pages (${bms.length})`;
+      bmTitle.textContent = L(`Mes marque-pages (${bms.length})`, `My Bookmarks (${bms.length})`, `Mis marcadores (${bms.length})`);
       const allBtn = document.createElement('button');
       allBtn.type = 'button';
       allBtn.className = 'pill-btn';
-      allBtn.textContent = 'Tout voir';
+      allBtn.textContent = L('Tout voir', 'See all', 'Ver todo');
       allBtn.addEventListener('click', () => openBookmarksSheet());
       bmHead.append(bmTitle, allBtn);
       bmCard.appendChild(bmHead);
@@ -2114,7 +2231,7 @@ function renderLibraryHubView() {
         const st = document.createElement('strong');
         st.textContent = `${bm.title}${bm.positionLabel ? ` · ${bm.positionLabel}` : ''}`;
         const sp = document.createElement('span');
-        sp.textContent = bm.note || bm.excerpt || bm.moduleLabel || 'Lecture';
+        sp.textContent = bm.note || bm.excerpt || bm.moduleLabel || L('Lecture', 'Reading', 'Lectura');
         meta.append(st, sp);
         const chev = document.createElement('span');
         chev.className = 'chevron';
@@ -2136,11 +2253,15 @@ function renderLibraryHubView() {
     empty.className = 'ios-card lp-loading-card';
     const p = document.createElement('p');
     p.className = 'empty-sub';
-    p.textContent = 'Aucun module de bibliothèque n’est actuellement activé.';
+    p.textContent = L(
+      'Aucun module de bibliothèque n’est actuellement activé.',
+      'No library module is currently enabled.',
+      'Ningún módulo de biblioteca está activado actualmente.'
+    );
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'btn-primary-ios';
-    btn.textContent = 'Activer des modules';
+    btn.textContent = L('Activer des modules', 'Enable modules', 'Activar módulos');
     btn.addEventListener('click', openModulesSettings);
     empty.append(p, btn);
     frag.appendChild(empty);
@@ -2218,7 +2339,7 @@ async function openBibleView(opts = {}) {
   if (!hasReturn) pendingGuideReturn = null;
   const fromHub = getActiveLibraryModules().length > 1;
   const backLabel = $('bible-back-label');
-  if (backLabel) backLabel.textContent = opts.returnLabel || (fromHub ? 'Bibliothèque' : 'Accueil');
+  if (backLabel) backLabel.textContent = opts.returnLabel || (fromHub ? L('Bibliothèque', 'Library', 'Biblioteca') : t('nav.home'));
   const restoreY = Number.isFinite(opts.restoreScrollY) ? opts.restoreScrollY : null;
   showView('bible', { skipHistory: Boolean(opts.skipHistory), restoreScrollY: restoreY });
   try {
@@ -2258,21 +2379,21 @@ async function openBibleView(opts = {}) {
           updatedAt: now
         });
         await reloadData({ sync: true });
-        showToast(`« ${title} » enregistré dans votre carnet ✓`);
+        showToast(L(`« ${title} » enregistré dans votre carnet ✓`, `“${title}” saved to your journal ✓`, `«${title}» guardado en tu cuaderno ✓`));
       },
       showToast
     });
     if (!opts.skipHistory) replaceAppHistory();
   } catch (err) {
     console.error('Erreur ouverture Bible:', err);
-    showToast('Impossible d’ouvrir la Sainte Bible.');
+    showToast(L('Impossible d’ouvrir la Sainte Bible.', 'Unable to open the Holy Bible.', 'No se pudo abrir la Santa Biblia.'));
   }
 }
 
 async function openBreviaryView(opts = {}) {
   const hasReturn = typeof opts.onReturn === 'function';
   if (!hasReturn) pendingGuideReturn = null;
-  setNavBackLabel('btn-breviary-back', opts.returnLabel || 'Accueil');
+  setNavBackLabel('btn-breviary-back', opts.returnLabel || t('nav.home'));
   const restoreY = Number.isFinite(opts.restoreScrollY) ? opts.restoreScrollY : null;
   showView('breviary', { skipHistory: Boolean(opts.skipHistory), restoreScrollY: restoreY });
   try {
@@ -2297,7 +2418,7 @@ async function openBreviaryView(opts = {}) {
     if (!opts.skipHistory) replaceAppHistory();
   } catch (err) {
     console.error('Erreur ouverture Bréviaire:', err);
-    showToast('Impossible d’ouvrir le Bréviaire.');
+    showToast(L('Impossible d’ouvrir le Bréviaire.', 'Unable to open the Breviary.', 'No se pudo abrir el Breviario.'));
   }
 }
 
@@ -2306,7 +2427,7 @@ async function openSummaView(opts = {}) {
   if (!hasReturn) pendingGuideReturn = null;
   const fromHub = getActiveLibraryModules().length > 1;
   const backLabel = $('summa-back-label');
-  if (backLabel) backLabel.textContent = opts.returnLabel || (fromHub ? 'Bibliothèque' : 'Accueil');
+  if (backLabel) backLabel.textContent = opts.returnLabel || (fromHub ? L('Bibliothèque', 'Library', 'Biblioteca') : t('nav.home'));
   const restoreY = Number.isFinite(opts.restoreScrollY) ? opts.restoreScrollY : null;
   showView('summa', { skipHistory: Boolean(opts.skipHistory), restoreScrollY: restoreY });
   try {
@@ -2338,7 +2459,7 @@ async function openSummaView(opts = {}) {
     if (!opts.skipHistory) replaceAppHistory();
   } catch (err) {
     console.error('Erreur ouverture Somme théologique:', err);
-    showToast('Impossible d’ouvrir la Somme théologique.');
+    showToast(L('Impossible d’ouvrir la Somme théologique.', 'Unable to open the Summa Theologiae.', 'No se pudo abrir la Suma Teológica.'));
   }
 }
 
@@ -2347,7 +2468,7 @@ async function openCatechismView(opts = {}) {
   if (!hasReturn) pendingGuideReturn = null;
   const fromHub = getActiveLibraryModules().length > 1;
   const backLabel = $('catechism-back-label');
-  if (backLabel) backLabel.textContent = opts.returnLabel || (fromHub ? 'Bibliothèque' : 'Accueil');
+  if (backLabel) backLabel.textContent = opts.returnLabel || (fromHub ? L('Bibliothèque', 'Library', 'Biblioteca') : t('nav.home'));
   const restoreY = Number.isFinite(opts.restoreScrollY) ? opts.restoreScrollY : null;
   showView('catechism', { skipHistory: Boolean(opts.skipHistory), restoreScrollY: restoreY });
   try {
@@ -2379,7 +2500,7 @@ async function openCatechismView(opts = {}) {
     if (!opts.skipHistory) replaceAppHistory();
   } catch (err) {
     console.error('Erreur ouverture Catéchisme:', err);
-    showToast('Impossible d’ouvrir le Catéchisme.');
+    showToast(L('Impossible d’ouvrir le Catéchisme.', 'Unable to open the Catechism.', 'No se pudo abrir el Catecismo.'));
   }
 }
 
@@ -2389,7 +2510,7 @@ async function openImitationView(opts = {}) {
   const fromHub = getActiveLibraryModules().length > 1;
   const backLabel = $('imitation-back-label');
   if (backLabel) {
-    backLabel.dataset.rootLabel = opts.returnLabel || (fromHub ? 'Bibliothèque' : 'Accueil');
+    backLabel.dataset.rootLabel = opts.returnLabel || (fromHub ? L('Bibliothèque', 'Library', 'Biblioteca') : t('nav.home'));
     backLabel.textContent = backLabel.dataset.rootLabel;
   }
   const restoreY = Number.isFinite(opts.restoreScrollY) ? opts.restoreScrollY : null;
@@ -2431,14 +2552,14 @@ async function openImitationView(opts = {}) {
           updatedAt: now
         });
         await reloadData({ sync: true });
-        showToast(`« ${title} » enregistré dans votre carnet ✓`);
+        showToast(L(`« ${title} » enregistré dans votre carnet ✓`, `“${title}” saved to your journal ✓`, `«${title}» guardado en tu cuaderno ✓`));
       },
       showToast
     });
     if (!opts.skipHistory) replaceAppHistory();
   } catch (err) {
     console.error('Erreur ouverture Imitation:', err);
-    showToast('Impossible d’ouvrir L’Imitation de Jésus-Christ.');
+    showToast(L('Impossible d’ouvrir L’Imitation de Jésus-Christ.', 'Unable to open The Imitation of Christ.', 'No se pudo abrir La Imitación de Cristo.'));
   }
 }
 
@@ -2474,7 +2595,7 @@ async function openChantsView(opts = {}) {
     if (!opts.skipHistory) replaceAppHistory();
   } catch (err) {
     console.error('Erreur ouverture Chants sacrés:', err);
-    showToast('Impossible d’ouvrir les Chants sacrés.');
+    showToast(L('Impossible d’ouvrir les Chants sacrés.', 'Unable to open Sacred Chants.', 'No se pudo abrir Cantos sagrados.'));
   }
 }
 
@@ -2482,7 +2603,7 @@ let missalModulePromise = null;
 async function openMissalPage(initialDateIso = '', opts = {}) {
   const hasReturn = typeof opts?.onReturn === 'function';
   if (!hasReturn) pendingGuideReturn = null;
-  setNavBackLabel('btn-missal-back', opts?.returnLabel || 'Accueil');
+  setNavBackLabel('btn-missal-back', opts?.returnLabel || t('nav.home'));
   const restoreY = Number.isFinite(opts?.restoreScrollY) ? opts.restoreScrollY : null;
   showView('missal', { skipHistory: Boolean(opts?.skipHistory), restoreScrollY: restoreY });
   try {
@@ -2514,7 +2635,7 @@ async function openMissalPage(initialDateIso = '', opts = {}) {
     if (!opts?.skipHistory) replaceAppHistory();
   } catch (err) {
     console.error('Erreur ouverture Missel 1962:', err);
-    showToast('Impossible d’ouvrir les lectures du jour.');
+    showToast(L('Impossible d’ouvrir les lectures du jour.', 'Unable to open daily readings.', 'No se pudieron abrir las lecturas del día.'));
   }
 }
 
@@ -2556,12 +2677,12 @@ async function openClassicLibraryModal(initialKey = '') {
           updatedAt: now
         });
         await reloadData({ sync: true });
-        showToast(`« ${item.title} » ajoutée au carnet ✓`);
+        showToast(L(`« ${item.title} » ajoutée au carnet ✓`, `“${item.title}” added to journal ✓`, `«${item.title}» añadida al cuaderno ✓`));
       }
     });
   } catch (err) {
     console.error('Erreur bibliothèque prières:', err);
-    showToast('Impossible d’ouvrir la bibliothèque.');
+    showToast(L('Impossible d’ouvrir la bibliothèque.', 'Unable to open the treasury.', 'No se pudo abrir el devocionario.'));
   }
 }
 
@@ -2632,8 +2753,8 @@ function applyLiturgicalRiteChoice(nextRite, { silent = false } = {}) {
   if (!silent) {
     showToast(
       cleanRite === 'ordinary'
-        ? 'Calendrier & lectures réglés sur le Temps ordinaire ✓'
-        : 'Calendrier & lectures réglés sur le Missel 1962 ✓'
+        ? L('Calendrier & lectures réglés sur le Temps ordinaire ✓', 'Calendar & readings set to Ordinary Form ✓', 'Calendario y lecturas ajustados a la Forma ordinaria ✓')
+        : L('Calendrier & lectures réglés sur le Missel 1962 ✓', 'Calendar & readings set to the 1962 Missal ✓', 'Calendario y lecturas ajustados al Misal de 1962 ✓')
     );
   }
 }
@@ -3062,7 +3183,7 @@ function openSheet(sheetId) {
    CHARGEMENT & RENDU GLOBAL
    ========================================================= */
 function formatWitnessDate(ts) {
-  if (!ts) return 'aucun';
+  if (!ts) return L('aucun', 'none', 'ninguno');
   try {
     const d = new Date(ts);
     const now = new Date();
@@ -3070,9 +3191,11 @@ function formatWitnessDate(ts) {
       d.getFullYear() === now.getFullYear() &&
       d.getMonth() === now.getMonth() &&
       d.getDate() === now.getDate();
-    const hm = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-    if (sameDay) return `aujourd’hui à ${hm}`;
-    return d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) + ` à ${hm}`;
+    const loc = getLocaleCode();
+    const hm = d.toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' });
+    if (sameDay) return L(`aujourd’hui à ${hm}`, `today at ${hm}`, `hoy a las ${hm}`);
+    const dateStr = d.toLocaleDateString(loc, { day: 'numeric', month: 'short' });
+    return L(`${dateStr} à ${hm}`, `${dateStr} at ${hm}`, `${dateStr} a las ${hm}`);
   } catch {
     return '—';
   }
@@ -3082,13 +3205,13 @@ async function refreshBackupWitness() {
   try {
     const w = await getBackupWitness();
     const parts = [];
-    if (w.lastSyncAt) parts.push(`Synchro cloud : ${formatWitnessDate(w.lastSyncAt)}`);
+    if (w.lastSyncAt) parts.push(`${L('Synchro cloud', 'Cloud sync', 'Sincronización')} : ${formatWitnessDate(w.lastSyncAt)}`);
     if (w.lastDriveSyncAt) parts.push(`Drive : ${formatWitnessDate(w.lastDriveSyncAt)}`);
-    parts.push(`Export .json : ${formatWitnessDate(w.lastBackupExportAt)}`);
+    parts.push(`${L('Export .json', '.json export', 'Exportación .json')} : ${formatWitnessDate(w.lastBackupExportAt)}`);
     const line = parts.join(' · ');
 
     const infoEl = $('info-backup-witness');
-    if (infoEl) infoEl.textContent = `Témoin de sauvegarde — ${line}`;
+    if (infoEl) infoEl.textContent = `${L('Témoin de sauvegarde', 'Backup status', 'Estado de copia')} — ${line}`;
   } catch {
     // Ignoré
   }
@@ -3171,23 +3294,23 @@ function populateFolderSelects() {
     const prev = sel.value === NEW_FOLDER_SENTINEL ? (sel.dataset.prevValue || '') : sel.value;
     const defOpt = document.createElement('option');
     defOpt.value = '';
-    defOpt.textContent = 'Aucun dossier';
+    defOpt.textContent = L('Aucun dossier', 'No folder', 'Sin carpeta');
     sel.replaceChildren(defOpt);
     for (const f of folders) {
       const opt = document.createElement('option');
       opt.value = f;
-      opt.textContent = f;
+      opt.textContent = localizeFolderLabel(f);
       sel.appendChild(opt);
     }
     if (prev && !used.has(prev)) {
       const customOpt = document.createElement('option');
       customOpt.value = prev;
-      customOpt.textContent = prev;
+      customOpt.textContent = localizeFolderLabel(prev);
       sel.appendChild(customOpt);
     }
     const newOpt = document.createElement('option');
     newOpt.value = NEW_FOLDER_SENTINEL;
-    newOpt.textContent = '+ Nouveau dossier…';
+    newOpt.textContent = L('+ Nouveau dossier…', '+ New folder…', '+ Nueva carpeta…');
     sel.appendChild(newOpt);
     sel.value = prev;
     sel.dataset.prevValue = prev;
@@ -3203,7 +3326,7 @@ function populateFolderSelects() {
       btn.type = 'button';
       btn.className = 'pill-btn';
       btn.dataset.filter = `folder:${f}`;
-      btn.textContent = f;
+      btn.textContent = localizeFolderLabel(f);
       btn.classList.toggle('active', state.filterType === `folder:${f}`);
       btn.addEventListener('click', () => {
         state.filterType = `folder:${f}`;
@@ -3223,10 +3346,10 @@ async function handleFolderSelectChange(sel, onChanged) {
     return;
   }
   const raw = await uiPrompt({
-    title: 'Nouveau dossier',
-    message: 'Choisissez un nom court pour classer vos prières.',
-    placeholder: 'Ex. Marie, Carême, Travail',
-    confirmLabel: 'Créer',
+    title: L('Nouveau dossier', 'New Folder', 'Nueva carpeta'),
+    message: L('Choisissez un nom court pour classer vos prières.', 'Choose a short name to organize your prayers.', 'Elige un nombre corto para organizar tus oraciones.'),
+    placeholder: L('Ex. Marie, Carême, Travail', 'e.g. Mary, Lent, Work', 'Ej. María, Cuaresma, Trabajo'),
+    confirmLabel: L('Créer', 'Create', 'Crear'),
     maxLength: 32
   });
   const clean = String(raw || '').trim().slice(0, 32);
@@ -3249,7 +3372,7 @@ async function handleFolderSelectChange(sel, onChanged) {
   }
   sel.value = clean;
   sel.dataset.prevValue = clean;
-  showToast(`Dossier « ${clean} » ajouté`);
+  showToast(L(`Dossier « ${clean} » ajouté`, `Folder “${clean}” added`, `Carpeta «${clean}» añadida`));
   onChanged?.();
 }
 
@@ -3287,23 +3410,27 @@ function renderTodayCard() {
   if (quickStrip) {
     quickStrip.replaceChildren();
     const enabled = getEnabledModules();
+    const appLang = getLanguage();
     const chips = [];
     if (enabled.breviary !== false) {
       const hr = getCurrentCanonicalHourInfo();
       chips.push({
         id: 'today-quick-office',
-        label: `Office · ${hr.shortLabel}`,
-        title: `Ouvrir ${hr.label} (${hr.hint})`,
+        label: `${L('Office', 'Office', 'Oficio', appLang)} · ${hr.shortLabel}`,
+        title: L(`Ouvrir ${hr.label} (${hr.hint})`, `Open ${hr.label} (${hr.hint})`, `Abrir ${hr.label} (${hr.hint})`, appLang),
         onClick: () => openBreviaryView({ initialHour: hr.key })
       });
     }
     const rosarySummary = getTodayRosarySummary(new Date());
     if (rosarySummary?.key) {
-      const shortMystery = String(rosarySummary.title || '').replace(/^Mystères\s+/i, '');
+      const shortMystery = String(rosarySummary.title || '')
+        .replace(/^Mystères\s+/i, '')
+        .replace(/\s+Mysteries$/i, '')
+        .replace(/^Misterios\s+/i, '');
       chips.push({
         id: 'today-quick-rosary',
-        label: `Chapelet · ${shortMystery}`,
-        title: `Prier les ${rosarySummary.title}`,
+        label: `${t('nav.rosary', null, appLang)} · ${shortMystery}`,
+        title: L(`Prier les ${rosarySummary.title}`, `Pray the ${rosarySummary.title}`, `Rezar los ${rosarySummary.title}`, appLang),
         onClick: () => openRosaryView(rosarySummary.key)
       });
     }
@@ -3311,8 +3438,8 @@ function renderTodayCard() {
       const cnt = state.intentions.length;
       chips.push({
         id: 'today-quick-intentions',
-        label: `${cnt} intention${cnt > 1 ? 's' : ''}`,
-        title: 'Ouvrir Mes intentions',
+        label: L(`${cnt} intention${cnt > 1 ? 's' : ''}`, `${cnt} intention${cnt > 1 ? 's' : ''}`, `${cnt} intenci${cnt > 1 ? 'ones' : 'ón'}`, appLang),
+        title: L('Ouvrir Mes intentions', 'Open My Intentions', 'Abrir Mis intenciones', appLang),
         onClick: () => openIntentionsView()
       });
     }
@@ -3343,7 +3470,7 @@ function renderTodayCard() {
       const chip = document.createElement('button');
       chip.type = 'button';
       chip.className = 'pinned-quick-chip';
-      chip.textContent = p.title || 'Prière';
+      chip.textContent = p.title || L('Prière', 'Prayer', 'Oración');
       chip.addEventListener('click', () => openPrayer(p.id, 'list'));
       pinnedWrap.appendChild(chip);
     }
@@ -3361,12 +3488,16 @@ function normalizeSearch(str) {
 }
 
 function ensureClassicSearchList() {
-  if (classicSearchListCache) return Promise.resolve(classicSearchListCache);
-  if (!classicSearchPromise) {
+  const lang = getLanguage();
+  if (classicSearchListCache && classicSearchListLang === lang) return Promise.resolve(classicSearchListCache);
+  if (!classicSearchPromise || classicSearchListLang !== lang) {
+    classicSearchListLang = lang;
     classicSearchPromise = import('./classic-prayers.js')
-      .then((m) => (typeof m.loadAllClassicPrayers === 'function' ? m.loadAllClassicPrayers() : m.CLASSIC_PRAYERS))
+      .then((m) => (typeof m.loadAllClassicPrayers === 'function' ? m.loadAllClassicPrayers(lang) : m.CLASSIC_PRAYERS))
       .then((list) => {
-        classicSearchListCache = Array.isArray(list) ? list : [];
+        if (classicSearchListLang === lang) {
+          classicSearchListCache = Array.isArray(list) ? list : [];
+        }
         return classicSearchListCache;
       })
       .catch(() => null)
@@ -3378,15 +3509,34 @@ function ensureClassicSearchList() {
 function ensureMissalSearchCal() {
   const year = new Date().getFullYear();
   const rite = getLiturgicalRite();
-  const key = `${rite}:${year}`;
+  const lang = getLanguage();
+  const key = `${rite}:${year}:${lang}`;
   if (missalSearchCalCache && missalSearchCalCacheKey === key) return Promise.resolve(missalSearchCalCache);
   if (!missalSearchCalPromise || missalSearchCalCacheKey !== key) {
     missalSearchCalCacheKey = key;
     missalSearchCalPromise = ensureMissalModule()
-      .then((m) => (rite === 'ordinary' ? m.getOrdinaryYearCalendar(year) : m.getMissalYearCalendar(year)))
-      .then((cal) => {
+      .then(async (m) => {
+        if (lang !== 'fr' && typeof m.ensureMissalTitlesLoaded === 'function') {
+          await m.ensureMissalTitlesLoaded(lang);
+        }
+        const cal = await (rite === 'ordinary' ? m.getOrdinaryYearCalendar(year) : m.getMissalYearCalendar(year));
+        return { cal, m };
+      })
+      .then(({ cal, m }) => {
         if (cal && Object.keys(cal).length > 0 && missalSearchCalCacheKey === key) {
-          missalSearchCalCache = Object.entries(cal).map(([iso, entry]) => ({ iso, entry }));
+          missalSearchCalCache = Object.entries(cal).map(([iso, entry]) => {
+            if (lang !== 'fr' && typeof m.localizeMissalTitle === 'function') {
+              return {
+                iso,
+                entry: {
+                  ...entry,
+                  t: entry.t ? m.localizeMissalTitle(entry.t, rite, lang) : entry.t,
+                  d: entry.d ? m.localizeMissalTitle(entry.d, rite, lang) : entry.d
+                }
+              };
+            }
+            return { iso, entry };
+          });
         }
         return missalSearchCalCache;
       })
@@ -3399,7 +3549,7 @@ function ensureMissalSearchCal() {
 function formatIsoFrShort(iso) {
   try {
     const [y, m, d] = String(iso).split('-').map(Number);
-    return new Date(y, (m || 1) - 1, d || 1).toLocaleDateString('fr-FR', {
+    return new Date(y, (m || 1) - 1, d || 1).toLocaleDateString(getLocaleCode(), {
       day: 'numeric',
       month: 'short'
     });
@@ -3446,12 +3596,14 @@ function renderHomeRecentSearchBar({ show = false } = {}) {
   }
   const recents = getRecentSearches();
   const isRecent = recents.length > 0;
-  const items = isRecent ? recents : DEFAULT_SEARCH_SUGGESTIONS;
+  const items = isRecent ? recents : getDefaultSearchSuggestions();
 
   bar.replaceChildren();
   const lbl = document.createElement('span');
   lbl.className = 'home-recent-label';
-  lbl.textContent = isRecent ? 'Récentes :' : 'Exemples :';
+  lbl.textContent = isRecent
+    ? L('Récentes :', 'Recent:', 'Recientes:')
+    : L('Exemples :', 'Examples:', 'Ejemplos:');
   bar.appendChild(lbl);
 
   for (const qText of items) {
@@ -3475,7 +3627,7 @@ function renderHomeRecentSearchBar({ show = false } = {}) {
     const clr = document.createElement('button');
     clr.type = 'button';
     clr.className = 'home-recent-clear';
-    clr.textContent = 'Effacer';
+    clr.textContent = L('Effacer', 'Clear', 'Borrar');
     clr.addEventListener('mousedown', (e) => e.preventDefault());
     clr.addEventListener('click', () => {
       clearRecentSearches();
@@ -3498,7 +3650,7 @@ async function applyHomeSearchCategoryFilter() {
   if (filterWrap) {
     if (lastHomeSearchGroups.length >= 2) {
       filterWrap.replaceChildren();
-      for (const def of HOME_SEARCH_FILTER_DEFS) {
+      for (const def of getHomeSearchFilterDefs()) {
         const subset = gsMod.filterSearchGroupsByCategory(lastHomeSearchGroups, def.id);
         const cnt = subset.reduce((acc, g) => acc + g.hits.length, 0);
         if (def.id !== 'all' && cnt === 0) continue;
@@ -3525,7 +3677,9 @@ async function applyHomeSearchCategoryFilter() {
   const rendered = renderSearchGroupsDom(resultsBox, filteredGroups, { loadingDeep: lastHomeSearchLoading, excludePrayers: false });
   if (countEl) {
     const shown = homeSearchCategory === 'all' ? totalAll : rendered;
-    countEl.textContent = lastHomeSearchLoading ? `${shown}+…` : `${shown} résultat${shown > 1 ? 's' : ''}`;
+    countEl.textContent = lastHomeSearchLoading
+      ? `${shown}+…`
+      : L(`${shown} résultat${shown > 1 ? 's' : ''}`, `${shown} result${shown === 1 ? '' : 's'}`, `${shown} resultado${shown === 1 ? '' : 's'}`);
     countEl.classList.remove('hidden');
   }
 }
@@ -3562,7 +3716,7 @@ function renderSearchGroupsDom(box, groups, { loadingDeep = false, excludePrayer
       emptyCard.className = 'global-search-card';
       const p = document.createElement('p');
       p.className = 'field-help';
-      p.textContent = 'Aucun résultat trouvé dans l’application.';
+      p.textContent = L('Aucun résultat trouvé dans l’application.', 'No results found in the app.', 'No se encontraron resultados en la aplicación.');
       emptyCard.appendChild(p);
       box.appendChild(emptyCard);
       box.classList.remove('hidden');
@@ -3576,7 +3730,11 @@ function renderSearchGroupsDom(box, groups, { loadingDeep = false, excludePrayer
   if (loadingDeep) {
     const status = document.createElement('div');
     status.className = 'global-search-loading';
-    status.textContent = 'Recherche plein texte (Somme, CEC, Bible, Imitation, 235 prières)…';
+    status.textContent = L(
+      'Recherche plein texte (Somme, CEC, Bible, Imitation, 239 prières)…',
+      'Full-text search (Summa, CCC, Bible, Imitation, 239 prayers)…',
+      'Búsqueda completa (Suma, CIC, Biblia, Imitación, 239 oraciones)…'
+    );
     box.appendChild(status);
   }
 
@@ -3619,19 +3777,24 @@ async function triggerFullTextSearch({ query, boxEl, countEl, excludePrayers = f
     return;
   }
 
+  const lang = getLanguage();
   const [gsMod, classics, missalCal, rosaryMod] = await Promise.all([
     loadGlobalSearch(),
     ensureClassicSearchList(),
     ensureMissalSearchCal(),
     cachedRosaryMod ? Promise.resolve(cachedRosaryMod) : loadRosary().catch(() => null)
   ]);
+  if (lang !== 'fr' && rosaryMod?.ensureRosaryLocalized) {
+    await rosaryMod.ensureRosaryLocalized(lang).catch(() => null);
+  }
   if (seq !== globalSearchSeq) return;
+  const localizedRosaryGroups = rosaryMod?.getRosaryGroups?.(lang) || rosaryMod?.ROSARY_GROUPS || [];
 
   await gsMod.runGlobalFullTextSearch({
     query: q,
     localState: state,
     classicPrayers: classics || [],
-    rosaryGroups: rosaryMod?.ROSARY_GROUPS || [],
+    rosaryGroups: localizedRosaryGroups,
     missalCal: missalCal || [],
     enabledModules: getEnabledModules(),
     isCancelled: () => seq !== globalSearchSeq,
@@ -3639,7 +3802,9 @@ async function triggerFullTextSearch({ query, boxEl, countEl, excludePrayers = f
       if (seq !== globalSearchSeq) return;
       const rendered = renderSearchGroupsDom(boxEl, groups, { loadingDeep, excludePrayers });
       if (countEl) {
-        countEl.textContent = loadingDeep ? `${rendered}+…` : `${rendered} résultat${rendered > 1 ? 's' : ''}`;
+        countEl.textContent = loadingDeep
+          ? `${rendered}+…`
+          : L(`${rendered} résultat${rendered > 1 ? 's' : ''}`, `${rendered} result${rendered === 1 ? '' : 's'}`, `${rendered} resultado${rendered === 1 ? '' : 's'}`);
         countEl.classList.remove('hidden');
       }
       onTotal?.(rendered);
@@ -3669,18 +3834,23 @@ function renderHomeSearchState() {
   renderHomeRecentSearchBar({ show: false });
   mainBody?.classList.add('hidden');
   const seq = ++globalSearchSeq;
+  const lang = getLanguage();
   Promise.all([
     loadGlobalSearch(),
     ensureClassicSearchList(),
     ensureMissalSearchCal(),
     cachedRosaryMod ? Promise.resolve(cachedRosaryMod) : loadRosary().catch(() => null)
-  ]).then(([gsMod, classics, missalCal, rosaryMod]) => {
+  ]).then(async ([gsMod, classics, missalCal, rosaryMod]) => {
+    if (lang !== 'fr' && rosaryMod?.ensureRosaryLocalized) {
+      await rosaryMod.ensureRosaryLocalized(lang).catch(() => null);
+    }
     if (seq !== globalSearchSeq) return;
+    const localizedRosaryGroups = rosaryMod?.getRosaryGroups?.(lang) || rosaryMod?.ROSARY_GROUPS || [];
     return gsMod.runGlobalFullTextSearch({
       query: q,
       localState: state,
       classicPrayers: classics || [],
-      rosaryGroups: rosaryMod?.ROSARY_GROUPS || [],
+      rosaryGroups: localizedRosaryGroups,
       missalCal: missalCal || [],
       enabledModules: getEnabledModules(),
       isCancelled: () => seq !== globalSearchSeq,
@@ -3713,7 +3883,7 @@ function renderGlobalSearchResults() {
       const countEl = $('search-results-count');
       if (countEl && state.searchQuery.trim()) {
         const total = prayerHits + extraHits;
-        countEl.textContent = `${total} résultat${total > 1 ? 's' : ''}`;
+        countEl.textContent = L(`${total} résultat${total > 1 ? 's' : ''}`, `${total} result${total === 1 ? '' : 's'}`, `${total} resultado${total === 1 ? '' : 's'}`);
         countEl.classList.remove('hidden');
       }
       const hideEmpty = Boolean(state.searchQuery.trim() && extraHits > 0 && prayerHits === 0);
@@ -3736,10 +3906,10 @@ function renderList() {
   const brandTitle = $('main-brand-title');
   if (brandTitle) {
     brandTitle.textContent = tab === 'carnet'
-      ? 'Carnet de prières'
+      ? L('Carnet de prières', 'Prayer Journal', 'Cuaderno de oraciones')
       : tab === 'novenas'
-        ? 'Mes neuvaines'
-        : 'Ma prière quotidienne';
+        ? L('Mes neuvaines', 'My Novenas', 'Mis novenas')
+        : t('app.title');
   }
   syncMetaThemeColor();
 
@@ -3769,7 +3939,7 @@ function renderList() {
     const countEl = $('search-results-count');
     if (countEl) {
       if (q) {
-        countEl.textContent = `${prayerHits} résultat${prayerHits > 1 ? 's' : ''}`;
+        countEl.textContent = L(`${prayerHits} résultat${prayerHits > 1 ? 's' : ''}`, `${prayerHits} result${prayerHits === 1 ? '' : 's'}`, `${prayerHits} resultado${prayerHits === 1 ? '' : 's'}`);
         countEl.classList.remove('hidden');
       } else {
         countEl.classList.add('hidden');
@@ -3918,7 +4088,9 @@ async function togglePrayerPinned(id) {
   p.updatedAt = Date.now();
   await savePrayer(p);
   await reloadData({ sync: true });
-  showToast(p.pinned ? 'Prière épinglée en haut' : 'Prière désépinglée');
+  showToast(p.pinned
+    ? L('Prière épinglée en haut', 'Prayer pinned to top', 'Oración fijada arriba')
+    : L('Prière désépinglée', 'Prayer unpinned', 'Oración desfijada'));
 }
 
 function buildPrayerRowElement(p) {
@@ -3932,7 +4104,7 @@ function buildPrayerRowElement(p) {
   const pinAct = document.createElement('button');
   pinAct.type = 'button';
   pinAct.className = 'swipe-act-btn swipe-act-pin';
-  pinAct.textContent = p.pinned ? 'Retirer' : 'Épingler';
+  pinAct.textContent = p.pinned ? L('Retirer', 'Unpin', 'Quitar') : L('Épingler', 'Pin', 'Fijar');
   pinAct.addEventListener('click', (e) => {
     e.stopPropagation();
     togglePrayerPinned(p.id);
@@ -3941,7 +4113,7 @@ function buildPrayerRowElement(p) {
   const delAct = document.createElement('button');
   delAct.type = 'button';
   delAct.className = 'swipe-act-btn swipe-act-del';
-  delAct.textContent = 'Suppr.';
+  delAct.textContent = L('Suppr.', 'Del.', 'Elim.');
   delAct.addEventListener('click', (e) => {
     e.stopPropagation();
     confirmAndDeletePrayer(p.id);
@@ -3973,7 +4145,7 @@ function buildPrayerRowElement(p) {
 
   const title = document.createElement('span');
   title.className = 'note-row-title';
-  title.textContent = p.title || 'Sans titre';
+  title.textContent = p.title || L('Sans titre', 'Untitled', 'Sin título');
   top.appendChild(title);
 
   const badges = document.createElement('span');
@@ -3981,7 +4153,7 @@ function buildPrayerRowElement(p) {
   if (p.pinned) {
     const b = document.createElement('span');
     b.className = 'badge-pin';
-    b.textContent = 'Épinglée';
+    b.textContent = L('Épinglée', 'Pinned', 'Fijada');
     badges.appendChild(b);
   }
   if (p.type === 'pdf') {
@@ -3992,13 +4164,13 @@ function buildPrayerRowElement(p) {
   } else if (p.type === 'image') {
     const b = document.createElement('span');
     b.className = 'badge-photo';
-    b.textContent = 'Photo';
+    b.textContent = L('Photo', 'Photo', 'Foto');
     badges.appendChild(b);
   }
   if (linkedNovena) {
     const b = document.createElement('span');
     b.className = 'badge-novena';
-    b.textContent = `${(linkedNovena.completedDays || []).length}/${linkedNovena.totalDays}j`;
+    b.textContent = `${(linkedNovena.completedDays || []).length}/${linkedNovena.totalDays}${L('j', 'd', 'd')}`;
     badges.appendChild(b);
   }
   top.appendChild(badges);
@@ -4007,24 +4179,24 @@ function buildPrayerRowElement(p) {
   const preview = document.createElement('div');
   preview.className = 'note-row-preview';
   if (p.type === 'pdf') {
-    preview.textContent = `Document PDF${p.fileName ? ` • ${p.fileName}` : ''}${p.fileSize ? ` (${formatBytes(p.fileSize)})` : ''}`;
+    preview.textContent = `${L('Document PDF', 'PDF Document', 'Documento PDF')}${p.fileName ? ` • ${p.fileName}` : ''}${p.fileSize ? ` (${formatBytes(p.fileSize)})` : ''}`;
   } else if (p.type === 'image') {
-    preview.textContent = `Photo / Scan${p.fileSize ? ` (${formatBytes(p.fileSize)})` : ''}`;
+    preview.textContent = `${L('Photo / Scan', 'Photo / Scan', 'Foto / Escaneo')}${p.fileSize ? ` (${formatBytes(p.fileSize)})` : ''}`;
   } else {
-    preview.textContent = stripFormattingForPreview(p.content) || 'Note vide…';
+    preview.textContent = stripFormattingForPreview(p.content) || L('Note vide…', 'Empty note…', 'Nota vacía…');
   }
   mainBtn.appendChild(preview);
 
   const meta = document.createElement('div');
   meta.className = 'note-row-meta';
   const dateTxt = p.updatedAt && p.updatedAt > 1000
-    ? `Modifiée ${formatShortDate(p.updatedAt)}`
-    : 'Prière incluse';
+    ? L(`Modifiée ${formatShortDate(p.updatedAt)}`, `Updated ${formatShortDate(p.updatedAt)}`, `Modificada ${formatShortDate(p.updatedAt)}`)
+    : L('Prière incluse', 'Included prayer', 'Oración incluida');
   meta.textContent = dateTxt;
   if (p.folder) {
     const fTag = document.createElement('span');
     fTag.className = 'folder-tag';
-    fTag.textContent = p.folder;
+    fTag.textContent = localizeFolderLabel(p.folder);
     meta.appendChild(fTag);
   }
   mainBtn.appendChild(meta);
@@ -4033,7 +4205,11 @@ function buildPrayerRowElement(p) {
     if (Number(swipeRow.dataset.suppressClickUntil || 0) > Date.now()) return;
     if (state.carnetSelectMode) {
       if (p.type !== 'text') {
-        showToast('Seules les prières texte peuvent être incluses dans un export PDF ou lien.');
+        showToast(L(
+          'Seules les prières texte peuvent être incluses dans un export PDF ou lien.',
+          'Only text prayers can be included in a PDF export or share link.',
+          'Solo las oraciones de texto pueden incluirse en una exportación PDF o enlace.'
+        ));
         return;
       }
       if (state.selectedPrayerIds.has(p.id)) state.selectedPrayerIds.delete(p.id);
@@ -4104,12 +4280,16 @@ function renderNovenasList() {
     countStrong.textContent = String(dueToday.length);
     txtSpan.append(
       countStrong,
-      document.createTextNode(` neuvaine${dueToday.length > 1 ? 's' : ''} à prier aujourd'hui`)
+      document.createTextNode(L(
+        ` neuvaine${dueToday.length > 1 ? 's' : ''} à prier aujourd'hui`,
+        ` novena${dueToday.length > 1 ? 's' : ''} to pray today`,
+        ` novena${dueToday.length > 1 ? 's' : ''} para rezar hoy`
+      ))
     );
     const quickBtn = document.createElement('button');
     quickBtn.type = 'button';
     quickBtn.className = 'btn-validate-day';
-    quickBtn.textContent = 'Ouvrir';
+    quickBtn.textContent = L('Ouvrir', 'Open', 'Abrir');
     quickBtn.addEventListener('click', () => openNovena(dueToday[0].id));
     banner.replaceChildren(txtSpan, quickBtn);
   } else {
@@ -4138,21 +4318,21 @@ function renderNovenasList() {
 
     const title = document.createElement('span');
     title.className = 'note-row-title';
-    title.textContent = n.title || 'Neuvaine';
+    title.textContent = n.title || L('Neuvaine', 'Novena', 'Novena');
     top.appendChild(title);
 
     const badge = document.createElement('span');
     badge.className = 'badge-novena';
     const sched = getNovenaScheduleState(n);
     if (sched.allDone) {
-      badge.textContent = 'Terminée ✓';
+      badge.textContent = L('Terminée ✓', 'Completed ✓', 'Completada ✓');
     } else if (sched.status === 'upcoming') {
-      const startLabel = new Date(`${n.startDate}T00:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
-      badge.textContent = `Commence le ${startLabel}`;
+      const startLabel = new Date(`${n.startDate}T00:00:00`).toLocaleDateString(getLocaleCode(), { day: 'numeric', month: 'short' });
+      badge.textContent = L(`Commence le ${startLabel}`, `Starts ${startLabel}`, `Empieza el ${startLabel}`);
     } else if (sched.expired) {
-      badge.textContent = 'Terminée';
+      badge.textContent = L('Terminée', 'Completed', 'Completada');
     } else {
-      badge.textContent = `Jour ${sched.curDay}/${total}`;
+      badge.textContent = L(`Jour ${sched.curDay}/${total}`, `Day ${sched.curDay}/${total}`, `Día ${sched.curDay}/${total}`);
     }
     top.appendChild(badge);
     mainBtn.appendChild(top);
@@ -4174,15 +4354,15 @@ function renderNovenasList() {
     track.appendChild(fill);
     const pLabel = document.createElement('span');
     pLabel.className = 'progress-label';
-    pLabel.textContent = `${done}/${total} j`;
+    pLabel.textContent = `${done}/${total} ${L('j', 'd', 'd')}`;
     prog.append(track, pLabel);
     mainBtn.appendChild(prog);
 
     const meta = document.createElement('div');
     meta.className = 'note-row-meta';
     meta.textContent = n.reminder?.enabled
-      ? `Rappel ${n.reminder.time || '08:00'} • ${channelLabel(n.reminder.channel)}`
-      : 'Rappel désactivé';
+      ? L(`Rappel ${n.reminder.time || '08:00'} • ${channelLabel(n.reminder.channel)}`, `Reminder ${n.reminder.time || '08:00'} • ${channelLabel(n.reminder.channel)}`, `Recordatorio ${n.reminder.time || '08:00'} • ${channelLabel(n.reminder.channel)}`)
+      : L('Rappel désactivé', 'Reminder off', 'Recordatorio desactivado');
     mainBtn.appendChild(meta);
 
     mainBtn.addEventListener('click', () => openNovena(n.id));
@@ -4190,7 +4370,7 @@ function renderNovenasList() {
     const delBtn = document.createElement('button');
     delBtn.type = 'button';
     delBtn.className = 'row-delete-btn';
-    delBtn.setAttribute('aria-label', `Supprimer ${n.title || 'cette neuvaine'}`);
+    delBtn.setAttribute('aria-label', L(`Supprimer ${n.title || 'cette neuvaine'}`, `Delete ${n.title || 'this novena'}`, `Eliminar ${n.title || 'esta novena'}`));
     delBtn.appendChild(buildActionIconSvg(18, 1.8, [
       ['polyline', { points: '3 6 5 6 21 6' }],
       ['path', { d: 'M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6' }]
@@ -4208,8 +4388,8 @@ function renderNovenasList() {
 
 function channelLabel(ch) {
   if (ch === 'sms') return 'SMS';
-  if (ch === 'email') return 'E-mail';
-  return 'Appareil';
+  if (ch === 'email') return L('E-mail', 'Email', 'Correo');
+  return L('Appareil', 'Device', 'Dispositivo');
 }
 
 /* =========================================================
@@ -4218,7 +4398,7 @@ function channelLabel(ch) {
 async function openPrayer(id, returnView = 'list', startEditing = false) {
   const prayer = await getPrayer(id);
   if (!prayer) {
-    showToast('Prière introuvable.');
+    showToast(L('Prière introuvable.', 'Prayer not found.', 'Oración no encontrada.'));
     return;
   }
   const pType = prayer.type || 'text';
@@ -4228,7 +4408,9 @@ async function openPrayer(id, returnView = 'list', startEditing = false) {
   state.pdfScale = 1;
   state.imageScale = 1;
 
-  $('prayer-back-label').textContent = returnView === 'novena' ? 'Neuvaine' : 'Prières';
+  $('prayer-back-label').textContent = returnView === 'novena'
+    ? L('Neuvaine', 'Novena', 'Novena')
+    : L('Prières', 'Prayers', 'Oraciones');
   showView('prayer');
   await renderCurrentPrayer();
 }
@@ -4259,7 +4441,7 @@ async function renderCurrentPrayer() {
   const isText = !isPdf && !isImage;
 
   $('btn-prayer-edit-toggle').classList.toggle('hidden', !isText);
-  $('btn-prayer-edit-toggle').textContent = state.editingPrayer ? 'OK' : 'Modifier';
+  $('btn-prayer-edit-toggle').textContent = state.editingPrayer ? L('OK', 'Done', 'Listo') : L('Modifier', 'Edit', 'Editar');
   $('btn-prayer-pin').classList.toggle('is-pinned', Boolean(prayer.pinned));
   $('btn-prayer-focus').classList.toggle('hidden', state.editingPrayer || !isText);
 
@@ -4276,13 +4458,15 @@ async function renderCurrentPrayer() {
     const isDone = (linkedNovena.completedDays || []).includes(curDay);
     $('prayer-novena-name').textContent = linkedNovena.title;
     if (sched.status === 'upcoming') {
-      const startLabel = new Date(`${linkedNovena.startDate}T00:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
-      $('prayer-novena-progress').textContent = `Commence le ${startLabel} · ${sched.total} j`;
+      const startLabel = new Date(`${linkedNovena.startDate}T00:00:00`).toLocaleDateString(getLocaleCode(), { day: 'numeric', month: 'short' });
+      $('prayer-novena-progress').textContent = L(`Commence le ${startLabel} · ${sched.total} j`, `Starts ${startLabel} · ${sched.total} d`, `Empieza el ${startLabel} · ${sched.total} d`);
     } else {
-      $('prayer-novena-progress').textContent = `Jour ${curDay} / ${sched.total}`;
+      $('prayer-novena-progress').textContent = L(`Jour ${curDay} / ${sched.total}`, `Day ${curDay} / ${sched.total}`, `Día ${curDay} / ${sched.total}`);
     }
     const btn = $('btn-prayer-novena-validate');
-    btn.textContent = isDone ? `✓ Jour ${curDay} validé` : `✓ Valider le Jour ${curDay}`;
+    btn.textContent = isDone
+      ? L(`✓ Jour ${curDay} validé`, `✓ Day ${curDay} done`, `✓ Día ${curDay} completado`)
+      : L(`✓ Valider le Jour ${curDay}`, `✓ Mark Day ${curDay} done`, `✓ Marcar Día ${curDay}`);
     btn.classList.toggle('is-done', isDone);
     btn.onclick = async () => {
       await toggleNovenaDay(linkedNovena.id, curDay);
@@ -4304,16 +4488,16 @@ async function renderCurrentPrayer() {
       $('edit-prayer-content').value = prayer.content || '';
     } else {
       $('prayer-meta-date').textContent = prayer.updatedAt && prayer.updatedAt > 1000
-        ? `Modifiée le ${new Date(prayer.updatedAt).toLocaleDateString('fr-FR')}`
-        : 'Carnet de prières';
+        ? L(`Modifiée le ${new Date(prayer.updatedAt).toLocaleDateString(getLocaleCode())}`, `Updated ${new Date(prayer.updatedAt).toLocaleDateString(getLocaleCode())}`, `Modificada el ${new Date(prayer.updatedAt).toLocaleDateString(getLocaleCode())}`)
+        : L('Carnet de prières', 'Prayer Journal', 'Cuaderno de oraciones');
       const fBadge = $('prayer-folder-badge');
       if (prayer.folder) {
-        fBadge.textContent = prayer.folder;
+        fBadge.textContent = localizeFolderLabel(prayer.folder);
         fBadge.classList.remove('hidden');
       } else {
         fBadge.classList.add('hidden');
       }
-      $('prayer-cover-title').textContent = prayer.title || 'Prière sans titre';
+      $('prayer-cover-title').textContent = prayer.title || L('Prière sans titre', 'Untitled prayer', 'Oración sin título');
       const fmtMod = await loadFormatter();
       if (seq !== prayerRenderSeq) return;
       const bodyNode = $('prayer-rendered-body');
@@ -4324,7 +4508,7 @@ async function renderCurrentPrayer() {
         if (heads.length >= 3) {
           heads.forEach((h, i) => { h.id = `prayer-heading-${i}`; });
           const toc = createCollapsibleToc({
-            label: 'Sommaire de la prière',
+            label: L('Sommaire de la prière', 'Prayer contents', 'Índice de la oración'),
             items: heads.map((h, i) => ({ id: `prayer-heading-${i}`, label: h.textContent.trim().slice(0, 60) })),
             onSelect: (it) => document.getElementById(it.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
           });
@@ -4401,15 +4585,15 @@ async function renderCurrentPrayer() {
       box.className = 'empty-state';
       const titleEl = document.createElement('p');
       titleEl.className = 'empty-title';
-      titleEl.textContent = 'Aperçu PDF indisponible';
+      titleEl.textContent = L('Aperçu PDF indisponible', 'PDF preview unavailable', 'Vista previa PDF no disponible');
       const subEl = document.createElement('p');
       subEl.className = 'empty-sub';
-      subEl.textContent = err?.message || 'Erreur de lecture du document.';
+      subEl.textContent = err?.message || L('Erreur de lecture du document.', 'Error reading document.', 'Error al leer el documento.');
       const fb = document.createElement('button');
       fb.id = 'btn-fallback-pdf';
       fb.className = 'btn-primary-soft';
       fb.type = 'button';
-      fb.textContent = 'Ouvrir le PDF dans le lecteur système';
+      fb.textContent = L('Ouvrir le PDF dans le lecteur système', 'Open PDF in system viewer', 'Abrir PDF en el lector del sistema');
       fb.addEventListener('click', async () => {
         const pdfMod = await loadPdfViewer();
         pdfMod.openPdfNatively(bin, prayer.fileName);
@@ -4451,48 +4635,56 @@ function renderMissingMediaDriveCard(container, prayer, kindLabel) {
 
   const title = document.createElement('p');
   title.className = 'empty-title';
-  title.textContent = `${kindLabel} non présent sur cet appareil`;
+  title.textContent = L(`${kindLabel} non présent sur cet appareil`, `${kindLabel} not stored on this device`, `${kindLabel} no disponible en este dispositivo`);
   card.appendChild(title);
 
   const sub = document.createElement('p');
   sub.className = 'empty-sub';
 
   if (prayer.driveFileId) {
-    sub.textContent = 'Ce fichier est sauvegardé sur votre Google Drive personnel (0 octet sur notre serveur). Touchez ci-dessous pour le télécharger hors-ligne sur cet appareil.';
+    sub.textContent = L(
+      'Ce fichier est sauvegardé sur votre Google Drive personnel (0 octet sur notre serveur). Touchez ci-dessous pour le télécharger hors-ligne sur cet appareil.',
+      'This file is backed up to your personal Google Drive (0 bytes on our server). Tap below to download it for offline use on this device.',
+      'Este archivo está guardado en tu Google Drive personal (0 bytes en nuestro servidor). Toca abajo para descargarlo sin conexión en este dispositivo.'
+    );
     card.appendChild(sub);
 
     const dlBtn = document.createElement('button');
     dlBtn.type = 'button';
     dlBtn.className = 'btn-primary-ios';
-    dlBtn.textContent = 'Télécharger depuis mon Google Drive';
+    dlBtn.textContent = L('Télécharger depuis mon Google Drive', 'Download from Google Drive', 'Descargar desde mi Google Drive');
     dlBtn.addEventListener('click', async () => {
       if (!navigator.onLine) {
-        showToast('Connexion Internet requise pour télécharger depuis Google Drive.');
+        showToast(L('Connexion Internet requise pour télécharger depuis Google Drive.', 'Internet connection required to download from Google Drive.', 'Se requiere conexión a Internet para descargar desde Google Drive.'));
         return;
       }
       dlBtn.disabled = true;
-      dlBtn.textContent = 'Téléchargement…';
+      dlBtn.textContent = L('Téléchargement…', 'Downloading…', 'Descargando…');
       try {
         const mod = await import('./drive-sync.js');
         await mod.downloadPrayerMediaFromDrive(prayer);
         await refreshFromDbOnly();
         await renderCurrentPrayer();
-        showToast(`${kindLabel} téléchargé et prêt hors-ligne ✓`);
+        showToast(L(`${kindLabel} téléchargé et prêt hors-ligne ✓`, `${kindLabel} downloaded and ready offline ✓`, `${kindLabel} descargado y listo sin conexión ✓`));
       } catch (err) {
-        showToast(err?.message || 'Téléchargement Google Drive impossible.');
+        showToast(err?.message || L('Téléchargement Google Drive impossible.', 'Unable to download from Google Drive.', 'No se pudo descargar desde Google Drive.'));
         dlBtn.disabled = false;
-        dlBtn.textContent = 'Télécharger depuis mon Google Drive';
+        dlBtn.textContent = L('Télécharger depuis mon Google Drive', 'Download from Google Drive', 'Descargar desde mi Google Drive');
       }
     });
     card.appendChild(dlBtn);
   } else {
-    sub.textContent = 'Ce fichier a été ajouté depuis un autre appareil sans synchronisation Google Drive. Activez Google Drive (jusqu’à 5 Go gratuit) dans Compte pour retrouver vos PDF partout.';
+    sub.textContent = L(
+      'Ce fichier a été ajouté depuis un autre appareil sans synchronisation Google Drive. Activez Google Drive (jusqu’à 5 Go gratuit) dans Compte pour retrouver vos PDF partout.',
+      'This file was added on another device without Google Drive sync. Enable Google Drive (up to 5 GB free) in Account to access your PDFs everywhere.',
+      'Este archivo se añadió desde otro dispositivo sin sincronización con Google Drive. Activa Google Drive (hasta 5 GB gratis) en Cuenta para acceder a tus PDF en todas partes.'
+    );
     card.appendChild(sub);
 
     const accBtn = document.createElement('button');
     accBtn.type = 'button';
     accBtn.className = 'btn-outline-ios';
-    accBtn.textContent = 'Configurer Google Drive (5 Go)';
+    accBtn.textContent = L('Configurer Google Drive (5 Go)', 'Set up Google Drive (5 GB)', 'Configurar Google Drive (5 GB)');
     accBtn.addEventListener('click', openAccountModal);
     card.appendChild(accBtn);
   }
@@ -4503,7 +4695,7 @@ function renderMissingMediaDriveCard(container, prayer, kindLabel) {
 async function saveEditedPrayer({ exitEdit = false, silent = false } = {}) {
   const prayer = await getPrayer(state.currentPrayerId);
   if (!prayer || prayer.type !== 'text') return;
-  const nextTitle = $('edit-prayer-title').value.trim() || 'Prière sans titre';
+  const nextTitle = $('edit-prayer-title').value.trim() || L('Prière sans titre', 'Untitled prayer', 'Oración sin título');
   const rawFolder = $('edit-prayer-folder').value || '';
   const nextFolder = rawFolder === NEW_FOLDER_SENTINEL ? '' : rawFolder;
   const nextContent = $('edit-prayer-content').value;
@@ -4520,7 +4712,7 @@ async function saveEditedPrayer({ exitEdit = false, silent = false } = {}) {
   if (exitEdit) {
     state.editingPrayer = false;
     await renderCurrentPrayer();
-    if (!silent) showToast('Prière enregistrée');
+    if (!silent) showToast(L('Prière enregistrée', 'Prayer saved', 'Oración guardada'));
   }
 }
 
@@ -4529,7 +4721,7 @@ async function createNewTextPrayer() {
   const prayer = {
     id: generateId('prayer'),
     type: 'text',
-    title: 'Nouvelle prière',
+    title: L('Nouvelle prière', 'New prayer', 'Nueva oración'),
     folder: '',
     pinned: false,
     content: '',
@@ -4547,9 +4739,9 @@ async function confirmAndDeletePrayer(id) {
   const prayer = await getPrayer(id);
   if (!prayer) return;
   const ok = await uiConfirm({
-    title: 'Supprimer cette prière ?',
-    message: `« ${prayer.title || 'Prière sans titre'} » sera retirée de votre carnet.`,
-    confirmLabel: 'Supprimer',
+    title: L('Supprimer cette prière ?', 'Delete this prayer?', '¿Eliminar esta oración?'),
+    message: L(`« ${prayer.title || 'Prière sans titre'} » sera retirée de votre carnet.`, `“${prayer.title || 'Untitled prayer'}” will be removed from your journal.`, `«${prayer.title || 'Oración sin título'}» se eliminará de tu cuaderno.`),
+    confirmLabel: L('Supprimer', 'Delete', 'Eliminar'),
     danger: true
   });
   if (!ok) return;
@@ -4584,7 +4776,7 @@ async function confirmAndDeletePrayer(id) {
     showView('list');
   }
   showUndoToast({
-    message: 'Prière supprimée',
+    message: L('Prière supprimée', 'Prayer deleted', 'Oración eliminada'),
     onUndo: async () => {
       if (driveDeleteTimer) {
         clearTimeout(driveDeleteTimer);
@@ -4601,7 +4793,7 @@ async function confirmAndDeletePrayer(id) {
         }
       }
       await reloadData({ sync: true });
-      showToast('Prière restaurée ✓');
+      showToast(L('Prière restaurée ✓', 'Prayer restored ✓', 'Oración restaurada ✓'));
     }
   });
 }
@@ -4636,7 +4828,11 @@ function openPdfImportSheet() {
   $('pdf-file-input').value = '';
   $('pdf-title-input').value = '';
   $('pdf-folder-select').value = '';
-  $('pdf-file-meta').textContent = 'Conservé hors connexion sur cet appareil (et synchronisable sur votre Google Drive personnel jusqu’à 5 Go).';
+  $('pdf-file-meta').textContent = L(
+    'Conservé hors connexion sur cet appareil (et synchronisable sur votre Google Drive personnel jusqu’à 5 Go).',
+    'Stored offline on this device (and syncable to your personal Google Drive up to 5 GB).',
+    'Guardado sin conexión en este dispositivo (y sincronizable con tu Google Drive personal hasta 5 GB).'
+  );
   openSheet('sheet-pdf');
 }
 
@@ -4663,22 +4859,22 @@ async function handleSavePdf() {
   if (saveBtn?.disabled) return;
   const file = $('pdf-file-input').files?.[0];
   if (!file) {
-    showToast('Veuillez choisir un fichier PDF.');
+    showToast(L('Veuillez choisir un fichier PDF.', 'Please choose a PDF file.', 'Por favor, elige un archivo PDF.'));
     return;
   }
   if (file.size > MAX_PDF_IMPORT_BYTES) {
-    showToast('Ce PDF dépasse la limite de 30 Mo pour le carnet mobile.');
-    $('pdf-file-meta').textContent = `Fichier trop volumineux (${formatBytes(file.size)} — maximum 30 Mo).`;
+    showToast(L('Ce PDF dépasse la limite de 30 Mo pour le carnet mobile.', 'This PDF exceeds the 30 MB limit.', 'Este PDF supera el límite de 30 MB.'));
+    $('pdf-file-meta').textContent = L(`Fichier trop volumineux (${formatBytes(file.size)} — maximum 30 Mo).`, `File too large (${formatBytes(file.size)} — max 30 MB).`, `Archivo demasiado grande (${formatBytes(file.size)} — máximo 30 MB).`);
     return;
   }
   if (saveBtn) saveBtn.disabled = true;
   try {
     if (!(await isValidPdfBlob(file))) {
-      showToast('Ce fichier n’est pas un document PDF valide.');
-      $('pdf-file-meta').textContent = 'Signature %PDF- introuvable : veuillez choisir un véritable fichier PDF.';
+      showToast(L('Ce fichier n’est pas un document PDF valide.', 'This file is not a valid PDF document.', 'Este archivo no es un documento PDF válido.'));
+      $('pdf-file-meta').textContent = L('Signature %PDF- introuvable : veuillez choisir un véritable fichier PDF.', '%PDF- signature not found: please select a real PDF file.', 'Firma %PDF- no encontrada: elige un archivo PDF válido.');
       return;
     }
-    const title = $('pdf-title-input').value.trim() || file.name.replace(/\.pdf$/i, '') || 'Prière PDF';
+    const title = $('pdf-title-input').value.trim() || file.name.replace(/\.pdf$/i, '') || L('Prière PDF', 'PDF Prayer', 'Oración PDF');
     const rawFolder = $('pdf-folder-select').value || '';
     const folder = rawFolder === NEW_FOLDER_SENTINEL ? '' : rawFolder;
     const now = Date.now();
@@ -4701,10 +4897,10 @@ async function handleSavePdf() {
     await reloadData({ sync: true });
     maybeUploadMediaToDrive(prayer.id);
     closeAllSheets({ keepModalHistory: true });
-    showToast('PDF ajouté au carnet (prêt hors-ligne)');
+    showToast(L('PDF ajouté au carnet (prêt hors-ligne)', 'PDF added to journal (ready offline)', 'PDF añadido al cuaderno (listo sin conexión)'));
     await openPrayer(prayer.id, 'list', false);
   } catch (err) {
-    showToast(err?.message || 'Impossible d’enregistrer ce PDF.');
+    showToast(err?.message || L('Impossible d’enregistrer ce PDF.', 'Unable to save this PDF.', 'No se pudo guardar este PDF.'));
   } finally {
     if (saveBtn) saveBtn.disabled = false;
   }
@@ -4717,7 +4913,11 @@ function openPhotoImportSheet() {
   $('photo-folder-select').value = '';
   $('photo-preview-wrap').classList.add('hidden');
   $('photo-preview-img').src = '';
-  $('photo-file-meta').textContent = 'La photo est compressée proprement et conservée hors connexion sur votre appareil.';
+  $('photo-file-meta').textContent = L(
+    'La photo est compressée proprement et conservée hors connexion sur votre appareil.',
+    'The photo is cleanly compressed and kept offline on your device.',
+    'La foto se comprime y se guarda sin conexión en tu dispositivo.'
+  );
   openSheet('sheet-photo');
 }
 
@@ -4762,12 +4962,12 @@ async function handlePhotoSelected(file) {
   if (file.size > MAX_PHOTO_IMPORT_BYTES) {
     $('photo-file-input').value = '';
     state.pendingPhotoBlob = null;
-    showToast('Cette image dépasse la limite de 25 Mo.');
-    $('photo-file-meta').textContent = `Image trop volumineuse (${formatBytes(file.size)} — maximum 25 Mo).`;
+    showToast(L('Cette image dépasse la limite de 25 Mo.', 'This image exceeds the 25 MB limit.', 'Esta imagen supera el límite de 25 MB.'));
+    $('photo-file-meta').textContent = L(`Image trop volumineuse (${formatBytes(file.size)} — maximum 25 Mo).`, `Image too large (${formatBytes(file.size)} — max 25 MB).`, `Imagen demasiado grande (${formatBytes(file.size)} — máximo 25 MB).`);
     return;
   }
   if (saveBtn) saveBtn.disabled = true;
-  $('photo-file-meta').textContent = 'Optimisation de la photo…';
+  $('photo-file-meta').textContent = L('Optimisation de la photo…', 'Optimizing photo…', 'Optimizando foto…');
   try {
     const compressed = await compressImageFile(file);
     if (seq !== photoSelectSeq) return;
@@ -4777,17 +4977,17 @@ async function handlePhotoSelected(file) {
     $('photo-preview-img').src = currentPhotoPreviewUrl;
     $('photo-preview-wrap').classList.remove('hidden');
     if (!$('photo-title-input').value.trim()) {
-      $('photo-title-input').value = file.name.replace(/\.[^.]+$/, '') || 'Prière en photo';
+      $('photo-title-input').value = file.name.replace(/\.[^.]+$/, '') || L('Prière en photo', 'Photo prayer', 'Foto de oración');
     }
-    $('photo-file-meta').textContent = `Prête (${formatBytes(compressed.size)})`;
+    $('photo-file-meta').textContent = L(`Prête (${formatBytes(compressed.size)})`, `Ready (${formatBytes(compressed.size)})`, `Lista (${formatBytes(compressed.size)})`);
   } catch {
     if (seq !== photoSelectSeq) return;
     const rawMime = String(file.type || '').trim().toLowerCase();
     if (!SAFE_IMAGE_MIMES.has(rawMime)) {
       $('photo-file-input').value = '';
       state.pendingPhotoBlob = null;
-      showToast('Format d’image non pris en charge (JPEG, PNG, WebP ou GIF requis).');
-      $('photo-file-meta').textContent = 'Veuillez choisir une photo JPEG, PNG, WebP ou GIF valide.';
+      showToast(L('Format d’image non pris en charge (JPEG, PNG, WebP ou GIF requis).', 'Unsupported image format (JPEG, PNG, WebP or GIF required).', 'Formato de imagen no compatible (se requiere JPEG, PNG, WebP o GIF).'));
+      $('photo-file-meta').textContent = L('Veuillez choisir une photo JPEG, PNG, WebP ou GIF valide.', 'Please select a valid JPEG, PNG, WebP or GIF photo.', 'Elige una foto JPEG, PNG, WebP o GIF válida.');
       return;
     }
     state.pendingPhotoBlob = file;
@@ -4802,21 +5002,21 @@ async function handleSavePhoto() {
   if (saveBtn?.disabled) return;
   const blob = state.pendingPhotoBlob || $('photo-file-input').files?.[0];
   if (!blob) {
-    showToast('Veuillez prendre ou choisir une photo.');
+    showToast(L('Veuillez prendre ou choisir une photo.', 'Please take or choose a photo.', 'Toma o elige una foto.'));
     return;
   }
   if (blob.size > MAX_PHOTO_IMPORT_BYTES) {
-    showToast('Cette image dépasse la limite de 25 Mo.');
+    showToast(L('Cette image dépasse la limite de 25 Mo.', 'This image exceeds the 25 MB limit.', 'Esta imagen supera el límite de 25 MB.'));
     return;
   }
   const mimeType = String(blob.type || 'image/jpeg').trim().toLowerCase();
   if (!SAFE_IMAGE_MIMES.has(mimeType)) {
-    showToast('Format d’image non pris en charge (JPEG, PNG, WebP ou GIF requis).');
+    showToast(L('Format d’image non pris en charge (JPEG, PNG, WebP ou GIF requis).', 'Unsupported image format (JPEG, PNG, WebP or GIF required).', 'Formato de imagen no compatible (se requiere JPEG, PNG, WebP o GIF).'));
     return;
   }
   if (saveBtn) saveBtn.disabled = true;
   try {
-    const title = $('photo-title-input').value.trim() || 'Prière en photo';
+    const title = $('photo-title-input').value.trim() || L('Prière en photo', 'Photo prayer', 'Foto de oración');
     const rawFolder = $('photo-folder-select').value || '';
     const folder = rawFolder === NEW_FOLDER_SENTINEL ? '' : rawFolder;
     const now = Date.now();
@@ -4839,10 +5039,10 @@ async function handleSavePhoto() {
     await reloadData({ sync: true });
     maybeUploadMediaToDrive(prayer.id);
     closeAllSheets({ keepModalHistory: true });
-    showToast('Photo ajoutée au carnet');
+    showToast(L('Photo ajoutée au carnet', 'Photo added to journal', 'Foto añadida al cuaderno'));
     await openPrayer(prayer.id, 'list', false);
   } catch (err) {
-    showToast(err?.message || 'Impossible d’enregistrer cette photo.');
+    showToast(err?.message || L('Impossible d’enregistrer cette photo.', 'Unable to save this photo.', 'No se pudo guardar esta foto.'));
   } finally {
     if (saveBtn) saveBtn.disabled = false;
   }
@@ -4855,18 +5055,18 @@ function openNovenaSheet({ existingNovena = null, prefillPrayerId = '' } = {}) {
   const select = $('novena-prayer-select');
   const defOpt = document.createElement('option');
   defOpt.value = '';
-  defOpt.textContent = '— Aucune prière liée —';
+  defOpt.textContent = L('— Aucune prière liée —', '— No linked prayer —', '— Ninguna oración vinculada —');
   select.replaceChildren(defOpt);
   for (const p of state.prayers) {
     const opt = document.createElement('option');
     opt.value = p.id;
-    const suffix = p.type === 'pdf' ? ' (PDF)' : p.type === 'image' ? ' (Photo)' : '';
-    opt.textContent = `${p.title || 'Sans titre'}${suffix}`;
+    const suffix = p.type === 'pdf' ? ' (PDF)' : p.type === 'image' ? ` (${L('Photo', 'Photo', 'Foto')})` : '';
+    opt.textContent = `${p.title || L('Sans titre', 'Untitled', 'Sin título')}${suffix}`;
     select.appendChild(opt);
   }
 
   if (existingNovena) {
-    $('sheet-novena-title').textContent = 'Modifier la neuvaine';
+    $('sheet-novena-title').textContent = L('Modifier la neuvaine', 'Edit Novena', 'Editar novena');
     $('novena-edit-id').value = existingNovena.id;
     $('novena-title-input').value = existingNovena.title || '';
     select.value = existingNovena.prayerId || '';
@@ -4876,10 +5076,10 @@ function openNovenaSheet({ existingNovena = null, prefillPrayerId = '' } = {}) {
     $('novena-reminder-enabled').checked = Boolean(existingNovena.reminder?.enabled);
     $('novena-reminder-time').value = existingNovena.reminder?.time || '08:00';
   } else {
-    $('sheet-novena-title').textContent = 'Nouvelle neuvaine';
+    $('sheet-novena-title').textContent = L('Nouvelle neuvaine', 'New Novena', 'Nueva novena');
     $('novena-edit-id').value = '';
     const linked = state.prayers.find((p) => p.id === prefillPrayerId);
-    $('novena-title-input').value = linked ? `Neuvaine — ${linked.title}` : '';
+    $('novena-title-input').value = linked ? `${L('Neuvaine', 'Novena', 'Novena')} — ${linked.title}` : '';
     select.value = prefillPrayerId || (state.prayers[0]?.id || '');
     $('novena-intention-input').value = '';
     $('novena-days-input').value = '9';
@@ -4909,7 +5109,7 @@ async function handleSaveNovena() {
   try {
     const editId = $('novena-edit-id').value;
     const existing = editId ? await getNovena(editId) : null;
-    const title = $('novena-title-input').value.trim() || 'Ma neuvaine';
+    const title = $('novena-title-input').value.trim() || L('Ma neuvaine', 'My Novena', 'Mi novena');
     const totalDays = Math.max(1, Math.min(365, Number($('novena-days-input').value) || 9));
     const now = Date.now();
 
@@ -4937,9 +5137,11 @@ async function handleSaveNovena() {
     closeAllSheets({ keepModalHistory: true });
     state.activeTab = 'novenas';
     await openNovena(novena.id);
-    showToast(existing ? 'Neuvaine mise à jour' : 'Neuvaine créée');
+    showToast(existing
+      ? L('Neuvaine mise à jour', 'Novena updated', 'Novena actualizada')
+      : L('Neuvaine créée', 'Novena created', 'Novena creada'));
   } catch (err) {
-    showToast(err?.message || 'Impossible d’enregistrer cette neuvaine.');
+    showToast(err?.message || L('Impossible d’enregistrer cette neuvaine.', 'Unable to save this novena.', 'No se pudo guardar esta novena.'));
   } finally {
     if (saveBtn) saveBtn.disabled = false;
   }
@@ -4948,7 +5150,7 @@ async function handleSaveNovena() {
 async function openNovena(id) {
   const novena = await getNovena(id);
   if (!novena) {
-    showToast('Neuvaine introuvable.');
+    showToast(L('Neuvaine introuvable.', 'Novena not found.', 'Novena no encontrada.'));
     return;
   }
   state.currentNovenaId = id;
@@ -4975,10 +5177,10 @@ async function refreshPushUi() {
   if (novToggle && novLabel && novTest) {
     novToggle.classList.toggle('is-subscribed', active);
     novLabel.textContent = !supported
-      ? 'Push disponible après installation sur l’écran d’accueil'
+      ? L('Push disponible après installation sur l’écran d’accueil', 'Push available after installing to home screen', 'Push disponible tras instalar en la pantalla de inicio')
       : active
-        ? 'Notifications Push activées ✓ (désactiver)'
-        : 'Activer les notifications Push';
+        ? L('Notifications Push activées ✓ (désactiver)', 'Push notifications enabled ✓ (disable)', 'Notificaciones Push activadas ✓ (desactivar)')
+        : L('Activer les notifications Push', 'Enable Push notifications', 'Activar notificaciones Push');
     novTest.classList.toggle('hidden', !active);
   }
 
@@ -4988,45 +5190,45 @@ async function refreshPushUi() {
   if (infoToggle && infoTest && infoStatus) {
     infoToggle.classList.toggle('is-subscribed', active);
     infoToggle.textContent = !supported
-      ? 'Push disponible sur l’application installée'
+      ? L('Push disponible sur l’application installée', 'Push available in installed app', 'Push disponible en la app instalada')
       : active
-        ? 'Désactiver les notifications Push'
-        : 'Activer les notifications Push';
+        ? L('Désactiver les notifications Push', 'Disable Push notifications', 'Desactivar notificaciones Push')
+        : L('Activer les notifications Push', 'Enable Push notifications', 'Activar notificaciones Push');
     infoTest.classList.toggle('hidden', !active);
     infoStatus.textContent = !supported
-      ? 'Installez l’application sur l’écran d’accueil de votre appareil pour activer les notifications Push.'
+      ? L('Installez l’application sur l’écran d’accueil de votre appareil pour activer les notifications Push.', 'Install the app to your device home screen to enable Push notifications.', 'Instala la aplicación en la pantalla de inicio para activar las notificaciones Push.')
       : active
-        ? 'Cet appareil est abonné : vos rappels de neuvaine arriveront automatiquement.'
-        : 'Activez les notifications Push pour recevoir vos rappels de neuvaine même application fermée.';
+        ? L('Cet appareil est abonné : vos rappels de neuvaine arriveront automatiquement.', 'This device is subscribed: your novena reminders will arrive automatically.', 'Este dispositivo está suscrito: tus recordatorios de novena llegarán automáticamente.')
+        : L('Activez les notifications Push pour recevoir vos rappels de neuvaine même application fermée.', 'Enable Push notifications to receive novena reminders even when the app is closed.', 'Activa las notificaciones Push para recibir tus recordatorios incluso con la app cerrada.');
   }
 }
 
 async function handlePushToggle() {
   const pushMod = await loadPush();
   if (!pushMod.isPushSupported()) {
-    showToast('Installez d’abord l’application sur votre écran d’accueil pour activer les notifications Push.');
+    showToast(L('Installez d’abord l’application sur votre écran d’accueil pour activer les notifications Push.', 'Install the app to your home screen first to enable Push notifications.', 'Instala primero la aplicación en tu pantalla de inicio para activar las notificaciones Push.'));
     return;
   }
   try {
     const existing = await pushMod.getPushSubscription();
     if (existing) {
       await pushMod.unsubscribeFromPush();
-      showToast('Notifications Push désactivées');
+      showToast(L('Notifications Push désactivées', 'Push notifications disabled', 'Notificaciones Push desactivadas'));
     } else {
       await pushMod.subscribeToPush();
       await syncWithServer({ onStatus: setSyncStatus });
-      showToast('Notifications Push activées ✓');
+      showToast(L('Notifications Push activées ✓', 'Push notifications enabled ✓', 'Notificaciones Push activadas ✓'));
     }
   } catch (err) {
     if (err?.message === 'AUTH_REQUIRED') {
-      showToast('Connectez-vous pour activer les notifications Push de votre compte.');
+      showToast(L('Connectez-vous pour activer les notifications Push de votre compte.', 'Sign in to enable Push notifications for your account.', 'Inicia sesión para activar las notificaciones Push de tu cuenta.'));
       openAccountModal();
     } else if (err?.message === 'API_NOT_CONFIGURED') {
-      showToast('Serveur momentanément indisponible.');
+      showToast(L('Serveur momentanément indisponible.', 'Server temporarily unavailable.', 'Servidor temporalmente no disponible.'));
     } else if (err?.message === 'PERMISSION_DENIED') {
-      showToast('Autorisation refusée dans les réglages de votre appareil.');
+      showToast(L('Autorisation refusée dans les réglages de votre appareil.', 'Permission denied in your device settings.', 'Permiso denegado en los ajustes del dispositivo.'));
     } else {
-      showToast('Activation Push impossible (vérifiez la connexion).');
+      showToast(L('Activation Push impossible (vérifiez la connexion).', 'Could not enable Push (check connection).', 'No se pudo activar Push (comprueba la conexión).'));
     }
   }
   await refreshPushUi();
@@ -5036,12 +5238,14 @@ async function handlePushTest() {
   try {
     const pushMod = await loadPush();
     const res = await pushMod.sendTestPush();
-    showToast(res.sent > 0 ? 'Notification de test envoyée sur votre appareil !' : 'Aucun appareil abonné.');
+    showToast(res.sent > 0
+      ? L('Notification de test envoyée sur votre appareil !', 'Test notification sent to your device!', '¡Notificación de prueba enviada a tu dispositivo!')
+      : L('Aucun appareil abonné.', 'No subscribed devices.', 'No hay dispositivos suscritos.'));
   } catch (err) {
     if (err?.message === 'AUTH_REQUIRED') {
-      showToast('Connectez-vous d’abord à votre compte.');
+      showToast(L('Connectez-vous d’abord à votre compte.', 'Sign in to your account first.', 'Inicia sesión en tu cuenta primero.'));
     } else {
-      showToast("Échec de l'envoi test.");
+      showToast(L("Échec de l'envoi test.", 'Failed to send test notification.', 'Error al enviar la prueba.'));
     }
   }
 }
@@ -5074,26 +5278,26 @@ async function renderCurrentNovena() {
   const doneCount = doneSet.size;
   const curDay = sched.curDay;
 
-  $('novena-detail-title').textContent = n.title || 'Neuvaine';
-  $('novena-detail-intention').textContent = n.intention || 'Aucune intention particulière renseignée.';
-  const startFr = new Date(`${n.startDate}T00:00:00`).toLocaleDateString('fr-FR');
+  $('novena-detail-title').textContent = n.title || L('Neuvaine', 'Novena', 'Novena');
+  $('novena-detail-intention').textContent = n.intention || L('Aucune intention particulière renseignée.', 'No specific intention entered.', 'Sin intención particular indicada.');
+  const startFr = new Date(`${n.startDate}T00:00:00`).toLocaleDateString(getLocaleCode());
   $('novena-detail-dates').textContent = sched.status === 'upcoming'
-    ? `Commence le ${startFr} • ${total} jours`
-    : `Début : ${startFr} • ${total} jours`;
-  $('novena-detail-counter').textContent = `${doneCount} / ${total} jours`;
+    ? L(`Commence le ${startFr} • ${total} jours`, `Starts ${startFr} • ${total} days`, `Empieza el ${startFr} • ${total} días`)
+    : L(`Début : ${startFr} • ${total} jours`, `Started: ${startFr} • ${total} days`, `Inicio: ${startFr} • ${total} días`);
+  $('novena-detail-counter').textContent = L(`${doneCount} / ${total} jours`, `${doneCount} / ${total} days`, `${doneCount} / ${total} días`);
   $('novena-detail-progress-fill').style.width = `${Math.min(100, Math.round((doneCount / total) * 100))}%`;
 
   const linkedBtn = $('btn-novena-open-prayer');
   const linkedCta = $('novena-linked-prayer-cta');
   if (linkedPrayer) {
     linkedBtn.disabled = false;
-    $('novena-linked-prayer-title').textContent = linkedPrayer.title || 'Prière';
-    if (linkedCta) linkedCta.textContent = 'Lire ›';
+    $('novena-linked-prayer-title').textContent = linkedPrayer.title || L('Prière', 'Prayer', 'Oración');
+    if (linkedCta) linkedCta.textContent = L('Lire ›', 'Read ›', 'Leer ›');
     linkedBtn.onclick = () => openPrayer(linkedPrayer.id, 'novena', false);
   } else {
     linkedBtn.disabled = false;
-    $('novena-linked-prayer-title').textContent = 'Aucune prière associée';
-    if (linkedCta) linkedCta.textContent = 'Choisir ›';
+    $('novena-linked-prayer-title').textContent = L('Aucune prière associée', 'No linked prayer', 'Sin oración vinculada');
+    if (linkedCta) linkedCta.textContent = L('Choisir ›', 'Choose ›', 'Elegir ›');
     linkedBtn.onclick = () => openNovenaSheet({ existingNovena: n });
   }
 
@@ -5108,10 +5312,12 @@ async function renderCurrentNovena() {
     if (doneSet.has(d)) cell.classList.add('is-checked');
 
     const top = document.createElement('span');
-    top.textContent = `J${d}`;
+    top.textContent = `${L('J', 'D', 'D')}${d}`;
     const sub = document.createElement('span');
     sub.className = 'day-cell-sub';
-    sub.textContent = doneSet.has(d) ? 'Fait ✓' : (isTodayCell ? 'Auj.' : 'À faire');
+    sub.textContent = doneSet.has(d)
+      ? L('Fait ✓', 'Done ✓', 'Hecho ✓')
+      : (isTodayCell ? L('Auj.', 'Today', 'Hoy') : L('À faire', 'To pray', 'Pendiente'));
 
     cell.appendChild(top);
     cell.appendChild(sub);
@@ -5124,20 +5330,26 @@ async function renderCurrentNovena() {
 
   const rem = n.reminder || {};
   const pill = $('novena-reminder-status-pill');
-  pill.textContent = rem.enabled ? `Actif • ${rem.time || '08:00'}` : 'Désactivé';
+  pill.textContent = rem.enabled
+    ? L(`Actif • ${rem.time || '08:00'}`, `On • ${rem.time || '08:00'}`, `Activo • ${rem.time || '08:00'}`)
+    : L('Désactivé', 'Off', 'Desactivado');
   pill.classList.toggle('active', Boolean(rem.enabled));
 
   if (rem.enabled) {
-    $('novena-reminder-summary').textContent = `Rappel prévu chaque jour à ${rem.time || '08:00'} pendant ${total} jours (notifications Push ou Calendrier .ics).`;
+    $('novena-reminder-summary').textContent = L(
+      `Rappel prévu chaque jour à ${rem.time || '08:00'} pendant ${total} jours (notifications Push ou Calendrier .ics).`,
+      `Daily reminder scheduled at ${rem.time || '08:00'} for ${total} days (Push notifications or .ics Calendar).`,
+      `Recordatorio diario programado a las ${rem.time || '08:00'} durante ${total} días (notificaciones Push o Calendario .ics).`
+    );
   } else {
-    $('novena-reminder-summary').textContent = 'Aucun rappel programmé pour cette neuvaine.';
+    $('novena-reminder-summary').textContent = L('Aucun rappel programmé pour cette neuvaine.', 'No reminder scheduled for this novena.', 'Ningún recordatorio programado para esta novena.');
   }
 
   $('btn-novena-configure-reminder').onclick = () => openNovenaSheet({ existingNovena: n });
   $('btn-novena-download-ics').onclick = async () => {
     const icsMod = await loadIcs();
     icsMod.downloadNovenaIcs(n, linkedPrayer?.title || '', window.location.href.split('#')[0]);
-    showToast('Calendrier (.ics) généré');
+    showToast(L('Calendrier (.ics) généré', 'Calendar (.ics) generated', 'Calendario (.ics) generado'));
   };
 
   await refreshPushUi();
@@ -5162,9 +5374,9 @@ async function confirmAndDeleteNovena(id) {
   const n = await getNovena(id);
   if (!n) return;
   const ok = await uiConfirm({
-    title: 'Supprimer cette neuvaine ?',
-    message: `Le parcours « ${n.title} » sera retiré de vos neuvaines.`,
-    confirmLabel: 'Supprimer',
+    title: L('Supprimer cette neuvaine ?', 'Delete this novena?', '¿Eliminar esta novena?'),
+    message: L(`Le parcours « ${n.title} » sera retiré de vos neuvaines.`, `The novena “${n.title}” will be removed from your novenas.`, `La novena «${n.title}» se eliminará de tus novenas.`),
+    confirmLabel: L('Supprimer', 'Delete', 'Eliminar'),
     danger: true
   });
   if (!ok) return;
@@ -5176,12 +5388,12 @@ async function confirmAndDeleteNovena(id) {
     showView('list');
   }
   showUndoToast({
-    message: 'Neuvaine supprimée',
+    message: L('Neuvaine supprimée', 'Novena deleted', 'Novena eliminada'),
     onUndo: async () => {
       snapshot.updatedAt = Date.now();
       await saveNovena(snapshot);
       await reloadData({ sync: true });
-      showToast('Neuvaine restaurée ✓');
+      showToast(L('Neuvaine restaurée ✓', 'Novena restored ✓', 'Novena restaurada ✓'));
     }
   });
 }
@@ -5192,7 +5404,7 @@ async function confirmAndDeleteNovena(id) {
 function openIntentionsView(opts = {}) {
   const hasReturn = typeof opts?.onReturn === 'function';
   if (!hasReturn) pendingGuideReturn = null;
-  setNavBackLabel('btn-intentions-back', opts?.returnLabel || 'Accueil');
+  setNavBackLabel('btn-intentions-back', opts?.returnLabel || t('nav.home'));
   showView('intentions');
   renderIntentionsView();
 }
@@ -5210,15 +5422,15 @@ function syncCarnetShareBarUi() {
   const n = state.selectedPrayerIds.size;
   if (countEl) {
     countEl.textContent = n === 0
-      ? 'Touchez les prières à partager'
-      : `${n} prière${n > 1 ? 's' : ''} sélectionnée${n > 1 ? 's' : ''}`;
+      ? L('Touchez les prières à partager', 'Tap prayers to share', 'Toca las oraciones para compartir')
+      : L(`${n} prière${n > 1 ? 's' : ''} sélectionnée${n > 1 ? 's' : ''}`, `${n} prayer${n > 1 ? 's' : ''} selected`, `${n} oraci${n > 1 ? 'ones seleccionadas' : 'ón seleccionada'}`);
   }
 }
 
 async function openSharePrayerSheet(prayers) {
   const list = (Array.isArray(prayers) ? prayers : [prayers]).filter(Boolean);
   if (list.length === 0) {
-    showToast('Sélectionnez au moins une prière texte.');
+    showToast(L('Sélectionnez au moins une prière texte.', 'Select at least one text prayer.', 'Selecciona al menos una oración de texto.'));
     return;
   }
   const mod = await loadPrayerShare();
@@ -5252,7 +5464,7 @@ async function checkIncomingSharedPrayers() {
           await savePrayer({
             id: generateId('prayer'),
             type: 'text',
-            title: it.title || 'Prière partagée',
+            title: it.title || L('Prière partagée', 'Shared prayer', 'Oración compartida'),
             folder: it.folder || '',
             pinned: false,
             content: it.author ? `${it.content}\n\n— ${it.author}` : it.content,
@@ -5261,7 +5473,9 @@ async function checkIncomingSharedPrayers() {
           });
         }
         await reloadData({ sync: true });
-        showToast(items.length > 1 ? `${items.length} prières ajoutées au carnet ✓` : 'Prière ajoutée au carnet ✓');
+        showToast(items.length > 1
+          ? L(`${items.length} prières ajoutées au carnet ✓`, `${items.length} prayers added to journal ✓`, `${items.length} oraciones añadidas al cuaderno ✓`)
+          : L('Prière ajoutée au carnet ✓', 'Prayer added to journal ✓', 'Oración añadida al cuaderno ✓'));
       }
     });
     // Nettoyer l'URL AVANT openSheet() pour que la fermeture (history.back) ne retombe pas sur #share=
@@ -5272,7 +5486,7 @@ async function checkIncomingSharedPrayers() {
     openSheet('sheet-shared-reader');
     return true;
   } catch (err) {
-    showToast(err?.message || 'Ce lien de partage est invalide ou incomplet.');
+    showToast(err?.message || L('Ce lien de partage est invalide ou incomplet.', 'This share link is invalid or incomplete.', 'Este enlace para compartir no es válido o está incompleto.'));
     return false;
   }
 }
@@ -5300,16 +5514,16 @@ function buildIntentionRowElement(item) {
   const editBtn = document.createElement('button');
   editBtn.type = 'button';
   editBtn.className = 'intention-mini-btn';
-  editBtn.setAttribute('aria-label', "Modifier l'intention");
+  editBtn.setAttribute('aria-label', L("Modifier l'intention", 'Edit intention', 'Editar intención'));
   editBtn.appendChild(buildActionIconSvg(16, 1.9, [
     ['path', { d: 'M12 20h9' }],
     ['path', { d: 'M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z' }]
   ]));
   editBtn.addEventListener('click', async () => {
     const updated = await uiPrompt({
-      title: 'Modifier l’intention',
+      title: L('Modifier l’intention', 'Edit Intention', 'Editar intención'),
       initialValue: item.text,
-      confirmLabel: 'Enregistrer',
+      confirmLabel: L('Enregistrer', 'Save', 'Guardar'),
       multiline: true,
       maxLength: 600
     });
@@ -5322,13 +5536,13 @@ function buildIntentionRowElement(item) {
     fresh.updatedAt = Date.now();
     await saveIntention(fresh);
     await reloadData({ sync: true });
-    showToast('Intention mise à jour');
+    showToast(L('Intention mise à jour', 'Intention updated', 'Intención actualizada'));
   });
 
   const delBtn = document.createElement('button');
   delBtn.type = 'button';
   delBtn.className = 'intention-mini-btn danger';
-  delBtn.setAttribute('aria-label', "Supprimer l'intention");
+  delBtn.setAttribute('aria-label', L("Supprimer l'intention", 'Delete intention', 'Eliminar intención'));
   delBtn.appendChild(buildActionIconSvg(16, 1.9, [
     ['polyline', { points: '3 6 5 6 21 6' }],
     ['path', { d: 'M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6' }]
@@ -5338,12 +5552,12 @@ function buildIntentionRowElement(item) {
     await deleteIntention(item.id);
     await reloadData({ sync: true });
     showUndoToast({
-      message: 'Intention supprimée',
+      message: L('Intention supprimée', 'Intention deleted', 'Intención eliminada'),
       onUndo: async () => {
         snapshot.updatedAt = Date.now();
         await saveIntention(snapshot);
         await reloadData({ sync: true });
-        showToast('Intention restaurée ✓');
+        showToast(L('Intention restaurée ✓', 'Intention restored ✓', 'Intención restaurada ✓'));
       }
     });
   });
@@ -5402,7 +5616,7 @@ function renderQuickIntentionsSheet() {
   if (state.intentions.length === 0) {
     const p = document.createElement('p');
     p.className = 'field-help';
-    p.textContent = 'Aucune intention personnelle enregistrée.';
+    p.textContent = L('Aucune intention personnelle enregistrée.', 'No personal intentions saved.', 'No hay intenciones personales guardadas.');
     listEl.appendChild(p);
     return;
   }
@@ -5423,14 +5637,18 @@ async function addIntentionText(text) {
     updatedAt: now
   });
   await reloadData({ sync: true });
-  showToast('Intention enregistrée');
+  showToast(L('Intention enregistrée', 'Intention saved', 'Intención guardada'));
   return true;
 }
 
 function buildIntentionsTxt() {
-  const lines = ['MES INTENTIONS — Ma prière quotidienne', '========================================', ''];
+  const lines = [
+    L(`MES INTENTIONS — ${t('app.title')}`, `MY INTENTIONS — ${t('app.title')}`, `MIS INTENCIONES — ${t('app.title')}`),
+    '========================================',
+    ''
+  ];
   if (state.intentions.length === 0) {
-    lines.push('(Aucune intention personnelle)');
+    lines.push(L('(Aucune intention personnelle)', '(No personal intentions)', '(Sin intenciones personales)'));
   } else {
     for (const item of state.intentions) {
       const dateStr = formatShortDate(item.updatedAt || item.createdAt);
@@ -5439,7 +5657,7 @@ function buildIntentionsTxt() {
   }
   const novenaIntentions = state.novenas.filter((n) => (n.intention || '').trim());
   if (novenaIntentions.length > 0) {
-    lines.push('', 'INTENTIONS DES NEUVAINES', '------------------------');
+    lines.push('', L('INTENTIONS DES NEUVAINES', 'NOVENA INTENTIONS', 'INTENCIONES DE NOVENAS'), '------------------------');
     for (const n of novenaIntentions) {
       lines.push(`• ${n.title} : ${n.intention}`);
     }
@@ -5452,7 +5670,7 @@ async function exportIntentionsFile() {
   if (navigator.clipboard && navigator.clipboard.writeText) {
     try {
       await navigator.clipboard.writeText(text);
-      showToast('Liste des intentions copiée ✓');
+      showToast(L('Liste des intentions copiée ✓', 'Intentions list copied ✓', 'Lista de intenciones copiada ✓'));
       return;
     } catch {
       // Fallback fichier
@@ -5462,12 +5680,12 @@ async function exportIntentionsFile() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = 'mes-intentions.txt';
+  a.download = L('mes-intentions.txt', 'my-intentions.txt', 'mis-intenciones.txt');
   document.body.appendChild(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 4000);
-  showToast('Fichier mes-intentions.txt exporté ✓');
+  showToast(L('Fichier mes-intentions.txt exporté ✓', 'File my-intentions.txt exported ✓', 'Archivo mis-intenciones.txt exportado ✓'));
 }
 
 /* =========================================================
@@ -5476,21 +5694,31 @@ async function exportIntentionsFile() {
 async function openRosaryView(filterKey = 'all', { skipHistory = false, returnLabel = '', onReturn = null } = {}) {
   const hasReturn = typeof onReturn === 'function';
   if (!hasReturn && !skipHistory) pendingGuideReturn = null;
-  setNavBackLabel('btn-rosary-back', returnLabel || 'Accueil');
+  setNavBackLabel('btn-rosary-back', returnLabel || t('nav.home'));
   state.rosaryFilter = filterKey;
   showView('rosary', { skipHistory });
   await renderRosaryView();
 }
 
 async function renderRosaryView() {
-  const { ROSARY_PRAYERS, getRosaryGroupsForCycle, getTodayRosaryGroup } = await loadRosary();
+  const lang = getLanguage();
+  const rosaryMod = await loadRosary();
+  if (lang !== 'fr' && typeof rosaryMod.ensureRosaryLocalized === 'function') {
+    await rosaryMod.ensureRosaryLocalized(lang);
+  }
+  const { getRosaryPrayers, getRosaryGroupsForCycle, getTodayRosaryGroup, ROSARY_PRAYERS } = rosaryMod;
   const cycleMode = getRosaryCycleMode();
-  const activeGroups = getRosaryGroupsForCycle(cycleMode);
-  const todayGroup = getTodayRosaryGroup(new Date(), cycleMode);
+  const activeGroups = getRosaryGroupsForCycle(cycleMode, lang);
+  const todayGroup = getTodayRosaryGroup(new Date(), cycleMode, lang);
   if (cycleMode === 'trad' && state.rosaryFilter === 'lumineux') {
     state.rosaryFilter = 'all';
   }
-  $('rosary-today-banner').textContent = `Aujourd'hui (${todayGroup.daysLabel}) : ${todayGroup.title}`;
+  $('rosary-today-banner').textContent = L(
+    `Aujourd'hui (${todayGroup.daysLabel}) : ${todayGroup.title}`,
+    `Today (${todayGroup.daysLabel}): ${todayGroup.title}`,
+    `Hoy (${todayGroup.daysLabel}): ${todayGroup.title}`,
+    lang
+  );
 
   document.querySelectorAll('[data-rosary-cycle]').forEach((btn) => {
     const isAct = btn.dataset.rosaryCycle === cycleMode;
@@ -5541,7 +5769,7 @@ async function renderRosaryView() {
     if (group.key === todayGroup.key) {
       const todayBadge = document.createElement('span');
       todayBadge.className = 'badge-novena';
-      todayBadge.textContent = "Aujourd'hui";
+      todayBadge.textContent = L("Aujourd'hui", 'Today', 'Hoy', lang);
       badges.appendChild(todayBadge);
     }
 
@@ -5566,10 +5794,10 @@ async function renderRosaryView() {
       refPill.type = 'button';
       refPill.className = 'rosary-ref-pill rosary-ref-btn';
       refPill.textContent = m.ref;
-      refPill.title = `Lire ${m.ref} dans la Sainte Bible`;
-      refPill.setAttribute('aria-label', `Lire ${m.ref} dans la Sainte Bible`);
+      refPill.title = L(`Lire ${m.ref} dans la Sainte Bible`, `Read ${m.ref} in the Holy Bible`, `Leer ${m.ref} en la Santa Biblia`, lang);
+      refPill.setAttribute('aria-label', L(`Lire ${m.ref} dans la Sainte Bible`, `Read ${m.ref} in the Holy Bible`, `Leer ${m.ref} en la Santa Biblia`, lang));
       refPill.addEventListener('click', () => {
-        openGuidedResource({ type: 'bible', ref: m.ref }, { view: 'rosary', label: 'Chapelet' });
+        openGuidedResource({ type: 'bible', ref: m.ref }, { view: 'rosary', label: t('nav.rosary', null, lang) });
       });
       mHead.appendChild(refPill);
 
@@ -5577,7 +5805,7 @@ async function renderRosaryView() {
 
       const fruitP = document.createElement('p');
       fruitP.className = 'rosary-fruit';
-      fruitP.textContent = `Fruit du mystère : ${m.fruit}`;
+      fruitP.textContent = L(`Fruit du mystère : ${m.fruit}`, `Fruit of the mystery: ${m.fruit}`, `Fruto del misterio: ${m.fruit}`, lang);
       item.appendChild(fruitP);
 
       const medP = document.createElement('p');
@@ -5591,10 +5819,13 @@ async function renderRosaryView() {
     container.appendChild(card);
   }
 
-  // Prières du chapelet dans l'accordéon (rendu DOM pur, zéro innerHTML)
+  // Prières du chapelet dans l'accordéon (rendu DOM pur, re-localisé à chaque changement de langue)
   const prayersBody = $('rosary-prayers-body');
-  if (prayersBody && prayersBody.childElementCount === 0) {
-    for (const pr of ROSARY_PRAYERS) {
+  if (prayersBody && prayersBody.dataset.lang !== lang) {
+    prayersBody.dataset.lang = lang;
+    const locPrayers = typeof getRosaryPrayers === 'function' ? getRosaryPrayers(lang) : ROSARY_PRAYERS;
+    const frag = document.createDocumentFragment();
+    for (const pr of locPrayers) {
       const block = document.createElement('div');
       block.className = 'rosary-prayer-block';
       const h4 = document.createElement('h4');
@@ -5607,8 +5838,9 @@ async function renderRosaryView() {
       });
       block.appendChild(h4);
       block.appendChild(p);
-      prayersBody.appendChild(block);
+      frag.appendChild(block);
     }
+    prayersBody.replaceChildren(frag);
   }
 }
 
@@ -5625,9 +5857,9 @@ async function handleExportBackup() {
 
     if (isMobileShareContext() && navigator.canShare && navigator.canShare({ files: [file] })) {
       try {
-        await navigator.share({ title: 'Sauvegarde Ma prière quotidienne', files: [file] });
+        await navigator.share({ title: L('Sauvegarde Ma prière quotidienne', 'My Daily Prayer Backup', 'Copia de seguridad Mi oración diaria'), files: [file] });
         await refreshBackupWitness();
-        showToast('Sauvegarde exportée ✓');
+        showToast(L('Sauvegarde exportée ✓', 'Backup exported ✓', 'Copia exportada ✓'));
         return;
       } catch (shareErr) {
         if (shareErr?.name === 'AbortError') return;
@@ -5643,9 +5875,9 @@ async function handleExportBackup() {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
     await refreshBackupWitness();
-    showToast('Sauvegarde exportée ✓');
+    showToast(L('Sauvegarde exportée ✓', 'Backup exported ✓', 'Copia exportada ✓'));
   } catch {
-    showToast("Erreur lors de l'export.");
+    showToast(L("Erreur lors de l'export.", 'Export failed.', 'Error al exportar.'));
   }
 }
 
@@ -5657,9 +5889,9 @@ async function handleImportBackup(file) {
     await importBackupData(data);
     await reloadData({ sync: true });
     closeAllSheets();
-    showToast('Sauvegarde importée ✓');
+    showToast(L('Sauvegarde importée ✓', 'Backup imported ✓', 'Copia importada ✓'));
   } catch {
-    showToast('Fichier de sauvegarde invalide.');
+    showToast(L('Fichier de sauvegarde invalide.', 'Invalid backup file.', 'Archivo de copia inválido.'));
   }
 }
 
@@ -5743,7 +5975,7 @@ function bindEvents() {
     renderNavigationAndHomeGrid();
     renderNavCustomizerPanel();
     scheduleServerSync();
-    showToast('Barre du bas rétablie par défaut ✓');
+    showToast(L('Barre du bas rétablie par défaut ✓', 'Bottom bar reset to defaults ✓', 'Barra inferior restablecida por defecto ✓'));
   });
   document.querySelectorAll('#settings-theme-switch [data-theme-choice]').forEach((btn) => {
     btn.addEventListener('click', () => setThemeMode(btn.dataset.themeChoice, { announce: true }));
@@ -5759,8 +5991,12 @@ function bindEvents() {
       syncRiteAndWakeLockSettingsUi();
       window.dispatchEvent(new CustomEvent('mpq:missal-lang-changed', { detail: lang }));
       scheduleServerSync();
-      const labels = { fr: 'Français', bi: 'Bilingue (FR / Latin)', la: 'Latin' };
-      showToast(`Lectures du jour : ${labels[lang]} ✓`);
+      const labels = {
+        fr: L('Français', 'Vernacular', 'Lengua vernácula'),
+        bi: L('Bilingue (FR / Latin)', 'Bilingual', 'Bilingüe'),
+        la: L('Latin', 'Latin', 'Latín')
+      };
+      showToast(`${L('Lectures du jour', 'Daily readings', 'Lecturas del día')} : ${labels[lang]} ✓`);
     });
   });
   $('toggle-breviary-tutoiement')?.addEventListener('change', (e) => {
@@ -5769,7 +6005,9 @@ function bindEvents() {
     safeLsSet(SETTINGS_UPDATED_KEY, Date.now());
     window.dispatchEvent(new CustomEvent('mpq:breviary-tutoiement-changed', { detail: on }));
     scheduleServerSync();
-    showToast(on ? 'Tutoiement activé dans les Offices des Heures uniquement ✓' : 'Vouvoiement rétabli dans les Offices des Heures ✓');
+    showToast(on
+      ? L('Tutoiement activé dans les Offices des Heures uniquement ✓', 'Informal “tu” enabled in the Divine Office only ✓', 'Tuteo activado solo en el Oficio divino ✓')
+      : L('Vouvoiement rétabli dans les Offices des Heures ✓', 'Formal address restored in the Divine Office ✓', 'Tratamiento formal restablecido en el Oficio divino ✓'));
   });
   $('btn-library-back')?.addEventListener('click', () => {
     popAppHistoryOrFallback(() => {
@@ -5777,6 +6015,20 @@ function bindEvents() {
       showView('list', { skipHistory: true, restoreScrollY: y });
       renderList();
       restoreScrollPosition(y);
+      replaceAppHistory();
+    });
+  });
+  $('btn-bible-back')?.addEventListener('click', () => {
+    if (bibleModuleRef) return;
+    popAppHistoryOrFallback(() => {
+      if (getActiveLibraryModules().length > 1) {
+        openLibraryHubView({ skipHistory: true, restoreScrollY: getSavedScrollForRoute('library') });
+      } else {
+        const y = getSavedScrollForRoute('list', state.activeTab || 'home');
+        showView('list', { skipHistory: true, restoreScrollY: y });
+        renderList();
+        restoreScrollPosition(y);
+      }
       replaceAppHistory();
     });
   });
@@ -5803,7 +6055,9 @@ function bindEvents() {
     } else if (!on) {
       releaseWakeLock();
     }
-    showToast(on ? 'Écran maintenu allumé automatiquement dans les lectures ✓' : 'Maintien automatique de l’écran désactivé');
+    showToast(on
+      ? L('Écran maintenu allumé automatiquement dans les lectures ✓', 'Screen automatically stays awake while reading ✓', 'La pantalla permanecerá encendida automáticamente al leer ✓')
+      : L('Maintien automatique de l’écran désactivé', 'Auto screen wake lock disabled', 'Mantener pantalla encendida desactivado'));
   });
   syncRiteAndWakeLockSettingsUi();
   $('btn-bible-font-smaller')?.addEventListener('click', () => adjustPrayerFontSize(-1));
@@ -5847,17 +6101,27 @@ function bindEvents() {
         dateObj: new Date(),
         onProgress: ({ done, total }) => {
           if (statusEl) {
-            statusEl.textContent = `Téléchargement Missel 1962 (${scope === 'year' ? 'année' : 'mois'}) : ${done} / ${total}…`;
+            const scopeLbl = scope === 'year' ? L('année', 'year', 'año') : L('mois', 'month', 'mes');
+            statusEl.textContent = L(
+              `Téléchargement Missel 1962 (${scopeLbl}) : ${done} / ${total}…`,
+              `Downloading 1962 Missal (${scopeLbl}): ${done} / ${total}…`,
+              `Descargando Misal 1962 (${scopeLbl}): ${done} / ${total}…`
+            );
           }
         }
       });
       if (statusEl) {
-        statusEl.textContent = `Missel 1962 prêt hors ligne ✓ (${res.total} fichiers pour ${scope === 'year' ? 'l’année' : 'le mois'}).`;
+        const scopeLbl = scope === 'year' ? L('l’année', 'the year', 'el año') : L('le mois', 'the month', 'el mes');
+        statusEl.textContent = L(
+          `Missel 1962 prêt hors ligne ✓ (${res.total} fichiers pour ${scopeLbl}).`,
+          `1962 Missal ready offline ✓ (${res.total} files for ${scopeLbl}).`,
+          `Misal 1962 listo sin conexión ✓ (${res.total} archivos para ${scopeLbl}).`
+        );
       }
-      showToast('Missel 1962 téléchargé pour le mode avion ✓');
+      showToast(L('Missel 1962 téléchargé pour le mode avion ✓', '1962 Missal downloaded for airplane mode ✓', 'Misal 1962 descargado para modo avión ✓'));
     } catch {
-      if (statusEl) statusEl.textContent = 'Impossible de télécharger le Missel hors connexion pour le moment.';
-      showToast('Vérifiez votre connexion puis réessayez.');
+      if (statusEl) statusEl.textContent = L('Impossible de télécharger le Missel hors connexion pour le moment.', 'Unable to download the Missal offline right now.', 'No se pudo descargar el Misal sin conexión por ahora.');
+      showToast(L('Vérifiez votre connexion puis réessayez.', 'Check your connection and try again.', 'Comprueba tu conexión y vuelve a intentarlo.'));
     } finally {
       if (monthBtn) monthBtn.disabled = false;
       if (yearBtn) yearBtn.disabled = false;
@@ -5953,11 +6217,6 @@ function bindEvents() {
       openAnnouncementsSheet({ force: true });
     },
     onLangChanged: () => {
-      applyI18nToDom(document);
-      applyLiturgicalSeason();
-      renderTodayCard();
-      renderNavigationAndHomeGrid();
-      renderNavCustomizerPanel();
       try { localStorage.setItem(SETTINGS_UPDATED_KEY, String(Date.now())); } catch {}
       scheduleServerSync();
       showToast(t('settings.langSaved'));
@@ -5966,6 +6225,35 @@ function bindEvents() {
       chantsModuleRef?.setChantsAudioTimbre?.(timbreId);
       try { localStorage.setItem(SETTINGS_UPDATED_KEY, String(Date.now())); } catch {}
       scheduleServerSync();
+    }
+  });
+  window.addEventListener('mpq:lang-changed', () => {
+    classicSearchListCache = null;
+    classicSearchListLang = '';
+    missalSearchCalCache = null;
+    missalSearchCalCacheKey = '';
+    laPriereSearchIndex = null;
+    applyI18nToDom(document);
+    syncDocumentTitle();
+    populateFolderSelects();
+    syncRiteAndWakeLockSettingsUi();
+    updateWakeLockButtons();
+    updateInstallPwaUi();
+    setSyncStatus(state.syncStatus);
+    applyLiturgicalSeason();
+    renderNavigationAndHomeGrid();
+    renderNavCustomizerPanel();
+    renderList();
+    refreshBackupWitness();
+    refreshIosSettingsSummaryValues();
+    if (!$('view-library')?.classList.contains('hidden')) renderLibraryHubView();
+    if (!$('view-intentions')?.classList.contains('hidden')) renderIntentionsView();
+    if (!$('view-rosary')?.classList.contains('hidden')) renderRosaryView();
+    if (!$('view-prayer')?.classList.contains('hidden') && !state.editingPrayer && state.currentPrayerId) renderCurrentPrayer();
+    if (!$('view-novena')?.classList.contains('hidden') && state.currentNovenaId) renderCurrentNovena();
+    if (!$('sheet-info')?.classList.contains('hidden')) {
+      renderModulesSettingsPanel();
+      refreshPushUi();
     }
   });
   $('modal-backdrop').addEventListener('click', closeAllSheets);
@@ -6021,7 +6309,7 @@ function bindEvents() {
   $('btn-carnet-export-selected-pdf')?.addEventListener('click', async () => {
     const selected = state.prayers.filter((p) => state.selectedPrayerIds.has(p.id) && p.type === 'text');
     if (selected.length === 0) {
-      showToast('Sélectionnez au moins une prière texte.');
+      showToast(L('Sélectionnez au moins une prière texte.', 'Select at least one text prayer.', 'Selecciona al menos una oración de texto.'));
       return;
     }
     const mod = await loadPrayerShare();
@@ -6034,7 +6322,7 @@ function bindEvents() {
   $('btn-carnet-share-selected-link')?.addEventListener('click', () => {
     const selected = state.prayers.filter((p) => state.selectedPrayerIds.has(p.id) && p.type === 'text');
     if (selected.length === 0) {
-      showToast('Sélectionnez au moins une prière texte.');
+      showToast(L('Sélectionnez au moins une prière texte.', 'Select at least one text prayer.', 'Selecciona al menos una oración de texto.'));
       return;
     }
     openSharePrayerSheet(selected);
@@ -6093,7 +6381,7 @@ function bindEvents() {
       if (await addIntentionText(input.value)) {
         input.value = '';
       } else {
-        showToast("Écrivez votre intention avant de l'ajouter.");
+        showToast(L("Écrivez votre intention avant de l'ajouter.", 'Write your intention before adding it.', 'Escribe tu intención antes de añadirla.'));
       }
     } finally {
       if (submitBtn) submitBtn.disabled = false;
@@ -6188,8 +6476,8 @@ function bindEvents() {
     if (file) {
       if (file.size > MAX_PDF_IMPORT_BYTES) {
         e.target.value = '';
-        showToast('Ce PDF dépasse la limite de 30 Mo.');
-        $('pdf-file-meta').textContent = `Fichier trop volumineux (${formatBytes(file.size)} — maximum 30 Mo).`;
+        showToast(L('Ce PDF dépasse la limite de 30 Mo.', 'This PDF exceeds the 30 MB limit.', 'Este PDF supera el límite de 30 MB.'));
+        $('pdf-file-meta').textContent = L(`Fichier trop volumineux (${formatBytes(file.size)} — maximum 30 Mo).`, `File too large (${formatBytes(file.size)} — max 30 MB).`, `Archivo demasiado grande (${formatBytes(file.size)} — máximo 30 MB).`);
         return;
       }
       if (!$('pdf-title-input').value.trim()) {
@@ -6300,17 +6588,19 @@ function bindEvents() {
       btn.classList.toggle('is-active', nextNight);
       btn.setAttribute('aria-pressed', String(nextNight));
     }
-    showToast(nextNight ? 'Mode nuit PDF activé' : 'Mode normal PDF rétabli');
+    showToast(nextNight
+      ? L('Mode nuit PDF activé', 'PDF night mode enabled', 'Modo noche PDF activado')
+      : L('Mode normal PDF rétabli', 'Normal PDF mode restored', 'Modo normal PDF restablecido'));
   });
   $('pdf-page-info')?.addEventListener('click', async () => {
     if (currentPdfTotalPages <= 1) return;
     const raw = await uiPrompt({
-      title: 'Aller à la page',
-      message: `Indiquez un numéro de page entre 1 et ${currentPdfTotalPages} :`,
+      title: L('Aller à la page', 'Go to Page', 'Ir a la página'),
+      message: L(`Indiquez un numéro de page entre 1 et ${currentPdfTotalPages} :`, `Enter a page number between 1 and ${currentPdfTotalPages}:`, `Indica un número de página entre 1 y ${currentPdfTotalPages}:`),
       placeholder: `1–${currentPdfTotalPages}`,
       initialValue: String(currentPdfPageNum || 1),
-      confirmLabel: 'Aller',
-      cancelLabel: 'Annuler',
+      confirmLabel: L('Aller', 'Go', 'Ir'),
+      cancelLabel: t('common.cancel'),
       maxLength: 8
     });
     if (raw === null) return;
@@ -6381,15 +6671,27 @@ function updateOfflineCorpusUi(status) {
 
   if (status?.ready) {
     if (homeNote) {
-      homeNote.textContent = `Mode hors connexion prêt (${texts} textes + ${guides} guides)`;
+      homeNote.textContent = L(
+        `Mode hors connexion prêt (${texts} textes + ${guides} guides)`,
+        `Offline mode ready (${texts} texts + ${guides} guides)`,
+        `Modo sin conexión listo (${texts} textos + ${guides} guías)`
+      );
       homeNote.classList.remove('hidden');
     }
     if (infoText) {
-      infoText.textContent = `Prêt pour le mode avion ✓ — L’intégralité de l’application, le lecteur PDF, les ${texts} textes (CEC & saint Thomas) et les ${guides} guides sont en cache local.`;
+      infoText.textContent = L(
+        `Prêt pour le mode avion ✓ — L’intégralité de l’application, le lecteur PDF, les ${texts} textes (CEC & saint Thomas) et les ${guides} guides sont en cache local.`,
+        `Ready for airplane mode ✓ — The entire app, PDF reader, ${texts} texts (CCC & St. Thomas), and ${guides} guides are cached locally.`,
+        `Listo para modo avión ✓ — Toda la aplicación, el lector PDF, los ${texts} textos (CIC y Santo Tomás) y las ${guides} guías están en caché local.`
+      );
     }
   } else if (status && typeof status.cached === 'number') {
     if (infoText) {
-      infoText.textContent = `Mise en cache hors connexion : ${status.cached} / ${status.total || 70} ressources prêtes…`;
+      infoText.textContent = L(
+        `Mise en cache hors connexion : ${status.cached} / ${status.total || 70} ressources prêtes…`,
+        `Caching for offline use: ${status.cached} / ${status.total || 70} resources ready…`,
+        `Guardando en caché sin conexión: ${status.cached} / ${status.total || 70} recursos listos…`
+      );
     }
   }
 }
@@ -6402,7 +6704,7 @@ async function triggerOfflineCorpusPrecache({ notify = false } = {}) {
     const worker = reg?.active || navigator.serviceWorker.controller;
     if (worker) {
       worker.postMessage({ type: 'PRECACHE_OFFLINE_CORPUS' });
-      if (notify) showToast('Vérification du cache hors connexion en cours…');
+      if (notify) showToast(L('Vérification du cache hors connexion en cours…', 'Checking offline cache…', 'Comprobando la caché sin conexión…'));
     }
   } catch {
     // Ignoré
@@ -6518,7 +6820,7 @@ async function handlePopStateNavigation(event) {
         laPriereModuleRef = mod;
         const fromHub = getActiveLibraryModules().length > 1;
         await mod.openLaPriere({
-          rootBackLabel: fromHub ? 'Bibliothèque' : 'Accueil',
+          rootBackLabel: fromHub ? L('Bibliothèque', 'Library', 'Biblioteca') : t('nav.home'),
           onExit: () => {
             releaseWakeLock();
             popAppHistoryOrFallback(() => {
@@ -6533,7 +6835,7 @@ async function handlePopStateNavigation(event) {
               replaceAppHistory();
             });
           },
-          openExternalResource: (res) => openGuidedResource(res, { view: 'la-priere', label: 'Guide' }),
+          openExternalResource: (res) => openGuidedResource(res, { view: 'la-priere', label: L('Guide', 'Guide', 'Guía') }),
           adjustFontSize: adjustPrayerFontSize,
           enableWakeLock: enableWakeLockQuietly,
           releaseWakeLock,
@@ -6613,6 +6915,7 @@ async function boot() {
     } catch { /* ignoré */ }
   }
   setLanguage(getLanguage(), { notify: false });
+  applyI18nToDom(document);
   applyTheme();
   applyLiturgicalSeason();
   applyPrayerFontSize();

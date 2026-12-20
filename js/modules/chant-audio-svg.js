@@ -17,6 +17,7 @@
    ========================================================= */
 
 import { AUDIO_TIMBRE_KEY, AUDIO_TIMBRES, getSavedAudioTimbre, saveAudioTimbre } from '../audio-prefs.js';
+import { L, t } from '../i18n.js';
 export { AUDIO_TIMBRE_KEY, AUDIO_TIMBRES, getSavedAudioTimbre, saveAudioTimbre };
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -424,7 +425,7 @@ export function renderGregorianInteractiveScore(gabcBody, options = {}) {
       viewBox: `0 0 ${maxWidth} ${sysH}`,
       class: 'chant-sys-svg',
       role: 'img',
-      'aria-label': `Portée grégorienne ligne ${sIdx + 1}`
+      'aria-label': L(`Portée grégorienne ligne ${sIdx + 1}`, `Gregorian staff line ${sIdx + 1}`, `Tetragrama gregoriano línea ${sIdx + 1}`)
     });
 
     for (let ln = 0; ln < 4; ln++) {
@@ -902,13 +903,13 @@ export function renderPolyphonyInteractiveScore(work, options = {}) {
       viewBox: `0 0 ${width} ${sysH}`,
       class: 'chant-sys-svg',
       role: 'img',
-      'aria-label': `Partition ${work.title}, mesures ${sm.fromM} à ${sm.toM}`
+      'aria-label': L(`Partition ${work.title}, mesures ${sm.fromM} à ${sm.toM}`, `Score ${work.title}, measures ${sm.fromM} to ${sm.toM}`, `Partitura ${work.title}, compases ${sm.fromM} a ${sm.toM}`)
     });
 
     svg.appendChild(svgEl('text', {
       x: sm.contentStartX, y: 13, 'font-size': 10.5, 'font-family': 'system-ui, sans-serif',
       fill: 'currentColor', opacity: '0.62'
-    }, `Mes. ${sm.fromM}–${sm.toM}`));
+    }, L(`Mes. ${sm.fromM}–${sm.toM}`, `m. ${sm.fromM}–${sm.toM}`, `c. ${sm.fromM}–${sm.toM}`)));
 
     const topStaffTop = topPad + 8;
     const lastStaffBottom = topPad + (voices.length - 1) * voicePitchSpacing + 8 + 4 * staffGap;
@@ -1665,7 +1666,7 @@ export class ChantAudioEngine {
     this.schedulerTimer = null;
     this.rafId = null;
 
-    this.mediaInfo = { title: 'Chant sacré', artist: 'Ma prière quotidienne' };
+    this.mediaInfo = { title: L('Chant sacré', 'Sacred Chant', 'Canto sagrado'), artist: t('app.title') };
     this.onProgress = null;
     this.onVisualFrame = null;
     this.onStateChange = null;
@@ -1848,8 +1849,8 @@ export class ChantAudioEngine {
 
     if (mediaInfo && typeof mediaInfo === 'object') {
       this.mediaInfo = {
-        title: String(mediaInfo.title || 'Chant sacré'),
-        artist: String(mediaInfo.artist || 'Ma prière quotidienne')
+        title: String(mediaInfo.title || L('Chant sacré', 'Sacred Chant', 'Canto sagrado')),
+        artist: String(mediaInfo.artist || t('app.title'))
       };
     }
 
@@ -2063,7 +2064,7 @@ export class ChantAudioEngine {
   playPitchReference(midi) {
     try {
       const ctx = this.ensureContext();
-      if (!ctx || !this.graph) return Promise.reject(new Error('Web Audio indisponible.'));
+      if (!ctx || !this.graph) return Promise.reject(new Error(L('Web Audio indisponible.', 'Web Audio unavailable.', 'Web Audio no disponible.')));
       const fire = () => {
         if (!this.ctx || !this.graph) return;
         const now = this.ctx.currentTime;
@@ -2088,7 +2089,7 @@ export class ChantAudioEngine {
 
   async auditRenderOffline({ durationSec = 4.0, tempoBpm = null } = {}) {
     const OffCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-    if (!OffCtx) throw new Error('OfflineAudioContext indisponible');
+    if (!OffCtx) throw new Error(L('OfflineAudioContext indisponible', 'OfflineAudioContext unavailable', 'OfflineAudioContext no disponible'));
     const sr = 44100;
     const len = Math.max(sr, Math.floor(durationSec * sr));
     const offCtx = new OffCtx(2, len, sr);
@@ -2160,9 +2161,9 @@ export class ChantAudioEngine {
     try {
       const iconUrl = new URL('./icons/icon-512.png', window.location.href).href;
       navigator.mediaSession.metadata = new MediaMetadata({
-        title: this.mediaInfo.title || 'Chant sacré',
-        artist: this.mediaInfo.artist || 'Ma prière quotidienne',
-        album: 'Ma prière quotidienne — Chants sacrés',
+        title: this.mediaInfo.title || L('Chant sacré', 'Sacred Chant', 'Canto sagrado'),
+        artist: this.mediaInfo.artist || t('app.title'),
+        album: `${t('app.title')} — ${t('chants.title')}`,
         artwork: [{ src: iconUrl, sizes: '512x512', type: 'image/png' }]
       });
       const safeSet = (action, fn) => {

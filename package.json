@@ -6,6 +6,7 @@
   "description": "Ma priere quotidienne — Carnet de prieres hors connexion, Missel 1962 / Forme ordinaire, Breviaire, Bible, Imitation, Somme, CEC et 5 653 polyphonies sacrees.",
   "scripts": {
     "audit:static": "node scripts/audit-static.mjs",
+    "audit:i18n": "node scripts/audit-i18n.mjs",
     "validate:data": "node scripts/validate-data.mjs",
     "test:unit": "node --test scripts/test-unit.mjs",
     "test:unit:cov": "node --test --experimental-test-coverage scripts/test-unit.mjs",

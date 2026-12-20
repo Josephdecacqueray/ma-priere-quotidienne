@@ -54,6 +54,8 @@ import {
   getTodayRosarySummary
 } from '../js/liturgy.js';
 import {
+  MODULE_REGISTRY,
+  APP_SECTIONS_REGISTRY,
   MAX_CUSTOM_NAV_ITEMS,
   sanitizeNavBarItems,
   getNavBarItems,
@@ -74,8 +76,8 @@ import { gabcToAudioSequence, sliderPctToGain, sliderPctToDbLabel } from '../js/
 import { toRoman, toLetter, stripFormattingForPreview, renderPrayerContentToNode } from '../js/formatter.js';
 import { generateNovenaIcs, buildReminderMessage } from '../js/ics.js';
 import { getBookmarks, BOOKMARKS_STORAGE_KEY } from '../js/bookmarks.js';
-import { getSavedAudioTimbre, AUDIO_TIMBRE_KEY } from '../js/audio-prefs.js';
-import { getLanguage, LANG_STORAGE_KEY } from '../js/i18n.js';
+import { AUDIO_TIMBRES, getSavedAudioTimbre, AUDIO_TIMBRE_KEY } from '../js/audio-prefs.js';
+import { getLanguage, setLanguage, getLocaleCode, t, L, formatBytes, translateApiError, LANG_STORAGE_KEY } from '../js/i18n.js';
 
 function readJson(rel) {
   return JSON.parse(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
@@ -426,4 +428,86 @@ test('Legacy & corrupted localStorage migration resilience (v15/v17 shapes & inv
   saveNavBarItems(['missal', 'breviary']);
   assert.deepEqual(getNavBarItems(), ['missal', 'breviary']);
   localStorage.clear();
+});
+
+test('i18n 100% FR/EN/ES: dictionaries, live getters, API errors, liturgy, ICS & localized search', async () => {
+  try {
+    // 1. English mode
+    setLanguage('en', { notify: false });
+    assert.equal(getLanguage(), 'en');
+    assert.equal(getLocaleCode(), 'en-US');
+    assert.equal(t('app.title'), 'My Daily Prayer');
+    assert.equal(L('Bonjour', 'Hello', 'Hola'), 'Hello');
+    assert.match(formatBytes(2048), /KB/);
+    assert.notEqual(translateApiError('Route introuvable.', 'en'), 'Route introuvable.');
+    assert.equal(MODULE_REGISTRY.find((m) => m.id === 'bible')?.title, 'Holy Bible (OT & NT)');
+    assert.equal(APP_SECTIONS_REGISTRY.find((s) => s.id === 'chants')?.title, 'Sacred Chants');
+    assert.equal(AUDIO_TIMBRES.find((x) => x.id === 'organ')?.label, 'Soft organ');
+    assert.match(getLiturgicalSeason(new Date(2026, 11, 11), '1962').name, /Advent/i);
+    assert.match(getLiturgicalSeason(new Date(2026, 11, 13), '1962').name, /Gaudete/i);
+    assert.match(getTodayRosarySummary(new Date(2026, 11, 14), 'modern').title, /Mysteries/i);
+    assert.match(buildReminderMessage({ title: 'St Joseph', totalDays: 9 }, '', 2), /Day 2\/9/);
+
+    // Localized EN search index check (John 3:16, CCC 2558, Hail Mary)
+    const runEnQ = async (query) => {
+      let out = [];
+      await runGlobalFullTextSearch({
+        query,
+        localState: { prayers: [], novenas: [], intentions: [] },
+        classicPrayers: [],
+        rosaryGroups: [],
+        missalCal: [],
+        enabledModules: { breviary: true, bible: true, laPriere: true, imitation: true, summa: true, catechism: true, chants: true },
+        isCancelled: () => false,
+        onUpdate: (groups) => { out = groups; }
+      });
+      return out;
+    };
+    const enJn = await runEnQ('John 3:16');
+    assert.equal(enJn[0]?.id, 'bible');
+    assert.equal(enJn[0]?.hits[0]?.action?.bookId, 'JHN');
+    const enCcc = await runEnQ('CCC 2558');
+    assert.equal(enCcc[0]?.id, 'cec');
+    assert.equal(enCcc[0]?.hits[0]?.action?.para, 2558);
+
+    // 2. Spanish mode
+    setLanguage('es', { notify: false });
+    assert.equal(getLanguage(), 'es');
+    assert.equal(getLocaleCode(), 'es-ES');
+    assert.equal(t('app.title'), 'Mi Oración Diaria');
+    assert.equal(L('Bonjour', 'Hello', 'Hola'), 'Hola');
+    assert.match(formatBytes(2048), /KB/);
+    assert.notEqual(translateApiError('Route introuvable.', 'es'), 'Route introuvable.');
+    assert.equal(MODULE_REGISTRY.find((m) => m.id === 'bible')?.title, 'Santa Biblia (AT y NT)');
+    assert.equal(APP_SECTIONS_REGISTRY.find((s) => s.id === 'chants')?.title, 'Cantos sagrados');
+    assert.equal(AUDIO_TIMBRES.find((x) => x.id === 'organ')?.label, 'Órgano suave');
+    assert.match(getLiturgicalSeason(new Date(2026, 11, 11), '1962').name, /Adviento/i);
+    assert.match(getLiturgicalSeason(new Date(2026, 11, 13), '1962').name, /Gaudete/i);
+    assert.match(getTodayRosarySummary(new Date(2026, 11, 14), 'modern').title, /Misterios/i);
+    assert.match(buildReminderMessage({ title: 'San José', totalDays: 9 }, '', 2), /Día 2\/9/);
+
+    const runEsQ = async (query) => {
+      let out = [];
+      await runGlobalFullTextSearch({
+        query,
+        localState: { prayers: [], novenas: [], intentions: [] },
+        classicPrayers: [],
+        rosaryGroups: [],
+        missalCal: [],
+        enabledModules: { breviary: true, bible: true, laPriere: true, imitation: true, summa: true, catechism: true, chants: true },
+        isCancelled: () => false,
+        onUpdate: (groups) => { out = groups; }
+      });
+      return out;
+    };
+    const esCic = await runEsQ('CIC 2558');
+    assert.equal(esCic[0]?.id, 'cec');
+    assert.equal(esCic[0]?.hits[0]?.action?.para, 2558);
+    const esJn = await runEsQ('Jn 3, 16');
+    assert.equal(esJn[0]?.id, 'bible');
+    assert.equal(esJn[0]?.hits[0]?.action?.bookId, 'JHN');
+  } finally {
+    setLanguage('fr', { notify: false });
+    localStorage.clear();
+  }
 });

@@ -19,7 +19,7 @@ import {
   getSavedAudioTimbre
 } from './chant-audio-svg.js';
 import { createCollapsibleFilterBar, createCollapsibleToc } from '../collapsible-ui.js';
-import { t } from '../i18n.js';
+import { t, L, getLanguage, getLocaleCode } from '../i18n.js';
 
 const GREG_INDEX_URL = './data/chants/gregorian/index.json';
 const GREG_KYRIALE_URL = './data/chants/gregorian/kyriale.json';
@@ -44,6 +44,192 @@ let polyMetaById = null;
 const polyWorkCache = new Map();
 const polyPackCache = new Map();
 const polyPackPromises = new Map();
+const chantsMetaCache = new Map();
+const missal1962TitlesCache = new Map();
+
+async function ensureChantsMeta(lang = getLanguage()) {
+  if (lang === 'fr') return null;
+  if (!chantsMetaCache.has(lang)) {
+    try {
+      const data = await fetchJson(`./data/i18n/${lang}/chants-meta.json`);
+      chantsMetaCache.set(lang, data);
+    } catch {
+      chantsMetaCache.set(lang, null);
+    }
+  }
+  return chantsMetaCache.get(lang);
+}
+
+async function ensureMissal1962Titles(lang = getLanguage()) {
+  if (lang === 'fr') return null;
+  if (!missal1962TitlesCache.has(lang)) {
+    try {
+      const data = await fetchJson(`./data/i18n/${lang}/missel-1962/titles.json`);
+      missal1962TitlesCache.set(lang, data);
+    } catch {
+      missal1962TitlesCache.set(lang, null);
+    }
+  }
+  return missal1962TitlesCache.get(lang);
+}
+
+function getActiveChantsMeta() {
+  const lang = getLanguage();
+  if (lang === 'fr') return null;
+  return chantsMetaCache.get(lang) || null;
+}
+
+function locPeriod(p) {
+  return getActiveChantsMeta()?.periods?.[p] || p;
+}
+
+function locSeason(s) {
+  return getActiveChantsMeta()?.seasons?.[s] || s;
+}
+
+function locCategory(c) {
+  return getActiveChantsMeta()?.categories?.[c] || c;
+}
+
+function locFrLabel(lbl) {
+  const meta = getActiveChantsMeta();
+  if (!meta) return lbl;
+  return meta.frLabels?.[lbl] || meta.parts?.[String(lbl || '').toLowerCase()] || lbl;
+}
+
+function locVoicing(v) {
+  const meta = getActiveChantsMeta();
+  if (meta?.voicings?.[v]) return meta.voicings[v];
+  const lang = getLanguage();
+  if (lang === 'en') return String(v || '').replace(/\bvoix\b/g, 'voices');
+  if (lang === 'es') return String(v || '').replace(/\bvoix\b/g, 'voces');
+  return v;
+}
+
+function locVoiceCount(n) {
+  return L(`${n} voix`, `${n} voices`, `${n} voces`);
+}
+
+function locVoiceName(name) {
+  const lang = getLanguage();
+  if (lang === 'fr') return name;
+  let s = String(name || '');
+  if (lang === 'en') {
+    s = s.replace(/\bBasse\b/g, 'Bass').replace(/\bTénor\b/g, 'Tenor')
+      .replace(/\bHaute-contre\b/gi, 'Countertenor').replace(/\bVoix\b/g, 'Voice')
+      .replace(/\bChœur\b/g, 'Choir');
+  } else if (lang === 'es') {
+    s = s.replace(/\bBasse\b/g, 'Bajo').replace(/\bTénor\b/g, 'Tenor')
+      .replace(/\bHaute-contre\b/gi, 'Contratenor').replace(/\bVoix\b/g, 'Voz')
+      .replace(/\bChœur\b/g, 'Coro');
+  }
+  return s;
+}
+
+function locCollectionName(name) {
+  const lang = getLanguage();
+  const s = String(name || '');
+  if (lang === 'fr' || !s) return s;
+  if (s === 'Maître anonyme (Tradition sacrée)') {
+    return L(s, 'Anonymous Master (Sacred Tradition)', 'Maestro anónimo (Tradición sagrada)');
+  }
+  if (s === 'Polyphonie sacrée') {
+    return L(s, 'Sacred Polyphony', 'Polifonía sacra');
+  }
+  let out = s;
+  if (lang === 'en') {
+    out = out
+      .replace(/^Œuvres sacrées — /, 'Sacred Works — ')
+      .replace(/^Chorals sacrés à 4 voix de Bach\b/, 'Bach 4-Part Sacred Chorales')
+      .replace(/^Requiem en ré mineur\b/, 'Requiem in D minor')
+      .replace(/^Messe en si mineur\b/, 'Mass in B minor')
+      .replace(/^Passion selon saint Matthieu\b/, 'St. Matthew Passion')
+      .replace(/^Passion selon saint Jean\b/, 'St. John Passion')
+      .replace(/^Oratorio de Noël\b/, 'Christmas Oratorio')
+      .replace(/^Magnificat en ré majeur\b/, 'Magnificat in D major')
+      .replace(/^Gloria en ré majeur\b/, 'Gloria in D major')
+      .replace(/^Cantus Missae en mi bémol majeur\b/, 'Cantus Missae in E-flat major')
+      .replace(/^Motet « ([^»]+) »/, 'Motet “$1”');
+  } else if (lang === 'es') {
+    out = out
+      .replace(/^Œuvres sacrées — /, 'Obras sagradas — ')
+      .replace(/^Chorals sacrés à 4 voix de Bach\b/, 'Corales sagrados a 4 voces de Bach')
+      .replace(/^Requiem en ré mineur\b/, 'Réquiem en re menor')
+      .replace(/^Messe en si mineur\b/, 'Misa en si menor')
+      .replace(/^Passion selon saint Matthieu\b/, 'Pasión según San Mateo')
+      .replace(/^Passion selon saint Jean\b/, 'Pasión según San Juan')
+      .replace(/^Oratorio de Noël\b/, 'Oratorio de Navidad')
+      .replace(/^Magnificat en ré majeur\b/, 'Magnificat en re mayor')
+      .replace(/^Gloria en ré majeur\b/, 'Gloria en re mayor')
+      .replace(/^Cantus Missae en mi bémol majeur\b/, 'Cantus Missae en mi bemol mayor')
+      .replace(/^Motet « ([^»]+) »/, 'Motete «$1»');
+  }
+  return out;
+}
+
+function locKyrialeGroupTitle(grp) {
+  return getActiveChantsMeta()?.kyrialeGroups?.[grp.id] || grp.title;
+}
+
+function locGregMeta(chant, kind) {
+  const meta = getActiveChantsMeta();
+  if (!meta || !chant) {
+    return {
+      title: chant?.title || '',
+      category: chant?.category || '',
+      frLabel: chant?.frLabel || ''
+    };
+  }
+  const idStr = String(chant.id || '');
+  const entry = (kind === 'kyriale' ? meta.kyrialeChants?.[idStr] : null)
+    || meta.classics?.[idStr]
+    || meta.kyrialeChants?.[idStr]
+    || null;
+  return {
+    title: entry?.title || chant.title || '',
+    category: entry?.category || locCategory(chant.category || ''),
+    frLabel: entry?.frLabel || locFrLabel(chant.frLabel || '')
+  };
+}
+
+function locMissalTitle(title) {
+  const lang = getLanguage();
+  if (lang === 'fr' || !title) return title;
+  const map = missal1962TitlesCache.get(lang);
+  return map?.[title] || title;
+}
+
+function locMissalRank(rank) {
+  const lang = getLanguage();
+  const s = String(rank || '');
+  if (lang === 'fr' || !s) return s;
+  if (lang === 'en') {
+    return s
+      .replace(/1re classe/gi, '1st Class')
+      .replace(/2e classe/gi, '2nd Class')
+      .replace(/3e classe/gi, '3rd Class')
+      .replace(/4e classe/gi, '4th Class')
+      .replace(/\bFérie\b/g, 'Feria')
+      .replace(/\bDimanche\b/g, 'Sunday')
+      .replace(/\bCommémoration\b/gi, 'Commemoration');
+  }
+  if (lang === 'es') {
+    return s
+      .replace(/1re classe/gi, '1.ª clase')
+      .replace(/2e classe/gi, '2.ª clase')
+      .replace(/3e classe/gi, '3.ª clase')
+      .replace(/4e classe/gi, '4.ª clase')
+      .replace(/\bFérie\b/g, 'Feria')
+      .replace(/\bDimanche\b/g, 'Domingo')
+      .replace(/\bCommémoration\b/gi, 'Conmemoración');
+  }
+  return s;
+}
+
+function locModeBadge(mode) {
+  if (!mode) return '';
+  return L(`Mode ${mode}`, `Mode ${mode}`, `Modo ${mode}`);
+}
 
 let initialized = false;
 let listRenderSeq = 0;
@@ -118,11 +304,15 @@ function togglePinChant(pinKey, displayTitle = '') {
   if (idx >= 0) {
     cur.splice(idx, 1);
     nowPinned = false;
-    hostCallbacks.showToast?.(displayTitle ? `« ${displayTitle} » retiré de votre répertoire` : 'Retiré de votre répertoire');
+    hostCallbacks.showToast?.(displayTitle
+      ? L(`« ${displayTitle} » retiré de votre répertoire`, `“${displayTitle}” removed from your repertoire`, `«${displayTitle}» retirado de tu repertorio`)
+      : L('Retiré de votre répertoire', 'Removed from your repertoire', 'Retirado de tu repertorio'));
   } else {
     cur.unshift(pinKey);
     nowPinned = true;
-    hostCallbacks.showToast?.(displayTitle ? `« ${displayTitle} » ajouté à Mon répertoire actuel ✓` : 'Ajouté à Mon répertoire actuel ✓');
+    hostCallbacks.showToast?.(displayTitle
+      ? L(`« ${displayTitle} » ajouté à Mon répertoire actuel ✓`, `“${displayTitle}” added to My Current Repertoire ✓`, `«${displayTitle}» añadido a Mi repertorio actual ✓`)
+      : L('Ajouté à Mon répertoire actuel ✓', 'Added to My Current Repertoire ✓', 'Añadido a Mi repertorio actual ✓'));
   }
   savePinnedChantKeys(cur);
   return nowPinned;
@@ -319,15 +509,15 @@ async function shareChantScore({ kind, id, title, subtitle = '' }) {
   const text = subtitle ? `${title} — ${subtitle}` : title;
   if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
     try {
-      await navigator.share({ title: `${title} — Ma prière quotidienne`, text, url });
-      hostCallbacks.showToast?.('Partition partagée ✓');
+      await navigator.share({ title: `${title} — ${t('app.title')}`, text, url });
+      hostCallbacks.showToast?.(L('Partition partagée ✓', 'Score shared ✓', 'Partitura compartida ✓'));
       return url;
     } catch (err) {
       if (err?.name === 'AbortError') return url;
     }
   }
   const copied = await copyTextFallback(url);
-  hostCallbacks.showToast?.(copied ? 'Lien direct de la partition copié ✓' : url);
+  hostCallbacks.showToast?.(copied ? L('Lien direct de la partition copié ✓', 'Direct link to score copied ✓', 'Enlace directo a la partitura copiado ✓') : url);
   return url;
 }
 
@@ -407,7 +597,7 @@ function bindDockDismissListeners(dockWrap, closeAllPopovers) {
 
 function createTempoPopoverPanel({ baseTempo, initialBpm, onChangeBpm, onClose, includeGregExtras = false, initialLoop = false, onToggleLoop = null }) {
   const panel = el('section', 'satb-popover-panel tempo-popover-panel hidden');
-  panel.setAttribute('aria-label', 'Réglage précis du tempo en BPM');
+  panel.setAttribute('aria-label', L('Réglage précis du tempo en BPM', 'Fine tempo control in BPM', 'Ajuste preciso del tempo en BPM'));
 
   let curBpm = Math.max(30, Math.min(220, Math.round(initialBpm || baseTempo)));
   let rafTempoPending = null;
@@ -421,10 +611,10 @@ function createTempoPopoverPanel({ baseTempo, initialBpm, onChangeBpm, onClose, 
   head.appendChild(titleGroup);
 
   const headRight = el('div', 'satb-head-actions');
-  const resetBtn = el('button', 'pill-btn tempo-reset-btn', `${t('chants.originalTempo') || 'Origine'} (${baseTempo})`);
+  const resetBtn = el('button', 'pill-btn tempo-reset-btn', `${t('chants.originalTempo') || L('Origine', 'Original', 'Original')} (${baseTempo})`);
   resetBtn.type = 'button';
   resetBtn.dataset.tempoReset = '1';
-  const closeBtn = el('button', 'missal-jump-chip', 'Fermer');
+  const closeBtn = el('button', 'missal-jump-chip', t('common.close') || L('Fermer', 'Close', 'Cerrar'));
   closeBtn.type = 'button';
   closeBtn.addEventListener('click', () => onClose?.());
   headRight.append(resetBtn, closeBtn);
@@ -446,7 +636,7 @@ function createTempoPopoverPanel({ baseTempo, initialBpm, onChangeBpm, onClose, 
   numInput.step = '1';
   numInput.value = String(curBpm);
   numInput.dataset.tempoInput = '1';
-  numInput.setAttribute('aria-label', 'Tempo en battements par minute (BPM)');
+  numInput.setAttribute('aria-label', L('Tempo en battements par minute (BPM)', 'Tempo in beats per minute (BPM)', 'Tempo en pulsaciones por minuto (BPM)'));
   numInput.addEventListener('change', () => {
     const v = parseInt(numInput.value, 10);
     if (Number.isFinite(v)) applyBpm(v, { immediate: true });
@@ -462,7 +652,7 @@ function createTempoPopoverPanel({ baseTempo, initialBpm, onChangeBpm, onClose, 
   slider.step = '1';
   slider.value = String(curBpm);
   slider.dataset.tempoSlider = '1';
-  slider.setAttribute('aria-label', 'Curseur de tempo en BPM');
+  slider.setAttribute('aria-label', L('Curseur de tempo en BPM', 'Tempo slider in BPM', 'Control deslizante de tempo en BPM'));
   const updateSliderBg = (v) => {
     const pct = Math.round(((v - 30) / (220 - 30)) * 100);
     slider.style.setProperty('--slider-pct', `${pct}%`);
@@ -503,7 +693,7 @@ function createTempoPopoverPanel({ baseTempo, initialBpm, onChangeBpm, onClose, 
     }
     if (onToggleLoop) {
       let loopState = Boolean(initialLoop);
-      const lb = el('button', `pill-btn${loopState ? ' active' : ''}`, '↻ Boucle');
+      const lb = el('button', `pill-btn${loopState ? ' active' : ''}`, `↻ ${L('Boucle', 'Loop', 'Bucle')}`);
       lb.type = 'button';
       lb.setAttribute('aria-pressed', String(loopState));
       lb.addEventListener('click', () => {
@@ -579,7 +769,7 @@ function shiftIso(iso, deltaDays) {
 function formatDateFr(iso) {
   try {
     const [y, m, d] = String(iso).split('-').map(Number);
-    return new Date(y, (m || 1) - 1, d || 1).toLocaleDateString('fr-FR', {
+    return new Date(y, (m || 1) - 1, d || 1).toLocaleDateString(getLocaleCode(), {
       weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
     });
   } catch { return iso; }
@@ -592,7 +782,7 @@ function formatSec(sec) {
 
 async function fetchJson(url) {
   const r = await fetch(url);
-  if (!r.ok) throw new Error(`Ressource indisponible hors connexion (${url}).`);
+  if (!r.ok) throw new Error(L(`Ressource indisponible hors connexion (${url}).`, `Resource unavailable offline (${url}).`, `Recurso no disponible sin conexión (${url}).`));
   return r.json();
 }
 
@@ -683,7 +873,7 @@ async function loadPolyWork(workId) {
   if (meta?.pack) {
     const packObj = await loadPolyPack(meta.pack);
     const found = packObj?.[workId] || polyWorkCache.get(workId);
-    if (!found) throw new Error(`Partition introuvable (${workId}).`);
+    if (!found) throw new Error(L(`Partition introuvable (${workId}).`, `Score not found (${workId}).`, `Partitura no encontrada (${workId}).`));
     return found;
   }
   const single = await fetchJson(`./data/chants/polyphony/works/${encodeURIComponent(workId)}.json`);
@@ -694,9 +884,9 @@ async function loadPolyWork(workId) {
 function updateChantsBackLabel() {
   const lbl = $('chants-back-label');
   if (!lbl) return;
-  if (state.activeGregChant) lbl.textContent = 'Grégorien';
-  else if (state.activePolyWork) lbl.textContent = 'Polyphonie';
-  else lbl.textContent = 'Accueil';
+  if (state.activeGregChant) lbl.textContent = L('Grégorien', 'Gregorian', 'Gregoriano');
+  else if (state.activePolyWork) lbl.textContent = L('Polyphonie', 'Polyphony', 'Polifonía');
+  else lbl.textContent = t('nav.home') || L('Accueil', 'Home', 'Inicio');
 }
 
 function makePinButton({ pinKey, title, compact = true, onToggled = null }) {
@@ -748,7 +938,7 @@ async function openChantByPinKey(pinKey) {
       pendingRestoreScrollY = 0;
       renderChants();
     } catch (err) {
-      hostCallbacks.showToast?.(err?.message || 'Partition indisponible hors connexion.');
+      hostCallbacks.showToast?.(err?.message || L('Partition indisponible hors connexion.', 'Score unavailable offline.', 'Partitura no disponible sin conexión.'));
     }
     return;
   }
@@ -768,7 +958,7 @@ async function openChantByPinKey(pinKey) {
           || null;
       }
       if (!found) {
-        hostCallbacks.showToast?.('Chant grégorien introuvable.');
+        hostCallbacks.showToast?.(L('Chant grégorien introuvable.', 'Gregorian chant not found.', 'Canto gregoriano no encontrado.'));
         return;
       }
       state.tab = 'gregorian';
@@ -778,7 +968,7 @@ async function openChantByPinKey(pinKey) {
       pendingRestoreScrollY = 0;
       renderChants();
     } catch (err) {
-      hostCallbacks.showToast?.(err?.message || 'Chant indisponible hors connexion.');
+      hostCallbacks.showToast?.(err?.message || L('Chant indisponible hors connexion.', 'Chant unavailable offline.', 'Canto no disponible sin conexión.'));
     }
   }
 }
@@ -803,8 +993,8 @@ async function resolvePinnedItems() {
           key,
           kind: 'poly',
           title: meta.title,
-          subtitle: `${meta.composer} · ${meta.season} · ~${formatSec(meta.durationSec)}`,
-          badge: `${meta.voiceCount} voix`
+          subtitle: `${meta.composer} · ${locSeason(meta.season)} · ~${formatSec(meta.durationSec)}`,
+          badge: locVoiceCount(meta.voiceCount)
         });
       }
     } else if (key.startsWith('greg:')) {
@@ -821,12 +1011,13 @@ async function resolvePinnedItems() {
           || null;
       }
       if (found) {
+        const gm = locGregMeta({ ...found, id: found.id || gid }, gKind);
         resolved.push({
           key,
           kind: 'greg',
-          title: found.title || gid,
-          subtitle: `${found.category || found.frLabel || 'Grégorien 1962'} · ${found.source || 'Solesmes'}`,
-          badge: found.mode ? `Mode ${found.mode}` : 'Grégorien'
+          title: gm.title || found.title || gid,
+          subtitle: `${gm.category || gm.frLabel || L('Grégorien 1962', 'Gregorian 1962', 'Gregoriano 1962')} · ${found.source || 'Solesmes'}`,
+          badge: found.mode ? locModeBadge(found.mode) : L('Grégorien', 'Gregorian', 'Gregoriano')
         });
       }
     }
@@ -927,24 +1118,40 @@ async function downloadAllChantsOffline(statusEl, btn) {
         }
         done += 1;
       }));
-      if (statusEl) statusEl.textContent = `Téléchargement hors ligne : ${done} / ${urls.length} packs…`;
+      if (statusEl) statusEl.textContent = L(
+        `Téléchargement hors ligne : ${done} / ${urls.length} packs…`,
+        `Offline download: ${done} / ${urls.length} packs…`,
+        `Descarga sin conexión: ${done} / ${urls.length} paquetes…`
+      );
     }
     if (failCount === 0) {
       const scopeTxt = hasFilter
-        ? `${targetWorks.length} polyphonies filtrées + Grégorien 1962 prêts hors connexion ✓`
-        : `Grégorien 1962 & ${worksAll.length.toLocaleString('fr-FR')} polyphonies sacrées prêts hors connexion ✓`;
+        ? L(
+            `${targetWorks.length} polyphonies filtrées + Grégorien 1962 prêts hors connexion ✓`,
+            `${targetWorks.length} filtered polyphonic works + Gregorian 1962 ready offline ✓`,
+            `${targetWorks.length} obras polifónicas filtradas + Gregoriano 1962 listos sin conexión ✓`
+          )
+        : L(
+            `Grégorien 1962 & ${worksAll.length.toLocaleString(getLocaleCode())} polyphonies sacrées prêts hors connexion ✓`,
+            `Gregorian 1962 & ${worksAll.length.toLocaleString(getLocaleCode())} sacred polyphonic works ready offline ✓`,
+            `Gregoriano 1962 y ${worksAll.length.toLocaleString(getLocaleCode())} obras polifónicas sacras listas sin conexión ✓`
+          );
       if (statusEl) statusEl.textContent = scopeTxt;
-      hostCallbacks.showToast?.('Partitions prêtes hors ligne ✓');
+      hostCallbacks.showToast?.(L('Partitions prêtes hors ligne ✓', 'Scores ready offline ✓', 'Partituras listas sin conexión ✓'));
     } else if (okCount > 0) {
-      if (statusEl) statusEl.textContent = `Téléchargement partiel : ${okCount}/${urls.length} packs (${failCount} indisponibles).`;
-      hostCallbacks.showToast?.('Téléchargement partiel (vérifiez votre connexion).');
+      if (statusEl) statusEl.textContent = L(
+        `Téléchargement partiel : ${okCount}/${urls.length} packs (${failCount} indisponibles).`,
+        `Partial download: ${okCount}/${urls.length} packs (${failCount} unavailable).`,
+        `Descarga parcial: ${okCount}/${urls.length} paquetes (${failCount} no disponibles).`
+      );
+      hostCallbacks.showToast?.(L('Téléchargement partiel (vérifiez votre connexion).', 'Partial download (check your connection).', 'Descarga parcial (comprueba tu conexión).'));
     } else {
-      if (statusEl) statusEl.textContent = 'Téléchargement impossible hors connexion.';
-      hostCallbacks.showToast?.('Connexion Internet requise pour le téléchargement.');
+      if (statusEl) statusEl.textContent = L('Téléchargement impossible hors connexion.', 'Download unavailable offline.', 'Descarga no disponible sin conexión.');
+      hostCallbacks.showToast?.(L('Connexion Internet requise pour le téléchargement.', 'Internet connection required to download.', 'Se requiere conexión a Internet para descargar.'));
     }
   } catch {
-    if (statusEl) statusEl.textContent = 'Téléchargement impossible hors connexion.';
-    hostCallbacks.showToast?.('Connexion Internet requise pour le téléchargement.');
+    if (statusEl) statusEl.textContent = L('Téléchargement impossible hors connexion.', 'Download unavailable offline.', 'Descarga no disponible sin conexión.');
+    hostCallbacks.showToast?.(L('Connexion Internet requise pour le téléchargement.', 'Internet connection required to download.', 'Se requiere conexión a Internet para descargar.'));
   } finally {
     btn.disabled = false;
   }
@@ -963,9 +1170,15 @@ function renderGregorianDetail(container, chant) {
   const baseTempo = 104;
   state.gregBpm = baseTempo;
   state.gregTempoOpen = false;
+  const gregKind = chant._gregKind || 'classics';
+  const gm = locGregMeta(chant, gregKind);
+  const displayTitle = gm.title || chant.title || L('Chant grégorien', 'Gregorian chant', 'Canto gregoriano');
+  const displayFrLabel = gm.frLabel || locFrLabel(chant.frLabel || '');
+  const displayCategory = gm.category || locCategory(chant.category || '');
+
   audioEngine.load([{ id: 'G', notes: seq.notes }], seq.totalBeats, baseTempo, {
-    title: chant.title || 'Chant grégorien',
-    artist: chant.frLabel ? `Grégorien · ${chant.frLabel}` : 'Chant grégorien (1962)'
+    title: displayTitle,
+    artist: displayFrLabel ? `${L('Grégorien', 'Gregorian', 'Gregoriano')} · ${displayFrLabel}` : L('Chant grégorien (1962)', 'Gregorian chant (1962)', 'Canto gregoriano (1962)')
   });
   audioEngine.setLoop(state.gregLoop, 0, seq.totalBeats);
 
@@ -974,33 +1187,32 @@ function renderGregorianDetail(container, chant) {
 
   const topMetaRow = el('div', 'chant-score-top-row');
   const kickerParts = [];
-  if (chant.frLabel) kickerParts.push(chant.frLabel);
-  if (chant.category && chant.category !== chant.frLabel) kickerParts.push(chant.category);
-  if (chant.mode) kickerParts.push(`Mode ${chant.mode}`);
-  topMetaRow.appendChild(el('span', 'module-kicker', kickerParts.join(' · ') || 'Chant grégorien'));
+  if (displayFrLabel) kickerParts.push(displayFrLabel);
+  if (displayCategory && displayCategory !== displayFrLabel) kickerParts.push(displayCategory);
+  if (chant.mode) kickerParts.push(locModeBadge(chant.mode));
+  topMetaRow.appendChild(el('span', 'module-kicker', kickerParts.join(' · ') || L('Chant grégorien', 'Gregorian chant', 'Canto gregoriano')));
 
-  const gregKind = chant._gregKind || 'classics';
   const pinKey = `greg:${gregKind}:${String(chant.id || '')}`;
   const topActions = el('div', 'chant-score-top-actions');
-  topActions.appendChild(makePinButton({ pinKey, title: chant.title || 'Chant grégorien', compact: false }));
+  topActions.appendChild(makePinButton({ pinKey, title: displayTitle, compact: false }));
 
   const shareBtn = el('button', 'pill-btn chant-share-score-btn');
   shareBtn.type = 'button';
   shareBtn.dataset.chantShare = '1';
-  shareBtn.setAttribute('aria-label', 'Partager cette partition');
-  shareBtn.append(makeIconSvg('share'), el('span', '', t('chants.shareScore') || 'Partager'));
+  shareBtn.setAttribute('aria-label', L('Partager cette partition', 'Share this score', 'Compartir esta partitura'));
+  shareBtn.append(makeIconSvg('share'), el('span', '', t('chants.shareScore') || L('Partager', 'Share', 'Compartir')));
   shareBtn.addEventListener('click', () => {
     shareChantScore({
       kind: `greg:${gregKind}`,
       id: String(chant.id || ''),
-      title: chant.title || 'Chant grégorien',
+      title: displayTitle,
       subtitle: kickerParts.join(' · ')
     });
   });
   topActions.appendChild(shareBtn);
   topMetaRow.appendChild(topActions);
   sheet.appendChild(topMetaRow);
-  sheet.appendChild(el('h1', 'prayer-cover-title chant-compact-title music-title-apple', chant.title));
+  sheet.appendChild(el('h1', 'prayer-cover-title chant-compact-title music-title-apple', displayTitle));
 
   const followPill = el('button', 'pill-btn chant-follow-pill hidden', `↺ ${t('chants.followPlayback') || 'Suivre la lecture'}`);
   followPill.type = 'button';
@@ -1021,12 +1233,16 @@ function renderGregorianDetail(container, chant) {
   if (chant.latin) {
     const latSec = el('section', 'missal-section');
     const h2 = el('h2', 'missal-section-title');
-    h2.appendChild(el('span', '', 'Texte latin'));
+    h2.appendChild(el('span', '', L('Texte latin', 'Latin text', 'Texto latino')));
     latSec.appendChild(h2);
     latSec.appendChild(el('p', 'missal-body-text missal-col-latin', chant.latin));
     sheet.appendChild(latSec);
   }
-  sheet.appendChild(el('p', 'missal-source-credit', `Source : ${chant.source || 'GregoBase (CC0 / domaine public)'} · Touchez une note pour y aller.`));
+  sheet.appendChild(el('p', 'missal-source-credit', L(
+    `Source : ${chant.source || 'GregoBase (CC0 / domaine public)'} · Touchez une note pour y aller.`,
+    `Source: ${chant.source || 'GregoBase (CC0 / public domain)'} · Tap any note to jump there.`,
+    `Fuente: ${chant.source || 'GregoBase (CC0 / dominio público)'} · Toca una nota para ir a ella.`
+  )));
   frag.appendChild(sheet);
 
   // === BARRE DE LECTURE COMPACTE LIQUID GLASS + POPOVER TEMPO / TIMBRE / BOUCLE ===
@@ -1034,23 +1250,23 @@ function renderGregorianDetail(container, chant) {
   dockWrap.appendChild(followPill);
   const dock = el('div', 'chant-player-dock');
   dock.setAttribute('role', 'region');
-  dock.setAttribute('aria-label', 'Contrôles de lecture grégorienne');
+  dock.setAttribute('aria-label', L('Contrôles de lecture grégorienne', 'Gregorian playback controls', 'Controles de reproducción gregoriana'));
 
   const playBtn = el('button', 'chant-dock-play-btn');
   playBtn.type = 'button';
   playBtn.dataset.chantPlay = 'greg';
-  playBtn.setAttribute('aria-label', 'Lire ou mettre en pause la mélodie');
+  playBtn.setAttribute('aria-label', L('Lire ou mettre en pause la mélodie', 'Play or pause melody', 'Reproducir o pausar la melodía'));
   playBtn.appendChild(makeIconSvg('play'));
 
   const centerCol = el('div', 'chant-dock-center');
   const metaLine = el('div', 'chant-dock-meta');
   const timeText = el('span', '', `0:00 / ${formatSec((seq.totalBeats * 60) / state.gregBpm)}`);
-  const statusHint = el('span', '', 'Suivi auto');
+  const statusHint = el('span', '', L('Suivi auto', 'Auto-follow', 'Seguimiento auto'));
   metaLine.append(timeText, statusHint);
 
   const progWrap = el('div', 'chant-progress-bar');
   progWrap.setAttribute('role', 'slider');
-  progWrap.setAttribute('aria-label', 'Avancement du chant grégorien');
+  progWrap.setAttribute('aria-label', L('Avancement du chant grégorien', 'Gregorian chant progress', 'Progreso del canto gregoriano'));
   progWrap.setAttribute('aria-valuemin', '0');
   progWrap.setAttribute('aria-valuemax', '100');
   progWrap.setAttribute('aria-valuenow', '0');
@@ -1063,8 +1279,8 @@ function renderGregorianDetail(container, chant) {
   const tempoBtn = el('button', 'chant-dock-pill-btn', `${state.gregBpm} BPM`);
   tempoBtn.type = 'button';
   tempoBtn.dataset.tempoToggle = '1';
-  tempoBtn.title = 'Régler le tempo, le timbre et la boucle';
-  tempoBtn.setAttribute('aria-label', 'Réglage du tempo en BPM');
+  tempoBtn.title = L('Régler le tempo, le timbre et la boucle', 'Adjust tempo, timbre and loop', 'Ajustar tempo, timbre y bucle');
+  tempoBtn.setAttribute('aria-label', L('Réglage du tempo en BPM', 'Tempo control in BPM', 'Ajuste de tempo en BPM'));
   tempoBtn.setAttribute('aria-expanded', 'false');
 
   const closeGregPop = () => {
@@ -1102,26 +1318,26 @@ function renderGregorianDetail(container, chant) {
 
   const pitchBtn = el('button', 'chant-dock-icon-btn');
   pitchBtn.type = 'button';
-  pitchBtn.title = 'Donner la note d’intonation (diapason)';
-  pitchBtn.setAttribute('aria-label', 'Intonation');
+  pitchBtn.title = L('Donner la note d’intonation (diapason)', 'Play pitch reference (tuning note)', 'Dar la nota de entonación (diapasón)');
+  pitchBtn.setAttribute('aria-label', L('Intonation', 'Pitch reference', 'Entonación'));
   pitchBtn.appendChild(makeIconSvg('pitch'));
   pitchBtn.addEventListener('click', () => {
     const first = seq.notes[0];
     if (first) {
       try {
         Promise.resolve(audioEngine.playPitchReference(first[2])).catch(() => {
-          hostCallbacks.showToast?.('Lecture audio indisponible sur ce navigateur.');
+          hostCallbacks.showToast?.(L('Lecture audio indisponible sur ce navigateur.', 'Audio playback is unavailable in this browser.', 'Reproducción de audio no disponible en este navegador.'));
         });
       } catch {
-        hostCallbacks.showToast?.('Lecture audio indisponible sur ce navigateur.');
+        hostCallbacks.showToast?.(L('Lecture audio indisponible sur ce navigateur.', 'Audio playback is unavailable in this browser.', 'Reproducción de audio no disponible en este navegador.'));
       }
     }
   });
 
   const stopBtn = el('button', 'chant-dock-icon-btn');
   stopBtn.type = 'button';
-  stopBtn.title = 'Arrêter et revenir au début';
-  stopBtn.setAttribute('aria-label', 'Stop');
+  stopBtn.title = L('Arrêter et revenir au début', 'Stop and return to the start', 'Detener y volver al principio');
+  stopBtn.setAttribute('aria-label', L('Stop', 'Stop', 'Detener'));
   stopBtn.dataset.chantStop = '1';
   stopBtn.appendChild(makeIconSvg('stop'));
   stopBtn.addEventListener('click', () => audioEngine.stop());
@@ -1131,10 +1347,10 @@ function renderGregorianDetail(container, chant) {
     else {
       try {
         Promise.resolve(audioEngine.play()).catch(() => {
-          hostCallbacks.showToast?.('Lecture audio indisponible sur ce navigateur.');
+          hostCallbacks.showToast?.(L('Lecture audio indisponible sur ce navigateur.', 'Audio playback is unavailable in this browser.', 'Reproducción de audio no disponible en este navegador.'));
         });
       } catch {
-        hostCallbacks.showToast?.('Lecture audio indisponible sur ce navigateur.');
+        hostCallbacks.showToast?.(L('Lecture audio indisponible sur ce navigateur.', 'Audio playback is unavailable in this browser.', 'Reproducción de audio no disponible en este navegador.'));
       }
     }
   });
@@ -1238,7 +1454,7 @@ function sortMovements(list) {
     }
     if (ka.num !== kb.num) return ka.num - kb.num;
     if (ka.sub !== kb.sub) return ka.sub - kb.sub;
-    return ka.text.localeCompare(kb.text, 'fr', { numeric: true });
+    return ka.text.localeCompare(kb.text, getLanguage(), { numeric: true });
   });
 }
 
@@ -1289,7 +1505,7 @@ async function openPolyWorkById(workId, { preserveVoice = true } = {}) {
     renderChants();
   } catch (err) {
     if (seq !== openWorkSeq) return;
-    hostCallbacks.showToast?.(err?.message || 'Partition indisponible hors connexion.');
+    hostCallbacks.showToast?.(err?.message || L('Partition indisponible hors connexion.', 'Score unavailable offline.', 'Partitura no disponible sin conexión.'));
   }
 }
 
@@ -1310,25 +1526,25 @@ function renderPolyphonyDetail(container, work) {
   const sheet = el('article', 'prayer-sheet chant-sheet-with-dock');
 
   const topMetaRow = el('div', 'chant-score-top-row');
-  topMetaRow.appendChild(el('span', 'module-kicker', `${work.period} · ${work.season} · ${work.voicing}`));
+  topMetaRow.appendChild(el('span', 'module-kicker', `${locPeriod(work.period)} · ${locSeason(work.season)} · ${locVoicing(work.voicing)}`));
 
   const topActions = el('div', 'chant-score-top-actions');
   topActions.appendChild(makePinButton({
     pinKey: `poly:${String(work.id || '')}`,
-    title: work.title || 'Polyphonie sacrée',
+    title: work.title || L('Polyphonie sacrée', 'Sacred polyphony', 'Polifonía sacra'),
     compact: false
   }));
 
   const shareBtn = el('button', 'pill-btn chant-share-score-btn');
   shareBtn.type = 'button';
   shareBtn.dataset.chantShare = '1';
-  shareBtn.setAttribute('aria-label', 'Partager cette partition');
-  shareBtn.append(makeIconSvg('share'), el('span', '', t('chants.shareScore') || 'Partager'));
+  shareBtn.setAttribute('aria-label', L('Partager cette partition', 'Share this score', 'Compartir esta partitura'));
+  shareBtn.append(makeIconSvg('share'), el('span', '', t('chants.shareScore') || L('Partager', 'Share', 'Compartir')));
   shareBtn.addEventListener('click', () => {
     shareChantScore({
       kind: 'poly',
       id: String(work.id || ''),
-      title: work.title || 'Polyphonie sacrée',
+      title: work.title || L('Polyphonie sacrée', 'Sacred polyphony', 'Polifonía sacra'),
       subtitle: work.composer || ''
     });
   });
@@ -1345,7 +1561,7 @@ function renderPolyphonyDetail(container, work) {
     const curIdx = siblings.findIndex((s) => s.id === work.id);
     const movWrap = el('div', 'poly-movements-bar');
     const toc = createCollapsibleToc({
-      label: 'Mouvements de l’œuvre',
+      label: L('Mouvements de l’œuvre', 'Movements of the work', 'Movimientos de la obra'),
       items: siblings.map((m) => ({
         id: m.id,
         label: shortMovementLabel(m.title),
@@ -1360,13 +1576,13 @@ function renderPolyphonyDetail(container, work) {
 
     const navArrows = el('div', 'poly-movement-arrows');
     if (curIdx > 0) {
-      const prevBtn = el('button', 'missal-jump-chip', '‹ Précédent');
+      const prevBtn = el('button', 'missal-jump-chip', L('‹ Précédent', '‹ Previous', '‹ Anterior'));
       prevBtn.type = 'button';
       prevBtn.addEventListener('click', () => openPolyWorkById(siblings[curIdx - 1].id, { preserveVoice: true }));
       navArrows.appendChild(prevBtn);
     }
     if (curIdx >= 0 && curIdx + 1 < siblings.length) {
-      const nextBtn = el('button', 'missal-jump-chip', 'Suivant ›');
+      const nextBtn = el('button', 'missal-jump-chip', L('Suivant ›', 'Next ›', 'Siguiente ›'));
       nextBtn.type = 'button';
       nextBtn.addEventListener('click', () => openPolyWorkById(siblings[curIdx + 1].id, { preserveVoice: true }));
       navArrows.appendChild(nextBtn);
@@ -1375,7 +1591,7 @@ function renderPolyphonyDetail(container, work) {
     sheet.appendChild(movWrap);
   }
 
-  const followPill = el('button', 'pill-btn chant-follow-pill hidden', `↺ ${t('chants.followPlayback') || 'Suivre la lecture'}`);
+  const followPill = el('button', 'pill-btn chant-follow-pill hidden', `↺ ${t('chants.followPlayback') || L('Suivre la lecture', 'Follow playback', 'Seguir la lectura')}`);
   followPill.type = 'button';
 
   const scoreBox = el('div', 'chant-score-box');
@@ -1390,8 +1606,8 @@ function renderPolyphonyDetail(container, work) {
 
   const effectiveTotalBeats = interactive.effectiveTotalBeats || work.totalBeats;
   audioEngine.load(tracks, effectiveTotalBeats, baseTempo, {
-    title: work.title || 'Polyphonie sacrée',
-    artist: work.composer || 'Polyphonie sacrée (SATB)'
+    title: work.title || L('Polyphonie sacrée', 'Sacred polyphony', 'Polifonía sacra'),
+    artist: work.composer || L('Polyphonie sacrée (SATB)', 'Sacred polyphony (SATB)', 'Polifonía sacra (SATB)')
   });
   audioEngine.setLoop(state.polyLoop, 0, effectiveTotalBeats);
   const initialPcts = applyPolyphonyPreset(work, { immediate: true });
@@ -1400,19 +1616,22 @@ function renderPolyphonyDetail(container, work) {
   scoreBox.appendChild(interactive.element);
   sheet.appendChild(scoreBox);
 
-  if (work.latin || work.fr) {
+  const showFrTrans = getLanguage() === 'fr' && Boolean(work.fr);
+  if (work.latin || showFrTrans) {
     const txtSec = el('section', 'missal-section');
     const h2 = el('h2', 'missal-section-title');
-    h2.appendChild(el('span', '', 'Paroles & traduction'));
+    h2.appendChild(el('span', '', showFrTrans
+      ? L('Paroles & traduction', 'Lyrics & translation', 'Letra y traducción')
+      : L('Paroles chantées', 'Sung lyrics', 'Letra cantada')));
     txtSec.appendChild(h2);
     const grid = el('div', 'missal-bilingual-grid');
     if (work.latin) {
       const colL = el('div', 'missal-lang-col missal-col-latin');
-      colL.appendChild(el('span', 'missal-col-tag', 'Texte chanté'));
+      colL.appendChild(el('span', 'missal-col-tag', L('Texte chanté', 'Sung text', 'Texto cantado')));
       colL.appendChild(el('p', 'missal-para', work.latin));
       grid.appendChild(colL);
     }
-    if (work.fr) {
+    if (showFrTrans) {
       const colF = el('div', 'missal-lang-col');
       colF.appendChild(el('span', 'missal-col-tag', 'Traduction française'));
       colF.appendChild(el('p', 'missal-para', work.fr));
@@ -1421,7 +1640,11 @@ function renderPolyphonyDetail(container, work) {
     txtSec.appendChild(grid);
     sheet.appendChild(txtSec);
   }
-  sheet.appendChild(el('p', 'missal-source-credit', `Édition : ${work.source || 'Domaine public'} · Touchez une mesure pour y sauter.`));
+  sheet.appendChild(el('p', 'missal-source-credit', L(
+    `Édition : ${work.source || 'Domaine public'} · Touchez une mesure pour y sauter.`,
+    `Edition: ${work.source || 'Public domain'} · Tap any measure to jump there.`,
+    `Edición: ${work.source || 'Dominio público'} · Toca un compás para ir a él.`
+  )));
   frag.appendChild(sheet);
 
   // === DOCK FLOTTANT LIQUID GLASS + POPOVER TUTTI (MIXEUR VOIX) + POPOVER TEMPO BPM ===
@@ -1430,7 +1653,7 @@ function renderPolyphonyDetail(container, work) {
 
   // Popover Mixeur SATB : accessible EXCLUSIVEMENT en cliquant sur « Tutti » (scrollable sur 7–12 voix!)
   const popover = el('section', 'satb-popover-panel hidden');
-  popover.setAttribute('aria-label', 'Mixeur et volume des voix');
+  popover.setAttribute('aria-label', L('Mixeur et volume des voix', 'Voice mixer and volume', 'Mezclador y volumen de voces'));
 
   const closeAllPopovers = () => {
     if (state.polyMixerOpen) {
@@ -1446,8 +1669,8 @@ function renderPolyphonyDetail(container, work) {
   };
 
   const popHead = el('div', 'satb-popover-head');
-  popHead.appendChild(el('strong', '', `${t('chants.voiceVolume') || 'Volume des voix'} (${(work.voices || []).length})`));
-  const loopBtn = el('button', `pill-btn${state.polyLoop ? ' active' : ''}`, '↻ Boucle');
+  popHead.appendChild(el('strong', '', `${t('chants.voiceVolume') || L('Volume des voix', 'Voice volume', 'Volumen de voces')} (${(work.voices || []).length})`));
+  const loopBtn = el('button', `pill-btn${state.polyLoop ? ' active' : ''}`, `↻ ${L('Boucle', 'Loop', 'Bucle')}`);
   loopBtn.type = 'button';
   loopBtn.setAttribute('aria-pressed', String(state.polyLoop));
   loopBtn.addEventListener('click', () => {
@@ -1456,7 +1679,7 @@ function renderPolyphonyDetail(container, work) {
     loopBtn.classList.toggle('active', state.polyLoop);
     loopBtn.setAttribute('aria-pressed', String(state.polyLoop));
   });
-  const closePopBtn = el('button', 'missal-jump-chip', 'Fermer');
+  const closePopBtn = el('button', 'missal-jump-chip', t('common.close') || L('Fermer', 'Close', 'Cerrar'));
   closePopBtn.type = 'button';
   closePopBtn.addEventListener('click', closeAllPopovers);
   const popHeadRight = el('div', 'satb-head-actions');
@@ -1475,7 +1698,7 @@ function renderPolyphonyDetail(container, work) {
       sl.value = String(clean);
       sl.style.setProperty('--slider-pct', `${clean}%`);
     }
-    const labelStr = clean === 0 ? 'Muet' : `${clean} %`;
+    const labelStr = clean === 0 ? L('Muet', 'Mute', 'Silencio') : `${clean} %`;
     const dbTip = `${clean} % · ${sliderPctToDbLabel(clean)}`;
     for (const lb of pctLabelsByVoice.get(voiceId) || []) {
       lb.textContent = labelStr;
@@ -1507,8 +1730,8 @@ function renderPolyphonyDetail(container, work) {
   }
 
   [
-    { id: 'tutti', full: `Ensemble (${t('chants.tutti') || 'Tutti'})` },
-    { id: 'boost', full: t('chants.myVoice') || 'Ma voix +' },
+    { id: 'tutti', full: `${L('Ensemble', 'All voices', 'Conjunto')} (${t('chants.tutti') || 'Tutti'})` },
+    { id: 'boost', full: t('chants.myVoice') || L('Ma voix +', 'My voice +', 'Mi voz +') },
     { id: 'solo', full: t('chants.solo') || 'Solo' }
   ].forEach((m) => {
     const b = el('button', `pill-btn${state.polyMode === m.id ? ' active' : ''}`, m.full);
@@ -1526,8 +1749,9 @@ function renderPolyphonyDetail(container, work) {
   popover.appendChild(modeRow);
 
   for (const v of work.voices || []) {
+    const vDisp = locVoiceName(v.name);
     const act = (state.polyMode === 'solo' || state.polyMode === 'boost') && state.polyFocusVoice === v.id;
-    const vb = el('button', `pill-btn${act ? ' active' : ''}`, v.name);
+    const vb = el('button', `pill-btn${act ? ' active' : ''}`, vDisp);
     vb.type = 'button';
     vb.dataset.satbVoice = v.id;
     vb.setAttribute('aria-pressed', String(act));
@@ -1559,11 +1783,12 @@ function renderPolyphonyDetail(container, work) {
 
   const vGrid = el('div', 'satb-voice-grid');
   for (const v of work.voices || []) {
+    const vDisp = locVoiceName(v.name);
     const ch = el('div', 'satb-voice-channel');
     const head = el('div', 'satb-voice-head');
-    const nameBtn = el('button', 'satb-voice-name-btn', v.name);
+    const nameBtn = el('button', 'satb-voice-name-btn', vDisp);
     nameBtn.type = 'button';
-    nameBtn.title = `Mettre ${v.name} en avant`;
+    nameBtn.title = L(`Mettre ${vDisp} en avant`, `Highlight ${vDisp}`, `Destacar ${vDisp}`);
     nameBtn.addEventListener('click', () => {
       state.polyFocusVoice = v.id;
       state.polyMode = state.polyMode === 'solo' ? 'boost' : 'solo';
@@ -1571,23 +1796,23 @@ function renderPolyphonyDetail(container, work) {
     });
 
     const initPct = Math.round(initialPcts[v.id] ?? 100);
-    const pct = el('span', 'satb-voice-db-readout', initPct === 0 ? 'Muet' : `${initPct} %`);
+    const pct = el('span', 'satb-voice-db-readout', initPct === 0 ? L('Muet', 'Mute', 'Silencio') : `${initPct} %`);
     pct.title = `${initPct} % · ${sliderPctToDbLabel(initPct)}`;
     pctLabelsByVoice.set(v.id, [pct]);
 
     const diap = el('button', 'missal-jump-chip', '♪');
     diap.type = 'button';
-    diap.title = `1re note ${v.name}`;
-    diap.setAttribute('aria-label', `Donner la première note de ${v.name}`);
+    diap.title = L(`1re note ${vDisp}`, `1st note ${vDisp}`, `1.ª nota ${vDisp}`);
+    diap.setAttribute('aria-label', L(`Donner la première note de ${vDisp}`, `Play first note of ${vDisp}`, `Dar la primera nota de ${vDisp}`));
     diap.addEventListener('click', () => {
       const f = (v.notes || [])[0];
       if (f) {
         try {
           Promise.resolve(audioEngine.playPitchReference(f[2])).catch(() => {
-            hostCallbacks.showToast?.('Lecture audio indisponible sur ce navigateur.');
+            hostCallbacks.showToast?.(L('Lecture audio indisponible sur ce navigateur.', 'Audio playback is unavailable in this browser.', 'Reproducción de audio no disponible en este navegador.'));
           });
         } catch {
-          hostCallbacks.showToast?.('Lecture audio indisponible sur ce navigateur.');
+          hostCallbacks.showToast?.(L('Lecture audio indisponible sur ce navigateur.', 'Audio playback is unavailable in this browser.', 'Reproducción de audio no disponible en este navegador.'));
         }
       }
     });
@@ -1603,7 +1828,7 @@ function renderPolyphonyDetail(container, work) {
     slider.max = '100';
     slider.value = String(initPct);
     slider.style.setProperty('--slider-pct', `${initPct}%`);
-    slider.setAttribute('aria-label', `Volume ${v.name}`);
+    slider.setAttribute('aria-label', L(`Volume ${vDisp}`, `${vDisp} volume`, `Volumen ${vDisp}`));
     slider.addEventListener('input', () => {
       const val = Number(slider.value);
       syncVoiceControlPair(v.id, val);
@@ -1623,35 +1848,36 @@ function renderPolyphonyDetail(container, work) {
 
   const dock = el('div', 'chant-player-dock');
   dock.setAttribute('role', 'region');
-  dock.setAttribute('aria-label', 'Contrôles de lecture polyphonique');
+  dock.setAttribute('aria-label', L('Contrôles de lecture polyphonique', 'Polyphony playback controls', 'Controles de reproducción polifónica'));
 
   const playBtn = el('button', 'chant-dock-play-btn');
   playBtn.type = 'button';
   playBtn.dataset.satbPlay = '1';
-  playBtn.setAttribute('aria-label', 'Lire ou mettre en pause la polyphonie');
+  playBtn.setAttribute('aria-label', L('Lire ou mettre en pause la polyphonie', 'Play or pause polyphony', 'Reproducir o pausar la polifonía'));
   playBtn.appendChild(makeIconSvg('play'));
   playBtn.addEventListener('click', () => {
     if (audioEngine.isPlaying) audioEngine.pause();
     else {
       try {
         Promise.resolve(audioEngine.play()).catch(() => {
-          hostCallbacks.showToast?.('Lecture audio indisponible sur ce navigateur.');
+          hostCallbacks.showToast?.(L('Lecture audio indisponible sur ce navigateur.', 'Audio playback is unavailable in this browser.', 'Reproducción de audio no disponible en este navegador.'));
         });
       } catch {
-        hostCallbacks.showToast?.('Lecture audio indisponible sur ce navigateur.');
+        hostCallbacks.showToast?.(L('Lecture audio indisponible sur ce navigateur.', 'Audio playback is unavailable in this browser.', 'Reproducción de audio no disponible en este navegador.'));
       }
     }
   });
 
+  const measPrefix = L('Mes.', 'Bar', 'Comp.');
   const centerCol = el('div', 'chant-dock-center');
   const metaLine = el('div', 'chant-dock-meta');
-  const measLabel = el('span', '', `Mes. 1 / ${interactive.totalMeasures}`);
+  const measLabel = el('span', '', `${measPrefix} 1 / ${interactive.totalMeasures}`);
   const durLabel = el('span', '', formatSec((effectiveTotalBeats * 60) / state.polyBpm));
   metaLine.append(measLabel, durLabel);
 
   const progWrap = el('div', 'chant-progress-bar');
   progWrap.setAttribute('role', 'slider');
-  progWrap.setAttribute('aria-label', 'Position dans la polyphonie');
+  progWrap.setAttribute('aria-label', L('Position dans la polyphonie', 'Position in polyphonic score', 'Posición en la polifonía'));
   progWrap.setAttribute('aria-valuemin', '0');
   progWrap.setAttribute('aria-valuemax', '100');
   progWrap.setAttribute('aria-valuenow', '0');
@@ -1664,8 +1890,8 @@ function renderPolyphonyDetail(container, work) {
   const tempoBtn = el('button', 'chant-dock-pill-btn', `${state.polyBpm} BPM`);
   tempoBtn.type = 'button';
   tempoBtn.dataset.tempoToggle = '1';
-  tempoBtn.title = 'Régler le tempo (BPM)';
-  tempoBtn.setAttribute('aria-label', 'Réglage du tempo en BPM');
+  tempoBtn.title = L('Régler le tempo (BPM)', 'Adjust tempo (BPM)', 'Ajustar el tempo (BPM)');
+  tempoBtn.setAttribute('aria-label', L('Réglage du tempo en BPM', 'Tempo control in BPM', 'Ajuste de tempo en BPM'));
   tempoBtn.setAttribute('aria-expanded', 'false');
 
   const tempoPop = createTempoPopoverPanel({
@@ -1712,8 +1938,8 @@ function renderPolyphonyDetail(container, work) {
 
   const stopBtn = el('button', 'chant-dock-icon-btn');
   stopBtn.type = 'button';
-  stopBtn.title = 'Stop';
-  stopBtn.setAttribute('aria-label', 'Arrêter la lecture');
+  stopBtn.title = L('Stop', 'Stop', 'Detener');
+  stopBtn.setAttribute('aria-label', L('Arrêter la lecture', 'Stop playback', 'Detener la reproducción'));
   stopBtn.dataset.chantStop = '1';
   stopBtn.appendChild(makeIconSvg('stop'));
   stopBtn.addEventListener('click', () => audioEngine.stop());
@@ -1738,7 +1964,7 @@ function renderPolyphonyDetail(container, work) {
     progFill.style.width = `${pct}%`;
     progWrap.setAttribute('aria-valuenow', String(pct));
     const curM = Math.min(interactive.totalMeasures, Math.floor(beat / beatsPerMeasure) + 1);
-    measLabel.textContent = `Mes. ${curM} / ${interactive.totalMeasures}`;
+    measLabel.textContent = `${measPrefix} ${curM} / ${interactive.totalMeasures}`;
   };
 
   container.replaceChildren(frag);
@@ -1767,13 +1993,13 @@ function buildGregCardWithPin({ title, subtitle, badge, pinKey, chantId, onOpen,
 
 async function renderGregorianTab(wrap, onRepertoireDirty) {
   const gregOpts = [
-    { id: 'day', label: 'Messe du jour (1962)', short: 'Messe du jour' },
-    { id: 'kyriale', label: 'Kyriale (Messes usuelles)', short: 'Kyriale' },
-    { id: 'classics', label: 'Hymnes & Antiennes', short: 'Hymnes' }
+    { id: 'day', label: L('Messe du jour (1962)', 'Mass of the Day (1962)', 'Misa del día (1962)'), short: L('Messe du jour', 'Mass of the Day', 'Misa del día') },
+    { id: 'kyriale', label: L('Kyriale (Messes usuelles)', 'Kyriale (Ordinary Masses)', 'Kyriale (Misas ordinarias)'), short: 'Kyriale' },
+    { id: 'classics', label: L('Hymnes & Antiennes', 'Hymns & Antiphons', 'Himnos y Antífonas'), short: L('Hymnes', 'Hymns', 'Himnos') }
   ];
   const subPills = el('div', 'module-pills-scroll');
   subPills.setAttribute('role', 'group');
-  subPills.setAttribute('aria-label', 'Sections du répertoire grégorien');
+  subPills.setAttribute('aria-label', L('Sections du répertoire grégorien', 'Gregorian repertoire sections', 'Secciones del repertorio gregoriano'));
   gregOpts.forEach((s) => {
     const act = state.gregSub === s.id;
     const b = el('button', `pill-btn${act ? ' active' : ''}`, s.label);
@@ -1785,7 +2011,7 @@ async function renderGregorianTab(wrap, onRepertoireDirty) {
   });
   const activeGreg = gregOpts.find((s) => s.id === state.gregSub);
   const gregFilterBar = createCollapsibleFilterBar({
-    label: 'Filtres grégoriens',
+    label: L('Filtres grégoriens', 'Gregorian filters', 'Filtros gregorianos'),
     activeSummary: activeGreg?.short || '',
     contentEl: subPills
   });
@@ -1798,44 +2024,48 @@ async function renderGregorianTab(wrap, onRepertoireDirty) {
     dateNav.style.marginBottom = '12px';
     const prevBtn = el('button', 'missal-day-btn', '‹');
     prevBtn.type = 'button';
-    prevBtn.setAttribute('aria-label', 'Jour précédent');
+    prevBtn.setAttribute('aria-label', L('Jour précédent', 'Previous day', 'Día anterior'));
     prevBtn.addEventListener('click', () => { state.dateIso = shiftIso(state.dateIso, -1); onRepertoireDirty?.({ bodyOnly: true }); });
     const dateInput = el('input', 'missal-date-input');
     dateInput.type = 'date';
     dateInput.min = '2025-01-01';
     dateInput.max = '2035-12-31';
     dateInput.value = state.dateIso;
-    dateInput.setAttribute('aria-label', 'Choisir la date liturgique 1962');
+    dateInput.setAttribute('aria-label', L('Choisir la date liturgique 1962', 'Choose 1962 liturgical date', 'Elegir fecha litúrgica 1962'));
     dateInput.addEventListener('change', () => { if (dateInput.value) { state.dateIso = dateInput.value; onRepertoireDirty?.({ bodyOnly: true }); } });
-    const todayBtn = el('button', 'missal-today-btn', 'Auj.');
+    const todayBtn = el('button', 'missal-today-btn', L('Auj.', 'Today', 'Hoy'));
     todayBtn.type = 'button';
     todayBtn.addEventListener('click', () => { state.dateIso = todayIso(); onRepertoireDirty?.({ bodyOnly: true }); });
     const nextBtn = el('button', 'missal-day-btn', '›');
     nextBtn.type = 'button';
-    nextBtn.setAttribute('aria-label', 'Jour suivant');
+    nextBtn.setAttribute('aria-label', L('Jour suivant', 'Next day', 'Día siguiente'));
     nextBtn.addEventListener('click', () => { state.dateIso = shiftIso(state.dateIso, 1); onRepertoireDirty?.({ bodyOnly: true }); });
     dateNav.append(prevBtn, dateInput, todayBtn, nextBtn);
     wrap.appendChild(dateNav);
 
     const year = Number(state.dateIso.slice(0, 4)) || new Date().getFullYear();
-    const [cal, pMap] = await Promise.all([loadMissalYearCal(year), ensureGregPropersMap()]);
+    const [cal, pMap] = await Promise.all([loadMissalYearCal(year), ensureGregPropersMap(), ensureMissal1962Titles()]);
     const firstMass = cal?.[state.dateIso]?.m?.[0];
 
     const feastCard = el('div', 'info-card');
-    feastCard.appendChild(el('strong', '', firstMass?.t || 'Messe du jour (1962)'));
-    feastCard.appendChild(el('p', 'field-help', `${formatDateFr(state.dateIso)}${firstMass?.r ? ` · ${firstMass.r}` : ''}`));
+    feastCard.appendChild(el('strong', '', firstMass?.t ? locMissalTitle(firstMass.t) : L('Messe du jour (1962)', 'Mass of the Day (1962)', 'Misa del día (1962)')));
+    feastCard.appendChild(el('p', 'field-help', `${formatDateFr(state.dateIso)}${firstMass?.r ? ` · ${locMissalRank(firstMass.r)}` : ''}`));
     wrap.appendChild(feastCard);
 
     const chantIds = pMap?.[firstMass?.p || ''];
     if (!chantIds) {
-      wrap.appendChild(el('p', 'empty-sub', 'Aucun propre grégorien associé à cette férie. Consultez le Kyriale ou les Hymnes & Antiennes.'));
+      wrap.appendChild(el('p', 'empty-sub', L(
+        'Aucun propre grégorien associé à cette férie. Consultez le Kyriale ou les Hymnes & Antiennes.',
+        'No Gregorian proper is associated with this feria. Browse the Kyriale or Hymns & Antiphons.',
+        'No hay propio gregoriano asociado a esta feria. Consulta el Kyriale o los Himnos y Antífonas.'
+      )));
       return;
     }
 
     const grid = el('div', 'module-grid');
     const propDefs = [
-      ['introit', 'Introït'], ['gradual', 'Graduel'], ['alleluia', 'Alléluia'],
-      ['tract', 'Trait'], ['sequence', 'Séquence'], ['offertory', 'Offertoire'], ['communion', 'Communion']
+      ['introit', locFrLabel('Introït')], ['gradual', locFrLabel('Graduel')], ['alleluia', locFrLabel('Alléluia')],
+      ['tract', locFrLabel('Trait')], ['sequence', locFrLabel('Séquence')], ['offertory', locFrLabel('Offertoire')], ['communion', locFrLabel('Communion')]
     ].filter(([key]) => Boolean(chantIds[key]));
     const loadedPropers = await Promise.all(
       propDefs.map(async ([key, label]) => ({ label, chant: await loadGregProperChant(chantIds[key]).catch(() => null) }))
@@ -1845,7 +2075,7 @@ async function renderGregorianTab(wrap, onRepertoireDirty) {
       grid.appendChild(buildGregCardWithPin({
         title: label,
         subtitle: chant.title,
-        badge: chant.mode ? `Mode ${chant.mode}` : '',
+        badge: chant.mode ? locModeBadge(chant.mode) : '',
         pinKey: `greg:proper:${String(chant.id)}`,
         chantId: chant.id,
         onPinToggled: () => onRepertoireDirty?.({ repertoireOnly: true }),
@@ -1868,16 +2098,17 @@ async function renderGregorianTab(wrap, onRepertoireDirty) {
     for (const grp of kyr.groups || []) {
       const h2 = el('h2', 'missal-section-title');
       h2.style.marginTop = '14px';
-      h2.appendChild(el('span', 'music-title-apple', grp.title));
+      h2.appendChild(el('span', 'music-title-apple', locKyrialeGroupTitle(grp)));
       wrap.appendChild(h2);
       const grid = el('div', 'module-grid');
       for (const it of grp.items || []) {
         const full = kyr.chants?.[it.chantId];
         if (!full) continue;
+        const gm = locGregMeta({ ...full, id: it.chantId }, 'kyriale');
         grid.appendChild(buildGregCardWithPin({
-          title: it.label,
+          title: gm.frLabel || it.label,
           subtitle: full.source || 'Kyriale Romanum',
-          badge: it.mode ? `Mode ${it.mode}` : '',
+          badge: it.mode ? locModeBadge(it.mode) : '',
           pinKey: `greg:kyriale:${it.chantId}`,
           chantId: it.chantId,
           onPinToggled: () => onRepertoireDirty?.({ repertoireOnly: true }),
@@ -1901,19 +2132,23 @@ async function renderGregorianTab(wrap, onRepertoireDirty) {
   if (q) {
     const kyrItems = Object.entries(kyr.chants || {}).map(([k, v]) => ({ ...v, id: k, _gregKind: 'kyriale' }));
     items = [...items, ...kyrItems]
-      .filter((c) => norm(`${c.title} ${c.category || ''} ${c.latin || ''} ${c.frLabel || ''}`).includes(q));
+      .filter((c) => {
+        const gm = locGregMeta(c, c._gregKind);
+        return norm(`${c.title} ${gm.title} ${c.category || ''} ${gm.category || ''} ${c.latin || ''} ${c.frLabel || ''} ${gm.frLabel || ''}`).includes(q);
+      });
   }
   if (items.length === 0) {
-    wrap.appendChild(el('p', 'empty-sub', 'Aucun chant grégorien trouvé.'));
+    wrap.appendChild(el('p', 'empty-sub', L('Aucun chant grégorien trouvé.', 'No Gregorian chant found.', 'No se encontró ningún canto gregoriano.')));
     return;
   }
   const grid = el('div', 'module-grid');
   for (const c of items) {
     const gk = c._gregKind || 'classics';
+    const gm = locGregMeta(c, gk);
     grid.appendChild(buildGregCardWithPin({
-      title: c.title,
-      subtitle: `${c.category || 'Grégorien'} · ${c.source || 'Solesmes'}`,
-      badge: c.mode ? `Mode ${c.mode}` : '',
+      title: gm.title || c.title,
+      subtitle: `${gm.category || L('Grégorien', 'Gregorian', 'Gregoriano')} · ${c.source || 'Solesmes'}`,
+      badge: c.mode ? locModeBadge(c.mode) : '',
       pinKey: `greg:${gk}:${String(c.id)}`,
       chantId: c.id,
       onPinToggled: () => onRepertoireDirty?.({ repertoireOnly: true }),
@@ -2025,12 +2260,12 @@ async function renderPolyphonyTab(wrap, onRepertoireDirty) {
   // Sélecteur d'organisation clair : Collections | Compositeurs | Temps liturgique | Messes & Cycles
   const orgBar = el('div', 'module-pills-scroll poly-org-bar');
   orgBar.setAttribute('role', 'group');
-  orgBar.setAttribute('aria-label', 'Classer les polyphonies');
+  orgBar.setAttribute('aria-label', L('Classer les polyphonies', 'Group polyphonic works', 'Agrupar polifonías'));
   const orgOpts = [
-    { id: 'collections', label: t('chants.groupByCollections') || 'Collections' },
-    { id: 'composers', label: t('chants.groupByComposers') || 'Compositeurs' },
-    { id: 'seasons', label: t('chants.groupBySeasons') || 'Temps liturgique' },
-    { id: 'cycles', label: `${t('chants.groupByCycles') || 'Messes & Cycles'}${idx.cyclesCount ? ` (${idx.cyclesCount})` : ''}` }
+    { id: 'collections', label: t('chants.groupByCollections') || L('Collections', 'Collections', 'Colecciones') },
+    { id: 'composers', label: t('chants.groupByComposers') || L('Compositeurs', 'Composers', 'Compositores') },
+    { id: 'seasons', label: t('chants.groupBySeasons') || L('Temps liturgique', 'Liturgical Season', 'Tiempo litúrgico') },
+    { id: 'cycles', label: `${t('chants.groupByCycles') || L('Messes & Cycles', 'Masses & Cycles', 'Misas y Ciclos')}${idx.cyclesCount ? ` (${idx.cyclesCount})` : ''}` }
   ];
   const orgBtns = [];
   for (const o of orgOpts) {
@@ -2058,21 +2293,21 @@ async function renderPolyphonyTab(wrap, onRepertoireDirty) {
   const filterContent = el('div', 'poly-filter-drawer-stack');
 
   const voiceOpts = [
-    ['all', 'Toutes voix'],
-    ['2-3', '2–3 voix'],
-    ['4', '4 voix (SATB)'],
-    ['5-6', '5–6 voix'],
-    ['7+', '7+ voix / Double chœur']
+    ['all', locVoicing('Toutes voix')],
+    ['2-3', locVoicing('2–3 voix')],
+    ['4', locVoicing('4 voix (SATB)')],
+    ['5-6', locVoicing('5–6 voix')],
+    ['7+', locVoicing('7+ voix / Double chœur')]
   ];
 
   const getActiveFilterSummary = () => {
     const parts = [];
-    if (state.periodFilter !== 'all') parts.push(state.periodFilter);
+    if (state.periodFilter !== 'all') parts.push(locPeriod(state.periodFilter));
     if (state.composerFilter !== 'all') {
       const cm = compCountMap.get(state.composerFilter);
       parts.push(cm ? cm.name.split('(')[0].trim() : state.composerFilter);
     }
-    if (state.seasonFilter !== 'all') parts.push(state.seasonFilter);
+    if (state.seasonFilter !== 'all') parts.push(locSeason(state.seasonFilter));
     if (state.voicingFilter !== 'all') {
       const vo = voiceOpts.find((x) => x[0] === state.voicingFilter);
       if (vo) parts.push(vo[1]);
@@ -2088,10 +2323,10 @@ async function renderPolyphonyTab(wrap, onRepertoireDirty) {
   // 1. Filtre Époque
   const periodPills = el('div', 'module-pills-scroll');
   periodPills.setAttribute('role', 'group');
-  periodPills.setAttribute('aria-label', 'Filtrer par époque');
+  periodPills.setAttribute('aria-label', L('Filtrer par époque', 'Filter by era', 'Filtrar por época'));
   for (const p of ['all', ...periodsAll]) {
     const act = state.periodFilter === p;
-    const b = el('button', `pill-btn${act ? ' active' : ''}`, p === 'all' ? 'Toutes époques' : p);
+    const b = el('button', `pill-btn${act ? ' active' : ''}`, p === 'all' ? L('Toutes époques', 'All eras', 'Todas las épocas') : locPeriod(p));
     b.type = 'button';
     b.dataset.polyPeriod = p;
     b.setAttribute('aria-pressed', String(act));
@@ -2112,10 +2347,10 @@ async function renderPolyphonyTab(wrap, onRepertoireDirty) {
   // 2. Filtre Compositeurs majeurs + sélecteur complet
   const compPills = el('div', 'module-pills-scroll');
   compPills.setAttribute('role', 'group');
-  compPills.setAttribute('aria-label', 'Compositeurs majeurs');
+  compPills.setAttribute('aria-label', L('Compositeurs majeurs', 'Major composers', 'Compositores principales'));
   const compSelect = el('select', 'poly-composer-select');
-  compSelect.setAttribute('aria-label', 'Choisir parmi tous les compositeurs');
-  const optAll = el('option', '', `Tous les compositeurs (${composersAll.length})`);
+  compSelect.setAttribute('aria-label', L('Choisir parmi tous les compositeurs', 'Choose from all composers', 'Elegir entre todos los compositores'));
+  const optAll = el('option', '', L(`Tous les compositeurs (${composersAll.length})`, `All composers (${composersAll.length})`, `Todos los compositores (${composersAll.length})`));
   optAll.value = 'all';
   compSelect.appendChild(optAll);
   for (const c of composersAll) {
@@ -2140,7 +2375,8 @@ async function renderPolyphonyTab(wrap, onRepertoireDirty) {
     if (ck !== 'all' && !compCountMap.has(ck)) continue;
     const act = state.composerFilter === ck;
     const cnt = ck === 'all' ? worksAll.length : compCountMap.get(ck).count;
-    const b = el('button', `pill-btn${act ? ' active' : ''}`, `${shortLbl} (${cnt})`);
+    const lblText = ck === 'all' ? L('Tous', 'All', 'Todos') : shortLbl;
+    const b = el('button', `pill-btn${act ? ' active' : ''}`, `${lblText} (${cnt})`);
     b.type = 'button';
     b.dataset.polyComp = ck;
     b.setAttribute('aria-pressed', String(act));
@@ -2152,10 +2388,10 @@ async function renderPolyphonyTab(wrap, onRepertoireDirty) {
   // 3. Filtre Temps liturgique
   const seasonPills = el('div', 'module-pills-scroll');
   seasonPills.setAttribute('role', 'group');
-  seasonPills.setAttribute('aria-label', 'Filtrer par temps liturgique');
+  seasonPills.setAttribute('aria-label', L('Filtrer par temps liturgique', 'Filter by liturgical season', 'Filtrar por tiempo litúrgico'));
   for (const s of ['all', ...seasonsAll]) {
     const act = state.seasonFilter === s;
-    const b = el('button', `pill-btn${act ? ' active' : ''}`, s === 'all' ? 'Tous les temps' : s);
+    const b = el('button', `pill-btn${act ? ' active' : ''}`, s === 'all' ? L('Tous les temps', 'All seasons', 'Todos los tiempos') : locSeason(s));
     b.type = 'button';
     b.dataset.polySeason = s;
     b.setAttribute('aria-pressed', String(act));
@@ -2176,7 +2412,7 @@ async function renderPolyphonyTab(wrap, onRepertoireDirty) {
   // 4. Filtre Effectif vocal
   const voicePills = el('div', 'module-pills-scroll');
   voicePills.setAttribute('role', 'group');
-  voicePills.setAttribute('aria-label', 'Filtrer par nombre de voix');
+  voicePills.setAttribute('aria-label', L('Filtrer par nombre de voix', 'Filter by voice count', 'Filtrar por número de voces'));
   for (const [vk, vlbl] of voiceOpts) {
     const act = state.voicingFilter === vk;
     const b = el('button', `pill-btn${act ? ' active' : ''}`, vlbl);
@@ -2198,7 +2434,7 @@ async function renderPolyphonyTab(wrap, onRepertoireDirty) {
   }
 
   // Bouton Réinitialiser les filtres
-  const resetFiltersBtn = el('button', 'missal-jump-chip', 'Réinitialiser les filtres');
+  const resetFiltersBtn = el('button', 'missal-jump-chip', L('Réinitialiser les filtres', 'Reset filters', 'Restablecer filtros'));
   resetFiltersBtn.type = 'button';
   resetFiltersBtn.addEventListener('click', () => {
     state.periodFilter = 'all';
@@ -2225,20 +2461,20 @@ async function renderPolyphonyTab(wrap, onRepertoireDirty) {
   });
 
   filterContent.append(
-    el('span', 'collapsible-filter-group-label', 'Époque'),
+    el('span', 'collapsible-filter-group-label', L('Époque', 'Era', 'Época')),
     periodPills,
-    el('span', 'collapsible-filter-group-label', 'Compositeurs'),
+    el('span', 'collapsible-filter-group-label', L('Compositeurs', 'Composers', 'Compositores')),
     compPills,
     compSelect,
-    el('span', 'collapsible-filter-group-label', 'Temps liturgique'),
+    el('span', 'collapsible-filter-group-label', L('Temps liturgique', 'Liturgical season', 'Tiempo litúrgico')),
     seasonPills,
-    el('span', 'collapsible-filter-group-label', 'Effectif vocal'),
+    el('span', 'collapsible-filter-group-label', L('Effectif vocal', 'Voicing', 'Efectivo vocal')),
     voicePills,
     resetFiltersBtn
   );
 
   polyFilterBar = createCollapsibleFilterBar({
-    label: 'Filtres',
+    label: L('Filtres', 'Filters', 'Filtros'),
     activeSummary: getActiveFilterSummary(),
     contentEl: filterContent
   });
@@ -2259,7 +2495,7 @@ async function renderPolyphonyTab(wrap, onRepertoireDirty) {
       pendingRestoreScrollY = 0;
       renderChants();
     } catch (err) {
-      hostCallbacks.showToast?.(err?.message || 'Partition indisponible hors connexion.');
+      hostCallbacks.showToast?.(err?.message || L('Partition indisponible hors connexion.', 'Score unavailable offline.', 'Partitura no disponible sin conexión.'));
     }
   };
 
@@ -2270,9 +2506,9 @@ async function renderPolyphonyTab(wrap, onRepertoireDirty) {
     card.dataset.polyWork = w.id;
     const head = el('div', 'module-card-head');
     head.appendChild(el('span', 'module-card-title music-title-apple', w.title));
-    head.appendChild(el('span', 'missal-badge-pill', `${w.voiceCount} voix`));
+    head.appendChild(el('span', 'missal-badge-pill', locVoiceCount(w.voiceCount)));
     card.appendChild(head);
-    card.appendChild(el('span', 'module-card-sub', `${w.composer} · ${w.season} · ~${formatSec(w.durationSec)}`));
+    card.appendChild(el('span', 'module-card-sub', `${w.composer} · ${locSeason(w.season)} · ~${formatSec(w.durationSec)}`));
     card.addEventListener('click', () => openWorkCard(w));
 
     const pinBtn = makePinButton({
@@ -2292,7 +2528,12 @@ async function renderPolyphonyTab(wrap, onRepertoireDirty) {
     const slice = items.slice(0, INITIAL_SHOW);
     for (const w of slice) grid.appendChild(buildWorkCard(w));
     if (items.length > INITIAL_SHOW) {
-      const moreBtn = el('button', 'btn-outline-ios poly-load-more-btn', `Afficher les ${items.length - INITIAL_SHOW} autres œuvres de cette section`);
+      const rem = items.length - INITIAL_SHOW;
+      const moreBtn = el('button', 'btn-outline-ios poly-load-more-btn', L(
+        `Afficher les ${rem} autres œuvres de cette section`,
+        `Show ${rem} more works in this section`,
+        `Mostrar ${rem} obras más en esta sección`
+      ));
       moreBtn.type = 'button';
       moreBtn.addEventListener('click', () => {
         moreBtn.remove();
@@ -2309,51 +2550,78 @@ async function renderPolyphonyTab(wrap, onRepertoireDirty) {
 
     const out = document.createDocumentFragment();
     const activeSum = getActiveFilterSummary();
+    const locN = filtered.length.toLocaleString(getLocaleCode());
+    const totN = worksAll.length.toLocaleString(getLocaleCode());
     const metaLine = el('p', 'poly-catalog-meta',
-      `${filtered.length.toLocaleString('fr-FR')} œuvre${filtered.length > 1 ? 's' : ''} unique${filtered.length > 1 ? 's' : ''} vérifiée${filtered.length > 1 ? 's' : ''}`
-      + (activeSum || q || state.polyGroupBy === 'cycles'
-        ? ` (sur ${worksAll.length.toLocaleString('fr-FR')})`
-        : ` · ${composersAll.length} compositeurs · voix séparées & paroles alignées`)
+      L(
+        `${locN} œuvre${filtered.length > 1 ? 's' : ''} unique${filtered.length > 1 ? 's' : ''} vérifiée${filtered.length > 1 ? 's' : ''}`
+          + (activeSum || q || state.polyGroupBy === 'cycles'
+            ? ` (sur ${totN})`
+            : ` · ${composersAll.length} compositeurs · voix séparées & paroles alignées`),
+        `${locN} verified unique work${filtered.length > 1 ? 's' : ''}`
+          + (activeSum || q || state.polyGroupBy === 'cycles'
+            ? ` (of ${totN})`
+            : ` · ${composersAll.length} composers · separate voices & aligned lyrics`),
+        `${locN} obra${filtered.length > 1 ? 's' : ''} única${filtered.length > 1 ? 's' : ''} verificada${filtered.length > 1 ? 's' : ''}`
+          + (activeSum || q || state.polyGroupBy === 'cycles'
+            ? ` (de ${totN})`
+            : ` · ${composersAll.length} compositores · voces separadas y letra alineada`)
+      )
     );
     out.appendChild(metaLine);
 
     if (filtered.length === 0) {
-      out.appendChild(el('p', 'empty-sub', 'Aucune œuvre polyphonique trouvée pour ces critères.'));
+      out.appendChild(el('p', 'empty-sub', L(
+        'Aucune œuvre polyphonique trouvée pour ces critères.',
+        'No polyphonic work found matching these criteria.',
+        'No se encontró ninguna obra polifónica con estos criterios.'
+      )));
       resultsHost.replaceChildren(out);
       return;
     }
 
     const groups = new Map();
     const groupDisplayName = new Map();
+    const groupSortCanonical = new Map();
     for (const w of filtered) {
       let gKey = '';
       let gLabel = '';
+      let gCanon = '';
       if (state.polyGroupBy === 'composers') {
         gKey = w.composer || 'Maître anonyme (Tradition sacrée)';
-        gLabel = gKey;
+        gCanon = gKey;
+        gLabel = locCollectionName(gKey);
       } else if (state.polyGroupBy === 'seasons') {
         gKey = w.season || 'Psaumes & Motets';
-        gLabel = gKey;
+        gCanon = gKey;
+        gLabel = locSeason(gKey);
       } else if (state.polyGroupBy === 'cycles') {
         gKey = w.workGroup || `${w.collection}::${w.composerKey || w.composer}`;
-        gLabel = `${w.collection} — ${w.composer.split('(')[0].trim()}`;
+        gCanon = `${w.collection} — ${w.composer.split('(')[0].trim()}`;
+        gLabel = `${locCollectionName(w.collection)} — ${w.composer.split('(')[0].trim()}`;
       } else {
         gKey = w.collection || w.composer || 'Polyphonie sacrée';
-        gLabel = gKey;
+        gCanon = gKey;
+        gLabel = locCollectionName(gKey);
       }
       if (!groups.has(gKey)) {
         groups.set(gKey, []);
         groupDisplayName.set(gKey, gLabel);
+        groupSortCanonical.set(gKey, gCanon);
       }
       groups.get(gKey).push(w);
     }
 
     const orderedGroups = Array.from(groups.entries())
-      .map(([gKey, list]) => [groupDisplayName.get(gKey) || gKey, state.polyGroupBy === 'cycles' ? sortMovements(list) : list])
-      .sort(([a, la], [b, lb]) => {
+      .map(([gKey, list]) => [
+        groupDisplayName.get(gKey) || gKey,
+        state.polyGroupBy === 'cycles' ? sortMovements(list) : list,
+        groupSortCanonical.get(gKey) || gKey
+      ])
+      .sort(([a, la, ca], [b, lb, cb]) => {
         if (state.polyGroupBy === 'seasons') {
-          const sa = seasonsAll.indexOf(a);
-          const sb = seasonsAll.indexOf(b);
+          const sa = seasonsAll.indexOf(ca);
+          const sb = seasonsAll.indexOf(cb);
           if (sa !== -1 && sb !== -1) return sa - sb;
         }
         if (state.polyGroupBy === 'collections' || state.polyGroupBy === 'cycles') {
@@ -2362,14 +2630,14 @@ async function renderPolyphonyTab(wrap, onRepertoireDirty) {
             if (exact !== -1) return exact;
             return COLLECTION_PRIORITY.indexOf(lbl.split(' — ')[0]);
           };
-          const ia = findPrio(a);
-          const ib = findPrio(b);
+          const ia = findPrio(ca);
+          const ib = findPrio(cb);
           if (ia !== -1 && ib !== -1 && ia !== ib) return ia - ib;
           if (ia !== -1) return -1;
           if (ib !== -1) return 1;
         }
         if (lb.length !== la.length && !q) return lb.length - la.length;
-        return a.localeCompare(b, 'fr');
+        return a.localeCompare(b, getLanguage());
       });
 
     const groupsContainer = el('div', 'poly-groups-stack');
@@ -2386,7 +2654,7 @@ async function renderPolyphonyTab(wrap, onRepertoireDirty) {
         if (shouldOpen) det.open = true;
 
         const sum = el('summary', 'poly-collection-summary');
-        const badgeTxt = state.polyGroupBy === 'cycles' ? `${items.length} mouv.` : `${items.length}`;
+        const badgeTxt = state.polyGroupBy === 'cycles' ? L(`${items.length} mouv.`, `${items.length} mov.`, `${items.length} mov.`) : `${items.length}`;
         sum.append(
           el('span', 'poly-collection-title music-title-apple', gName),
           el('span', 'missal-badge-pill', badgeTxt)
@@ -2415,7 +2683,12 @@ async function renderPolyphonyTab(wrap, onRepertoireDirty) {
     out.appendChild(groupsContainer);
 
     if (orderedGroups.length > renderedGroupsCount) {
-      const loadMoreColls = el('button', 'btn-outline-ios poly-load-more-btn', `Afficher plus de sections (${orderedGroups.length - renderedGroupsCount} restantes)`);
+      const remTxt = (n) => L(
+        `Afficher plus de sections (${n} restantes)`,
+        `Show more sections (${n} remaining)`,
+        `Mostrar más secciones (${n} restantes)`
+      );
+      const loadMoreColls = el('button', 'btn-outline-ios poly-load-more-btn', remTxt(orderedGroups.length - renderedGroupsCount));
       loadMoreColls.type = 'button';
       loadMoreColls.addEventListener('click', () => {
         const nextEnd = renderedGroupsCount + 48;
@@ -2424,7 +2697,7 @@ async function renderPolyphonyTab(wrap, onRepertoireDirty) {
         if (renderedGroupsCount >= orderedGroups.length) {
           loadMoreColls.remove();
         } else {
-          loadMoreColls.textContent = `Afficher plus de sections (${orderedGroups.length - renderedGroupsCount} restantes)`;
+          loadMoreColls.textContent = remTxt(orderedGroups.length - renderedGroupsCount);
         }
       });
       out.appendChild(loadMoreColls);
@@ -2440,6 +2713,8 @@ async function renderPolyphonyTab(wrap, onRepertoireDirty) {
 async function renderChants() {
   const container = $('chants-content');
   if (!container) return;
+
+  await ensureChantsMeta();
 
   if (state.activeGregChant) {
     renderGregorianDetail(container, state.activeGregChant);
@@ -2458,7 +2733,7 @@ async function renderChants() {
 
   // Encadré titre Chants sacrés : strictement le titre
   const hero = el('div', 'lp-header-block module-hero-card chants-title-only-card');
-  hero.appendChild(el('h1', 'prayer-cover-title', t('chants.title') || 'Chants sacrés'));
+  hero.appendChild(el('h1', 'prayer-cover-title', t('chants.title') || L('Chants sacrés', 'Sacred Chants', 'Cantos sagrados')));
   frag.appendChild(hero);
 
   // Section dédiée « Mon répertoire actuel » (épinglés)
@@ -2467,10 +2742,10 @@ async function renderChants() {
 
   const mainTabs = el('div', 'module-pills-scroll');
   mainTabs.setAttribute('role', 'group');
-  mainTabs.setAttribute('aria-label', 'Catégories de chants sacrés');
+  mainTabs.setAttribute('aria-label', L('Catégories de chants sacrés', 'Sacred chant categories', 'Categorías de cantos sagrados'));
   [
-    { id: 'gregorian', label: `♪ ${t('chants.gregorian') || 'Grégorien 1962'}` },
-    { id: 'polyphony', label: `♫ ${t('chants.polyphony') || 'Polyphonie sacrée (SATB)'}` }
+    { id: 'gregorian', label: `♪ ${t('chants.gregorian') || L('Grégorien 1962', 'Gregorian 1962', 'Gregoriano 1962')}` },
+    { id: 'polyphony', label: `♫ ${t('chants.polyphony') || L('Polyphonie sacrée (SATB)', 'Sacred Polyphony (SATB)', 'Polifonía sacra (SATB)')}` }
   ].forEach((tabObj) => {
     const act = state.tab === tabObj.id;
     const b = el('button', `pill-btn${act ? ' active' : ''}`, tabObj.label);
@@ -2493,9 +2768,9 @@ async function renderChants() {
   const input = el('input', 'module-search-input');
   input.type = 'search';
   input.placeholder = state.tab === 'gregorian'
-    ? 'Chercher un chant grégorien…'
-    : 'Chercher une œuvre, un compositeur ou un temps…';
-  input.setAttribute('aria-label', 'Rechercher dans les chants sacrés');
+    ? L('Chercher un chant grégorien…', 'Search a Gregorian chant…', 'Buscar un canto gregoriano…')
+    : L('Chercher une œuvre, un compositeur ou un temps…', 'Search a work, composer, or season…', 'Buscar una obra, compositor o tiempo…');
+  input.setAttribute('aria-label', L('Rechercher dans les chants sacrés', 'Search sacred chants', 'Buscar en los cantos sagrados'));
   input.value = state.searchQuery;
   const bodyWrap = el('div', '');
   let polyController = null;
@@ -2534,8 +2809,8 @@ async function renderChants() {
     } catch (err) {
       if (seq !== listRenderSeq) return;
       const box = el('div', 'info-card');
-      box.appendChild(el('strong', '', 'Répertoire indisponible hors connexion'));
-      box.appendChild(el('p', 'field-help', err?.message || 'Connectez-vous ou utilisez le Mode avion ci-dessous.'));
+      box.appendChild(el('strong', '', L('Répertoire indisponible hors connexion', 'Repertoire unavailable offline', 'Repertorio no disponible sin conexión')));
+      box.appendChild(el('p', 'field-help', err?.message || L('Connectez-vous ou utilisez le Mode avion ci-dessous.', 'Connect to the Internet or use Airplane Mode below.', 'Conéctate o usa el Modo avión abajo.')));
       bodyWrap.replaceChildren(box);
     }
   };
@@ -2557,7 +2832,11 @@ async function renderChants() {
   frag.appendChild(bodyWrap);
 
   const offBar = el('div', 'missal-offline-bar');
-  const dlBtn = el('button', 'btn-outline-ios missal-offline-btn', 'Mode avion : télécharger le répertoire hors ligne');
+  const dlBtn = el('button', 'btn-outline-ios missal-offline-btn', L(
+    'Mode avion : télécharger le répertoire hors ligne',
+    'Airplane mode: download repertoire for offline use',
+    'Modo avión: descargar el repertorio sin conexión'
+  ));
   dlBtn.type = 'button';
   const dlStatus = el('span', 'field-help missal-offline-status', '');
   dlBtn.addEventListener('click', () => downloadAllChantsOffline(dlStatus, dlBtn));
@@ -2586,6 +2865,14 @@ function bindOnce() {
       renderChants();
     } else {
       hostCallbacks.onExit?.();
+    }
+  });
+  window.addEventListener('mpq:lang-changed', () => {
+    const viewEl = $('view-chants');
+    if (viewEl && !viewEl.classList.contains('hidden')) {
+      renderChants();
+    } else {
+      updateChantsBackLabel();
     }
   });
 }

@@ -1,4 +1,64 @@
 import { ROSARY_CYCLE_STORAGE_KEY, getRosaryCycleMode } from './liturgy.js';
+import { L, getLanguage } from './i18n.js';
+
+const rosaryPackCache = new Map();
+const rosaryPackPromises = new Map();
+
+function getFallbackGroupTitle(key, lang) {
+  if (key === 'joyeux') return L('Mystères joyeux', 'Joyful Mysteries', 'Misterios Gozosos', lang);
+  if (key === 'lumineux') return L('Mystères lumineux', 'Luminous Mysteries', 'Misterios Luminosos', lang);
+  if (key === 'douloureux') return L('Mystères douloureux', 'Sorrowful Mysteries', 'Misterios Dolorosos', lang);
+  if (key === 'glorieux') return L('Mystères glorieux', 'Glorious Mysteries', 'Misterios Gloriosos', lang);
+  return '';
+}
+
+function getFallbackDaysLabel(key, mode, lang) {
+  if (mode === 'trad') {
+    if (key === 'joyeux') return L('Lundi et Jeudi', 'Monday and Thursday', 'Lunes y Jueves', lang);
+    if (key === 'douloureux') return L('Mardi et Vendredi', 'Tuesday and Friday', 'Martes y Viernes', lang);
+    if (key === 'glorieux') return L('Mercredi, Samedi et Dimanche', 'Wednesday, Saturday and Sunday', 'Miércoles, Sábado y Domingo', lang);
+  }
+  if (key === 'joyeux') return L('Lundi et Samedi', 'Monday and Saturday', 'Lunes y Sábado', lang);
+  if (key === 'lumineux') return L('Jeudi', 'Thursday', 'Jueves', lang);
+  if (key === 'douloureux') return L('Mardi et Vendredi', 'Tuesday and Friday', 'Martes y Viernes', lang);
+  if (key === 'glorieux') return L('Mercredi et Dimanche', 'Wednesday and Sunday', 'Miércoles y Domingo', lang);
+  return '';
+}
+
+export async function ensureRosaryLocalized(lang = getLanguage()) {
+  if (lang !== 'en' && lang !== 'es') return null;
+  if (rosaryPackCache.has(lang)) return rosaryPackCache.get(lang);
+  if (!rosaryPackPromises.has(lang)) {
+    const p = fetch(`./data/i18n/${lang}/rosary.json`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data && typeof data === 'object') {
+          rosaryPackCache.set(lang, data);
+          return data;
+        }
+        return null;
+      })
+      .catch(() => null)
+      .finally(() => {
+        rosaryPackPromises.delete(lang);
+      });
+    rosaryPackPromises.set(lang, p);
+  }
+  return rosaryPackPromises.get(lang);
+}
+
+if (typeof window !== 'undefined') {
+  const initLang = getLanguage();
+  if (initLang !== 'fr') {
+    ensureRosaryLocalized(initLang).catch(() => {});
+  }
+  window.addEventListener('mpq:lang-changed', (ev) => {
+    const next = ev?.detail?.lang || getLanguage();
+    if (next !== 'fr') {
+      ensureRosaryLocalized(next).catch(() => {});
+    }
+  });
+}
 
 export const ROSARY_GROUPS = [
   {
@@ -189,24 +249,72 @@ export function setRosaryCycleMode(mode) {
   return next;
 }
 
-export function getRosaryGroupsForCycle(mode = getRosaryCycleMode()) {
-  if (mode === 'trad') {
-    const tradMeta = {
-      joyeux: { roman: 'I.', daysLabel: 'Lundi et Jeudi', days: [1, 4] },
-      douloureux: { roman: 'II.', daysLabel: 'Mardi et Vendredi', days: [2, 5] },
-      glorieux: { roman: 'III.', daysLabel: 'Mercredi, Samedi et Dimanche', days: [3, 6, 0] }
-    };
-    return ROSARY_GROUPS
-      .filter((g) => g.key !== 'lumineux')
-      .map((g) => ({ ...g, ...tradMeta[g.key] }));
+export function getRosaryGroups(lang = getLanguage()) {
+  if (lang === 'fr') return ROSARY_GROUPS;
+  const pack = rosaryPackCache.get(lang);
+  if (!pack?.groups) {
+    return ROSARY_GROUPS.map((g) => ({
+      ...g,
+      title: getFallbackGroupTitle(g.key, lang) || g.title,
+      daysLabel: getFallbackDaysLabel(g.key, '20', lang) || g.daysLabel
+    }));
   }
-  return ROSARY_GROUPS;
+  return ROSARY_GROUPS.map((frGroup) => {
+    const loc = pack.groups[frGroup.key];
+    if (!loc) return frGroup;
+    const mysteries = Array.isArray(loc.mysteries)
+      ? loc.mysteries.map((m, idx) => ({
+          ...m,
+          ref: m.ref || frGroup.mysteries[idx]?.ref || ''
+        }))
+      : frGroup.mysteries;
+    return {
+      ...frGroup,
+      key: frGroup.key,
+      roman: loc.roman || frGroup.roman,
+      title: loc.title || getFallbackGroupTitle(frGroup.key, lang) || frGroup.title,
+      daysLabel: loc.daysLabel || getFallbackDaysLabel(frGroup.key, '20', lang) || frGroup.daysLabel,
+      tradDaysLabel: loc.tradDaysLabel || getFallbackDaysLabel(frGroup.key, 'trad', lang),
+      days: Array.isArray(loc.days) ? loc.days : frGroup.days,
+      mysteries
+    };
+  });
 }
 
-export function getTodayRosaryGroup(date = new Date(), mode = getRosaryCycleMode()) {
+export function getRosaryGroupsForCycle(mode = getRosaryCycleMode(), lang = getLanguage()) {
+  const baseGroups = getRosaryGroups(lang);
+  if (mode === 'trad') {
+    const tradMeta = {
+      joyeux: { roman: 'I.', days: [1, 4] },
+      douloureux: { roman: 'II.', days: [2, 5] },
+      glorieux: { roman: 'III.', days: [3, 6, 0] }
+    };
+    return baseGroups
+      .filter((g) => g.key !== 'lumineux')
+      .map((g) => ({
+        ...g,
+        ...tradMeta[g.key],
+        daysLabel: lang === 'fr'
+          ? getFallbackDaysLabel(g.key, 'trad', 'fr')
+          : (g.tradDaysLabel || getFallbackDaysLabel(g.key, 'trad', lang))
+      }));
+  }
+  return baseGroups;
+}
+
+export function getTodayRosaryGroup(date = new Date(), mode = getRosaryCycleMode(), lang = getLanguage()) {
   const day = date.getDay();
-  const activeGroups = getRosaryGroupsForCycle(mode);
+  const activeGroups = getRosaryGroupsForCycle(mode, lang);
   return activeGroups.find((g) => g.days.includes(day)) || activeGroups[0];
+}
+
+export function getRosaryPrayers(lang = getLanguage()) {
+  if (lang === 'fr') return ROSARY_PRAYERS;
+  const pack = rosaryPackCache.get(lang);
+  if (Array.isArray(pack?.prayers) && pack.prayers.length > 0) {
+    return pack.prayers;
+  }
+  return ROSARY_PRAYERS;
 }
 
 export const ROSARY_PRAYERS = [

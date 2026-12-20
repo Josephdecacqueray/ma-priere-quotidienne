@@ -1,3 +1,5 @@
+import { L, t } from './i18n.js';
+
 let workerConfigured = false;
 let pdfLibPromise = null;
 let activePdfDoc = null;
@@ -6,9 +8,70 @@ const activeRenderTasks = new Set();
 let activeRenderToken = 0;
 let activePageObserver = null;
 let activeScrollCleanup = null;
+let pdfLangListenerBound = false;
 
 export const MAX_PDF_BYTES = 30 * 1024 * 1024; // 30 Mo max pour préserver la RAM mobile (iOS Safari / Android)
 const EAGER_PAGES_COUNT = 3;
+
+export function formatPdfPageLabel(currentPage, totalPages, title = '') {
+  const pageWord = L('Page', 'Page', 'Página');
+  const base = `${pageWord} ${currentPage} / ${totalPages}`;
+  return title ? `${base} • ${title}` : base;
+}
+
+export function syncPdfViewerControlsLocale() {
+  if (typeof document === 'undefined') return;
+  const pageInfo = document.getElementById('pdf-page-info');
+  if (pageInfo) {
+    const goPageTitle = L('Aller à la page', 'Go to page', 'Ir a la página');
+    pageInfo.title = goPageTitle;
+    pageInfo.setAttribute('aria-label', goPageTitle);
+    const txt = (pageInfo.textContent || '').trim();
+    const m = txt.match(/^(?:Page|Página)\s+(\d+)\s*\/\s*(\d+)(.*)$/i);
+    if (m) {
+      pageInfo.textContent = `${L('Page', 'Page', 'Página')} ${m[1]}/${m[2]}${m[3] || ''}`;
+    } else if (/^(?:Chargement|Loading|Cargando)/i.test(txt)) {
+      pageInfo.textContent = t('common.loading');
+    }
+  }
+  const zoomOut = document.getElementById('btn-pdf-zoom-out');
+  if (zoomOut) {
+    const lbl = t('common.zoomOut');
+    zoomOut.setAttribute('aria-label', lbl);
+    zoomOut.title = lbl;
+  }
+  const zoomIn = document.getElementById('btn-pdf-zoom-in');
+  if (zoomIn) {
+    const lbl = t('common.zoomIn');
+    zoomIn.setAttribute('aria-label', lbl);
+    zoomIn.title = lbl;
+  }
+  const wakeBtn = document.getElementById('btn-pdf-wake-lock');
+  if (wakeBtn) {
+    wakeBtn.title = t('common.keepScreenTitle');
+    wakeBtn.setAttribute('aria-label', t('common.keepScreenAria'));
+    wakeBtn.textContent = t('common.screenShort');
+  }
+  const nightBtn = document.getElementById('btn-pdf-night');
+  if (nightBtn) {
+    const nightTitle = t('prayer.pdfNightTitle');
+    nightBtn.title = nightTitle;
+    nightBtn.setAttribute('aria-label', nightTitle);
+    nightBtn.textContent = t('common.night');
+  }
+  const openBtn = document.getElementById('btn-pdf-open-native');
+  if (openBtn) {
+    openBtn.textContent = t('common.open');
+  }
+}
+
+function bindPdfLangListenerOnce() {
+  if (pdfLangListenerBound || typeof window === 'undefined') return;
+  pdfLangListenerBound = true;
+  window.addEventListener('mpq:lang-changed', () => {
+    syncPdfViewerControlsLocale();
+  });
+}
 
 function loadPdfJsModule() {
   if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
@@ -19,13 +82,21 @@ function loadPdfJsModule() {
       const lib = mod?.default?.getDocument ? mod.default : mod;
       if (!lib || typeof lib.getDocument !== 'function') {
         pdfLibPromise = null;
-        throw new Error('Le lecteur PDF ne s’est pas initialisé correctement.');
+        throw new Error(L(
+          'Le lecteur PDF ne s’est pas initialisé correctement.',
+          'The PDF reader failed to initialize properly.',
+          'El lector de PDF no se inicializó correctamente.'
+        ));
       }
       return lib;
     })
     .catch((err) => {
       pdfLibPromise = null;
-      throw new Error(err?.message || 'Impossible de charger le module PDF hors-ligne.');
+      throw new Error(err?.message || L(
+        'Impossible de charger le module PDF hors-ligne.',
+        'Unable to load the offline PDF module.',
+        'No se pudo cargar el módulo PDF sin conexión.'
+      ));
     });
 
   return pdfLibPromise;
@@ -139,6 +210,7 @@ async function paintPageCanvas(pdf, pageNum, availWidth, safeScale, dpr, myToken
   canvas.style.aspectRatio = `${unscaledViewport.width} / ${unscaledViewport.height}`;
   canvas.dataset.expectedRatio = (unscaledViewport.width / unscaledViewport.height).toFixed(4);
   canvas.dataset.pageNum = String(pageNum);
+  canvas.setAttribute('aria-label', L(`Page ${pageNum}`, `Page ${pageNum}`, `Página ${pageNum}`));
 
   const ctx = canvas.getContext('2d');
   ctx.setTransform(safeDpr, 0, 0, safeDpr, 0, 0);
@@ -179,6 +251,8 @@ export async function renderPdfIntoContainer(
   containerEl,
   { scale = 1, initialPage = 1, onPageCount, onCurrentPageChange } = {}
 ) {
+  bindPdfLangListenerOnce();
+  syncPdfViewerControlsLocale();
   // Mémoriser la largeur utile de base (viewport du conteneur) avant tout débordement lié au zoom
   const measuredBase = Math.max(
     260,
@@ -194,14 +268,22 @@ export async function renderPdfIntoContainer(
   if (pdfBlob && pdfBlob.size > MAX_PDF_BYTES * 1.2) {
     const warnP = document.createElement('p');
     warnP.className = 'empty-sub pdf-status-msg';
-    warnP.textContent = 'Ce fichier PDF est très volumineux pour un affichage direct en mémoire mobile. Utilisez le bouton « Plein écran » pour l’ouvrir dans le lecteur système.';
+    warnP.textContent = L(
+      'Ce fichier PDF est très volumineux pour un affichage direct en mémoire mobile. Utilisez le bouton « Plein écran » pour l’ouvrir dans le lecteur système.',
+      'This PDF file is too large for direct in-memory mobile viewing. Tap “Open” to view it in your system reader.',
+      'Este archivo PDF es demasiado grande para mostrarlo directamente en memoria móvil. Pulsa «Abrir» para verlo en el lector del sistema.'
+    );
     containerEl.replaceChildren(warnP);
     return;
   }
 
   const loadingP = document.createElement('p');
   loadingP.className = 'empty-sub pdf-status-msg';
-  loadingP.textContent = 'Ouverture du document PDF…';
+  loadingP.textContent = L(
+    'Ouverture du document PDF…',
+    'Opening PDF document…',
+    'Abriendo documento PDF…'
+  );
   containerEl.replaceChildren(loadingP);
 
   const lib = await ensurePdfJs();
@@ -364,6 +446,7 @@ export async function renderPdfIntoContainer(
     const slot = document.createElement('div');
     slot.className = 'pdf-page-slot';
     slot.dataset.pageNum = String(pageNum);
+    slot.setAttribute('aria-label', L(`Page ${pageNum}`, `Page ${pageNum}`, `Página ${pageNum}`));
     slot.style.width = `${fallbackWidth}px`;
     slot.style.height = `${fallbackHeight}px`;
     slot.style.minWidth = `${fallbackWidth}px`;
@@ -407,17 +490,18 @@ const SAFE_OPEN_MIMES = new Map([
   ['image/gif', '.gif']
 ]);
 
-export function openPdfNatively(blob, fileName = 'priere.pdf') {
+export function openPdfNatively(blob, fileName = L('priere.pdf', 'prayer.pdf', 'oracion.pdf')) {
   if (!blob) return;
   const rawMime = String(blob.type || '').trim().toLowerCase();
   const safeMime = SAFE_OPEN_MIMES.has(rawMime) ? rawMime : 'application/octet-stream';
   const expectedExt = SAFE_OPEN_MIMES.get(safeMime) || '';
   const safeBlob = new Blob([blob], { type: safeMime });
+  const defaultStem = L('priere', 'prayer', 'oracion');
   const baseName =
-    String(fileName || `priere${expectedExt || '.bin'}`)
+    String(fileName || `${defaultStem}${expectedExt || '.bin'}`)
       .replace(/[\u0000-\u001F\u007F/\\:*?"<>|]+/g, '_')
       .trim()
-      .slice(0, 120) || `priere${expectedExt || '.bin'}`;
+      .slice(0, 120) || `${defaultStem}${expectedExt || '.bin'}`;
   const hasKnownExt = /\.(pdf|jpe?g|png|webp|gif)$/i.test(baseName);
   const downloadName = hasKnownExt || !expectedExt ? baseName : `${baseName}${expectedExt}`;
 

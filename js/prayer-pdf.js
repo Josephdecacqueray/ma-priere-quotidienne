@@ -5,6 +5,8 @@
    - Gère 1 prière ou plusieurs prières dans un seul PDF multipage
    ========================================================= */
 
+import { L, t, getLocaleCode } from './i18n.js';
+
 const WINANSI_MAP = new Map([
   [0x20AC, 0x80], // €
   [0x201A, 0x82], // ‚
@@ -138,7 +140,7 @@ function wrapLine(text, maxWidthPt, fontSize, isBold = false) {
 export function generatePrayersPdfBlob(prayers) {
   const list = (Array.isArray(prayers) ? prayers : [prayers]).filter(Boolean);
   if (list.length === 0) {
-    throw new Error('Aucune prière à exporter.');
+    throw new Error(L('Aucune prière à exporter.', 'No prayer to export.', 'No hay ninguna oración para exportar.'));
   }
 
   const PAGE_W = 595.28; // A4 pt
@@ -184,11 +186,13 @@ export function generatePrayersPdfBlob(prayers) {
       }
     }
 
-    const title = String(prayer.title || 'Prière sans titre').trim();
+    const title = String(prayer.title || L('Prière sans titre', 'Untitled Prayer', 'Oración sin título')).trim();
     const metaParts = [];
     if (prayer.author) metaParts.push(prayer.author);
     if (prayer.subtitle) metaParts.push(prayer.subtitle);
-    else if (prayer.folder) metaParts.push(`Dossier : ${prayer.folder}`);
+    else if (prayer.folder) {
+      metaParts.push(L(`Dossier : ${prayer.folder}`, `Folder: ${prayer.folder}`, `Carpeta: ${prayer.folder}`));
+    }
     const metaLine = metaParts.join(' · ');
 
     // Titre principal
@@ -274,13 +278,14 @@ export function generatePrayersPdfBlob(prayers) {
 
   // Ajouter pied de page discret et pagination sur chaque page
   const totalPages = pages.length;
-  const dateStr = new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+  const dateStr = new Date().toLocaleDateString(getLocaleCode(), { day: 'numeric', month: 'long', year: 'numeric' });
+  const footerLeft = `${t('app.title')} · ${dateStr}`;
   pages.forEach((pCmds, idx) => {
     pCmds.push(`q 0.82 0.78 0.72 RG 0.5 w ${MARGIN_X} 44 m ${(PAGE_W - MARGIN_X).toFixed(2)} 44 l S Q`);
     pCmds.push(
-      `BT 0.48 0.50 0.54 rg /F4 8.5 Tf 1 0 0 1 ${MARGIN_X} 30 Tm (${encodePdfText(`Ma prière quotidienne · ${dateStr}`)}) Tj ET`
+      `BT 0.48 0.50 0.54 rg /F4 8.5 Tf 1 0 0 1 ${MARGIN_X} 30 Tm (${encodePdfText(footerLeft)}) Tj ET`
     );
-    const pgTxt = `${idx + 1} / ${totalPages}`;
+    const pgTxt = L(`Page ${idx + 1} / ${totalPages}`, `Page ${idx + 1} / ${totalPages}`, `Página ${idx + 1} / ${totalPages}`);
     const pgW = estimateTextWidth(pgTxt, 8.5, false);
     pCmds.push(
       `BT 0.48 0.50 0.54 rg /F4 8.5 Tf 1 0 0 1 ${(PAGE_W - MARGIN_X - pgW).toFixed(2)} 30 Tm (${encodePdfText(pgTxt)}) Tj ET`
@@ -340,15 +345,16 @@ export function generatePrayersPdfBlob(prayers) {
 
 export function buildPdfFileName(prayers) {
   const list = Array.isArray(prayers) ? prayers : [prayers];
+  const defaultWord = L('priere', 'prayer', 'oracion');
   const base = list.length === 1
-    ? (list[0]?.title || 'priere')
-    : `recueil-${list.length}-prieres`;
+    ? (list[0]?.title || defaultWord)
+    : L(`recueil-${list.length}-prieres`, `collection-${list.length}-prayers`, `coleccion-${list.length}-oraciones`);
   const slug = String(base)
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
-    .slice(0, 60) || 'priere';
+    .slice(0, 60) || defaultWord;
   return `${slug}.pdf`;
 }

@@ -8,6 +8,8 @@
    - 100 % DOM pur (zéro innerHTML) · 0 dépendance externe
    ========================================================= */
 
+import { L, t, getLocaleCode } from './i18n.js';
+
 export const BOOKMARKS_STORAGE_KEY = 'mpq_bookmarks_v1';
 
 const PASSAGE_SELECTORS = {
@@ -22,15 +24,49 @@ const PASSAGE_SELECTORS = {
 };
 
 export const MODULE_LABELS = {
-  bible: 'Sainte Bible',
-  imitation: 'Imitation de Jésus-Christ',
-  summa: 'Somme théologique',
-  catechism: 'Catéchisme (CEC)',
-  'la-priere': 'La prière',
-  missal: 'Lectures du jour',
-  breviary: 'Bréviaire',
-  prayer: 'Carnet de prières'
+  get bible() { return L('Sainte Bible', 'Holy Bible', 'Santa Biblia'); },
+  get imitation() { return L('Imitation de Jésus-Christ', 'The Imitation of Christ', 'Imitación de Cristo'); },
+  get summa() { return L('Somme théologique', 'Summa Theologiae', 'Suma Teológica'); },
+  get catechism() { return L('Catéchisme (CEC)', 'Catechism (CCC)', 'Catecismo (CEC)'); },
+  get 'la-priere'() { return L('La prière', 'Prayer', 'La oración'); },
+  get missal() { return L('Lectures du jour', 'Daily Readings', 'Lecturas del día'); },
+  get breviary() { return L('Bréviaire', 'Breviary', 'Breviario'); },
+  get prayer() { return L('Carnet de prières', 'Prayer Notebook', 'Cuaderno de oraciones'); }
 };
+
+function defaultReadingLabel() {
+  return L('Lecture', 'Reading', 'Lectura');
+}
+
+function formatBookmarkQuote(txt) {
+  return L(`« ${txt} »`, `“${txt}”`, `«${txt}»`);
+}
+
+function localizePositionLabel(rawLabel) {
+  const s = String(rawLabel || '').trim();
+  if (!s) return '';
+  let m = s.match(/^(?:Verset|Verse|Versículo)\s+(\d+)$/i);
+  if (m) return L(`Verset ${m[1]}`, `Verse ${m[1]}`, `Versículo ${m[1]}`);
+  m = s.match(/^(?:Paragraphe|Paragraph|Párrafo)\s+(\d+)$/i);
+  if (m) return L(`Paragraphe ${m[1]}`, `Paragraph ${m[1]}`, `Párrafo ${m[1]}`);
+  m = s.match(/^(?:Passage|Pasaje)\s+(\d+)$/i);
+  if (m) return L(`Passage ${m[1]}`, `Passage ${m[1]}`, `Pasaje ${m[1]}`);
+  m = s.match(/^(?:Article|Artículo)\s+(\d+)$/i);
+  if (m) return L(`Article ${m[1]}`, `Article ${m[1]}`, `Artículo ${m[1]}`);
+  m = s.match(/^(?:n°|No\.|n\.º)\s*(\d+)$/i);
+  if (m) return L(`n° ${m[1]}`, `No. ${m[1]}`, `n.º ${m[1]}`);
+  return s;
+}
+
+function formatBookmarkDate(ts) {
+  const n = Number(ts);
+  if (!Number.isFinite(n) || n <= 0) return '';
+  try {
+    return new Date(n).toLocaleDateString(getLocaleCode(), { day: 'numeric', month: 'short' });
+  } catch {
+    return '';
+  }
+}
 
 function el(tag, className, text) {
   const n = document.createElement(tag);
@@ -84,8 +120,8 @@ export function addBookmark(entry) {
   const item = {
     id,
     view: entry.view || 'bible',
-    moduleLabel: entry.moduleLabel || MODULE_LABELS[entry.view] || 'Lecture',
-    title: normSnippet(entry.title || 'Lecture', 120),
+    moduleLabel: entry.moduleLabel || MODULE_LABELS[entry.view] || defaultReadingLabel(),
+    title: normSnippet(entry.title || defaultReadingLabel(), 120),
     positionLabel: normSnippet(entry.positionLabel || '', 70),
     note: normSnippet(entry.note || '', 140),
     excerpt: normSnippet(entry.excerpt || '', 130),
@@ -143,10 +179,10 @@ function extractNodePositionInfo(viewName, node, idx) {
     const vNumEl = node.querySelector('.bible-verse-num, .bible-v-num, sup, strong');
     const vNum = parseInt(node.dataset?.verse || node.closest?.('[data-verse]')?.dataset?.verse || vNumEl?.textContent || '', 10);
     if (Number.isFinite(vNum) && vNum > 0) {
-      positionLabel = `Verset ${vNum}`;
+      positionLabel = L(`Verset ${vNum}`, `Verse ${vNum}`, `Versículo ${vNum}`);
       extraTarget.verse = vNum;
     } else {
-      positionLabel = `Passage ${idx + 1}`;
+      positionLabel = L(`Passage ${idx + 1}`, `Passage ${idx + 1}`, `Pasaje ${idx + 1}`);
     }
   } else if (viewName === 'catechism') {
     const pNum = parseInt(node.dataset?.cecPara || (rawTxt.match(/^§?\s*(\d{1,4})\b/) || [])[1] || '', 10);
@@ -154,31 +190,33 @@ function extractNodePositionInfo(viewName, node, idx) {
       positionLabel = `§ ${pNum}`;
       extraTarget.paraNum = pNum;
     } else {
-      positionLabel = `Paragraphe ${idx + 1}`;
+      positionLabel = L(`Paragraphe ${idx + 1}`, `Paragraph ${idx + 1}`, `Párrafo ${idx + 1}`);
     }
   } else if (viewName === 'imitation') {
     const m = rawTxt.match(/^(\d{1,2})\.\s/);
-    positionLabel = m ? `n° ${m[1]}` : `Paragraphe ${idx + 1}`;
+    positionLabel = m
+      ? L(`n° ${m[1]}`, `No. ${m[1]}`, `n.º ${m[1]}`)
+      : L(`Paragraphe ${idx + 1}`, `Paragraph ${idx + 1}`, `Párrafo ${idx + 1}`);
   } else if (viewName === 'summa') {
     const artEl = node.closest?.('[data-summa-art]') || (node.hasAttribute?.('data-summa-art') ? node : null);
     if (artEl) {
       const aIdx = parseInt(artEl.dataset.summaArt || '', 10);
       if (Number.isFinite(aIdx) && aIdx >= 0) {
         extraTarget.articleIdx = aIdx;
-        positionLabel = `Article ${aIdx + 1}`;
+        positionLabel = L(`Article ${aIdx + 1}`, `Article ${aIdx + 1}`, `Artículo ${aIdx + 1}`);
       }
     }
     if (!positionLabel) {
       const heading = node.querySelector?.('h2, h3, .missal-section-title')?.textContent?.trim();
-      positionLabel = heading ? normSnippet(heading, 48) : `Passage ${idx + 1}`;
+      positionLabel = heading ? normSnippet(heading, 48) : L(`Passage ${idx + 1}`, `Passage ${idx + 1}`, `Pasaje ${idx + 1}`);
     }
   } else if (viewName === 'missal' || viewName === 'breviary') {
     const sec = node.closest?.('.missal-section') || (node.classList?.contains('missal-section') ? node : null);
     const title = sec?.querySelector?.('.missal-section-title')?.textContent?.trim();
-    positionLabel = title ? normSnippet(title, 48) : `Passage ${idx + 1}`;
+    positionLabel = title ? normSnippet(title, 48) : L(`Passage ${idx + 1}`, `Passage ${idx + 1}`, `Pasaje ${idx + 1}`);
   } else {
     const heading = node.closest?.('.lp-step-card')?.querySelector?.('h3, h4')?.textContent?.trim();
-    positionLabel = heading ? normSnippet(heading, 48) : `Passage ${idx + 1}`;
+    positionLabel = heading ? normSnippet(heading, 48) : L(`Passage ${idx + 1}`, `Passage ${idx + 1}`, `Pasaje ${idx + 1}`);
   }
 
   return {
@@ -226,7 +264,7 @@ export function captureCurrentReadingSpot(viewName, context = {}, forcedNode = n
   const coverTitle = viewEl?.querySelector('.prayer-cover-title')?.textContent?.trim()
     || context.title
     || MODULE_LABELS[viewName]
-    || 'Lecture';
+    || defaultReadingLabel();
 
   let scrollY = Math.max(0, Math.round(window.scrollY || 0));
   if (forcedNode) {
@@ -236,7 +274,7 @@ export function captureCurrentReadingSpot(viewName, context = {}, forcedNode = n
 
   return {
     view: viewName,
-    moduleLabel: MODULE_LABELS[viewName] || 'Lecture',
+    moduleLabel: MODULE_LABELS[viewName] || defaultReadingLabel(),
     title: context.title || coverTitle,
     positionLabel: info.positionLabel,
     excerpt: info.excerpt,
@@ -330,7 +368,10 @@ export function decorateActiveViewBookmarks(viewName, context = {}) {
     const node = findBookmarkNodeInView(viewName, bm);
     if (node) {
       node.classList.add('is-bookmarked-passage');
-      node.setAttribute('data-bm-badge', bm.note || bm.positionLabel || 'Marque-page');
+      node.setAttribute(
+        'data-bm-badge',
+        bm.note || localizePositionLabel(bm.positionLabel) || L('Marque-page', 'Bookmark', 'Marcador')
+      );
       marked += 1;
     }
   }
@@ -393,8 +434,12 @@ export function startPassagePickMode({ viewName, context = {}, onPicked, onCance
   const banner = el('div', 'bookmark-pick-banner');
   banner.id = 'bookmark-pick-banner';
   banner.setAttribute('role', 'status');
-  banner.appendChild(el('span', 'bookmark-pick-banner-txt', 'Touchez le passage à marquer dans le texte'));
-  const cancelBtn = el('button', 'pill-btn bookmark-pick-cancel', 'Annuler');
+  banner.appendChild(el('span', 'bookmark-pick-banner-txt', L(
+    'Touchez le passage à marquer dans le texte',
+    'Tap the passage to bookmark in the text',
+    'Toca el pasaje que deseas marcar en el texto'
+  )));
+  const cancelBtn = el('button', 'pill-btn bookmark-pick-cancel', t('common.cancel'));
   cancelBtn.type = 'button';
   banner.appendChild(cancelBtn);
   document.body.appendChild(banner);
@@ -476,13 +521,14 @@ export function renderBookmarksSheet({
   if (canPlaceHere && activeView) {
     const spot = captureCurrentReadingSpot(activeView, context || {});
     const placeCard = el('div', 'info-block bookmark-place-card');
-    placeCard.appendChild(el('h3', '', 'Poser un marque-page'));
+    placeCard.appendChild(el('h3', '', L('Poser un marque-page', 'Add a bookmark', 'Añadir un marcador')));
 
     const preview = el('div', 'bookmark-spot-preview');
-    const meta = el('span', 'bookmark-spot-meta', `${spot.title}${spot.positionLabel ? ` · ${spot.positionLabel}` : ''}`);
+    const spotPos = localizePositionLabel(spot.positionLabel);
+    const meta = el('span', 'bookmark-spot-meta', `${spot.title}${spotPos ? ` · ${spotPos}` : ''}`);
     preview.appendChild(meta);
     if (spot.excerpt) {
-      preview.appendChild(el('span', 'bookmark-spot-excerpt', `« ${spot.excerpt} »`));
+      preview.appendChild(el('span', 'bookmark-spot-excerpt', formatBookmarkQuote(spot.excerpt)));
     }
     placeCard.appendChild(preview);
 
@@ -490,24 +536,44 @@ export function renderBookmarksSheet({
     noteInput.id = 'bookmark-note-input';
     noteInput.type = 'text';
     noteInput.maxLength = 120;
-    noteInput.placeholder = 'Note facultative (ex. Passage à méditer…)';
-    noteInput.setAttribute('aria-label', 'Note facultative pour ce marque-page');
+    noteInput.placeholder = L(
+      'Note facultative (ex. Passage à méditer…)',
+      'Optional note (e.g. Passage to meditate on…)',
+      'Nota opcional (ej. Pasaje para meditar…)'
+    );
+    noteInput.setAttribute('aria-label', L(
+      'Note facultative pour ce marque-page',
+      'Optional note for this bookmark',
+      'Nota opcional para este marcador'
+    ));
     placeCard.appendChild(noteInput);
 
     const actions = el('div', 'bookmark-place-actions');
     const saveHereBtn = el('button', 'btn-primary-ios bookmark-save-here-btn');
     saveHereBtn.id = 'btn-bookmark-save-here';
     saveHereBtn.type = 'button';
-    saveHereBtn.append(createBookmarkIconSvg(15, true), el('span', '', 'Poser à ma position actuelle'));
+    saveHereBtn.append(
+      createBookmarkIconSvg(15, true),
+      el('span', '', L('Poser à ma position actuelle', 'Bookmark current position', 'Marcar mi posición actual'))
+    );
     saveHereBtn.addEventListener('click', () => {
       const saved = addBookmark({ ...spot, note: noteInput.value.trim() });
       decorateActiveViewBookmarks(activeView, context || {});
-      showToast?.(`Marque-page posé${saved.positionLabel ? ` (${saved.positionLabel})` : ''} ✓`);
+      const posSuffix = saved.positionLabel ? ` (${localizePositionLabel(saved.positionLabel)})` : '';
+      showToast?.(L(
+        `Marque-page posé${posSuffix} ✓`,
+        `Bookmark added${posSuffix} ✓`,
+        `Marcador guardado${posSuffix} ✓`
+      ));
       onChanged?.();
       renderBookmarksSheet({ container, activeView, context, canPlaceHere, onOpenBookmark, onStartPickMode, onChanged, showToast });
     });
 
-    const pickBtn = el('button', 'btn-outline-ios bookmark-pick-trigger-btn', 'Toucher un passage précis dans le texte');
+    const pickBtn = el('button', 'btn-outline-ios bookmark-pick-trigger-btn', L(
+      'Toucher un passage précis dans le texte',
+      'Tap a specific passage in the text',
+      'Tocar un pasaje concreto en el texto'
+    ));
     pickBtn.id = 'btn-bookmark-pick-passage';
     pickBtn.type = 'button';
     pickBtn.addEventListener('click', () => {
@@ -536,18 +602,25 @@ export function renderBookmarksSheet({
       mainBtn.type = 'button';
       mainBtn.dataset.bookmarkId = bm.id;
 
+      const modLabel = MODULE_LABELS[bm.view] || bm.moduleLabel || defaultReadingLabel();
+      const dateStr = formatBookmarkDate(bm.createdAt);
+      const posLabel = localizePositionLabel(bm.positionLabel);
+      mainBtn.title = dateStr
+        ? L(`Ouvrir ${bm.title} (${dateStr})`, `Open ${bm.title} (${dateStr})`, `Abrir ${bm.title} (${dateStr})`)
+        : L(`Ouvrir ${bm.title}`, `Open ${bm.title}`, `Abrir ${bm.title}`);
+
       const top = el('div', 'bookmark-item-top');
-      top.appendChild(el('span', 'bookmark-item-module', bm.moduleLabel || 'Lecture'));
-      if (bm.positionLabel) {
-        top.appendChild(el('span', 'missal-badge-pill', bm.positionLabel));
+      top.appendChild(el('span', 'bookmark-item-module', dateStr ? `${modLabel} · ${dateStr}` : modLabel));
+      if (posLabel) {
+        top.appendChild(el('span', 'missal-badge-pill', posLabel));
       }
       mainBtn.appendChild(top);
-      mainBtn.appendChild(el('strong', 'bookmark-item-title', bm.title));
+      mainBtn.appendChild(el('strong', 'bookmark-item-title', bm.title || defaultReadingLabel()));
       if (bm.note) {
         mainBtn.appendChild(el('span', 'bookmark-item-note', bm.note));
       }
       if (bm.excerpt) {
-        mainBtn.appendChild(el('span', 'bookmark-item-excerpt', `« ${bm.excerpt} »`));
+        mainBtn.appendChild(el('span', 'bookmark-item-excerpt', formatBookmarkQuote(bm.excerpt)));
       }
       mainBtn.addEventListener('click', () => {
         onOpenBookmark?.(bm);
@@ -555,12 +628,16 @@ export function renderBookmarksSheet({
 
       const delBtn = el('button', 'bookmark-item-del', '✕');
       delBtn.type = 'button';
-      delBtn.setAttribute('aria-label', `Supprimer le marque-page ${bm.title}`);
-      delBtn.title = 'Supprimer ce marque-page';
+      delBtn.setAttribute('aria-label', L(
+        `Supprimer le marque-page ${bm.title}`,
+        `Delete bookmark ${bm.title}`,
+        `Eliminar marcador ${bm.title}`
+      ));
+      delBtn.title = L('Supprimer ce marque-page', 'Delete this bookmark', 'Eliminar este marcador');
       delBtn.addEventListener('click', () => {
         removeBookmark(bm.id);
         if (activeView) decorateActiveViewBookmarks(activeView, context || {});
-        showToast?.('Marque-page retiré');
+        showToast?.(L('Marque-page retiré', 'Bookmark removed', 'Marcador eliminado'));
         onChanged?.();
         renderBookmarksSheet({ container, activeView, context, canPlaceHere, onOpenBookmark, onStartPickMode, onChanged, showToast });
       });
@@ -573,12 +650,21 @@ export function renderBookmarksSheet({
     frag.appendChild(block);
   };
 
-  renderGroup('Dans cette lecture', inCurrent);
-  renderGroup(inCurrent.length ? 'Autres marque-pages' : 'Mes marque-pages', others);
+  renderGroup(L('Dans cette lecture', 'In this reading', 'En esta lectura'), inCurrent);
+  renderGroup(
+    inCurrent.length
+      ? L('Autres marque-pages', 'Other bookmarks', 'Otros marcadores')
+      : L('Mes marque-pages', 'My bookmarks', 'Mis marcadores'),
+    others
+  );
 
   if (all.length === 0) {
     const empty = el('div', 'info-block');
-    empty.appendChild(el('p', 'field-help', 'Aucun marque-page enregistré pour le moment. Ouvrez n’importe quelle lecture et touchez l’icône marque-page pour retenir un verset, un paragraphe ou un passage précis.'));
+    empty.appendChild(el('p', 'field-help', L(
+      'Aucun marque-page enregistré pour le moment. Ouvrez n’importe quelle lecture et touchez l’icône marque-page pour retenir un verset, un paragraphe ou un passage précis.',
+      'No bookmarks saved yet. Open any reading and tap the bookmark icon to save a verse, paragraph, or specific passage.',
+      'Ningún marcador guardado por ahora. Abre cualquier lectura y toca el icono de marcador para guardar un versículo, un párrafo o un pasaje concreto.'
+    )));
     frag.appendChild(empty);
   }
 
