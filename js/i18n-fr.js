@@ -5,8 +5,8 @@
 
 export const DICT_FR = {
   'app.title': 'Ma prière quotidienne',
-  'app.versionLine': 'Ma prière quotidienne · Version V20 (20.0.0)',
-  'app.versionShort': 'V20',
+  'app.versionLine': 'Ma prière quotidienne · Version V21 (21.0.0)',
+  'app.versionShort': 'V21',
 
   'common.ok': 'OK',
   'common.close': 'Fermer',
@@ -37,6 +37,7 @@ export const DICT_FR = {
   'common.zoomOut': 'Dézoomer',
   'common.zoomIn': 'Zoomer',
   'common.open': 'Ouvrir',
+  'common.read': 'Lire',
   'common.night': 'Nuit',
   'common.copy': 'Copier',
   'common.refresh': 'Actualiser',
@@ -463,5 +464,8 @@ export const DICT_FR = {
   'admin.bcastTestBtn': 'M’envoyer un e-mail de test',
   'admin.bcastSendBtn': 'Envoyer à tous les inscrits',
   'admin.bcastPreviewHeading': 'Prévisualisation de l’e-mail',
-  'admin.bcastHistoryHeading': 'Historique des envois'
+  'admin.bcastHistoryHeading': 'Historique des envois',
+  'missal.tabDaily': 'Messe du jour',
+  'missal.tabComplete': 'Tout le Missel',
+  'missal.modeSwitchAria': 'Messe du jour ou Tout le Missel'
 };

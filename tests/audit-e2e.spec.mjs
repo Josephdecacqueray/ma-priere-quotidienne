@@ -199,7 +199,8 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(300);
 
-    // A. Créer une prière texte dans le Carnet
+    // A. Créer une prière texte dans le Carnet (bouton + dans Mes prières 2C)
+    await page.locator('#bottom-nav-capsule [data-nav-tab="carnet"]').click();
     await page.locator('#btn-add-menu').click();
     await expect(page.locator('#sheet-add')).toBeVisible();
     await page.locator('#act-new-text-prayer').click();
@@ -252,7 +253,8 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
     await expect(page.locator('#view-prayer')).toBeVisible();
     await expect(page.locator('#prayer-cover-title')).toHaveText(uniqueTitle);
     await page.locator('#btn-prayer-back').click();
-    await page.locator('#bottom-tab-bar [data-nav-tab="carnet"]').click();
+    await page.locator('#bottom-nav-capsule [data-nav-tab="carnet"]').click();
+    await page.locator('#mp-hub-chips [data-mp-tab="carnet"]').click();
     await expect(page.locator('#prayers-list')).toContainText(uniqueTitle);
 
     // C. Créer une Neuvaine + valider Jour 1 + vérifier persistance F5 (rechargement sur la neuvaine + liste Neuvaines)
@@ -270,7 +272,8 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
     await expect(page.locator('#view-novena')).toBeVisible();
     await expect(page.locator('#novena-detail-counter')).toContainText('1 / 9');
     await page.locator('#btn-novena-back').click();
-    await page.locator('#bottom-tab-bar [data-nav-tab="novenas"]').click();
+    await page.locator('#bottom-nav-capsule [data-nav-tab="carnet"]').click();
+    await page.locator('#mp-hub-chips [data-mp-tab="novenas"]').click();
     await expect(page.locator('#novenas-list')).toContainText('Neuvaine Audit E2E');
 
     // D. Intentions : 0 checkbox, soumission vide bloquée, double-clic rapide protégé + F5
@@ -309,8 +312,9 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(300);
 
-    // Inscription Compte 1
-    await page.locator('#sync-status-btn').click();
+    // Inscription Compte 1 (via Paramètres 4B -> Mon compte)
+    await page.locator('#btn-open-info').click();
+    await page.locator('#ios-settings-account-row').click();
     await expect(page.locator('#sheet-account')).toBeVisible();
     await page.locator('#sheet-account [data-account-tab="register"]').click();
     await page.locator('#acc-email-input').fill(u1Email);
@@ -320,6 +324,7 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
     await page.keyboard.press('Escape');
 
     // Créer une prière secrète dans Compte 1 puis synchroniser
+    await page.locator('#bottom-nav-capsule [data-nav-tab="carnet"]').click();
     await page.locator('#btn-add-menu').click();
     await page.locator('#act-new-text-prayer').click();
     const u1Prayer = `Secret U1 ${suffix}`;
@@ -329,7 +334,9 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
     await expect(page.locator('#prayer-cover-title')).toHaveText(u1Prayer);
 
     await page.locator('#btn-prayer-back').click();
-    await page.locator('#sync-status-btn').click();
+    await page.locator('#bottom-nav-capsule [data-nav-tab="home"]').click();
+    await page.locator('#btn-open-info').click();
+    await page.locator('#ios-settings-account-row').click();
     await expect(page.locator('#btn-account-sync-now')).toBeVisible();
     await page.locator('#btn-account-sync-now').click();
     await expect(page.locator('#toast')).toContainText(/synchronisé/i);
@@ -348,11 +355,14 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
     await expect(page.locator('#btn-account-sync-now')).toBeVisible();
     await page.keyboard.press('Escape');
 
-    await page.locator('#bottom-tab-bar [data-nav-tab="carnet"]').click();
+    await page.locator('#bottom-nav-capsule [data-nav-tab="carnet"]').click();
+    await page.locator('#mp-hub-chips [data-mp-tab="carnet"]').click();
     await expect(page.locator('#prayers-list')).not.toContainText(u1Prayer);
 
     // Déconnexion Compte 2 puis reconnexion Compte 1 : la prière U1 doit revenir intacte !
-    await page.locator('#sync-status-btn').click();
+    await page.locator('#bottom-nav-capsule [data-nav-tab="home"]').click();
+    await page.locator('#btn-open-info').click();
+    await page.locator('#ios-settings-account-row').click();
     await page.locator('#btn-account-logout').click();
     await page.locator('#btn-dialog-confirm').click();
     await expect(page.locator('#btn-account-submit')).toBeVisible();
@@ -363,7 +373,8 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
     await expect(page.locator('#btn-account-sync-now')).toBeVisible();
     await page.keyboard.press('Escape');
 
-    await page.locator('#bottom-tab-bar [data-nav-tab="carnet"]').click();
+    await page.locator('#bottom-nav-capsule [data-nav-tab="carnet"]').click();
+    await page.locator('#mp-hub-chips [data-mp-tab="carnet"]').click();
     await expect(page.locator('#prayers-list')).toContainText(u1Prayer);
 
     sentinel.assertZeroErrors();
@@ -466,8 +477,10 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(300);
 
-    // A. Recherche globale plein texte (corpus Somme / CEC / Chants) + titres musicaux soulignés rouge
+    // A. Recherche globale plein texte via la Loupe flottante (1A) + titres musicaux soulignés rouge
+    await page.locator('#btn-global-search-fab').click();
     const homeSearch = page.locator('#home-search-input');
+    await expect(homeSearch).toBeVisible();
     await homeSearch.fill('Jesu meine Freude');
     await expect(page.locator('#home-global-search-results')).toBeVisible();
     const chantHitTitle = page.locator('#home-global-search-results .music-title-apple').first();
@@ -482,10 +495,11 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
     // B. Mode hors-ligne (PWA) : l'application continue de naviguer sans erreur non gérée
     await context.setOffline(true);
     await page.locator('#btn-clear-home-search').click();
-    await page.locator('#bottom-tab-bar [data-nav-tab="carnet"]').click();
+    await page.locator('#bottom-nav-capsule [data-nav-tab="carnet"]').click();
+    await page.locator('#mp-hub-chips [data-mp-tab="carnet"]').click();
     await expect(page.locator('#panel-prayers')).toBeVisible();
     await expect(page.locator('#carnet-recueil-section')).toBeVisible();
-    await page.locator('#bottom-tab-bar [data-nav-tab="rosary"]').click();
+    await page.locator('#bottom-nav-capsule [data-nav-tab="rosary"]').click();
     await expect(page.locator('#view-rosary')).toBeVisible();
     await context.setOffline(false);
 
@@ -611,6 +625,12 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
     // 1) Sécurité serveur local : zéro path traversal / fuite de secrets
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     const origin = new URL(page.url()).origin;
+    // Marquer comme lue l'annonce sandbox publiée par le test 6 pour éviter une ouverture asynchrone pendant le test 8
+    const annResp = await request.get(`${origin}/api/announcements/latest`);
+    const latestAnnId = annResp.ok() ? ((await annResp.json())?.latest?.id || '') : '';
+    if (latestAnnId) {
+      await page.evaluate((id) => localStorage.setItem('mpq_last_seen_announcement', String(id)), latestAnnId);
+    }
     for (const badPath of ['//package.json', '/css/../.env', '/css/..%5cworker%5c.dev.vars', '/_headers', '/scripts/backup-accounts.mjs']) {
       const resp = await request.get(`${origin}${badPath}`);
       expect([400, 403, 404]).toContain(resp.status());
@@ -625,12 +645,15 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
     });
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(350);
-    await expect(page.locator('#today-quick-office')).toBeVisible();
+    await expect(page.locator('#btn-open-breviary')).toBeVisible();
+    await expect(page.locator('#today-card')).toBeVisible();
     const lightBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
     expect(lightBg).not.toBe('rgb(11, 17, 40)');
 
-    // 3) Recherche « Ave Maria » : résultat direct + filtres catégorie + zéro faux positif
+    // 3) Recherche « Ave Maria » via la Loupe flottante (1A) : résultat direct + filtres catégorie + zéro faux positif
+    await page.locator('#btn-global-search-fab').click();
     const homeSearch = page.locator('#home-search-input');
+    await expect(homeSearch).toBeVisible();
     await homeSearch.fill('Ave Maria');
     await expect(page.locator('#home-global-search-results')).toBeVisible();
     await page.waitForTimeout(450);
@@ -643,7 +666,7 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
     await page.locator('#btn-clear-home-search').click();
 
     // 4) Routage URL (?open=...) + titre dynamique + F5 + Retour Bibliothèque sans boucle
-    await page.locator('#btn-open-library-hub').click();
+    await page.locator('#bottom-nav-capsule [data-nav-tab="library"]').click();
     await expect(page.locator('#view-library')).toBeVisible();
     expect(page.url()).toContain('open=library');
     expect(await page.title()).toContain('Bibliothèque');
@@ -668,10 +691,12 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
     await expect(page.locator('#view-breviary')).toBeVisible();
     await expect(page.locator('#breviary-content')).toContainText(/Liturgie des Heures|1962/i);
 
-    // 6) Bouton Personnaliser ouvre « Accueil & Barre du bas » et limite 4 sections (Accueil + 3) appliquée
+    // 6) Accès « Accueil & Barre du bas » depuis Paramètres 4B (Réglages avancés) et limite 4 sections (Accueil + 3) appliquée
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(300);
-    await page.locator('#btn-home-customize-modules').click();
+    await page.locator('#btn-open-info').click();
+    await page.locator('#btn-toggle-advanced-settings').click();
+    await page.locator('#settings-advanced-drawer [data-open-settings-page="navigation"]').click();
     await expect(page.locator('.ios-settings-subpage[data-settings-page="navigation"]')).toBeVisible();
     const navCountBefore = await page.locator('#bottom-nav-capsule .bottom-tab-btn').count();
     expect(navCountBefore).toBeLessThanOrEqual(4);
@@ -683,6 +708,7 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
   });
 
   test('9. Audit Multilingue 100 % EN & ES (Changement en direct, zéro fuite française, recherche & corpus)', async ({ page }, testInfo) => {
+    test.setTimeout(120000);
     const isDesktop = testInfo.project.name === 'desktop';
     const sentinel = attachStrictSentinel(page);
     await premarkTourAndEnableAllModules(page);
@@ -714,7 +740,8 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
       'Prière d’ouverture',
       'Toutes époques',
       'Tous les temps',
-      'Paramètres'
+      'Paramètres',
+      'Lectures ou Missel complet'
     ];
 
     const assertNoFrenchLeaks = async (lang, label) => {
@@ -807,19 +834,22 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
       await expect(page).toHaveTitle(cfg.expectedHomeTitle);
       await waitAndCheck(cfg.lang, 'Home', `${cfg.lang}_home`);
 
-      // Live Global Search
+      // Live Global Search (via la Loupe flottante 1A)
+      await page.locator('#btn-global-search-fab').click();
       const homeSearch = page.locator('#home-search-input');
+      await expect(homeSearch).toBeVisible();
       for (const sq of cfg.searchQueries) {
         await homeSearch.fill(sq.q);
         await expect(page.locator('#home-global-search-results')).toBeVisible();
-        await page.waitForTimeout(450);
-        const sText = await page.locator('#home-global-search-results').textContent();
-        expect(sText, `[${cfg.lang}] Search "${sq.q}"`).toMatch(sq.expectRe);
+        await expect(page.locator('#home-global-search-results'), `[${cfg.lang}] Search "${sq.q}"`).toContainText(sq.expectRe, { timeout: 10000 });
+        await expect(page.locator('#home-global-search-results')).not.toContainText(/\bch\. undefined\b|\bcap\. undefined\b|\bq\. null\b|\bchap\. undefined\b/i);
       }
       await page.locator('#btn-clear-home-search').click();
 
-      // Carnet + Recueil
+      // Mes prières 2C (Bento) + Carnet + Recueil
       await page.locator('#bottom-nav-capsule [data-nav-tab="carnet"]').click();
+      await waitAndCheck(cfg.lang, 'MesPrieresBento');
+      await page.locator('#mp-hub-chips [data-mp-tab="carnet"]').click();
       await waitAndCheck(cfg.lang, 'Carnet');
       await page.locator('#btn-open-treasury').click();
       await expect(page.locator('#classic-prayers-overlay')).toBeVisible();
@@ -827,8 +857,8 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
       await page.keyboard.press('Escape');
       await expect(page.locator('#classic-prayers-overlay')).toHaveCount(0);
 
-      // Novenas
-      await page.locator('#bottom-nav-capsule [data-nav-tab="novenas"]').click();
+      // Novenas (via Mes prières -> puce Neuvaines)
+      await page.locator('#mp-hub-chips [data-mp-tab="novenas"]').click();
       await waitAndCheck(cfg.lang, 'Novenas');
 
       // Intentions

@@ -5,8 +5,8 @@
 
 export const DICT_ES = {
   'app.title': 'Mi Oración Diaria',
-  'app.versionLine': 'Mi Oración Diaria · Versión V20 (20.0.0)',
-  'app.versionShort': 'V20',
+  'app.versionLine': 'Mi Oración Diaria · Versión V21 (21.0.0)',
+  'app.versionShort': 'V21',
 
   'common.ok': 'Listo',
   'common.close': 'Cerrar',
@@ -37,6 +37,7 @@ export const DICT_ES = {
   'common.zoomOut': 'Alejar',
   'common.zoomIn': 'Acercar',
   'common.open': 'Abrir',
+  'common.read': 'Leer',
   'common.night': 'Noche',
   'common.copy': 'Copiar',
   'common.refresh': 'Actualizar',
@@ -463,5 +464,8 @@ export const DICT_ES = {
   'admin.bcastTestBtn': 'Enviarme un correo de prueba',
   'admin.bcastSendBtn': 'Enviar a todos los suscritos',
   'admin.bcastPreviewHeading': 'Vista previa del correo',
-  'admin.bcastHistoryHeading': 'Historial de envíos'
+  'admin.bcastHistoryHeading': 'Historial de envíos',
+  'missal.tabDaily': 'Misa del día',
+  'missal.tabComplete': 'Misal completo',
+  'missal.modeSwitchAria': 'Misa del día o Misal completo'
 };

@@ -1,5 +1,19 @@
 # Changelog — Ma prière quotidienne
 
+## V21 (21.0.0) — 2026-12-22
+- **Refonte iOS 27 — Verre Spatial Minimal (1A · 2C · 3B · 4B) & allègement** :
+  - **Accueil** : carte du jour bleu marial haute lisibilité (clair & sombre), image de la Sainte Vierge recadrée jusqu'au bas des doigts avec dégradé doux, recherche globale accessible par la loupe flottante, barre de navigation simplifiée (`Accueil`, `Carnet`, `Chapelet`, `Biblio.`).
+  - **Mes prières, Bibliothèque & Réglages** : grille Bento épurée (`Mes prières`), double couverture façon Apple Music (`Bibliothèque`), paramètres réorganisés façon iOS 27 avec recherche instantanée, tiroir de réglages avancés et icône soleil plein sur *Affichage & Lecture*.
+  - **Performance & propreté interne** : cache borné LRU (`BoundedMap`) et déduplication des chargements JSON (`js/modules/cache-utils.js`), icônes vectorielles unifiées (`js/modules/app-icons.js`), police *Great Vibes* non chargée tant qu'inutile.
+- **Missel complet de 1962 inspiré du Barroux (71 textes + Propre de l'année)** :
+  - Enrichissement complet des sacrements (dont **Extrême-Onction & Recommandation de l'âme** intégrale en 8 sections, Baptême, Confirmation, Eucharistie/Viatique, Pénitence, Ordre, Mariage, Obsèques, Relevailles & Fiançailles), ordinaire/vêtements sacrés/prières léonines, Requiem complet, dévotions et bénédictions issues du *Rituale Romanum* 1925, *Pontificale Romanum* 1892 et sources MIT vérifiées (FR / EN / ES).
+  - Ajout de la tuile **Propre de l'année & Semaine Sainte (1962)** ouvrant directement n'importe quel jour du calendrier.
+- **Prière guidée méthode ARDOR** : ajout de la demande de pardon et des étapes complètes dans le compagnon de méditation (FR / EN / ES).
+- **Correctifs multi-appareils (zéro chevauchement de 320×568 à 1920×1080)** :
+  - En-têtes des Paramètres et de toutes les modales passés en `flex` strict avec troncature propre (`Installer, Partager & Visite guidée`, `Nouvelle neuvaine / Enregistrer`, `Copia de seguridad y Exportación`).
+  - Boutons retour circulaires symétriques `<` sur mobiles étroits (Paramètres & lecture de prière), barre d'options de lecture `A-`/`A+` repliable, contrôle de tempo adapté à `320 px`, onglet `Chapelet` complet en `320 px`.
+  - Réparation des métadonnées de recherche EN/ES (chapitres de l'*Imitation* et questions de la *Somme*), traduction du sélecteur `Lectures ou Missel complet`, garde permanente dans `audit-i18n.mjs`, Service Worker `ma-priere-v21-3`.
+
 ## V18 (18.0.0) — 2026-12-10
 - **Catalogue polyphonique sacré dédoublonné, complété, vérifié à 100 % et réorganisé** :
   - **5 256 œuvres polyphoniques uniques vérifiées** couvrant **943 compositeurs canoniques**, **266 cycles multi-mouvements** et **340 packs** lazy-loading (`0` doublon exact, transposé ou mélodique/harmonique ; `0` défaut sur 100 % des notes, mesures, paroles et encodages).

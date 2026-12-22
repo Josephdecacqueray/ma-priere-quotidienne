@@ -353,7 +353,7 @@ test('Navigation: bottom bar strictly enforces max 3 custom + Home = 4 total, an
   assert.equal(MAX_CUSTOM_NAV_ITEMS, 3);
   const allEnabled = { breviary: true, bible: true, laPriere: true, imitation: true, summa: true, catechism: true, chants: true };
   assert.deepEqual(sanitizeNavBarItems(['carnet', 'rosary', 'novenas', 'missal', 'chants'], allEnabled), ['carnet', 'rosary', 'novenas']);
-  assert.deepEqual(sanitizeNavBarItems([], allEnabled), ['carnet', 'rosary', 'novenas']);
+  assert.deepEqual(sanitizeNavBarItems([], allEnabled), ['carnet', 'rosary', 'library']);
   assert.deepEqual(sanitizeNavBarItems(['invalid', 'chants', 'chants'], allEnabled), ['chants']);
 
   const noneHour = getCurrentCanonicalHourInfo(new Date(2026, 11, 15, 15, 15, 0));
@@ -395,7 +395,7 @@ test('Legacy & corrupted localStorage migration resilience (v15/v17 shapes & inv
   localStorage.clear();
   // Injecter volontairement des données corrompues / anciennes
   localStorage.setItem('mpq_nav_bar_items', '{not-json');
-  assert.deepEqual(getNavBarItems(), ['carnet', 'rosary', 'novenas']);
+  assert.deepEqual(getNavBarItems(), ['carnet', 'rosary', 'library']);
 
   // Ancienne config v17 avec 4 sections perso (total 5) -> tronquée proprement à 3 perso (total 4)
   localStorage.setItem('mpq_nav_bar_items', JSON.stringify(['carnet', 'rosary', 'novenas', 'missal']));
@@ -509,5 +509,37 @@ test('i18n 100% FR/EN/ES: dictionaries, live getters, API errors, liturgy, ICS &
   } finally {
     setLanguage('fr', { notify: false });
     localStorage.clear();
+  }
+});
+
+test('Cache utils V21: BoundedMap LRU eviction and fetchJsonDeduped deduplication', async () => {
+  const { BoundedMap, fetchJsonDeduped } = await import('../js/modules/cache-utils.js');
+  const m = new BoundedMap(2);
+  m.set('a', 1);
+  m.set('b', 2);
+  assert.equal(m.get('a'), 1);
+  m.set('c', 3);
+  assert.equal(m.has('b'), false);
+  assert.equal(m.get('a'), 1);
+  assert.equal(m.get('c'), 3);
+
+  const origFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    await new Promise((r) => setTimeout(r, 15));
+    return { ok: true, status: 200, json: async () => ({ ok: true }) };
+  };
+  try {
+    const cache = new BoundedMap(4);
+    const [r1, r2] = await Promise.all([
+      fetchJsonDeduped('https://example.invalid/cal.json', { cache }),
+      fetchJsonDeduped('https://example.invalid/cal.json', { cache })
+    ]);
+    assert.equal(calls, 1);
+    assert.deepEqual(r1, { ok: true });
+    assert.deepEqual(r2, { ok: true });
+  } finally {
+    globalThis.fetch = origFetch;
   }
 });

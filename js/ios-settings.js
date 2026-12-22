@@ -59,6 +59,12 @@ export function navigateSettingsPage(pageId = 'root') {
     sec.classList.toggle('hidden', sec.dataset.settingsPage !== currentPage);
   });
 
+  if (currentPage === 'root') {
+    const searchEl = $('settings-search-input');
+    if (searchEl && searchEl.value) filterSettingsRows(searchEl.value);
+  }
+  updateSettingsLivePreview();
+
   if (backBtn) {
     backBtn.classList.toggle('hidden', currentPage === 'root');
     const backLabel = t('settings.backToRoot');
@@ -261,6 +267,99 @@ export function refreshIosSettingsSummaryValues() {
     const isAdmin = Boolean(user && (user.role === 'owner' || user.role === 'admin'));
     adminRow.classList.toggle('hidden', !isAdmin);
   }
+
+  // Localisation dynamique des textes iOS 27 Spatial 4B (FR/EN/ES)
+  const srch = $('settings-search-input');
+  if (srch) {
+    const ph = L('Rechercher un réglage…', 'Search settings…', 'Buscar un ajuste…');
+    srch.placeholder = ph;
+    srch.setAttribute('aria-label', ph);
+  }
+  const advLbl = $('ios-adv-pill-label');
+  if (advLbl) {
+    advLbl.textContent = L('Réglages avancés & V21', 'Advanced settings & V21', 'Ajustes avanzados y V21');
+  }
+  const subMap = {
+    liturgy: L('1962 ou Temps ordinaire, latin, tutoiement', '1962 or Ordinary Time, Latin, tu/you', '1962 u Ordinario, latín, tuteo'),
+    appearance: L('Taille des lettres, clair ou sombre, écran actif', 'Text size, light or dark, keep awake', 'Tamaño, claro u oscuro, pantalla activa'),
+    language: L('Français, English, Español', 'French, English, Spanish', 'Francés, inglés, español'),
+    audio: L('Orgue doux, chœur ou piano de répétition', 'Warm organ, choir or rehearsal piano', 'Órgano suave, coro o piano de ensayo'),
+    help: L('Guide pas à pas, installer et nous écrire', 'Step-by-step guide, install & contact us', 'Guía paso a paso, instalar y escribirnos')
+  };
+  document.querySelectorAll('#ios-spatial-main-group [data-open-settings-page]').forEach((row) => {
+    const sub = row.querySelector('.ios-settings-row-sub');
+    const id = row.dataset.openSettingsPage;
+    if (sub && subMap[id]) sub.textContent = subMap[id];
+  });
+  updateSettingsLivePreview();
+}
+
+export function updateSettingsLivePreview() {
+  const kicker = $('settings-preview-kicker');
+  const txt = $('settings-font-live-text');
+  if (kicker) kicker.textContent = L('Aperçu en direct', 'Live preview', 'Vista previa en directo');
+  if (txt) {
+    txt.textContent = L(
+      '« Notre Père, qui êtes aux cieux, que votre nom soit sanctifié… »',
+      '“Our Father, who art in heaven, hallowed be thy name…”',
+      '«Padre nuestro, que estás en el cielo, santificado sea tu nombre…»'
+    );
+  }
+}
+
+function normSetting(s) {
+  return String(s || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+function filterSettingsRows(rawQuery) {
+  const q = normSetting(rawQuery);
+  const advDrawer = $('settings-advanced-drawer');
+  const advBtn = $('btn-toggle-advanced-settings');
+  const mainGroup = $('ios-spatial-main-group');
+  const emptyEl = $('settings-search-empty');
+  const allRows = Array.from(document.querySelectorAll('#ios-settings-home .ios-settings-row'));
+  let visibleCount = 0;
+
+  for (const row of allRows) {
+    if (row.id === 'btn-ios-open-admin') {
+      const user = callbacks.getAuthUser?.();
+      const isAdmin = Boolean(user && (user.role === 'owner' || user.role === 'admin'));
+      if (!isAdmin) {
+        row.classList.add('hidden');
+        continue;
+      }
+    }
+    const hay = normSetting(`${row.textContent || ''} ${row.dataset.searchTerms || ''}`);
+    const match = !q || hay.includes(q);
+    row.classList.toggle('hidden', !match);
+    if (match) visibleCount += 1;
+  }
+
+  if (mainGroup) {
+    const anyMain = Array.from(mainGroup.querySelectorAll('.ios-settings-row')).some((r) => !r.classList.contains('hidden'));
+    mainGroup.classList.toggle('hidden', !anyMain);
+  }
+
+  if (advDrawer && advBtn) {
+    if (q) {
+      const anyAdv = Array.from(advDrawer.querySelectorAll('.ios-settings-row')).some((r) => !r.classList.contains('hidden'));
+      advDrawer.classList.toggle('hidden', !anyAdv);
+      advBtn.classList.add('hidden');
+    } else {
+      advBtn.classList.remove('hidden');
+      const expanded = advBtn.getAttribute('aria-expanded') === 'true';
+      advDrawer.classList.toggle('hidden', !expanded);
+    }
+  }
+
+  if (emptyEl) {
+    emptyEl.classList.toggle('hidden', !(q && visibleCount === 0));
+    emptyEl.textContent = L('Aucun réglage trouvé.', 'No matching setting.', 'No se encontró ningún ajuste.');
+  }
 }
 
 export const refreshIosSettingsValues = refreshIosSettingsSummaryValues;
@@ -289,6 +388,26 @@ export function initIosSettings(opts = {}) {
 
   $('btn-ios-open-feedback')?.addEventListener('click', () => {
     callbacks.onOpenFeedback?.();
+  });
+
+  const advBtn = $('btn-toggle-advanced-settings');
+  const advDrawer = $('settings-advanced-drawer');
+  advBtn?.addEventListener('click', () => {
+    const next = advBtn.getAttribute('aria-expanded') !== 'true';
+    advBtn.setAttribute('aria-expanded', String(next));
+    advDrawer?.classList.toggle('hidden', !next);
+    const chev = advBtn.querySelector('.ios-adv-chev');
+    if (chev) chev.textContent = next ? '▴' : '▾';
+  });
+
+  const searchInput = $('settings-search-input');
+  searchInput?.addEventListener('input', () => filterSettingsRows(searchInput.value));
+  searchInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && searchInput.value) {
+      e.stopPropagation();
+      searchInput.value = '';
+      filterSettingsRows('');
+    }
   });
 
   if (!globalListenersBound) {

@@ -378,6 +378,22 @@ async function fetchJsonCached(key, url) {
   return cache[pKey];
 }
 
+async function loadMissalLibrarySearchIndex() {
+  const lang = ensureCacheLang();
+  const url = lang === 'en' || lang === 'es'
+    ? `./data/i18n/${lang}/missel-complet/index.json`
+    : './data/missel-complet/index.json';
+  const d = await fetchJsonCached('missalLib', url);
+  if (d && !d._normReady) {
+    for (const it of d.items || []) {
+      it._nt = normalizeQuery(`${it.title || ''} ${it.latinTitle || ''}`);
+      it._n = normalizeQuery(`${it.title || ''} ${it.latinTitle || ''} ${it.subtitle || ''} ${it.group || ''} ${it.cat || ''}`);
+    }
+    d._normReady = true;
+  }
+  return d;
+}
+
 async function loadCoreIndex() {
   const lang = ensureCacheLang();
   const d = await fetchJsonCached('core', `${searchBasePath(lang)}/core.json`);
@@ -1139,6 +1155,25 @@ export async function runGlobalFullTextSearch({
       }
       const gChants = sortAndTrimGroup('chants', L('Chants sacrés', 'Sacred Chants', 'Cantos sagrados'), scoredChants, 12);
       if (gChants) deepGroups.push(gChants);
+    }
+
+    // Missel complet (Ordinaire, Communion, Confession, Messes spéciales, Litanies, 7 Sacrements, Dévotions)
+    const missalLibIdx = await loadMissalLibrarySearchIndex().catch(() => null);
+    if (!isCancelled() && missalLibIdx && Array.isArray(missalLibIdx.items)) {
+      const mlHits = [];
+      for (const it of missalLibIdx.items) {
+        const sc = scoreTitleAndBody(it._nt, it._n, variants);
+        if (sc > 0) {
+          mlHits.push({
+            score: sc + 10,
+            title: it.title,
+            subtitle: `${it.group || missalLibIdx.categories?.find((c) => c.id === it.cat)?.label || ''}${it.latinTitle ? ` · ${it.latinTitle}` : ''}`,
+            action: { type: 'missal-lib', id: it.id }
+          });
+        }
+      }
+      const gMl = sortAndTrimGroup('lectures', L('Missel complet & Sacrements', 'Complete Missal & Sacraments', 'Misal completo y Sacramentos'), mlHits, 8);
+      if (gMl) deepGroups.push(gMl);
     }
 
     // Bréviaire / Prière des Heures

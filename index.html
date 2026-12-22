@@ -96,7 +96,7 @@
         </div>
       </header>
 
-      <!-- Ouverture sanctuaire : La Vierge en prière (Sassoferrato) -->
+      <!-- Ouverture sanctuaire : La Vierge en prière (Sassoferrato) — rognée au bas des doigts, zéro texte sur les mains -->
       <section id="home-sanctuary-hero" class="sanctuary-hero" aria-label="La Vierge en prière" data-i18n-aria="header.heroAria">
         <div class="sanctuary-hero-frame">
           <img
@@ -110,18 +110,20 @@
             fetchpriority="high"
           >
           <div class="sanctuary-hero-veil" aria-hidden="true"></div>
-          <div class="sanctuary-hero-caption">
-            <h1 class="sanctuary-hero-title" data-i18n="app.title">Ma prière quotidienne</h1>
-            <div class="sanctuary-hero-rule" aria-hidden="true"></div>
-          </div>
         </div>
       </section>
 
       <div class="list-content">
-        <!-- ONGLET 1 : ACCUEIL AÉRÉ -->
+        <!-- ONGLET 1 : ACCUEIL AÉRÉ (1A · SANCTUAIRE PUR) -->
         <div id="panel-home">
-          <!-- Barre de recherche globale plein texte (toute l’application) -->
-          <div id="home-search-wrap" class="search-wrap home-global-search-wrap">
+          <!-- Titre placé proprement SOUS les doigts de la Sainte Vierge -->
+          <div id="home-title-below" class="home-title-below">
+            <h2 class="sanctuary-hero-title-below" data-i18n="app.title">Ma prière quotidienne</h2>
+            <div class="sanctuary-hero-rule" aria-hidden="true"></div>
+          </div>
+
+          <!-- Barre de recherche globale plein texte (ouverte instantanément via la Loupe 🔍 flottante) -->
+          <div id="home-search-wrap" class="search-wrap home-global-search-wrap hidden">
             <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="11" cy="11" r="8"></circle>
               <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
@@ -135,43 +137,36 @@
           <section id="home-global-search-results" class="global-search-results hidden" aria-label="Résultats de recherche globale" data-i18n-aria="home.searchResultsAria"></section>
 
           <div id="home-main-body">
-            <!-- Bloc « Aujourd'hui » épuré : Temps liturgique + Saint du jour + Accès rapides du moment -->
-            <section id="today-card" class="today-card" aria-label="Liturgie et saint du jour" data-i18n-aria="home.todayCardAria">
-              <div class="today-card-top">
-                <span id="liturgy-pill" class="liturgy-pill">
-                  <span class="liturgy-dot" aria-hidden="true"></span>
-                  <span id="liturgy-name" data-i18n="home.todayLiturgy">Liturgie du jour</span>
-                </span>
-              </div>
-              <button id="today-saint-btn" class="today-saint-row" type="button" title="Ouvrir les lectures et la messe du jour" data-i18n-title="home.todaySaintTitle">
-                <span class="today-saint-dot" aria-hidden="true"></span>
-                <span class="today-saint-meta">
-                  <span id="today-saint-kicker" class="today-saint-kicker" data-i18n="home.todayLiturgy">Liturgie du jour</span>
+            <!-- Carte héros unique (style 1A : bleu marial profond, action évidente « Lire › ») -->
+            <section id="today-card" class="today-card today-card-hero" aria-label="Liturgie et saint du jour" data-i18n-aria="home.todayCardAria">
+              <button id="today-saint-btn" class="today-hero-btn" type="button" title="Ouvrir les lectures et la messe du jour" data-i18n-title="home.todaySaintTitle">
+                <span class="today-hero-meta">
+                  <span class="today-hero-kicker-line">
+                    <span id="liturgy-pill" class="liturgy-pill">
+                      <span class="liturgy-dot" aria-hidden="true"></span>
+                      <span id="liturgy-name" data-i18n="home.todayLiturgy">Liturgie du jour</span>
+                    </span>
+                  </span>
+                  <span id="today-hero-heading" class="today-hero-heading" data-i18n="missal.tabDaily">Messe du jour</span>
+                  <span id="today-saint-kicker" class="today-saint-kicker hidden" data-i18n="home.todayLiturgy">Liturgie du jour</span>
                   <span id="today-saint-name" class="today-saint-name" data-i18n="common.loading">Chargement…</span>
                 </span>
-                <span class="today-saint-chevron" aria-hidden="true">›</span>
+                <span class="today-hero-cta" aria-hidden="true"><span data-i18n="common.read">Lire</span> ›</span>
               </button>
               <div id="today-quick-strip" class="today-quick-strip hidden" aria-label="Accès rapides du jour" data-i18n-aria="home.quickStripAria"></div>
               <div id="today-pinned-chips" class="today-pinned-chips hidden"></div>
             </section>
 
-            <!-- Grille dynamique des sections de l’accueil (icône au-dessus du titre, personnalisable ↔ barre du bas) -->
+            <!-- 4 raccourcis uniques 2×2 (Bréviaire, Tout le Missel, ARDOR, Chants) -->
             <div id="home-shortcuts-group" class="home-shortcuts-grid" aria-label="Sections principales" data-i18n-aria="home.sectionsAria"></div>
 
-            <div class="home-modules-link-wrap">
+            <div class="home-modules-link-wrap hidden">
               <button id="btn-home-customize-modules" class="home-customize-modules-btn" type="button">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line>
-                  <line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line>
-                  <line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line>
-                  <line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line>
-                  <line x1="17" y1="16" x2="23" y2="16"></line>
-                </svg>
                 <span data-i18n="home.customizeBtn">Personnaliser l’accueil et la barre du bas</span>
               </button>
             </div>
 
-            <!-- Accueil serein lorsque le carnet est vierge (nouvel utilisateur) -->
+            <!-- Accueil serein si carnet vierge (géré discrètement dans Mes prières) -->
             <section id="home-welcome-empty" class="ios-card home-welcome-empty-card hidden" aria-label="Commencer votre carnet" data-i18n-aria="home.welcomeAria">
               <h2 class="section-heading-script home-welcome-title" data-i18n="home.welcomeTitle">Votre carnet est prêt</h2>
               <p class="home-welcome-sub" data-i18n="home.welcomeSub">Cet espace démarre entièrement vierge pour accueillir vos prières (notes, PDF, photos), vos intentions et vos neuvaines.</p>
@@ -181,29 +176,16 @@
               </div>
             </section>
 
-            <!-- Pied de page discret Liquid Glass : Installation, Contact privé & Partage -->
-            <div class="home-discrete-footer" aria-label="Installation, assistance et partage" data-i18n-aria="home.footerAria">
+            <!-- Pied de page discret (masqué visuellement de l'écran d'accueil 1A, accessible dans Réglages › Aide) -->
+            <div class="home-discrete-footer hidden" aria-label="Installation, assistance et partage" data-i18n-aria="home.footerAria">
               <div class="home-footer-links">
                 <button id="btn-install-app-home" class="home-footer-btn home-install-btn hidden" type="button">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                    <polyline points="7 10 12 15 17 10"></polyline>
-                    <line x1="12" y1="15" x2="12" y2="3"></line>
-                  </svg>
                   <span data-i18n="home.installApp">Installer l’application</span>
                 </button>
                 <button id="btn-open-feedback" class="home-footer-btn" type="button">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
-                  </svg>
                   <span data-i18n="home.feedbackBtn">Signaler un bug ou suggérer une amélioration</span>
                 </button>
                 <button id="btn-share-app" class="home-footer-btn" type="button">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path>
-                    <polyline points="16 6 12 2 8 6"></polyline>
-                    <line x1="12" y1="2" x2="12" y2="15"></line>
-                  </svg>
                   <span data-i18n="home.shareApp">Partager l’application</span>
                 </button>
               </div>
@@ -211,11 +193,31 @@
           </div>
         </div>
 
-        <!-- ONGLET 2 : CARNET DE PRIÈRES (FILTRES RÉTRACTABLES + EXPORT/PARTAGE + RECUEIL EN BAS) -->
+        <!-- ONGLET 2 : MES PRIÈRES (2C · BENTO + LISTE RAPIDE FAÇON WHATSAPP) -->
         <div id="panel-prayers" class="hidden">
+          <div class="mp-hub-header">
+            <h2 class="mp-hub-title" data-i18n="nav.prayers">Mes prières</h2>
+            <button id="btn-add-menu" class="compose-btn mp-hub-plus" type="button" aria-label="Ajouter une prière, un PDF, une neuvaine ou une intention" title="Ajouter" data-i18n-aria="nav.addAria" data-i18n-title="common.add">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+              </svg>
+            </button>
+          </div>
+          <div id="mp-hub-chips" class="mp-hub-chips" role="tablist" aria-label="Filtrer Mes prières">
+            <button type="button" class="mp-chip active" role="tab" aria-selected="true" data-mp-tab="overview">Tout</button>
+            <button type="button" class="mp-chip" role="tab" aria-selected="false" data-mp-tab="carnet" data-i18n="nav.carnet">Carnet</button>
+            <button type="button" class="mp-chip" role="tab" aria-selected="false" data-mp-tab="novenas" data-i18n="nav.novenas">Neuvaines</button>
+            <button type="button" class="mp-chip" role="tab" aria-selected="false" data-mp-tab="intentions" data-i18n="nav.intentions">Intentions</button>
+          </div>
+
+          <!-- Vue Bento 2C (par défaut sur Mes prières) -->
+          <div id="mp-bento-area" class="mp-bento-area"></div>
+
           <!-- Résultats de recherche globale plein texte -->
           <section id="global-search-results" class="global-search-results hidden" aria-label="Résultats de recherche globale" data-i18n-aria="home.searchResultsAria"></section>
 
+          <div id="carnet-section-wrap" class="carnet-section-wrap">
           <div id="carnet-toolbar-row" class="collapsible-toolbar-row">
             <button id="btn-toggle-carnet-filters" class="collapsible-trigger-btn" type="button" aria-expanded="false" aria-controls="carnet-filter-panel">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -286,6 +288,7 @@
               </div>
             </button>
           </section>
+          </div>
         </div>
 
         <!-- ONGLET 4 : NEUVAINES -->
@@ -306,7 +309,7 @@
          ========================================================= -->
     <section id="view-prayer" class="view hidden" aria-label="Détail de la prière" data-i18n-aria="prayer.viewAria">
       <header id="prayer-nav-bar" class="ios-nav-bar">
-        <button id="btn-prayer-back" class="nav-back-btn" type="button">
+        <button id="btn-prayer-back" class="nav-back-btn" type="button" aria-label="Retour" data-i18n-aria="common.back">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="15 18 9 12 15 6"></polyline>
           </svg>
@@ -752,7 +755,11 @@
       </header>
 
       <div class="missal-controls-bar missal-controls-bar-clean">
-        <div class="missal-date-nav">
+        <div class="segmented-control missal-mode-switch" role="tablist" aria-label="Lectures ou Missel complet" data-i18n-aria="missal.modeSwitchAria">
+          <button id="btn-missal-mode-daily" class="segment-btn active" type="button" role="tab" aria-selected="true" data-i18n="missal.tabDaily">Messe du jour</button>
+          <button id="btn-missal-mode-library" class="segment-btn" type="button" role="tab" aria-selected="false" data-i18n="missal.tabComplete">Tout le Missel</button>
+        </div>
+        <div id="missal-date-nav-wrap" class="missal-date-nav">
           <button id="btn-missal-prev-day" class="missal-day-btn" type="button" aria-label="Jour précédent" data-i18n-aria="missal.prevDay">‹</button>
           <input id="missal-date-picker" class="missal-date-input" type="date" min="2025-01-01" max="2035-12-31" aria-label="Choisir une date" data-i18n-aria="missal.pickDate">
           <button id="btn-missal-next-day" class="missal-day-btn" type="button" aria-label="Jour suivant" data-i18n-aria="missal.nextDay">›</button>
@@ -760,6 +767,7 @@
       </div>
 
       <div id="missal-content" class="prayer-scroll-area missal-scroll-area"></div>
+      <div id="missal-library-content" class="prayer-scroll-area missal-scroll-area hidden"></div>
     </section>
 
     <!-- =========================================================
@@ -1155,23 +1163,28 @@
       </div>
     </div>
 
-    <!-- Sheet Paramètres style Réglages iPhone (iOS) -->
-    <div id="sheet-info" class="bottom-sheet hidden" role="dialog" aria-modal="true" aria-labelledby="sheet-info-title">
+    <!-- Sheet Paramètres style iOS 27 — Verre Spatial Minimal (4B) -->
+    <div id="sheet-info" class="bottom-sheet ios-settings-sheet-v21 hidden" role="dialog" aria-modal="true" aria-labelledby="sheet-info-title">
       <div class="sheet-header ios-settings-header">
         <button id="btn-settings-sub-back" type="button" class="sheet-cancel ios-settings-back-btn hidden">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>
           <span data-i18n="settings.backToRoot">Paramètres</span>
         </button>
-        <h2 id="sheet-info-title" class="sheet-title" data-i18n="settings.title">Paramètres</h2>
-        <button type="button" class="sheet-done" data-close-sheet data-i18n="common.ok">OK</button>
+        <h2 id="sheet-info-title" class="sheet-title ios-settings-spatial-title" data-i18n="settings.title">Paramètres</h2>
+        <button type="button" class="ios-settings-close-orb" data-close-sheet aria-label="Fermer" data-i18n-aria="common.close">✕</button>
       </div>
       <div class="sheet-body info-sheet-body ios-settings-body">
-        <!-- === RACINE DES RÉGLAGES STYLE iPHONE === -->
-        <div id="ios-settings-home" class="ios-settings-home">
-          <!-- Carte Compte façon Apple ID -->
-          <button id="ios-settings-account-row" class="ios-settings-profile-card" type="button">
-            <span class="ios-settings-avatar" aria-hidden="true">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <!-- === RACINE DES RÉGLAGES iOS 27 VERRE SPATIAL MINIMAL (4B) === -->
+        <div id="ios-settings-home" class="ios-settings-home ios-spatial-root">
+          <div class="ios-spatial-search-wrap">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7.5"></circle><line x1="20.5" y1="20.5" x2="16.2" y2="16.2"></line></svg>
+            <input id="settings-search-input" type="search" class="ios-spatial-search-input" placeholder="Rechercher un réglage…" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Rechercher un réglage">
+          </div>
+
+          <!-- Carte Compte épurée -->
+          <button id="ios-settings-account-row" class="ios-settings-profile-card ios-spatial-card" type="button">
+            <span class="ios-settings-avatar ios-spatial-avatar" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
                 <circle cx="12" cy="7" r="4"></circle>
               </svg>
@@ -1187,133 +1200,141 @@
             <span class="ios-settings-chevron" aria-hidden="true">›</span>
           </button>
 
-          <!-- Groupe 1 : Liturgie & Prière -->
-          <p class="ios-settings-group-label" data-i18n="settings.groupLiturgy">Liturgie &amp; Prière</p>
-          <div class="ios-settings-group">
-            <button type="button" class="ios-settings-row" data-open-settings-page="liturgy">
-              <span class="ios-settings-ic ios-ic-navy" aria-hidden="true">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
+          <!-- Carte unique Spatial 4B (5 lignes claires, icônes fines monochromes) -->
+          <div id="ios-spatial-main-group" class="ios-settings-group ios-spatial-card">
+            <button type="button" class="ios-settings-row" data-open-settings-page="liturgy" data-search-terms="missel 1962 ordinaire calendrier lectures latin bilingue tutoiement breviaire messe">
+              <span class="ios-spatial-ic" aria-hidden="true">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M7 9h10"></path></svg>
               </span>
-              <span class="ios-settings-row-title" data-i18n="settings.rowLiturgy">Missel &amp; Liturgie</span>
+              <span class="ios-settings-row-text">
+                <span class="ios-settings-row-title" data-i18n="settings.rowLiturgy">Missel &amp; Liturgie</span>
+                <span class="ios-settings-row-sub">1962 ou Temps ordinaire, latin, tutoiement</span>
+              </span>
               <span id="ios-val-liturgy" class="ios-settings-row-val" data-i18n="home.missal1962">Missel 1962</span>
               <span class="ios-settings-chevron" aria-hidden="true">›</span>
             </button>
-            <button type="button" class="ios-settings-row" data-open-settings-page="reminders">
-              <span class="ios-settings-ic ios-ic-red" aria-hidden="true">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+
+            <button type="button" class="ios-settings-row" data-open-settings-page="appearance" data-search-terms="theme sombre clair automatique taille texte police lettres ecran allume confort lecture">
+              <span class="ios-spatial-ic" aria-hidden="true">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4.8" fill="currentColor" stroke="none"></circle><path d="M12 2v2.4M12 19.6V22M4.93 4.93l1.7 1.7M17.37 17.37l1.7 1.7M2 12h2.4M19.6 12H22M4.93 19.07l1.7-1.7M17.37 6.63l1.7-1.7"></path></svg>
+              </span>
+              <span class="ios-settings-row-text">
+                <span class="ios-settings-row-title" data-i18n="settings.rowAppearance">Affichage &amp; Lecture</span>
+                <span class="ios-settings-row-sub">Taille des lettres, clair ou sombre, écran actif</span>
+              </span>
+              <span id="ios-val-appearance" class="ios-settings-row-val" data-i18n="settings.themeAuto">Automatique</span>
+              <span class="ios-settings-chevron" aria-hidden="true">›</span>
+            </button>
+
+            <button type="button" class="ios-settings-row" data-open-settings-page="language" data-search-terms="langue francais anglais espagnol english espanol notification rappel neuvaine heure">
+              <span class="ios-spatial-ic" aria-hidden="true">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"></circle><line x1="2.5" y1="12" x2="21.5" y2="12"></line><path d="M12 2.5a14 14 0 0 1 3.8 9.5 14 14 0 0 1-3.8 9.5 14 14 0 0 1-3.8-9.5A14 14 0 0 1 12 2.5z"></path></svg>
+              </span>
+              <span class="ios-settings-row-text">
+                <span class="ios-settings-row-title" data-i18n="settings.rowLanguage">Langue</span>
+                <span class="ios-settings-row-sub">Français, English, Español</span>
+              </span>
+              <span id="ios-val-language" class="ios-settings-row-val" data-i18n="settings.missalLangFr">Français</span>
+              <span class="ios-settings-chevron" aria-hidden="true">›</span>
+            </button>
+
+            <button type="button" class="ios-settings-row" data-open-settings-page="audio" data-search-terms="chants musique orgue choeur piano audio instrument partition polyphonie">
+              <span class="ios-spatial-ic" aria-hidden="true">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12.6 15.6c-2 0-3-1.3-2.6-2.8.3-1.5 1.8-2.4 3.5-1.8 1.7.6 2.7 2.4 2 4.4-.6 2-2.7 3.2-5 2.6-2.5-.6-3.7-3.1-2.8-5.7.9-2.7 4.2-4.3 5.7-6.4 1-1.4.8-3-.3-3.1-1.1-.1-1.9 1.2-1.6 3.3l1.7 13.5c.2 1.5-.8 2.5-2.1 2.5-1.1 0-1.9-.8-1.7-1.8"></path></svg>
+              </span>
+              <span class="ios-settings-row-text">
+                <span class="ios-settings-row-title" data-i18n="settings.rowAudio">Audio &amp; Chants sacrés</span>
+                <span class="ios-settings-row-sub">Orgue doux, chœur ou piano de répétition</span>
+              </span>
+              <span id="ios-val-audio" class="ios-settings-row-val" data-i18n="settings.timbreOrgan">Orgue doux</span>
+              <span class="ios-settings-chevron" aria-hidden="true">›</span>
+            </button>
+
+            <button type="button" class="ios-settings-row" data-open-settings-page="help" data-search-terms="aide contact guide visite partager installer bug suggestion ecrire">
+              <span class="ios-spatial-ic" aria-hidden="true">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"></circle><path d="M9.4 9.2a2.6 2.6 0 0 1 5 .7c0 1.7-2.4 2.1-2.4 3.6"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+              </span>
+              <span class="ios-settings-row-text">
+                <span class="ios-settings-row-title" data-i18n="settings.rowHelp">Installer, Partager &amp; Visite guidée</span>
+                <span class="ios-settings-row-sub">Guide pas à pas, installer et nous écrire</span>
+              </span>
+              <span class="ios-settings-chevron" aria-hidden="true">›</span>
+            </button>
+          </div>
+
+          <!-- Pilule rétractable Réglages avancés & V21 -->
+          <button id="btn-toggle-advanced-settings" type="button" class="ios-spatial-adv-pill" aria-expanded="false" aria-controls="settings-advanced-drawer">
+            <span id="ios-adv-pill-label">Réglages avancés &amp; V21</span>
+            <span class="ios-adv-chev" aria-hidden="true">▾</span>
+          </button>
+
+          <div id="settings-advanced-drawer" class="ios-settings-group ios-spatial-card hidden">
+            <button type="button" class="ios-settings-row" data-open-settings-page="reminders" data-search-terms="rappels notifications neuvaines alerte push">
+              <span class="ios-spatial-ic" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
               </span>
               <span class="ios-settings-row-title" data-i18n="settings.rowReminders">Rappels de neuvaines</span>
               <span class="ios-settings-chevron" aria-hidden="true">›</span>
             </button>
-          </div>
-
-          <!-- Groupe 2 : Langue & Affichage -->
-          <p class="ios-settings-group-label" data-i18n="settings.groupAppearance">Langue &amp; Affichage</p>
-          <div class="ios-settings-group">
-            <button type="button" class="ios-settings-row" data-open-settings-page="language">
-              <span class="ios-settings-ic ios-ic-teal" aria-hidden="true">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
-              </span>
-              <span class="ios-settings-row-title" data-i18n="settings.rowLanguage">Langue</span>
-              <span id="ios-val-language" class="ios-settings-row-val" data-i18n="settings.missalLangFr">Français</span>
-              <span class="ios-settings-chevron" aria-hidden="true">›</span>
-            </button>
-            <button type="button" class="ios-settings-row" data-open-settings-page="appearance">
-              <span class="ios-settings-ic ios-ic-indigo" aria-hidden="true">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line></svg>
-              </span>
-              <span class="ios-settings-row-title" data-i18n="settings.rowAppearance">Affichage &amp; Lecture</span>
-              <span id="ios-val-appearance" class="ios-settings-row-val" data-i18n="settings.themeAuto">Automatique</span>
-              <span class="ios-settings-chevron" aria-hidden="true">›</span>
-            </button>
-            <button type="button" class="ios-settings-row" data-open-settings-page="navigation">
-              <span class="ios-settings-ic ios-ic-slate" aria-hidden="true">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect></svg>
+            <button type="button" class="ios-settings-row" data-open-settings-page="navigation" data-search-terms="accueil barre du bas personnaliser navigation">
+              <span class="ios-spatial-ic" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg>
               </span>
               <span class="ios-settings-row-title" data-i18n="settings.rowNavigation">Accueil &amp; Barre du bas</span>
               <span class="ios-settings-chevron" aria-hidden="true">›</span>
             </button>
-            <button type="button" class="ios-settings-row" data-open-settings-page="modules">
-              <span class="ios-settings-ic ios-ic-green" aria-hidden="true">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg>
+            <button type="button" class="ios-settings-row" data-open-settings-page="modules" data-search-terms="bibliotheque modules sections activer masquer">
+              <span class="ios-spatial-ic" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.6" y="4.2" width="3.9" height="15.8" rx="1"></rect><rect x="9.2" y="6.1" width="3.9" height="13.9" rx="1"></rect><path d="M15.4 5.2l3.7-1L21.7 18.8l-3.7 1z"></path></svg>
               </span>
               <span class="ios-settings-row-title" data-i18n="settings.rowModules">Bibliothèques &amp; Sections</span>
               <span class="ios-settings-chevron" aria-hidden="true">›</span>
             </button>
-          </div>
-
-          <!-- Groupe 3 : Audio & Partitions -->
-          <p class="ios-settings-group-label" data-i18n="settings.groupAudio">Audio &amp; Partitions</p>
-          <div class="ios-settings-group">
-            <button type="button" class="ios-settings-row" data-open-settings-page="audio">
-              <span class="ios-settings-ic ios-ic-gold" aria-hidden="true">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12.7 15.1 C10.6 15.1 9.5 13.7 9.9 12.0 C10.2 10.3 11.9 9.4 13.7 10.0 C15.6 10.7 16.6 12.7 16.0 14.9 C15.4 17.1 13.1 18.3 10.5 17.7 C7.7 17.1 6.5 14.4 7.4 11.6 C8.3 8.8 11.8 7.0 13.5 4.8 C14.6 3.3 14.5 1.8 13.2 1.8 C11.9 1.8 11.0 3.3 11.3 5.6 L13.1 19.5 C13.3 21.1 12.3 22.2 10.8 22.2 C9.6 22.2 8.8 21.3 9.0 20.2"></path></svg>
-              </span>
-              <span class="ios-settings-row-title" data-i18n="settings.rowAudio">Audio &amp; Chants sacrés</span>
-              <span id="ios-val-audio" class="ios-settings-row-val" data-i18n="settings.timbreOrgan">Orgue doux</span>
-              <span class="ios-settings-chevron" aria-hidden="true">›</span>
-            </button>
-          </div>
-
-          <!-- Groupe 4 : Sauvegarde & Hors connexion -->
-          <p class="ios-settings-group-label" data-i18n="settings.groupData">Sauvegarde &amp; Hors connexion</p>
-          <div class="ios-settings-group">
-            <button type="button" class="ios-settings-row" data-open-settings-page="backup">
-              <span class="ios-settings-ic ios-ic-blue" aria-hidden="true">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+            <button type="button" class="ios-settings-row" data-open-settings-page="backup" data-search-terms="sauvegarde export json restaurer copie cloud">
+              <span class="ios-spatial-ic" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
               </span>
               <span class="ios-settings-row-title" data-i18n="settings.rowBackup">Sauvegarde &amp; Export</span>
               <span class="ios-settings-chevron" aria-hidden="true">›</span>
             </button>
-            <button type="button" class="ios-settings-row" data-open-settings-page="offline">
-              <span class="ios-settings-ic ios-ic-green" aria-hidden="true">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path></svg>
+            <button type="button" class="ios-settings-row" data-open-settings-page="offline" data-search-terms="hors connexion avion telecharger cache reseau">
+              <span class="ios-spatial-ic" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path></svg>
               </span>
               <span class="ios-settings-row-title" data-i18n="settings.rowOffline">Mode hors connexion</span>
               <span class="ios-settings-chevron" aria-hidden="true">›</span>
             </button>
-          </div>
-
-          <!-- Groupe 5 : Nouveautés, Contact & À propos -->
-          <p class="ios-settings-group-label" data-i18n="settings.groupMore">Nouveautés, Contact &amp; À propos</p>
-          <div class="ios-settings-group">
-            <button id="btn-ios-open-whatsnew" type="button" class="ios-settings-row">
-              <span class="ios-settings-ic ios-ic-gold" aria-hidden="true">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+            <button id="btn-ios-open-whatsnew" type="button" class="ios-settings-row" data-search-terms="nouveautes mise a jour v21">
+              <span class="ios-spatial-ic" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
               </span>
               <span class="ios-settings-row-title" data-i18n="settings.rowWhatsNew">Nouveautés</span>
               <span class="ios-settings-chevron" aria-hidden="true">›</span>
             </button>
-            <button id="btn-ios-open-feedback" type="button" class="ios-settings-row">
-              <span class="ios-settings-ic ios-ic-red" aria-hidden="true">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+            <button id="btn-ios-open-feedback" type="button" class="ios-settings-row" data-search-terms="suggestions bug reproche contact ecrire">
+              <span class="ios-spatial-ic" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
               </span>
               <span class="ios-settings-row-title" data-i18n="settings.rowFeedback">Suggestions &amp; Signaler un bug</span>
               <span class="ios-settings-chevron" aria-hidden="true">›</span>
             </button>
-            <button type="button" class="ios-settings-row" data-open-settings-page="help">
-              <span class="ios-settings-ic ios-ic-blue" aria-hidden="true">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
-              </span>
-              <span class="ios-settings-row-title" data-i18n="settings.rowHelp">Installer, Partager &amp; Visite guidée</span>
-              <span class="ios-settings-chevron" aria-hidden="true">›</span>
-            </button>
-            <button type="button" class="ios-settings-row" data-open-settings-page="about">
-              <span class="ios-settings-ic ios-ic-slate" aria-hidden="true">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+            <button type="button" class="ios-settings-row" data-open-settings-page="about" data-search-terms="confidentialite a propos version v21 rgpd">
+              <span class="ios-spatial-ic" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
               </span>
               <span class="ios-settings-row-title" data-i18n="settings.rowAbout">Confidentialité &amp; À propos</span>
-              <span class="ios-settings-row-val" data-i18n="app.versionShort">V20</span>
+              <span class="ios-settings-row-val" data-i18n="app.versionShort">V21</span>
               <span class="ios-settings-chevron" aria-hidden="true">›</span>
             </button>
-            <a id="btn-ios-open-admin" href="./admin/" class="ios-settings-row ios-settings-link hidden">
-              <span class="ios-settings-ic ios-ic-navy" aria-hidden="true">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
+            <a id="btn-ios-open-admin" href="./admin/" class="ios-settings-row ios-settings-link hidden" data-search-terms="admin administrateur">
+              <span class="ios-spatial-ic" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
               </span>
               <span class="ios-settings-row-title" data-i18n="settings.rowAdmin">Espace Administrateur</span>
               <span class="ios-settings-chevron" aria-hidden="true">›</span>
             </a>
           </div>
+          <p id="settings-search-empty" class="empty-sub ios-spatial-search-empty hidden"></p>
         </div>
 
         <!-- === SOUS-PAGES iOS === -->
@@ -1349,10 +1370,14 @@
           <div id="settings-lang-list" class="ios-settings-group"></div>
         </div>
 
-        <!-- Sous-page : Affichage & Lecture -->
+        <!-- Sous-page : Affichage & Lecture (avec aperçu en direct) -->
         <div class="ios-settings-subpage hidden" data-settings-page="appearance">
           <div id="info-appearance-block" class="info-block">
             <h3 data-i18n="settings.rowAppearance">Affichage &amp; Lecture</h3>
+            <div class="ios-font-live-preview" aria-hidden="true">
+              <span class="ios-font-live-kicker" id="settings-preview-kicker">Aperçu en direct</span>
+              <p id="settings-font-live-text" class="ios-font-live-text">« Notre Père, qui êtes aux cieux, que votre nom soit sanctifié… »</p>
+            </div>
             <div id="settings-theme-switch" class="segmented-control" role="tablist" aria-label="Thème d’affichage" data-i18n-aria="header.themeTitle">
               <button type="button" class="segment-btn active" role="tab" aria-selected="true" data-theme-choice="auto" data-i18n="settings.themeAuto">Automatique</button>
               <button type="button" class="segment-btn" role="tab" aria-selected="false" data-theme-choice="light" data-i18n="settings.themeLight">Clair</button>
@@ -1475,7 +1500,7 @@
             <p class="field-help">
               <a href="./privacy.html" data-i18n="settings.privacyLink">Politique de confidentialité</a> · <a href="./terms.html" data-i18n="settings.termsLink">Conditions d’utilisation</a>
             </p>
-            <p id="info-app-version" class="field-help" data-i18n="app.versionLine">Ma prière quotidienne · Version V20 (20.0.0)</p>
+            <p id="info-app-version" class="field-help" data-i18n="app.versionLine">Ma prière quotidienne · Version V21 (21.0.0)</p>
           </div>
         </div>
       </div>
@@ -1583,15 +1608,25 @@
       </div>
     </div>
 
-    <!-- Barre de navigation fixe Liquid Glass (personnalisable ↔ accueil + Ajout) -->
+    <!-- Mini-lecteur flottant Apple Music (visible uniquement lorsqu'un chant est chargé) -->
+    <button id="global-chant-miniplayer" class="global-chant-miniplayer hidden" type="button" aria-label="Reprendre le chant en cours">
+      <span class="gmp-icon" aria-hidden="true"></span>
+      <span class="gmp-meta">
+        <strong id="gmp-title" class="gmp-title"></strong>
+        <span id="gmp-sub" class="gmp-sub"></span>
+      </span>
+      <span id="gmp-toggle-btn" class="gmp-play-btn" role="button" tabindex="0" aria-label="Lecture / Pause">❚❚</span>
+    </button>
+
+    <!-- Barre de navigation fixe Liquid Glass (4 pôles + orbe Loupe 🔍 flottant) -->
     <nav id="bottom-tab-bar" class="bottom-tab-dock" aria-label="Navigation principale" data-i18n-aria="nav.mainAria">
       <div id="bottom-nav-capsule" class="bottom-nav-capsule" role="tablist">
         <span id="bottom-tab-bubble" class="tab-glass-bubble" aria-hidden="true"></span>
       </div>
-      <button id="btn-add-menu" class="compose-btn bottom-compose-btn" type="button" aria-label="Ajouter une prière, un PDF, une neuvaine ou une intention" title="Ajouter" data-i18n-aria="nav.addAria" data-i18n-title="common.add">
-        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <line x1="12" y1="5" x2="12" y2="19"></line>
-          <line x1="5" y1="12" x2="19" y2="12"></line>
+      <button id="btn-global-search-fab" class="compose-btn bottom-compose-btn search-fab-btn" type="button" aria-label="Rechercher dans toute l’application" title="Rechercher" data-i18n-aria="header.searchAria" data-i18n-title="common.search">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="7.2"></circle>
+          <line x1="20.5" y1="20.5" x2="16.2" y2="16.2"></line>
         </svg>
       </button>
     </nav>

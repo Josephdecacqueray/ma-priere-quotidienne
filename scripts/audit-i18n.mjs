@@ -143,8 +143,14 @@ for (const lang of ['en', 'es']) {
 
   // La Prière
   const lp = readJson(`${base}/la-priere/bundle.json`);
-  if (lp.index?.themes?.length !== 6 || Object.keys(lp.texts || {}).length !== 66 || lp.guides?.guides?.length !== 10) {
-    errors.push(`${lang} la-priere bundle incomplete`);
+  if (lp.index?.themes?.length !== 6 || Object.keys(lp.texts || {}).length !== 66 || lp.guides?.guides?.length !== 11) {
+    errors.push(`${lang} la-priere bundle incomplete (guides=${lp.guides?.guides?.length})`);
+  }
+
+  // Missel complet (7 catégories, 71 entrées)
+  const ml = readJson(`${base}/missel-complet/index.json`);
+  if (ml.categories?.length !== 7 || ml.items?.length !== 71) {
+    errors.push(`${lang} missel-complet incomplete (cats=${ml.categories?.length}, items=${ml.items?.length})`);
   }
 
   // Recueil (39 + 200)
@@ -174,12 +180,20 @@ for (const lang of ['en', 'es']) {
   if (sCec.length !== 2865 || !sAt.v?.length || !sNt.v?.length || !sDocs.length || (sCore.recueilExtra || []).length !== 200) {
     errors.push(`${lang} search index incomplete`);
   }
+  const imMissingC = (sCore.imitation || []).filter((x) => !Number.isInteger(x?.c) || x.c <= 0).length;
+  if (imMissingC > 0) {
+    errors.push(`${lang} search core.json imitation missing numeric chapter (c): ${imMissingC}`);
+  }
+  const sumMissingQ = sDocs.filter((x) => !Number.isInteger(x?.[2]) || x[2] <= 0).length;
+  if (sumMissingQ > 0) {
+    errors.push(`${lang} search summa/docs.json missing numeric question number (col 2): ${sumMissingQ}`);
+  }
   for (const b of ['a-b', 'c', 'd-e', 'f-i', 'j-m', 'n-p', 'q-r', 's-z']) {
     if (!fs.existsSync(path.join(ROOT, `${base}/search/summa/idx-${b}.json`))) {
       errors.push(`${lang} missing summa search shard idx-${b}.json`);
     }
   }
-  console.log(`      [${lang}] 100 % des corpus et index de recherche vérifiés (Bible 73, CEC 2865, Recueil 239, Summa ${sumIdx.questions.length}, La Prière 66+10, Chants, Search)`);
+  console.log(`      [${lang}] 100 % des corpus et index de recherche vérifiés (Bible 73, CEC 2865, Recueil 239, Summa ${sumIdx.questions.length}, La Prière 66+11, Missel complet ${ml.items.length}, Chants, Search)`);
 }
 
 console.log('[5/5] Résumé audit i18n...');

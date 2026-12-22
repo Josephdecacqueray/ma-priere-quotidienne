@@ -10,18 +10,19 @@ import { getLiturgicalRite } from './liturgy.js';
 import { createCollapsibleToc } from './collapsible-ui.js';
 import { getActiveServiceWorkerRegistration } from './push.js';
 import { L, t, getLanguage, getLocaleCode } from './i18n.js';
+import { BoundedMap, fetchJsonDeduped } from './modules/cache-utils.js';
 
 const LANG_MODE_KEY = 'mpq_missal_lang_mode';
-const CALENDAR_CACHE = new Map();
-const ORD_CALENDAR_CACHE = new Map();
-const PROPER_CACHE = new Map();
-const BIBLE_BOOK_CACHE = new Map();
-const I18N_TITLES_1962_CACHE = new Map();
-const I18N_TITLES_ORD_CACHE = new Map();
+const CALENDAR_CACHE = new BoundedMap(6);
+const ORD_CALENDAR_CACHE = new BoundedMap(6);
+const PROPER_CACHE = new BoundedMap(36);
+const BIBLE_BOOK_CACHE = new BoundedMap(12);
+const I18N_TITLES_1962_CACHE = new BoundedMap(4);
+const I18N_TITLES_ORD_CACHE = new BoundedMap(4);
 const I18N_TITLES_PROMISES = new Map();
-const I18N_MISSAL_META_CACHE = new Map();
-const I18N_MISSAL_CHUNK_CACHE = new Map();
-const I18N_BIBLE_BOOK_CACHE = new Map();
+const I18N_MISSAL_META_CACHE = new BoundedMap(4);
+const I18N_MISSAL_CHUNK_CACHE = new BoundedMap(12);
+const I18N_BIBLE_BOOK_CACHE = new BoundedMap(12);
 
 const BIBLE_ABBR_MAP = {
   gn: 'GEN', gen: 'GEN', genese: 'GEN', ex: 'EXO', exode: 'EXO', lv: 'LEV', nb: 'NUM', dt: 'DEU',
@@ -160,6 +161,8 @@ function getRankLabel(rankNum, lang = getLanguage()) {
 let initialized = false;
 let currentDateIso = '';
 let currentMassIndex = 0;
+let activeMissalTab = 'daily'; // 'daily' | 'library'
+let missalLibModPromise = null;
 let langMode = 'fr'; // 'fr' | 'bi' | 'la'
 let missalRenderSeq = 0;
 let hostCallbacks = {
@@ -167,8 +170,53 @@ let hostCallbacks = {
   adjustFontSize: () => {},
   openTimer: () => {},
   showToast: () => {},
-  onLangChange: () => {}
+  onLangChange: () => {},
+  onSaveToCarnet: null
 };
+
+async function setMissalTab(tab, opts = {}) {
+  const next = tab === 'library' ? 'library' : 'daily';
+  activeMissalTab = next;
+  const dailyBtn = $('btn-missal-mode-daily');
+  const libBtn = $('btn-missal-mode-library');
+  const dateNav = $('missal-date-nav-wrap');
+  const dailyContent = $('missal-content');
+  const libContent = $('missal-library-content');
+
+  if (dailyBtn) {
+    dailyBtn.classList.toggle('active', next === 'daily');
+    dailyBtn.setAttribute('aria-selected', String(next === 'daily'));
+  }
+  if (libBtn) {
+    libBtn.classList.toggle('active', next === 'library');
+    libBtn.setAttribute('aria-selected', String(next === 'library'));
+  }
+  dateNav?.classList.toggle('hidden', next === 'library');
+  dailyContent?.classList.toggle('hidden', next === 'library');
+  libContent?.classList.toggle('hidden', next !== 'library');
+
+  if (next === 'library' && libContent) {
+    if (!missalLibModPromise) missalLibModPromise = import('./modules/missal-library.js');
+    const mod = await missalLibModPromise;
+    await mod.openMissalLibrary({
+      containerEl: libContent,
+      showToast: hostCallbacks.showToast,
+      onSaveToCarnet: hostCallbacks.onSaveToCarnet,
+      onReplaceHistory: hostCallbacks.onReplaceHistory,
+      onOpenDailyDate: async (dateIso) => {
+        currentDateIso = dateIso;
+        currentMassIndex = 0;
+        await setMissalTab('daily');
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      },
+      initialItemId: opts.initialItemId || '',
+      initialCatId: opts.initialCatId || '',
+      resetToHome: Boolean(opts.resetToHome)
+    });
+  } else if (next === 'daily' && !opts.skipRenderDaily) {
+    await renderMissalScreen();
+  }
+}
 
 function formatLiturgicalTitle(s) {
   return String(s || '')
@@ -308,9 +356,7 @@ function formatLongFrDate(iso) {
 }
 
 async function fetchJson(url) {
-  const resp = await fetch(url);
-  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-  return resp.json();
+  return fetchJsonDeduped(url);
 }
 
 async function loadYearCalendar(year) {
@@ -1292,6 +1338,14 @@ function bindEventsOnce() {
   }
 
   $('btn-missal-back')?.addEventListener('click', () => hostCallbacks.onExit());
+  $('btn-missal-mode-daily')?.addEventListener('click', () => {
+    setMissalTab('daily');
+    hostCallbacks.onReplaceHistory?.();
+  });
+  $('btn-missal-mode-library')?.addEventListener('click', () => {
+    setMissalTab('library', { resetToHome: activeMissalTab === 'library' });
+    hostCallbacks.onReplaceHistory?.();
+  });
   $('btn-missal-prev-day')?.addEventListener('click', () => {
     currentDateIso = shiftIsoDate(currentDateIso, -1);
     currentMassIndex = 0;
@@ -1327,7 +1381,7 @@ function bindEventsOnce() {
     }
   });
   window.addEventListener('mpq:lang-changed', () => {
-    if (!$('view-missal')?.classList.contains('hidden')) {
+    if (!$('view-missal')?.classList.contains('hidden') && activeMissalTab === 'daily') {
       renderMissalScreen();
     }
   });
@@ -1336,11 +1390,11 @@ function bindEventsOnce() {
 let pendingRestoreScrollY = null;
 
 export function getMissalHistoryState() {
-  return { dateIso: currentDateIso, massIdx: currentMassIndex };
+  return { dateIso: currentDateIso, massIdx: currentMassIndex, tab: activeMissalTab };
 }
 
 export async function openMissalView(callbacks = {}) {
-  const { initialDateIso, historySubState, restoreScrollY, ...rest } = callbacks;
+  const { initialDateIso, initialTab, initialLibraryItemId, initialLibraryCatId, historySubState, restoreScrollY, ...rest } = callbacks;
   hostCallbacks = { ...hostCallbacks, ...rest };
   bindEventsOnce();
   pendingRestoreScrollY = Number.isFinite(restoreScrollY) ? restoreScrollY : null;
@@ -1357,7 +1411,19 @@ export async function openMissalView(callbacks = {}) {
     currentDateIso = initialDateIso || toIsoDate(new Date());
     currentMassIndex = 0;
   }
-  await renderMissalScreen();
+  const targetTab = initialTab === 'library' || initialLibraryItemId || initialLibraryCatId || historySubState?.tab === 'library'
+    ? 'library'
+    : 'daily';
+  if (targetTab === 'library') {
+    await setMissalTab('library', {
+      initialItemId: initialLibraryItemId || '',
+      initialCatId: initialLibraryCatId || '',
+      skipRenderDaily: true
+    });
+  } else {
+    await setMissalTab('daily', { skipRenderDaily: true });
+    await renderMissalScreen();
+  }
 }
 
 /**

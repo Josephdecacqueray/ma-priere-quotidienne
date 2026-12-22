@@ -20,6 +20,7 @@ import {
 } from './chant-audio-svg.js';
 import { createCollapsibleFilterBar, createCollapsibleToc } from '../collapsible-ui.js';
 import { t, L, getLanguage, getLocaleCode } from '../i18n.js';
+import { BoundedMap, fetchJsonDeduped } from './cache-utils.js';
 
 const GREG_INDEX_URL = './data/chants/gregorian/index.json';
 const GREG_KYRIALE_URL = './data/chants/gregorian/kyriale.json';
@@ -36,13 +37,13 @@ let gregIndexCache = null;
 let gregKyrialeCache = null;
 let gregClassicsCache = null;
 let gregPropersMapCache = null;
-const gregBucketCache = new Map();
-const missalCalCache = new Map();
+const gregBucketCache = new BoundedMap(6);
+const missalCalCache = new BoundedMap(4);
 
 let polyIndexCache = null;
 let polyMetaById = null;
-const polyWorkCache = new Map();
-const polyPackCache = new Map();
+const polyWorkCache = new BoundedMap(20);
+const polyPackCache = new BoundedMap(MAX_PACK_CACHE);
 const polyPackPromises = new Map();
 const chantsMetaCache = new Map();
 const missal1962TitlesCache = new Map();
@@ -810,7 +811,7 @@ async function loadGregProperChant(chantId) {
 async function loadMissalYearCal(year) {
   const y = Math.max(2025, Math.min(2035, Number(year) || new Date().getFullYear()));
   if (!missalCalCache.has(y)) {
-    missalCalCache.set(y, await fetchJson(`./data/missel-1962/cal/${y}.json`));
+    missalCalCache.set(y, await fetchJsonDeduped(`./data/missel-1962/cal/${y}.json`));
   }
   return missalCalCache.get(y);
 }
@@ -1365,6 +1366,11 @@ function renderGregorianDetail(container, chant) {
     playBtn.replaceChildren(makeIconSvg(playing ? 'pause' : 'play'));
     playBtn.classList.toggle('is-playing', playing);
     if (!playing) followPill.classList.add('hidden');
+    try {
+      window.dispatchEvent(new CustomEvent('mpq:chant-now-playing', {
+        detail: { title: chant?.title || L('Chant grégorien', 'Gregorian Chant', 'Canto gregoriano'), subtitle: L('Grégorien', 'Gregorian', 'Gregoriano'), playing: Boolean(playing) }
+      }));
+    } catch { /* ignoré */ }
   };
   audioEngine.onVisualFrame = (beat, playing) => {
     interactive.updatePlaybackVisual(beat, playing);
@@ -1955,6 +1961,13 @@ function renderPolyphonyDetail(container, work) {
     playBtn.replaceChildren(makeIconSvg(playing ? 'pause' : 'play'));
     playBtn.classList.toggle('is-playing', playing);
     if (!playing) followPill.classList.add('hidden');
+    try {
+      const mTitle = work?.title || L('Polyphonie sacrée', 'Sacred Polyphony', 'Polifonía sacra');
+      const mComp = work?.composer || '';
+      window.dispatchEvent(new CustomEvent('mpq:chant-now-playing', {
+        detail: { title: mTitle, subtitle: mComp, playing: Boolean(playing) }
+      }));
+    } catch { /* ignoré */ }
   };
   audioEngine.onVisualFrame = (beat, playing) => {
     interactive.updatePlaybackVisual(beat, playing);

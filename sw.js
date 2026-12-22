@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ma-priere-v20-1';
+const CACHE_NAME = 'ma-priere-v21-3';
 
 // App Shell léger au démarrage ('./' sert l'HTML racine sans redirection 308 sur Cloudflare Pages ni GitHub Pages)
 const PRECACHE_URLS = [
@@ -26,13 +26,17 @@ const PRECACHE_URLS = [
   './js/la-priere.js',
   './js/modules/meditation-companion.js',
   './js/modules/bible.js',
+  './js/modules/app-icons.js',
+  './js/modules/cache-utils.js',
   './js/modules/breviary.js',
   './js/modules/breviary-tutoiement.js',
   './js/modules/catechism.js',
   './js/modules/chant-audio-svg.js',
   './js/modules/chants.js',
   './js/modules/imitation.js',
+  './js/modules/missal-library.js',
   './js/modules/summa.js',
+  './data/missel-complet/index.json',
   './js/collapsible-ui.js',
   './js/bookmarks.js',
   './js/i18n.js',
@@ -51,7 +55,6 @@ const PRECACHE_URLS = [
   './data/recueil/saints-prayers.json',
   './js/tour.js',
   './js/timer.js',
-  './fonts/GreatVibes-Regular.woff2',
   './icons/favicon-64.png',
   './icons/icon-180.png',
   './icons/icon-192.png',
@@ -80,7 +83,9 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
       .then((keys) => Promise.all(
-        keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))
+        keys
+          .filter((k) => k !== CACHE_NAME && !k.startsWith('ma-priere-missal-offline-'))
+          .map((k) => caches.delete(k))
       ))
       .then(() => self.clients.claim())
   );

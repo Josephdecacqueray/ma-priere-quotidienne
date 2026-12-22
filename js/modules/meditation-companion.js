@@ -225,6 +225,12 @@ const FR_PACK = {
       bible: { bookId: 'PSA', chapter: 103, label: 'Ps 103 (102)' },
       prayerKey: 'adoro-te-devote'
     },
+    'guide-ardor': {
+      imitation: { book: 3, chapter: 1 },
+      cec: { para: 2628 },
+      bible: { bookId: 'PSA', chapter: 103, label: 'Ps 103 (102)' },
+      prayerKey: 'acte-contrition'
+    },
     'guide-lectio-divina': {
       imitation: { book: 1, chapter: 5 },
       cec: { para: 2653 },
@@ -281,6 +287,7 @@ const FR_PACK = {
         { type: 'bible', label: 'Ps 23 (22)', bookId: 'PSA', chapter: 23 }
       ],
       [
+        { type: 'prayer', label: 'Acte de contrition', key: 'acte-contrition' },
         { type: 'imitation', label: 'Imitation (L. III, 1)', book: 3, chapter: 1 },
         { type: 'cec', label: 'CEC (§ 2709)', para: 2709 },
         { type: 'intentions', label: 'Mes intentions' }
@@ -302,6 +309,7 @@ const FR_PACK = {
         { type: 'bible', label: 'Bible (Jn 15)', bookId: 'JHN', chapter: 15 }
       ],
       [
+        { type: 'prayer', label: 'Acte de contrition', key: 'acte-contrition' },
         { type: 'imitation', label: 'Imitation (L. II, 8)', book: 2, chapter: 8 },
         { type: 'cec', label: 'CEC (§ 2709)', para: 2709 }
       ],
@@ -313,6 +321,7 @@ const FR_PACK = {
     ],
     'guide-1-heure': [
       [
+        { type: 'prayer', label: 'Acte de contrition', key: 'acte-contrition' },
         { type: 'bible', label: 'Ps 103 (102)', bookId: 'PSA', chapter: 103 },
         { type: 'cec', label: 'CEC (§ 2628)', para: 2628 },
         { type: 'breviary', label: 'Bréviaire' }
@@ -337,6 +346,46 @@ const FR_PACK = {
         { type: 'prayer', label: 'Souvenez-vous', key: 'memorare' },
         { type: 'prayer', label: 'Salve Regina', key: 'salve-regina' },
         { type: 'breviary', label: 'Bréviaire' }
+      ]
+    ],
+    'guide-ardor': [
+      [
+        { type: 'prayer', label: 'Actes théologaux', key: 'actes-theologaux' },
+        { type: 'prayer', label: 'Veni Creator', key: 'veni-creator' }
+      ],
+      [
+        { type: 'cec', label: 'CEC (§ 2628)', para: 2628 },
+        { type: 'bible', label: 'Ps 103 (102)', bookId: 'PSA', chapter: 103 },
+        { type: 'prayer', label: 'Gloire au Père', key: 'gloire-au-pere' }
+      ],
+      [
+        { type: 'prayer', label: 'Acte de contrition', key: 'acte-contrition' },
+        { type: 'prayer', label: 'Miserere (Ps 50)', key: 'psaume-50-miserere' },
+        { type: 'cec', label: 'CEC (§ 2838)', para: 2838 }
+      ],
+      [
+        { type: 'missal', label: 'Lectures du jour' },
+        { type: 'imitation', label: 'Imitation (L. I, 5)', book: 1, chapter: 5 },
+        { type: 'cec', label: 'CEC (§ 2653)', para: 2653 }
+      ],
+      [
+        { type: 'intentions', label: 'Mes intentions' },
+        { type: 'cec', label: 'CEC (§ 2634)', para: 2634 },
+        { type: 'summa', label: 'Somme (II-II q. 83)', ref: 'II-II q. 83' }
+      ],
+      [
+        { type: 'prayer', label: 'Offrande du matin', key: 'offrande-matin-tradition' },
+        { type: 'prayer', label: 'Suscipe (S. Ignace)', key: 'ignace-suscipe' }
+      ],
+      [
+        { type: 'cec', label: 'CEC (§ 2637)', para: 2637 },
+        { type: 'imitation', label: 'Imitation (L. II, 10)', book: 2, chapter: 10 },
+        { type: 'bible', label: 'Ps 100 (99)', bookId: 'PSA', chapter: 100 }
+      ],
+      [
+        { type: 'prayer', label: 'Notre Père', key: 'notre-pere' },
+        { type: 'prayer', label: 'Je vous salue, Marie', key: 'je-vous-salue-marie' },
+        { type: 'prayer', label: 'Salve Regina', key: 'salve-regina' }
       ]
     ],
     'guide-lectio-divina': [
@@ -366,6 +415,7 @@ const FR_PACK = {
         { type: 'cec', label: 'CEC (§ 2628)', para: 2628 }
       ],
       [
+        { type: 'prayer', label: 'Acte de contrition', key: 'acte-contrition' },
         { type: 'imitation', label: 'Imitation (L. IV, 2)', book: 4, chapter: 2 },
         { type: 'cec', label: 'CEC (§ 2715)', para: 2715 }
       ],

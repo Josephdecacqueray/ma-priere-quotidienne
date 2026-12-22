@@ -11,7 +11,7 @@ export const ENABLED_MODULES_KEY = 'mpq_enabled_modules';
 export const NAV_BAR_ITEMS_KEY = 'mpq_nav_bar_items';
 export const BREVIARY_TUTOIEMENT_KEY = 'mpq_breviary_tutoiement';
 
-export const DEFAULT_NAV_BAR_ITEMS = Object.freeze(['carnet', 'rosary', 'novenas']);
+export const DEFAULT_NAV_BAR_ITEMS = Object.freeze(['carnet', 'rosary', 'library']);
 
 export const APP_SECTIONS_REGISTRY = Object.freeze([
   {
@@ -196,9 +196,9 @@ export const MODULE_REGISTRY = [
     get shortTitle() { return L('La prière', 'Prayer', 'La oración'); },
     get subtitle() {
       return L(
-        '66 textes choisis (CEC & saint Thomas) et 10 guides',
-        '66 selected texts (CCC & St. Thomas) and 10 guides',
-        '66 textos escogidos (CEC y Sto. Tomás) y 10 guías'
+        '66 textes choisis (CEC & saint Thomas) et 11 guides',
+        '66 selected texts (CCC & St. Thomas) and 11 guides',
+        '66 textos escogidos (CEC y Sto. Tomás) y 11 guías'
       );
     },
     category: 'library',
