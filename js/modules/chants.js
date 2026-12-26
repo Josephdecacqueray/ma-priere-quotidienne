@@ -1817,7 +1817,7 @@ function renderPolyphonyDetail(container, work) {
   const followPill = el('button', 'pill-btn chant-follow-pill hidden', `↺ ${t('chants.followPlayback') || L('Suivre la lecture', 'Follow playback', 'Seguir la lectura')}`);
   followPill.type = 'button';
 
-  const scoreBox = el('div', 'chant-score-box');
+  const scoreBox = el('div', 'chant-score-box is-polyphony-sheet');
   const interactive = renderPolyphonyInteractiveScore(work, {
     onSeek: (beat) => audioEngine.seek(beat),
     onAutoFollowChange: (paused) => {

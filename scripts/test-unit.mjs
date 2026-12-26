@@ -888,20 +888,23 @@ test('Prompt 3 — Zero-Trust Counter-Audit Regressions (Liturgy 1962/1970, Brev
   localStorage.removeItem('mpq_bookmarks_v1');
 });
 
-test('V22.5 — Bravura SMuFL & Exsurge Solesmes Vector Glyph Tables Integrity', async () => {
+test('V22.5/V22.6 — Bravura SMuFL (44 glyphs), Exsurge Solesmes (33 glyphs) & Bärenreiter Rhythmic Decomposition', async () => {
   const {
     BRAVURA_UNITS_PER_SPACE,
     BRAVURA_GLYPHS,
     SOLESMES_UNITS_PER_STEP,
     SOLESMES_GLYPHS
   } = await import('../js/modules/chant-glyphs.js');
+  const { buildPolyMeasureSegments } = await import('../js/modules/chant-audio-svg.js');
 
   assert.equal(BRAVURA_UNITS_PER_SPACE, 360);
   const reqBravura = [
-    'gClef', 'fClef', 'cClef',
-    'accidentalSharp', 'accidentalFlat', 'accidentalNatural',
-    'restQuarter', 'rest8th', 'rest16th',
-    'fermataAbove', 'timeSigCommon', 'timeSigCutCommon'
+    'gClef', 'fClef', 'cClef', 'bracketTop', 'bracketBottom',
+    'noteheadDoubleWhole', 'noteheadWhole', 'noteheadHalf', 'noteheadBlack', 'augmentationDot',
+    'flag8thUp', 'flag8thDown', 'flag16thUp', 'flag16thDown', 'flag32ndUp', 'flag32ndDown',
+    'accidentalSharp', 'accidentalFlat', 'accidentalNatural', 'accidentalParensLeft', 'accidentalParensRight',
+    'restWhole', 'restHalf', 'restQuarter', 'rest8th', 'rest16th', 'rest32nd',
+    'fermataAbove', 'timeSigCommon', 'timeSigCutCommon', 'timeSig3', 'timeSig4', 'timeSig6', 'timeSig8'
   ];
   for (const k of reqBravura) {
     assert.ok(BRAVURA_GLYPHS[k] && typeof BRAVURA_GLYPHS[k].d === 'string' && BRAVURA_GLYPHS[k].d.startsWith('M'), `Bravura glyph ${k} has valid SVG path`);
@@ -919,4 +922,14 @@ test('V22.5 — Bravura SMuFL & Exsurge Solesmes Vector Glyph Tables Integrity',
   for (const k of reqSolesmes) {
     assert.ok(SOLESMES_GLYPHS[k] && typeof SOLESMES_GLYPHS[k].d === 'string' && SOLESMES_GLYPHS[k].d.startsWith('M') && SOLESMES_GLYPHS[k].w > 0, `Solesmes glyph ${k} has valid SVG path and width`);
   }
+
+  // Bärenreiter intra-bar decomposition: Bach Bass 2.5 beats at beat 0 -> 2.0 (half) tied to 0.5 (8th)!
+  const bassSegs = buildPolyMeasureSegments([[0, 2.5, 52, 'Un-'], [2.5, 0.5, 51, 'ter']], 1, 4);
+  assert.equal(bassSegs[0].notes.length, 3, '2.5-beat note decomposes into 2+0.5 tied plus following 8th');
+  assert.equal(bassSegs[0].notes[0].dur, 2);
+  assert.equal(bassSegs[0].notes[0].tieToNext, true);
+  assert.equal(bassSegs[0].notes[0].intraTieToNext, true);
+  assert.equal(bassSegs[0].notes[1].dur, 0.5);
+  assert.equal(bassSegs[0].notes[1].tieFromPrev, true);
+  assert.equal(bassSegs[0].notes[1].syl, '');
 });
