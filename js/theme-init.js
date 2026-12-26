@@ -15,6 +15,9 @@
     } else {
       delete root.dataset.calm;
     }
+    if (window.navigator && window.navigator.standalone === true) {
+      root.classList.add('ios-standalone');
+    }
     var meta = document.getElementById('meta-theme-color');
     if (meta) {
       var qs = window.location && window.location.search ? window.location.search : '';

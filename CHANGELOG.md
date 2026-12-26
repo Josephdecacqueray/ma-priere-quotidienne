@@ -1,5 +1,10 @@
 # Changelog — Ma prière quotidienne
 
+## V22.3 (22.3.0) — 2026-12-26
+- **Correctif exact WebKit iOS 26 (iPhone SE 2020 inclus)** : en mode PWA (`display-mode: standalone`), `#ios-status-shield` a désormais une hauteur minimale `max(env(safe-area-inset-top, 0px), 12px)` (> 10 px même quand `safe-area-inset-top = 0px` sur iPhone SE 2020), `z-index: 99999` et reste hit-testable (sans `pointer-events: none`), satisfaisant exactement la règle WebKit qui supprime le flou de bord supérieur sur toutes les pages.
+- **Cadrage de La Vierge en prière** : `object-position: center 17%` avec hauteur équilibrée et fondu à `86 % → 100 %`, garantissant à la fois une marge noire intacte au-dessus de la tête (jamais coupée en haut) et le début des doigts joints nettement visible en bas.
+- Service Worker `ma-priere-v22-3` et Worker API `22.3.0`.
+
 ## V22.2 (22.2.0) — 2026-12-26
 - **Portrait de La Vierge en prière** : cadrage ajusté et dégradé décalé sous le début des doigts joints (`79 % → 100 %`) afin que le début des doigts reste parfaitement visible sur l’Accueil (iPhone SE 2020 et grands écrans, Clair & Sombre).
 - **Suppression totale du flou / dégradé en haut de chaque page en mode PWA iOS 26** :
