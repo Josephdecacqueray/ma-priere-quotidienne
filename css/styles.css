@@ -6825,10 +6825,51 @@ body.is-chant-score-open #bottom-tab-bar {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
 }
 
+.chant-score-box.is-gregorian-sheet {
+  padding: 14px 6px 16px;
+  background: #ffffff;
+  color: #141210;
+  border-radius: 16px;
+}
+
+@media (max-width: 600px) {
+  .chant-score-box.is-gregorian-sheet {
+    margin-left: -14px;
+    margin-right: -14px;
+    width: calc(100% + 28px);
+    padding: 12px 4px 14px;
+    border-radius: 12px;
+  }
+}
+
+.chant-systems-flow.is-gregorian-flow {
+  gap: 2px;
+  max-width: 660px;
+  margin: 0 auto;
+}
+
+.chant-system-row.is-gregorian-row {
+  padding: 2px 2px;
+  border-radius: 8px;
+}
+
+.chant-syl-rubric {
+  fill: #a11b1b;
+}
+
 html[data-theme="dark"] .chant-score-box {
   background: #151924;
   color: #f2ecdf;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+html[data-theme="dark"] .chant-score-box.is-gregorian-sheet {
+  background: #151924;
+  color: #f3ede0;
+}
+
+html[data-theme="dark"] .chant-syl-rubric {
+  fill: #e56e66;
 }
 
 .chant-systems-flow {

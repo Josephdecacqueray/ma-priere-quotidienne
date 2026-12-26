@@ -887,3 +887,36 @@ test('Prompt 3 — Zero-Trust Counter-Audit Regressions (Liturgy 1962/1970, Brev
   assert.equal(getBookmarks().length, 1, 'Corrupted bookmark entries filtered out cleanly');
   localStorage.removeItem('mpq_bookmarks_v1');
 });
+
+test('V22.5 — Bravura SMuFL & Exsurge Solesmes Vector Glyph Tables Integrity', async () => {
+  const {
+    BRAVURA_UNITS_PER_SPACE,
+    BRAVURA_GLYPHS,
+    SOLESMES_UNITS_PER_STEP,
+    SOLESMES_GLYPHS
+  } = await import('../js/modules/chant-glyphs.js');
+
+  assert.equal(BRAVURA_UNITS_PER_SPACE, 360);
+  const reqBravura = [
+    'gClef', 'fClef', 'cClef',
+    'accidentalSharp', 'accidentalFlat', 'accidentalNatural',
+    'restQuarter', 'rest8th', 'rest16th',
+    'fermataAbove', 'timeSigCommon', 'timeSigCutCommon'
+  ];
+  for (const k of reqBravura) {
+    assert.ok(BRAVURA_GLYPHS[k] && typeof BRAVURA_GLYPHS[k].d === 'string' && BRAVURA_GLYPHS[k].d.startsWith('M'), `Bravura glyph ${k} has valid SVG path`);
+  }
+
+  assert.equal(SOLESMES_UNITS_PER_STEP, 100);
+  const reqSolesmes = [
+    'DoClef', 'FaClef', 'Flat', 'Natural', 'Mora', 'Virgula',
+    'PunctumQuadratum', 'PodatusLower', 'PodatusUpper',
+    'Porrectus1', 'Porrectus2', 'Porrectus3', 'Porrectus4',
+    'PunctumInclinatum', 'PunctumCavum', 'Quilisma', 'OriscusAsc', 'OriscusDes',
+    'Stropha', 'VirgaLong', 'VerticalEpisemaAbove', 'VerticalEpisemaBelow',
+    'CustosLong', 'CustosShort', 'CustosDescLong'
+  ];
+  for (const k of reqSolesmes) {
+    assert.ok(SOLESMES_GLYPHS[k] && typeof SOLESMES_GLYPHS[k].d === 'string' && SOLESMES_GLYPHS[k].d.startsWith('M') && SOLESMES_GLYPHS[k].w > 0, `Solesmes glyph ${k} has valid SVG path and width`);
+  }
+});

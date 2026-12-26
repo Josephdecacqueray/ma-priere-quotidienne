@@ -1416,10 +1416,14 @@ function renderGregorianDetail(container, chant) {
   const followPill = el('button', 'pill-btn chant-follow-pill hidden', `↺ ${t('chants.followPlayback') || 'Suivre la lecture'}`);
   followPill.type = 'button';
 
-  const scoreBox = el('div', 'chant-score-box');
+  const scoreBox = el('div', 'chant-score-box is-gregorian-sheet');
   const interactive = renderGregorianInteractiveScore(chant.gabc, {
     parsed: seq.parsed,
     mode: chant.mode || '',
+    part: chant.part || '',
+    category: chant.category || displayCategory || '',
+    source: chant.source || '',
+    title: displayTitle,
     onSeek: (beat) => audioEngine.seek(beat),
     onAutoFollowChange: (paused) => {
       followPill.classList.toggle('hidden', !paused || !audioEngine.isPlaying);

@@ -18,6 +18,12 @@
 
 import { AUDIO_TIMBRE_KEY, AUDIO_TIMBRES, getSavedAudioTimbre, saveAudioTimbre } from '../audio-prefs.js';
 import { L, t } from '../i18n.js';
+import {
+  BRAVURA_UNITS_PER_SPACE,
+  BRAVURA_GLYPHS,
+  SOLESMES_UNITS_PER_STEP,
+  SOLESMES_GLYPHS
+} from './chant-glyphs.js';
 export { AUDIO_TIMBRE_KEY, AUDIO_TIMBRES, getSavedAudioTimbre, saveAudioTimbre };
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -399,23 +405,148 @@ export function gabcToAudioSequence(gabcBody) {
 }
 
 /* =========================================================
-   2. RENDU GRÉGORIEN SOLESMES AUTHENTIQUE (NIVEAU CHANT TOOLS)
-   - Portée 4 lignes, clés c1..c4 / f1..f4 + bémols vectoriels exacts (incl. fb)
-   - Tous neumes carrés : punctum, virga (v/V), inclinatum, podatus empilé,
-     clivis, porrectus oblique, torculus, climacus, scandicus, quilisma dentelé,
-     oriscus, liquescents (~), distropha/tristropha, punctum cavum
-   - Signes rythmiques Solesmes : episema horizontal (continu), ictus vertical ('),
-     punctum mora (. / ..), virgula (`) & 4 barres, custos automatique fin de ligne
+   2. RENDU GRÉGORIEN SOLESMES AUTHENTIQUE (EXSURGE / GRECILIAE — NIVEAU CHANT TOOLS)
+   - Glyphes vectoriels authentiques Exsurge (greciliae) : DoClef, FaClef, Flat,
+     Natural, PunctumQuadratum, PodatusLower/Upper, Porrectus1..4 courbes,
+     PunctumInclinatum, Quilisma, Oriscus, Stropha, Liquescents, VirgaLong,
+     Mora, VerticalEpisema, CustosLong/Short, Virgula
+   - Mise en page d'édition Solesmes : lettrine monumentale + annotation liturgique
+     en petites capitales (INTR. / VIII), source rubriquée en carmin, justification
+     pleine largeur avec custos en bord droit, rubriques carmin (*, †, Ps., ℣., ℟.)
    ========================================================= */
-function drawGregorianCustos(svg, x, y, opacity = '0.82') {
-  svg.appendChild(svgEl('path', {
-    d: `M ${x} ${y - 2.6} L ${x + 5.2} ${y - 1.0} L ${x + 5.2} ${y + 2.4} L ${x} ${y + 0.9} Z M ${x + 4.9} ${y - 1.0} L ${x + 4.9} ${y - 10.5}`,
-    fill: 'currentColor', stroke: 'currentColor', 'stroke-width': 1.05, opacity
-  }));
+const GREG_PART_ABBR = {
+  in: 'Intr.', introitus: 'Intr.', introit: 'Intr.',
+  gr: 'Grad.', graduale: 'Grad.', gradual: 'Grad.',
+  al: 'All.', alleluia: 'All.',
+  tr: 'Tract.', tractus: 'Tract.',
+  of: 'Off.', offertorium: 'Off.', offertory: 'Off.',
+  co: 'Comm.', communio: 'Comm.', communion: 'Comm.',
+  ky: 'Kyr.', kyrie: 'Kyr.',
+  gl: 'Glor.', gloria: 'Glor.',
+  cr: 'Cred.', credo: 'Cred.',
+  sa: 'Sanc.', sanctus: 'Sanc.',
+  ag: 'Agn.', agnus: 'Agn.',
+  hy: 'Hymn.', hymnus: 'Hymn.', hymn: 'Hymn.',
+  an: 'Ant.', antiphona: 'Ant.', antiphon: 'Ant.',
+  re: 'Resp.', responsorium: 'Resp.',
+  se: 'Seq.', sequentia: 'Seq.', sequencia: 'Seq.',
+  ps: 'Ps.', psalmus: 'Ps.',
+  it: 'Ite.', or: 'Or.', va: 'Cant.'
+};
+
+function formatGregorianPartAbbr(part, category) {
+  const raw = String(part || '').trim().toLowerCase();
+  if (GREG_PART_ABBR[raw]) return GREG_PART_ABBR[raw];
+  const cat = String(category || '').trim().toLowerCase();
+  if (cat.includes('kyriale')) return 'Kyr.';
+  if (cat.includes('hymn')) return 'Hymn.';
+  if (cat.includes('antien') || cat.includes('antiph')) return 'Ant.';
+  if (cat.includes('psalm') || cat.includes('ton')) return 'Ps.';
+  if (cat.includes('séquen') || cat.includes('sequen')) return 'Seq.';
+  if (cat.includes('intro')) return 'Intr.';
+  if (cat.includes('grad')) return 'Grad.';
+  if (cat.includes('all')) return 'All.';
+  if (cat.includes('offert')) return 'Off.';
+  if (cat.includes('commun')) return 'Comm.';
+  return '';
 }
 
-/** Calcule les coordonnées X relatives de chaque note au sein d'une syllabe Solesmes (podatus empilé, porrectus oblique, coupures / et //) */
-function layoutGregorianSyllableNotes(notes) {
+function formatGregorianModeRoman(mode) {
+  const m = String(mode || '').trim().toLowerCase();
+  if (!m) return '';
+  const map = {
+    '1': 'I', '2': 'II', '3': 'III', '4': 'IV',
+    '5': 'V', '6': 'VI', '7': 'VII', '8': 'VIII',
+    i: 'I', ii: 'II', iii: 'III', iv: 'IV',
+    v: 'V', vi: 'VI', vii: 'VII', viii: 'VIII',
+    p: 'PER.', per: 'PER.', peregrinus: 'PER.', irreg: 'IRR.'
+  };
+  if (map[m]) return map[m];
+  const dig = m.match(/^([1-8])/);
+  return dig ? map[dig[1]] : m.toUpperCase().slice(0, 5);
+}
+
+function drawSolesmesGlyph(parent, key, x, y, scale, extraAttrs = {}) {
+  const g = SOLESMES_GLYPHS[key];
+  if (!g) return null;
+  const attrs = {
+    d: g.d,
+    transform: `translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${scale.toFixed(5)})`,
+    ...extraAttrs
+  };
+  if (key === 'PunctumCavum' && !attrs['fill-rule']) {
+    attrs['fill-rule'] = 'evenodd';
+  }
+  const el = svgEl('path', attrs);
+  parent.appendChild(el);
+  return el;
+}
+
+function drawGregorianCustos(svg, x, y, exScale, step = 6, opacity = '0.94') {
+  const key = step >= 10 ? 'CustosDescLong' : (step >= 8 ? 'CustosShort' : 'CustosLong');
+  drawSolesmesGlyph(svg, key, x, y, exScale, { fill: 'currentColor', opacity });
+}
+
+/** Construit un élément <text> de syllabe avec rubriques Solesmes en carmin (*, †, Ps., ℣., ℟., ij.) */
+function buildStyledGregorianSyllableEl(x, y, text, fontSize, isSmallCapsStart = false) {
+  const txtEl = svgEl('text', {
+    x: x.toFixed(2),
+    y: y.toFixed(2),
+    'text-anchor': 'middle',
+    'font-family': 'Georgia, "Iowan Old Style", "Times New Roman", serif',
+    'font-size': isSmallCapsStart ? (fontSize - 1.0) : fontSize,
+    'font-weight': '400',
+    'letter-spacing': isSmallCapsStart ? '0.4px' : undefined,
+    class: 'chant-syl-text',
+    fill: 'currentColor'
+  });
+
+  const rubricRe = /(\bPs\.|\bAnt\.|\bT\.P\.|\bi{1,3}j\.|℣\.?|℟\.?|\*|†)/g;
+  let lastIdx = 0;
+  let m;
+  let hasRubric = false;
+  while ((m = rubricRe.exec(text)) !== null) {
+    hasRubric = true;
+    if (m.index > lastIdx) {
+      txtEl.appendChild(svgEl('tspan', {}, text.slice(lastIdx, m.index)));
+    }
+    const seg = m[0];
+    const isItalicRubric = /^(Ps\.|Ant\.|T\.P\.|i+j\.)$/.test(seg);
+    txtEl.appendChild(svgEl('tspan', {
+      class: 'chant-syl-rubric',
+      'font-style': isItalicRubric ? 'italic' : 'normal'
+    }, seg));
+    lastIdx = m.index + seg.length;
+  }
+  if (!hasRubric) {
+    txtEl.textContent = text;
+  } else if (lastIdx < text.length) {
+    txtEl.appendChild(svgEl('tspan', {}, text.slice(lastIdx)));
+  }
+  return txtEl;
+}
+
+/** Estime la largeur visuelle exacte d'une syllabe en police serif Georgia */
+function measureGregorianTextWidth(text, fontSize) {
+  if (!text) return 0;
+  let units = 0;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if ('ilíìîïj.,;:\'!*†- '.includes(ch)) units += 0.36;
+    else if ('mwMWÆŒæœ'.includes(ch)) units += 0.88;
+    else if (ch >= 'A' && ch <= 'Z') units += 0.72;
+    else units += 0.56;
+  }
+  return units * fontSize;
+}
+
+/**
+ * Calcule les coordonnées X relatives exactes (en unités SVG calibrées sur Exsurge)
+ * de chaque note d'une syllabe : Porrectus1..4 courbes, Torculus horizontal,
+ * Podatus empilé, Clivis avec hampe gauche, Climacus losanges, Quilisma, Liquescents.
+ */
+function layoutGregorianSyllableNotes(notes, exScale) {
+  const u = exScale;
   const layout = [];
   let cursorX = 0;
 
@@ -423,106 +554,200 @@ function layoutGregorianSyllableNotes(notes) {
     const n = notes[i];
     const prev = i > 0 ? notes[i - 1] : null;
     const nxt = i + 1 < notes.length ? notes[i + 1] : null;
-    const prev2 = i > 1 ? notes[i - 2] : null;
+    const nxt2 = i + 2 < notes.length ? notes[i + 2] : null;
+    const nxt3 = i + 3 < notes.length ? notes[i + 3] : null;
 
     if (n.kind === 'flat' || n.kind === 'nat') {
-      if (i > 0) cursorX += n.groupBreak === 'space' ? 6 : 3;
-      layout.push({ n, x: cursorX, shape: n.kind });
-      cursorX += 9.5;
+      if (i > 0) cursorX += (n.groupBreak === 'space' ? 95 : 42) * u;
+      layout.push({ n, x: cursorX, cx: cursorX + (n.kind === 'flat' ? 48 : 35) * u, shape: n.kind });
+      cursorX += (n.kind === 'flat' ? 124 : 96) * u;
       continue;
     }
     if (n.kind === 'custos') {
-      layout.push({ n, x: cursorX + 2, shape: 'custos' });
-      cursorX += 9;
+      layout.push({ n, x: cursorX + 24 * u, cx: cursorX + 46 * u, shape: 'custos' });
+      cursorX += 92 * u;
       continue;
     }
 
     const joined = Boolean(prev && prev.kind === 'note' && n.groupBreak === 'none');
     if (i > 0 && !joined) {
-      cursorX += n.groupBreak === 'space' ? 8.5 : 4.5;
+      if (n.groupBreak === 'space') cursorX += 118 * u;
+      else if (n.groupBreak === 'thin') cursorX += 64 * u;
+    } else if (joined && prev.kind === 'note') {
+      if (prev.step === n.step && !n.inclinatum && !prev.inclinatum) {
+        cursorX += 26 * u;
+      } else if (!n.inclinatum && !prev.inclinatum && !n.quilisma && !prev.quilisma) {
+        cursorX -= 9 * u;
+      }
     }
 
-    // Détection Porrectus (descente puis montée dans un même neume : 2 premières notes en trait oblique)
-    const startsPorrectus = Boolean(
-      !n.inclinatum && !n.quilisma && !n.oriscus &&
-      nxt && nxt.kind === 'note' && nxt.groupBreak === 'none' && !nxt.inclinatum && nxt.step < n.step &&
-      notes[i + 2] && notes[i + 2].kind === 'note' && notes[i + 2].groupBreak === 'none' && notes[i + 2].step > nxt.step
+    // 1. Porrectus (descente <= 4 degrés puis montée dans le même neume : Porrectus1..4 + PodatusUpper)
+    const isPorrectus = Boolean(
+      !n.inclinatum && !n.quilisma && !n.oriscus && !n.virga && !n.liquescent && !n.cavum && !n.strophicus &&
+      nxt && nxt.kind === 'note' && nxt.groupBreak === 'none' && !nxt.inclinatum && !nxt.quilisma && !nxt.virga &&
+      nxt.step < n.step && (n.step - nxt.step) <= 4 &&
+      nxt2 && nxt2.kind === 'note' && nxt2.groupBreak === 'none' && !nxt2.inclinatum && !nxt2.quilisma &&
+      nxt2.step > nxt.step
     );
-    const isPorrectusMid = Boolean(layout[i - 1]?.shape === 'porrectus-start');
-
-    // Détection Podatus / Pes empilé (montée immédiate dans un même neume, sauf après inclinatum ou porrectus)
-    const isPodatusTop = Boolean(
-      joined &&
-      !isPorrectusMid &&
-      layout[i - 1]?.shape !== 'podatus-top' &&
-      !prev.inclinatum && !n.inclinatum && !prev.quilisma && !n.quilisma &&
-      !prev.strophicus && !n.strophicus &&
-      n.step > prev.step &&
-      !(prev2 && prev2.kind === 'note' && prev.groupBreak === 'none' && prev2.step < prev.step)
-    );
-
-    if (isPodatusTop) {
-      const baseX = layout[i - 1].x;
-      layout[i - 1].isPodatusBottom = true;
-      layout.push({ n, x: baseX, shape: 'podatus-top', joinedFrom: i - 1 });
-      // Avance horizontale déjà réservée par la note du bas ; juste un léger espace si pointée
-      if (n.dot) cursorX = Math.max(cursorX, baseX + 12.2);
+    if (isPorrectus) {
+      const dStep = Math.max(1, Math.min(4, n.step - nxt.step));
+      const pKey = `Porrectus${dStep}`;
+      const pg = SOLESMES_GLYPHS[pKey];
+      const cx0 = cursorX + 50 * u;
+      const xRight = cx0 + (pg.w - 50) * u;
+      const cxMid = cx0 + (pg.w - 110) * u;
+      layout.push({
+        n, x: cx0, cx: cx0, xRight, shape: 'porrectus-start', porrectusKey: pKey,
+        hasLeftStem: !joined || prev.step === n.step,
+        joinedFrom: joined ? i - 1 : -1
+      });
+      layout.push({
+        n: nxt, x: cxMid, cx: cxMid, xRight, shape: 'porrectus-mid',
+        joinedFrom: i
+      });
+      layout.push({
+        n: nxt2, x: xRight, cx: xRight - 45 * u, xRight,
+        shape: nxt2.liquescent ? 'porrectus-end-liq' : 'porrectus-end',
+        joinedFrom: i + 1
+      });
+      cursorX = xRight + (nxt2.dot ? 92 * u : 0);
+      i += 2;
       continue;
     }
 
-    if (isPorrectusMid) {
-      const startX = layout[i - 1].x;
-      const midX = startX + 12.5;
-      layout.push({ n, x: midX, shape: 'porrectus-mid', joinedFrom: i - 1 });
-      cursorX = midX + 7.8;
+    // 2. Torculus horizontal (montée puis descente : 3 puncta adjacents reliés par hampes verticales)
+    // Si suivi immédiatement d'une nouvelle montée (Torculus resupinus, ex. ghgh), laisser la 1re note libre
+    // pour que les 3 dernières forment un Porrectus courbe authentique !
+    const isTorculus = Boolean(
+      !n.inclinatum && !n.quilisma && !n.virga && !n.strophicus && !n.cavum && !n.liquescent &&
+      nxt && nxt.kind === 'note' && nxt.groupBreak === 'none' && !nxt.inclinatum && !nxt.quilisma && !nxt.virga &&
+      nxt.step > n.step &&
+      nxt2 && nxt2.kind === 'note' && nxt2.groupBreak === 'none' && !nxt2.inclinatum && !nxt2.quilisma &&
+      nxt2.step < nxt.step &&
+      !(nxt3 && nxt3.kind === 'note' && nxt3.groupBreak === 'none' && !nxt3.inclinatum && nxt3.step > nxt2.step)
+    );
+    if (isTorculus) {
+      const cx0 = cursorX + 50 * u;
+      const cx1 = cx0 + 91 * u;
+      const cx2 = cx1 + 91 * u;
+      layout.push({ n, x: cx0, cx: cx0, shape: 'punctum', joinedFrom: joined ? i - 1 : -1 });
+      layout.push({ n: nxt, x: cx1, cx: cx1, shape: 'punctum', joinedFrom: i });
+      if (nxt2.liquescent) {
+        layout.push({ n: nxt2, x: cx1 + 100 * u, cx: cx1 + 75 * u, shape: 'clivis-bot-liq', joinedFrom: i + 1 });
+        cursorX = cx1 + 102 * u + (nxt2.dot ? 92 * u : 0);
+      } else {
+        layout.push({ n: nxt2, x: cx2, cx: cx2, shape: 'punctum', joinedFrom: i + 1, pairPrevStep: nxt.step });
+        cursorX = cx2 + 50 * u + (nxt2.dot ? 92 * u : 0);
+      }
+      i += 2;
       continue;
     }
 
-    // Détection Clivis (descente immédiate dans le même neume)
-    const startsClivis = Boolean(
-      !startsPorrectus && !n.inclinatum && !n.quilisma &&
-      nxt && nxt.kind === 'note' && nxt.groupBreak === 'none' && !nxt.inclinatum && nxt.step < n.step &&
-      (!prev || !joined || prev.step === n.step)
+    // 3. Podatus / Pes empilé (montée directe, non suivie d'une autre montée dans un scandicus f-g-h
+    //    ni d'une descente ouvrant un Porrectus resupinus comme ghgh)
+    const isPodatus = Boolean(
+      !n.inclinatum && !n.quilisma && !n.virga && !n.strophicus && !n.cavum && !n.liquescent &&
+      nxt && nxt.kind === 'note' && nxt.groupBreak === 'none' && !nxt.inclinatum && !nxt.quilisma && !nxt.virga && !nxt.cavum &&
+      nxt.step > n.step &&
+      !(nxt2 && nxt2.kind === 'note' && nxt2.groupBreak === 'none' && !nxt2.inclinatum && (nxt2.step > nxt.step || nxt2.step < nxt.step))
     );
+    if (isPodatus) {
+      const cx = cursorX + 50 * u;
+      const xRight = cx + 50 * u;
+      layout.push({
+        n, x: cx, cx, xRight, shape: 'podatus-lower', isPodatusBottom: true,
+        joinedFrom: joined ? i - 1 : -1
+      });
+      layout.push({
+        n: nxt, x: xRight, cx, xRight,
+        shape: nxt.liquescent ? 'podatus-upper-liq' : 'podatus-upper',
+        joinedFrom: i, pairPrevStep: n.step
+      });
+      cursorX = xRight + ((n.dot || nxt.dot) ? 94 * u : 0);
+      i += 1;
+      continue;
+    }
 
-    // Détection Strophicus / notes répétées serrées (distropha / tristropha)
-    const isRepeatedStrophic = Boolean(joined && prev.step === n.step && (n.strophicus || prev.strophicus || (!n.inclinatum && !prev.inclinatum)));
+    // 4. Clivis (descente directe dans un même neume : punctum avec hampe gauche + note inférieure adjacente)
+    const isClivis = Boolean(
+      !n.inclinatum && !n.quilisma && !n.virga && !n.cavum && !n.liquescent &&
+      nxt && nxt.kind === 'note' && nxt.groupBreak === 'none' && !nxt.inclinatum && !nxt.quilisma && !nxt.virga &&
+      nxt.step < n.step
+    );
+    if (isClivis) {
+      const cx0 = cursorX + 50 * u;
+      layout.push({
+        n, x: cx0, cx: cx0, shape: 'clivis-top',
+        hasLeftStem: !joined || prev.step === n.step,
+        joinedFrom: joined ? i - 1 : -1
+      });
+      if (nxt.liquescent) {
+        layout.push({
+          n: nxt, x: cx0 + 91 * u, cx: cx0 + 66 * u, shape: 'clivis-bot-liq',
+          joinedFrom: i, pairPrevStep: n.step
+        });
+        cursorX = cx0 + 94 * u + (nxt.dot ? 92 * u : 0);
+      } else {
+        const cx1 = cx0 + 91 * u;
+        layout.push({
+          n: nxt, x: cx1, cx: cx1, shape: 'clivis-bot',
+          joinedFrom: i, pairPrevStep: n.step
+        });
+        cursorX = cx1 + 50 * u + (nxt.dot ? 94 * u : 0);
+      }
+      i += 1;
+      continue;
+    }
 
-    const nx = cursorX;
-    layout.push({
-      n,
-      x: nx,
-      shape: startsPorrectus ? 'porrectus-start' : (startsClivis ? 'clivis-start' : 'normal'),
-      joinedFrom: joined ? i - 1 : -1,
-      isRepeatedStrophic
-    });
-    const advance = startsPorrectus ? 0 : (isRepeatedStrophic ? 7.6 : (n.inclinatum ? 7.4 : 8.4)) + (n.dot ? 3.8 : 0);
-    cursorX = nx + advance;
+    // 5. Note simple / Climacus losange / Virga / Quilisma / Oriscus / Stropha / Cavum / Liquescent
+    if (joined && prev.kind === 'note') {
+      if (n.inclinatum) {
+        cursorX += (prev.inclinatum ? 18 : 14) * u;
+      } else if (prev.inclinatum) {
+        cursorX += 24 * u;
+      } else if (n.quilisma || prev.quilisma) {
+        cursorX -= 5 * u;
+      }
+    }
+    const cx = cursorX + 50 * u;
+    let shape = 'punctum';
+    if (n.inclinatum) shape = 'inclinatum';
+    else if (n.quilisma) shape = 'quilisma';
+    else if (n.oriscus) shape = (nxt && nxt.kind === 'note' && nxt.step > n.step) ? 'oriscus-asc' : 'oriscus-des';
+    else if (n.virga === 'right') shape = 'virga-right';
+    else if (n.virga === 'left') shape = 'virga-left';
+    else if (n.strophicus) shape = 'stropha';
+    else if (n.cavum) shape = 'cavum';
+    else if (n.liquescent) shape = n.liquescent === 'asc' ? 'liq-asc' : 'liq-des';
+
+    layout.push({ n, x: cx, cx, shape, joinedFrom: joined ? i - 1 : -1 });
+    cursorX = cx + 50 * u + (n.dot ? 94 * u : 0);
   }
 
-  return { items: layout, totalW: Math.max(10, cursorX) };
+  return { items: layout, totalW: Math.max(100 * u, cursorX) };
 }
 
 export function renderGregorianInteractiveScore(gabcBody, options = {}) {
   const parsed = options.parsed || parseGabc(gabcBody);
   const { tokens } = parsed;
-  const maxWidth = options.width || 640;
-  const lineGap = 10;
-  const stepPx = lineGap / 2;
-  const leftPad = 10;
-  const rightPad = 24; // Réserve la place pour le custos automatique en fin de portée
-  const clefAreaW = 44;
-  const staffTopY = 24;
-  const staffBottomY = staffTopY + 3 * lineGap;
-  const sysH = 88;
-  const maxContentW = maxWidth - leftPad - clefAreaW - rightPad;
+
+  // Proportions authentiques Exsurge / Chant Tools (lisibilité parfaite sur iPhone SE 375px comme sur Desktop)
+  const maxWidth = options.width || 440;
+  const lineGap = 12.8;
+  const stepPx = lineGap / 2; // 6.4
+  const exScale = stepPx / SOLESMES_UNITS_PER_STEP; // 0.064
+  const stemW = Math.max(0.68, 10.5 * exScale);
+  const fontSize = 18.6;
+  const leftPad = 5;
+  const rightEdge = maxWidth - 5;
+  const rightCustosReserve = 13;
 
   // Split ultra-long melismas (> 34 notes on one syllable) into chunks so they never clip off the right edge
   const expandedTokens = [];
   for (const tk of tokens) {
     if (tk.type === 'syllable' && (tk.notes || []).length > 34) {
       const notes = tk.notes;
-      const chunkSize = 28;
+      const chunkSize = 26;
       for (let i = 0; i < notes.length; i += chunkSize) {
         const sl = notes.slice(i, i + chunkSize);
         const firstNote = sl.find((n) => n.kind === 'note');
@@ -542,22 +767,75 @@ export function renderGregorianInteractiveScore(gabcBody, options = {}) {
     }
   }
 
-  const measured = expandedTokens.map((tk) => {
-    if (tk.type === 'clef') return { tk, w: 32, leadGap: 0, noteLayout: null };
-    if (tk.type === 'bar') return { tk, w: tk.bar === '::' ? 20 : (tk.bar === '`' ? 11 : 15), leadGap: 0, noteLayout: null };
-    const noteLayout = layoutGregorianSyllableNotes(tk.notes || []);
-    const notesW = Math.max(16, noteLayout.totalW + 8);
-    const label = tk.displaySyl || tk.syl || '';
-    const textW = label ? Math.max(18, label.length * 7.8 + 10) : 14;
-    const leadGap = tk.wordStart ? 9 : 2;
-    return { tk, w: Math.min(maxContentW, Math.max(notesW, textW) + leadGap), leadGap, noteLayout };
+  // Extraction de la Lettrine monumentale (Drop Cap) sur la 1re syllabe littérale du chant
+  let dropCapLetter = '';
+  let firstSylIdx = -1;
+  for (let i = 0; i < expandedTokens.length; i++) {
+    const tk = expandedTokens[i];
+    if (tk.type === 'syllable' && (tk.displaySyl || tk.syl)) {
+      firstSylIdx = i;
+      break;
+    }
+  }
+  const partAbbr = formatGregorianPartAbbr(options.part, options.category);
+  const modeRoman = formatGregorianModeRoman(options.mode);
+  const sourceRubric = String(options.source || '').trim();
+
+  if (firstSylIdx >= 0) {
+    const rawDisplay = expandedTokens[firstSylIdx].displaySyl || expandedTokens[firstSylIdx].syl || '';
+    const rawCore = expandedTokens[firstSylIdx].syl || rawDisplay.replace(/-$/, '');
+    const letterMatch = rawCore.match(/^([A-Za-zÀ-ÖØ-öø-ÿÆŒæœ])(.*)$/);
+    if (letterMatch && !/^(Ps\.|Ant\.|℣|℟|\*|†)/i.test(rawCore)) {
+      dropCapLetter = letterMatch[1].toUpperCase();
+      const restCore = (letterMatch[2] || '').toUpperCase();
+      const hadHyphen = rawDisplay.endsWith('-') && !rawCore.endsWith('-');
+      expandedTokens[firstSylIdx] = {
+        ...expandedTokens[firstSylIdx],
+        syl: restCore,
+        displaySyl: restCore ? (hadHyphen ? `${restCore}-` : restCore) : '',
+        isDropCapFollower: true
+      };
+    }
+  }
+  const hasDropCap = Boolean(dropCapLetter);
+  const dropCapIndent = hasDropCap ? 70 : leftPad;
+
+  const lineStartForSys = (isFirst) => (isFirst && hasDropCap ? dropCapIndent : leftPad);
+
+  const measured = expandedTokens.map((tk, idx) => {
+    if (tk.type === 'clef') {
+      const cw = (tk.clefType === 'f' ? 16 : 10) + (tk.bFlat ? 9 : 0) + 6;
+      return { tk, innerW: cw, leadGap: 4, w: cw + 4, noteLayout: null, continuesWord: false, rawLabel: '', textW: 0 };
+    }
+    if (tk.type === 'bar') {
+      const bw = tk.bar === '::' ? 17 : (tk.bar === '`' ? 8 : 13);
+      return { tk, innerW: bw, leadGap: 2, w: bw + 2, noteLayout: null, continuesWord: false, rawLabel: '', textW: 0 };
+    }
+    const noteLayout = layoutGregorianSyllableNotes(tk.notes || [], exScale);
+    const nextTk = idx + 1 < expandedTokens.length ? expandedTokens[idx + 1] : null;
+    const continuesWord = Boolean(
+      tk.syl && nextTk && nextTk.type === 'syllable' && nextTk.syl && !nextTk.wordStart && !/[-,;:.?!*†]$/.test(tk.syl)
+    );
+    const notesW = noteLayout.totalW + (continuesWord ? 1.0 : 3.0);
+    const rawLabel = tk.syl || (tk.displaySyl || '').replace(/-$/, '');
+    const effFont = tk.isDropCapFollower ? (fontSize - 1.0) : fontSize;
+    const textW = rawLabel ? measureGregorianTextWidth(rawLabel, effFont) : 0;
+    const paddedTextW = rawLabel ? (textW + (continuesWord ? 1.2 : 3.4)) : 6;
+    const innerW = Math.max(9, notesW, paddedTextW);
+    const leadGap = tk.wordStart ? 8.8 : 0.4;
+    return { tk, innerW, leadGap, w: innerW + leadGap, noteLayout, continuesWord, rawLabel, textW };
   });
 
+  // Découpage en systèmes (portées) respectant l'indentation de la lettrine sur la 1re portée
   const systems = [];
   let curSys = [];
-  let curX = leftPad + clefAreaW;
   let curClef = { clefType: 'c', clefLine: 4, bFlat: false };
   let sysStartClef = { ...curClef };
+
+  const clefWidthOf = (cl) => (cl.clefType === 'f' ? 14 : 9) + (cl.bFlat ? 9 : 0) + 10;
+  const resetLineCursor = (isFirst, cl) => lineStartForSys(isFirst) + clefWidthOf(cl);
+
+  let curX = resetLineCursor(true, curClef);
 
   for (const item of measured) {
     if (item.tk.type === 'clef') {
@@ -565,36 +843,83 @@ export function renderGregorianInteractiveScore(gabcBody, options = {}) {
       if (curSys.length === 0) {
         curClef = nextClef;
         sysStartClef = { ...curClef };
+        curX = resetLineCursor(systems.length === 0, curClef);
         continue;
       }
-      // Changement de clé en cours de pièce : clôt proprement la portée courante avec son ANCIENNE clé (sysStartClef)
-      // et ouvre la portée suivante avec la NOUVELLE clé !
-      systems.push({ clef: { ...sysStartClef }, endClef: { ...curClef }, items: curSys });
+      systems.push({ clef: { ...sysStartClef }, endClef: { ...curClef }, items: curSys, endedByClefChange: true });
       curSys = [];
-      curX = leftPad + clefAreaW;
       curClef = nextClef;
       sysStartClef = { ...curClef };
+      curX = resetLineCursor(false, curClef);
       continue;
     }
-    if (curX + item.w > maxWidth - rightPad && curSys.length > 0) {
+
+    const effectiveLead = curSys.length === 0 ? 0 : (item.leadGap || 0);
+    const itemRight = curX + effectiveLead + item.innerW;
+    const lineRightLimit = rightEdge - rightCustosReserve;
+
+    if (itemRight > lineRightLimit && curSys.length > 0) {
+      // Ne pas laisser une barre orpheline toute seule en début de portée suivante :
+      // si l'élément courant est une barre finale ou majeure et tient encore dans la marge droite, la garder ici
+      if (item.tk.type === 'bar' && itemRight <= rightEdge - 2) {
+        curSys.push({ ...item, x: curX + effectiveLead });
+        systems.push({ clef: { ...sysStartClef }, endClef: { ...curClef }, items: curSys });
+        curSys = [];
+        sysStartClef = { ...curClef };
+        curX = resetLineCursor(false, curClef);
+        continue;
+      }
       systems.push({ clef: { ...sysStartClef }, endClef: { ...curClef }, items: curSys });
       curSys = [];
-      curX = leftPad + clefAreaW;
       sysStartClef = { ...curClef };
+      curX = resetLineCursor(false, curClef);
     }
+
     if (curSys.length === 0 && item.tk.clefType) {
       curClef = { clefType: item.tk.clefType, clefLine: item.tk.clefLine, bFlat: item.tk.bFlat };
       sysStartClef = { ...curClef };
+      curX = resetLineCursor(systems.length === 0, curClef);
     }
-    curSys.push({ ...item, x: curX + (curSys.length === 0 ? 0 : (item.leadGap || 0)) });
-    curX += item.w;
+    const leadNow = curSys.length === 0 ? 0 : (item.leadGap || 0);
+    curSys.push({ ...item, x: curX + leadNow });
+    curX += leadNow + item.innerW;
   }
   if (curSys.length > 0) systems.push({ clef: { ...sysStartClef }, endClef: { ...curClef }, items: curSys });
   if (systems.length === 0) systems.push({ clef: curClef, endClef: curClef, items: [] });
 
-  const stepToY = (step) => staffBottomY - (step - 3) * stepPx;
+  // Justification pleine largeur Solesmes sur toutes les portées non finales (jusqu'au Custos droit !)
+  systems.forEach((sys, sIdx) => {
+    const isLast = sIdx === systems.length - 1;
+    if (isLast || sys.items.length < 2) return;
+    const lineStart = lineStartForSys(sIdx === 0);
+    const contentLeft = lineStart + clefWidthOf(sys.clef);
+    const lastIt = sys.items[sys.items.length - 1];
+    const targetRight = rightEdge - rightCustosReserve - 2;
+    const usedEnd = lastIt.x + lastIt.innerW;
+    const extra = targetRight - usedEnd;
+    const usableSpan = Math.max(80, targetRight - contentLeft);
+    if (extra <= 1.5 || extra > usableSpan * 0.48) return;
 
-  // Trouve la première note chantée d'un système (avec son pas et sa clé, pour custos exact même en changement de clé !)
+    const weights = [];
+    let totalW = 0;
+    for (let k = 1; k < sys.items.length; k++) {
+      const it = sys.items[k];
+      const prevIt = sys.items[k - 1];
+      let w = 0.16;
+      if (it.tk.type === 'bar' || prevIt.tk.type === 'bar') w = 1.75;
+      else if (it.tk.wordStart) w = 1.45;
+      weights.push(w);
+      totalW += w;
+    }
+    if (totalW <= 0) return;
+    let shift = 0;
+    for (let k = 1; k < sys.items.length; k++) {
+      shift += extra * (weights[k - 1] / totalW);
+      sys.items[k].x += shift;
+    }
+  });
+
+  // Trouve la première note chantée d'un système (pour custos exact fin de ligne)
   const findFirstNoteInSys = (sys) => {
     for (const it of sys?.items || []) {
       if (it.tk.type === 'syllable') {
@@ -608,115 +933,229 @@ export function renderGregorianInteractiveScore(gabcBody, options = {}) {
     return null;
   };
 
-  function drawClef(svg, x, clef) {
+  function drawClef(svg, x, clef, stepToYFn) {
     const clefStep = clef.clefLine * 2 + 1;
-    const cy = stepToY(clefStep);
+    const cy = stepToYFn(clefStep);
     if (clef.clefType === 'c') {
-      svg.appendChild(svgEl('rect', { x, y: cy - 7.5, width: 3.4, height: 15, fill: 'currentColor' }));
-      svg.appendChild(svgEl('rect', { x: x + 3, y: cy - 7.5, width: 7.4, height: 4.1, fill: 'currentColor' }));
-      svg.appendChild(svgEl('rect', { x: x + 3, y: cy + 3.4, width: 7.4, height: 4.1, fill: 'currentColor' }));
+      drawSolesmesGlyph(svg, 'DoClef', x, cy, exScale, { fill: 'currentColor' });
     } else {
-      svg.appendChild(svgEl('rect', { x, y: cy - 3.2, width: 5.8, height: 6.4, fill: 'currentColor' }));
-      svg.appendChild(svgEl('rect', { x: x + 7.8, y: cy - 7.5, width: 4.6, height: 4.6, fill: 'currentColor' }));
-      svg.appendChild(svgEl('rect', { x: x + 7.8, y: cy + 2.9, width: 4.6, height: 4.6, fill: 'currentColor' }));
-      svg.appendChild(svgEl('line', { x1: x + 6.8, y1: cy - 6.5, x2: x + 6.8, y2: cy + 13, stroke: 'currentColor', 'stroke-width': 1.5 }));
+      drawSolesmesGlyph(svg, 'FaClef', x, cy, exScale, { fill: 'currentColor' });
     }
     if (clef.bFlat) {
-      // En clé d'Ut (c), le Si bémol est 1 degré sous la ligne d'Ut ; en clé de Fa (f), le Si bémol est 4 degrés sous la ligne de Fa (ou +3 au-dessus)
       const bStep = clef.clefType === 'f'
         ? (clefStep - 4 >= 2 ? clefStep - 4 : clefStep + 3)
         : (clefStep - 1);
-      drawAccidentalGlyph(svg, x + 17.5, stepToY(bStep), -1);
+      const flatX = x + (clef.clefType === 'f' ? 14.5 : 8.5);
+      drawSolesmesGlyph(svg, 'Flat', flatX, stepToYFn(bStep), exScale, { fill: 'currentColor' });
     }
   }
 
   const wrapper = document.createElement('div');
-  wrapper.className = 'chant-systems-flow';
+  wrapper.className = 'chant-systems-flow is-gregorian-flow';
 
   const noteHandles = [];
   const systemEls = [];
 
   systems.forEach((sys, sIdx) => {
+    const isFirst = sIdx === 0;
+    const isLast = sIdx === systems.length - 1;
+    const staffStartX = lineStartForSys(isFirst);
+
+    // Calcul dynamique des marges verticales pour zéro rognage sur notes très hautes ou basses
+    let minStep = 3;
+    let maxStep = 9;
+    for (const it of sys.items) {
+      for (const n of it.tk.notes || []) {
+        if (Number.isFinite(n.step)) {
+          if (n.step < minStep) minStep = n.step;
+          if (n.step > maxStep) maxStep = n.step;
+        }
+      }
+    }
+    const extraTop = Math.max(0, (maxStep - 10) * stepPx + (maxStep >= 10 ? 4 : 0));
+    const extraBot = Math.max(0, (3 - minStep) * stepPx);
+    const headerTopOffset = isFirst ? (sourceRubric ? 24 : 10) : 0;
+    const staffTopY = headerTopOffset + (isFirst ? 20 : 18) + extraTop;
+    const staffBottomY = staffTopY + 3 * lineGap;
+    const lyricsY = staffBottomY + 26 + extraBot;
+    const sysH = lyricsY + 10;
+    const stepToY = (step) => staffBottomY - (step - 3) * stepPx;
+
     const sysDiv = document.createElement('div');
-    sysDiv.className = 'chant-system-row';
+    sysDiv.className = 'chant-system-row is-gregorian-row';
     sysDiv.dataset.sysIdx = String(sIdx);
 
     const svg = svgEl('svg', {
-      viewBox: `0 0 ${maxWidth} ${sysH}`,
+      viewBox: `0 0 ${maxWidth} ${sysH.toFixed(1)}`,
       class: 'chant-sys-svg',
       role: 'img',
       'aria-label': L(`Portée grégorienne ligne ${sIdx + 1}`, `Gregorian staff line ${sIdx + 1}`, `Tetragrama gregoriano línea ${sIdx + 1}`)
     });
 
-    // Indication du Mode Solesmes en tête de 1re portée
-    if (sIdx === 0 && options.mode) {
-      svg.appendChild(svgEl('text', {
-        x: leftPad, y: 12, 'font-size': 10, 'font-weight': '700', 'font-style': 'italic',
-        'font-family': 'Georgia, serif', fill: 'currentColor', opacity: '0.72'
-      }, `${L('Mode', 'Mode', 'Modo')} ${options.mode}`));
+    // En-tête de 1re portée : source rubriquée en carmin à droite + Lettrine monumentale + INTR. / VIII
+    if (isFirst) {
+      if (sourceRubric) {
+        const cleanSrc = sourceRubric.length > 52 ? `${sourceRubric.slice(0, 50)}…` : sourceRubric;
+        svg.appendChild(svgEl('text', {
+          x: rightEdge,
+          y: 15,
+          'text-anchor': 'end',
+          'font-family': 'Georgia, "Iowan Old Style", "Times New Roman", serif',
+          'font-size': 13.2,
+          'font-style': 'italic',
+          class: 'chant-syl-rubric'
+        }, cleanSrc));
+      }
+
+      if (hasDropCap) {
+        const dropCenterX = leftPad + (dropCapIndent - leftPad - 8) / 2;
+        if (partAbbr) {
+          const partTxt = svgEl('text', {
+            x: dropCenterX.toFixed(1),
+            y: (staffTopY - 1).toFixed(1),
+            'text-anchor': 'middle',
+            'font-family': 'Georgia, "Times New Roman", serif',
+            fill: 'currentColor'
+          });
+          partTxt.appendChild(svgEl('tspan', { 'font-size': 12.6 }, partAbbr[0].toUpperCase()));
+          partTxt.appendChild(svgEl('tspan', { 'font-size': 9.4, 'letter-spacing': '0.4px' }, partAbbr.slice(1).toUpperCase()));
+          svg.appendChild(partTxt);
+        }
+        if (modeRoman) {
+          svg.appendChild(svgEl('text', {
+            x: dropCenterX.toFixed(1),
+            y: (staffTopY + (partAbbr ? 10.5 : 4)).toFixed(1),
+            'text-anchor': 'middle',
+            'font-family': 'Georgia, "Times New Roman", serif',
+            'font-size': 10.2,
+            'letter-spacing': '0.5px',
+            fill: 'currentColor'
+          }, modeRoman));
+        }
+        const isWideLetter = 'MWQÆŒ'.includes(dropCapLetter);
+        svg.appendChild(svgEl('text', {
+          x: dropCenterX.toFixed(1),
+          y: lyricsY.toFixed(1),
+          'text-anchor': 'middle',
+          'font-family': 'Georgia, "Iowan Old Style", "Times New Roman", serif',
+          'font-size': isWideLetter ? 56 : 64,
+          'font-weight': '400',
+          class: 'chant-dropcap-text',
+          fill: 'currentColor'
+        }, dropCapLetter));
+      } else if (partAbbr || modeRoman) {
+        const lbl = [partAbbr, modeRoman].filter(Boolean).join(' ');
+        svg.appendChild(svgEl('text', {
+          x: leftPad,
+          y: 14,
+          'font-size': 11,
+          'font-weight': '600',
+          'font-family': 'Georgia, serif',
+          fill: 'currentColor',
+          opacity: '0.82'
+        }, lbl));
+      }
     }
 
-    // Portée traditionnelle de 4 lignes
+    // Portée traditionnelle Solesmes de 4 lignes nettes
     for (let ln = 0; ln < 4; ln++) {
       const y = staffTopY + ln * lineGap;
       svg.appendChild(svgEl('line', {
-        x1: leftPad, y1: y, x2: maxWidth - 10, y2: y,
-        stroke: 'currentColor', 'stroke-opacity': '0.36', 'stroke-width': '1'
+        x1: staffStartX, y1: y, x2: rightEdge, y2: y,
+        stroke: 'currentColor', 'stroke-opacity': '0.72', 'stroke-width': '0.82'
       }));
     }
 
-    drawClef(svg, leftPad + 4, sys.clef);
+    drawClef(svg, staffStartX + 1.5, sys.clef, stepToY);
 
-    for (const item of sys.items) {
+    // Helper : évite qu'un episema horizontal ne coïncide avec une ligne de portée
+    const avoidStaffLineY = (rawY, preferUp) => {
+      for (let ln = 0; ln < 4; ln++) {
+        const ly = staffTopY + ln * lineGap;
+        if (Math.abs(rawY - ly) < 1.9) {
+          return preferUp ? (ly - 2.6) : (ly + 2.6);
+        }
+      }
+      return rawY;
+    };
+
+    for (let itemIdx = 0; itemIdx < sys.items.length; itemIdx++) {
+      const item = sys.items[itemIdx];
       const tk = item.tk;
       const x0 = item.x;
 
       if (tk.type === 'clef') {
-        drawClef(svg, x0 + 2, tk);
+        drawClef(svg, x0 + 2, tk, stepToY);
         continue;
       }
 
       if (tk.type === 'bar') {
-        const bx = x0 + 6;
+        const bx = x0 + item.innerW / 2;
         if (tk.bar === '`') {
-          // Virgula (petit trait de respiration au-dessus de la 4e ligne)
-          svg.appendChild(svgEl('line', { x1: bx, y1: staffTopY - 5, x2: bx, y2: staffTopY + 2, stroke: 'currentColor', 'stroke-width': 1.3 }));
+          drawSolesmesGlyph(svg, 'Virgula', bx - 3, staffTopY - 2, exScale * 0.72, { fill: 'currentColor' });
         } else if (tk.bar === ',') {
-          // Divisio minima
-          svg.appendChild(svgEl('line', { x1: bx, y1: staffTopY - 3, x2: bx, y2: staffTopY + 6, stroke: 'currentColor', 'stroke-width': 1.4 }));
+          // Divisio minima (chevauche la 4e ligne supérieure)
+          svg.appendChild(svgEl('line', {
+            x1: bx, y1: staffTopY - lineGap * 0.45, x2: bx, y2: staffTopY + lineGap * 0.55,
+            stroke: 'currentColor', 'stroke-width': '0.95'
+          }));
         } else if (tk.bar === ';') {
           // Divisio minor (2 lignes centrales)
-          svg.appendChild(svgEl('line', { x1: bx, y1: staffTopY + lineGap - 1, x2: bx, y2: staffTopY + 2 * lineGap + 1, stroke: 'currentColor', 'stroke-width': 1.5 }));
+          svg.appendChild(svgEl('line', {
+            x1: bx, y1: staffTopY + lineGap - 0.5, x2: bx, y2: staffTopY + 2 * lineGap + 0.5,
+            stroke: 'currentColor', 'stroke-width': '1.0'
+          }));
         } else if (tk.bar === ':') {
           // Divisio major (4 lignes)
-          svg.appendChild(svgEl('line', { x1: bx, y1: staffTopY, x2: bx, y2: staffBottomY, stroke: 'currentColor', 'stroke-width': 1.65 }));
+          svg.appendChild(svgEl('line', {
+            x1: bx, y1: staffTopY, x2: bx, y2: staffBottomY,
+            stroke: 'currentColor', 'stroke-width': '1.05'
+          }));
         } else {
-          // Double barre finale Solesmes (2 traits parallèles égaux)
-          svg.appendChild(svgEl('line', { x1: bx - 2.3, y1: staffTopY, x2: bx - 2.3, y2: staffBottomY, stroke: 'currentColor', 'stroke-width': 1.75 }));
-          svg.appendChild(svgEl('line', { x1: bx + 2.3, y1: staffTopY, x2: bx + 2.3, y2: staffBottomY, stroke: 'currentColor', 'stroke-width': 1.75 }));
+          // Divisio finalis (double barre Solesmes nette)
+          svg.appendChild(svgEl('line', {
+            x1: bx - 2.3, y1: staffTopY, x2: bx - 2.3, y2: staffBottomY,
+            stroke: 'currentColor', 'stroke-width': '1.05'
+          }));
+          svg.appendChild(svgEl('line', {
+            x1: bx + 2.3, y1: staffTopY, x2: bx + 2.3, y2: staffBottomY,
+            stroke: 'currentColor', 'stroke-width': '1.05'
+          }));
         }
         continue;
       }
 
-      const layoutObj = item.noteLayout || layoutGregorianSyllableNotes(tk.notes || []);
+      const layoutObj = item.noteLayout || layoutGregorianSyllableNotes(tk.notes || [], exScale);
       const layoutItems = layoutObj.items;
-      const label = tk.displaySyl || tk.syl || '';
-      const slotW = item.w - (item.leadGap || 0);
-      const baseNoteX = x0 + Math.max(3, (slotW - layoutObj.totalW) / 2);
+      const slotW = item.innerW;
+      const baseNoteX = x0 + Math.max(0, (slotW - layoutObj.totalW) / 2);
+
+      // Trait d'union intelligent Exsurge :
+      // affiché uniquement en fin de portée ou lorsqu'un mélisme ouvre un écart visible (> 4.5 px) ;
+      // omis entre syllabes rapprochées d'un même mot (ex. "Dóminus", "fortitúdinem", "sermo") !
+      let label = item.rawLabel || '';
+      if (label && item.continuesWord) {
+        const nextItemOnLine = itemIdx + 1 < sys.items.length ? sys.items[itemIdx + 1] : null;
+        if (!nextItemOnLine || nextItemOnLine.tk.type !== 'syllable') {
+          label = `${label}-`;
+        } else {
+          const curTextRight = (x0 + slotW / 2) + (item.textW || 0) / 2;
+          const nextTextLeft = (nextItemOnLine.x + nextItemOnLine.innerW / 2) - (nextItemOnLine.textW || 0) / 2;
+          if (nextTextLeft - curTextRight >= 5.2) {
+            label = `${label}-`;
+          }
+        }
+      }
 
       let sylEl = null;
       if (label) {
-        const isAsteriskOrDagger = /^[*†]+$/.test(label);
-        sylEl = svgEl('text', {
-          x: x0 + slotW / 2,
-          y: staffBottomY + 25,
-          'text-anchor': 'middle',
-          'font-family': 'Georgia, "Times New Roman", serif',
-          'font-size': isAsteriskOrDagger ? 15 : 13.5,
-          'font-weight': isAsteriskOrDagger ? '700' : '400',
-          class: 'chant-syl-text',
-          fill: 'currentColor'
-        }, label);
+        sylEl = buildStyledGregorianSyllableEl(
+          x0 + slotW / 2,
+          lyricsY,
+          label,
+          fontSize,
+          Boolean(tk.isDropCapFollower)
+        );
         if (options.onSeek && Number.isFinite(tk.beatStart)) {
           sylEl.style.cursor = 'pointer';
           sylEl.addEventListener('click', () => options.onSeek(tk.beatStart));
@@ -724,149 +1163,219 @@ export function renderGregorianInteractiveScore(gabcBody, options = {}) {
         svg.appendChild(sylEl);
       }
 
+      // Pré-calcul des spans d'episema horizontal continu (ex. torculus j_k_j_ avec une seule barre droite au sommet)
+      const episemaHandled = new Set();
+
       for (let li = 0; li < layoutItems.length; li++) {
         const cur = layoutItems[li];
         const n = cur.n;
         const nx = baseNoteX + cur.x;
+        const cx = baseNoteX + cur.cx;
         const ny = stepToY(n.step);
 
-        if (cur.shape === 'flat' || cur.shape === 'nat') {
-          drawAccidentalGlyph(svg, nx + 3.5, ny, cur.shape === 'flat' ? -1 : 0);
+        if (cur.shape === 'flat') {
+          drawSolesmesGlyph(svg, 'Flat', nx, ny, exScale, { fill: 'currentColor' });
+          continue;
+        }
+        if (cur.shape === 'nat') {
+          drawSolesmesGlyph(svg, 'Natural', nx, ny, exScale, { fill: 'currentColor' });
           continue;
         }
         if (cur.shape === 'custos') {
-          drawGregorianCustos(svg, nx, ny, '0.72');
+          drawGregorianCustos(svg, nx, ny, exScale, n.step, '0.82');
           continue;
         }
 
-        // Lignes supplémentaires complètes (en GABC : lignes sur les pas impairs 1=b, 3=d..9=j, 11=l)
+        // Lignes supplémentaires (pas impairs 1=b, 11=l, 13=n)
         if (n.step <= 1) {
           for (let ls = 1; ls >= n.step; ls -= 2) {
             const ly = stepToY(ls);
-            svg.appendChild(svgEl('line', { x1: nx - 2.5, y1: ly, x2: nx + 10, y2: ly, stroke: 'currentColor', 'stroke-opacity': '0.52', 'stroke-width': 1 }));
+            svg.appendChild(svgEl('line', {
+              x1: cx - 5.2, y1: ly, x2: cx + 5.2, y2: ly,
+              stroke: 'currentColor', 'stroke-opacity': '0.72', 'stroke-width': '0.82'
+            }));
           }
         } else if (n.step >= 11) {
           for (let ls = 11; ls <= n.step; ls += 2) {
             const ly = stepToY(ls);
-            svg.appendChild(svgEl('line', { x1: nx - 2.5, y1: ly, x2: nx + 10, y2: ly, stroke: 'currentColor', 'stroke-opacity': '0.52', 'stroke-width': 1 }));
+            svg.appendChild(svgEl('line', {
+              x1: cx - 5.2, y1: ly, x2: cx + 5.2, y2: ly,
+              stroke: 'currentColor', 'stroke-opacity': '0.72', 'stroke-width': '0.82'
+            }));
           }
         }
 
-        // Trait oblique du Porrectus reliant cette note à la note suivante
-        if (cur.shape === 'porrectus-start' && layoutItems[li + 1]) {
-          const nxtL = layoutItems[li + 1];
-          const x2 = baseNoteX + nxtL.x + 6.5;
-          const y2 = stepToY(nxtL.n.step);
-          // Hampe descendante gauche du porrectus
-          svg.appendChild(svgEl('line', { x1: nx + 0.6, y1: ny, x2: nx + 0.6, y2: ny + 14, stroke: 'currentColor', 'stroke-width': 1.25 }));
-          // Ligature oblique épaisse authentique Solesmes
-          svg.appendChild(svgEl('path', {
-            d: `M ${nx} ${ny - 3.3} L ${x2} ${y2 - 3.3} L ${x2} ${y2 + 3.3} L ${nx} ${ny + 3.3} Z`,
-            class: 'chant-note-head'
-          }));
-        } else if (cur.joinedFrom >= 0 && cur.shape !== 'porrectus-mid') {
+        // Hampes de connexion inter-notes authentiques (largeur exacte Exsurge)
+        if (cur.joinedFrom >= 0 && cur.shape !== 'porrectus-mid' && cur.shape !== 'inclinatum') {
           const prevL = layoutItems[cur.joinedFrom];
-          const py = stepToY(prevL.n.step);
-          if (cur.shape === 'podatus-top') {
-            // Podatus empilé : hampe verticale à droite reliant exactement le bas et le haut
-            svg.appendChild(svgEl('line', {
-              x1: nx + 6.9, y1: Math.min(py, ny) - 1, x2: nx + 6.9, y2: Math.max(py, ny) + 2,
-              stroke: 'currentColor', 'stroke-width': 1.25
-            }));
-          } else if (Math.abs(prevL.n.step - n.step) >= 1) {
-            const connX = n.step > prevL.n.step ? (baseNoteX + prevL.x + 6.8) : (nx + 0.5);
-            svg.appendChild(svgEl('line', {
-              x1: connX, y1: Math.min(py, ny), x2: connX, y2: Math.max(py, ny),
-              stroke: 'currentColor', 'stroke-width': 1.2
-            }));
+          if (prevL && prevL.n?.kind === 'note' && prevL.shape !== 'inclinatum') {
+            const py = stepToY(prevL.n.step);
+            if (cur.shape === 'podatus-upper' || cur.shape === 'podatus-upper-liq' || cur.shape === 'porrectus-end' || cur.shape === 'porrectus-end-liq') {
+              // Hampe droite reliant PodatusLower/Porrectus à PodatusUpper
+              const rightEdgeX = baseNoteX + cur.x;
+              const yTop = Math.min(py, ny);
+              const yBot = Math.max(py, ny);
+              svg.appendChild(svgEl('rect', {
+                x: (rightEdgeX - stemW).toFixed(2),
+                y: yTop.toFixed(2),
+                width: stemW.toFixed(2),
+                height: Math.max(1, yBot - yTop).toFixed(2),
+                fill: 'currentColor'
+              }));
+            } else if (Math.abs(prevL.n.step - n.step) >= 1) {
+              // Hampe de liaison à la jonction de deux puncta adjacents (torculus, clivis, quilisma, porrectus flexus)
+              const prevRight = (prevL.shape === 'porrectus-end' || prevL.shape === 'podatus-upper')
+                ? (baseNoteX + prevL.x)
+                : (baseNoteX + prevL.cx + 50 * exScale);
+              const connX = Math.min(prevRight - stemW, cx - 50 * exScale);
+              const yTop = Math.min(py, ny);
+              const yBot = Math.max(py, ny);
+              svg.appendChild(svgEl('rect', {
+                x: connX.toFixed(2),
+                y: yTop.toFixed(2),
+                width: stemW.toFixed(2),
+                height: Math.max(1, yBot - yTop).toFixed(2),
+                fill: 'currentColor'
+              }));
+            }
           }
         }
 
         const noteG = svgEl('g', { class: 'chant-note-el' });
-        noteG.appendChild(svgEl('circle', { cx: nx + 3.8, cy: ny, r: 9.2, class: 'chant-note-halo' }));
+        noteG.appendChild(svgEl('circle', { cx: cx.toFixed(2), cy: ny.toFixed(2), r: 8.2, class: 'chant-note-halo' }));
 
-        if (cur.shape === 'porrectus-start' || cur.shape === 'porrectus-mid') {
-          // Tête déjà portée par la ligature oblique ; ajouter cible interactive transparente
-          noteG.appendChild(svgEl('rect', { x: nx, y: ny - 4, width: 7.5, height: 8, fill: 'transparent' }));
-        } else if (n.quilisma) {
-          // Quilisma dentelé Solesmes authentique (3 dents)
-          noteG.appendChild(svgEl('path', {
-            d: `M ${nx} ${ny + 2.5} L ${nx + 1.5} ${ny - 3.2} L ${nx + 3.0} ${ny + 2.2} L ${nx + 4.5} ${ny - 3.2} L ${nx + 6.0} ${ny + 2.2} L ${nx + 7.5} ${ny - 3.2} L ${nx + 7.5} ${ny + 0.5} L ${nx + 6.0} ${ny + 4.0} L ${nx + 4.5} ${ny - 0.2} L ${nx + 3.0} ${ny + 4.0} L ${nx + 1.5} ${ny - 0.2} L ${nx} ${ny + 4.0} Z`,
-            class: 'chant-note-head'
-          }));
-        } else if (n.oriscus) {
-          // Oriscus ondulé Solesmes
-          noteG.appendChild(svgEl('path', {
-            d: `M ${nx} ${ny + 1.2} Q ${nx + 2} ${ny - 4.2}, ${nx + 4} ${ny - 0.8} T ${nx + 7.6} ${ny - 2.6} L ${nx + 7.6} ${ny + 1.6} Q ${nx + 5.6} ${ny + 4.4}, ${nx + 3.8} ${ny + 1.6} T ${nx} ${ny + 3.4} Z`,
-            class: 'chant-note-head'
-          }));
-        } else if (n.inclinatum) {
-          // Punctum inclinatum (losange)
-          noteG.appendChild(svgEl('polygon', {
-            points: `${nx + 3.6},${ny - 4.0} ${nx + 7.4},${ny} ${nx + 3.6},${ny + 4.0} ${nx - 0.2},${ny}`,
-            class: 'chant-note-head'
-          }));
-        } else if (n.liquescent) {
-          // Liquescent (epiphonus / cephalicus) : tête réduite avec crochet liquescent
-          noteG.appendChild(svgEl('rect', { x: nx + 0.8, y: ny - 2.6, width: 5.4, height: 5.2, rx: 0.9, class: 'chant-note-head' }));
-          const dir = n.liquescent === 'asc' ? -7.5 : 7.5;
-          noteG.appendChild(svgEl('path', {
-            d: `M ${nx + 6.0} ${ny} Q ${nx + 8.0} ${ny + dir * 0.5}, ${nx + 5.6} ${ny + dir}`,
-            fill: 'none', stroke: 'currentColor', 'stroke-width': 1.25
-          }));
-        } else if (n.strophicus || cur.isRepeatedStrophic) {
-          // Apostropha / Distropha / Tristropha (forme effilée Solesmes)
-          noteG.appendChild(svgEl('path', {
-            d: `M ${nx + 0.5} ${ny - 3.3} L ${nx + 6.4} ${ny - 3.3} L ${nx + 5.8} ${ny + 2.8} L ${nx + 0.8} ${ny + 4.2} Z`,
-            class: 'chant-note-head'
-          }));
-        } else if (n.cavum) {
-          // Punctum cavum (carré blanc évidé)
+        if (cur.shape === 'porrectus-start') {
+          if (cur.hasLeftStem) {
+            noteG.appendChild(svgEl('rect', {
+              x: (nx - 50 * exScale).toFixed(2),
+              y: ny.toFixed(2),
+              width: stemW.toFixed(2),
+              height: (195 * exScale).toFixed(2),
+              rx: 0.35,
+              class: 'chant-note-head'
+            }));
+          }
+          drawSolesmesGlyph(noteG, cur.porrectusKey, nx, ny, exScale, { class: 'chant-note-head' });
+        } else if (cur.shape === 'porrectus-mid') {
+          // Cible cliquable transparente sur la 2e note du Porrectus
           noteG.appendChild(svgEl('rect', {
-            x: nx + 0.5, y: ny - 3.2, width: 6.6, height: 6.4, rx: 0.7,
-            fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5
+            x: (cx - 4).toFixed(2), y: (ny - 4).toFixed(2), width: 8, height: 8, fill: 'transparent'
           }));
+        } else if (cur.shape === 'porrectus-end' || cur.shape === 'podatus-upper') {
+          drawSolesmesGlyph(noteG, 'PodatusUpper', nx, ny, exScale, { class: 'chant-note-head' });
+        } else if (cur.shape === 'porrectus-end-liq' || cur.shape === 'podatus-upper-liq') {
+          drawSolesmesGlyph(noteG, 'TerminatingAscLiquescent', nx, ny, exScale, { class: 'chant-note-head' });
+        } else if (cur.shape === 'podatus-lower') {
+          drawSolesmesGlyph(noteG, 'PodatusLower', nx, ny, exScale, { class: 'chant-note-head' });
+        } else if (cur.shape === 'clivis-top') {
+          if (cur.hasLeftStem) {
+            noteG.appendChild(svgEl('rect', {
+              x: (nx - 50 * exScale).toFixed(2),
+              y: ny.toFixed(2),
+              width: stemW.toFixed(2),
+              height: (205 * exScale).toFixed(2),
+              rx: 0.35,
+              class: 'chant-note-head'
+            }));
+          }
+          drawSolesmesGlyph(noteG, 'PunctumQuadratum', nx, ny, exScale, { class: 'chant-note-head' });
+        } else if (cur.shape === 'clivis-bot-liq') {
+          drawSolesmesGlyph(noteG, 'TerminatingDesLiquescent', nx, ny, exScale, { class: 'chant-note-head' });
+        } else if (cur.shape === 'inclinatum') {
+          drawSolesmesGlyph(noteG, n.liquescent ? 'PunctumInclinatumLiquescent' : 'PunctumInclinatum', nx, ny, exScale, { class: 'chant-note-head' });
+        } else if (cur.shape === 'quilisma') {
+          drawSolesmesGlyph(noteG, 'Quilisma', nx, ny, exScale, { class: 'chant-note-head' });
+        } else if (cur.shape === 'oriscus-asc') {
+          drawSolesmesGlyph(noteG, 'OriscusAsc', nx, ny, exScale, { class: 'chant-note-head' });
+        } else if (cur.shape === 'oriscus-des') {
+          drawSolesmesGlyph(noteG, 'OriscusDes', nx, ny, exScale, { class: 'chant-note-head' });
+        } else if (cur.shape === 'virga-right') {
+          drawSolesmesGlyph(noteG, 'VirgaLong', nx, ny, exScale, { class: 'chant-note-head' });
+        } else if (cur.shape === 'virga-left') {
+          noteG.appendChild(svgEl('rect', {
+            x: (nx - 50 * exScale).toFixed(2),
+            y: ny.toFixed(2),
+            width: stemW.toFixed(2),
+            height: (220 * exScale).toFixed(2),
+            rx: 0.35,
+            class: 'chant-note-head'
+          }));
+          drawSolesmesGlyph(noteG, 'PunctumQuadratum', nx, ny, exScale, { class: 'chant-note-head' });
+        } else if (cur.shape === 'stropha') {
+          drawSolesmesGlyph(noteG, 'Stropha', nx, ny, exScale, { class: 'chant-note-head' });
+        } else if (cur.shape === 'cavum') {
+          drawSolesmesGlyph(noteG, 'PunctumCavum', nx, ny, exScale, { class: 'chant-note-head' });
+        } else if (cur.shape === 'liq-asc') {
+          drawSolesmesGlyph(noteG, 'PunctumQuadratumAscLiquescent', nx, ny, exScale, { class: 'chant-note-head' });
+        } else if (cur.shape === 'liq-des') {
+          drawSolesmesGlyph(noteG, 'PunctumQuadratumDesLiquescent', nx, ny, exScale, { class: 'chant-note-head' });
         } else {
-          // Punctum quadratum Solesmes (légèrement galbé)
+          drawSolesmesGlyph(noteG, 'PunctumQuadratum', nx, ny, exScale, { class: 'chant-note-head' });
+        }
+
+        // Episema horizontal (_) — barre droite nette groupée sur les notes consécutives sans jamais chevaucher une ligne
+        if (n.episema && !episemaHandled.has(li)) {
+          const isBottom = n.episemaPos === 'bottom';
+          let spanEnd = li;
+          let extremeY = ny;
+          while (
+            spanEnd + 1 < layoutItems.length &&
+            layoutItems[spanEnd + 1].n?.kind === 'note' &&
+            layoutItems[spanEnd + 1].n.episema &&
+            layoutItems[spanEnd + 1].n.episemaPos === n.episemaPos &&
+            layoutItems[spanEnd + 1].n.groupBreak === 'none' &&
+            Math.abs(layoutItems[spanEnd + 1].n.step - layoutItems[spanEnd].n.step) <= 2
+          ) {
+            spanEnd += 1;
+            const sy = stepToY(layoutItems[spanEnd].n.step);
+            extremeY = isBottom ? Math.max(extremeY, sy) : Math.min(extremeY, sy);
+          }
+          for (let k = li; k <= spanEnd; k++) episemaHandled.add(k);
+          const rawEpY = isBottom ? (extremeY + 108 * exScale) : (extremeY - 108 * exScale);
+          const epY = avoidStaffLineY(rawEpY, !isBottom);
+          const xStart = baseNoteX + layoutItems[li].cx - 52 * exScale;
+          const xEnd = baseNoteX + layoutItems[spanEnd].cx + 52 * exScale;
           noteG.appendChild(svgEl('rect', {
-            x: nx, y: ny - 3.4, width: 7.4, height: 6.8, rx: 0.85,
+            x: xStart.toFixed(2),
+            y: (epY - 0.72).toFixed(2),
+            width: Math.max(4, xEnd - xStart).toFixed(2),
+            height: '1.45',
+            rx: '0.4',
             class: 'chant-note-head'
           }));
-          if (cur.shape === 'clivis-start' || n.virga === 'left') {
-            noteG.appendChild(svgEl('line', { x1: nx + 0.5, y1: ny, x2: nx + 0.5, y2: ny + 13.5, stroke: 'currentColor', 'stroke-width': 1.25 }));
-          }
-          if (n.virga === 'right') {
-            noteG.appendChild(svgEl('line', { x1: nx + 6.9, y1: ny, x2: nx + 6.9, y2: ny + 13.5, stroke: 'currentColor', 'stroke-width': 1.25 }));
-          }
         }
 
-        // Episema horizontal (_) : positionné dessus ou dessous (_0/_2) + pont continu uniquement si hauteur voisine (<= 1 pas)
-        if (n.episema) {
-          const epY = n.episemaPos === 'bottom' ? ny + 6.2 : ny - 6.4;
-          const nextItem = layoutItems[li + 1];
-          const nextHasEp = nextItem?.n?.kind === 'note'
-            && nextItem.n.episema
-            && nextItem.n.groupBreak === 'none'
-            && Math.abs(nextItem.n.step - n.step) <= 1;
-          const epEndX = nextHasEp ? (baseNoteX + nextItem.x + 2) : (nx + 7.8);
-          noteG.appendChild(svgEl('line', { x1: nx - 0.5, y1: epY, x2: epEndX, y2: epY, stroke: 'currentColor', 'stroke-width': 1.45 }));
-        }
-
-        // Episema vertical / Ictus (') : petit trait vertical net centré sous (ou sur) la note
+        // Episema vertical / Ictus (') — vrai glyphe effilé Exsurge VerticalEpisemaAbove / Below
         if (n.ictus) {
-          const ictusAbove = cur.shape === 'podatus-top' || n.step <= 2;
-          const iy1 = ictusAbove ? ny - 9.8 : ny + 5.6;
-          const iy2 = ictusAbove ? ny - 5.4 : ny + 10.0;
-          noteG.appendChild(svgEl('line', { x1: nx + 3.7, y1: iy1, x2: nx + 3.7, y2: iy2, stroke: 'currentColor', 'stroke-width': 1.25 }));
+          const ictusAbove = cur.shape === 'podatus-upper' || cur.shape === 'porrectus-end' || n.step <= 2;
+          const onLine = n.step % 2 === 1;
+          const offsetU = onLine ? 98 : 78;
+          if (ictusAbove) {
+            drawSolesmesGlyph(noteG, 'VerticalEpisemaAbove', cx, ny - offsetU * exScale, exScale, { class: 'chant-note-head' });
+          } else {
+            drawSolesmesGlyph(noteG, 'VerticalEpisemaBelow', cx, ny + offsetU * exScale, exScale, { class: 'chant-note-head' });
+          }
         }
 
-        // Punctum mora (. ou ..) — évite les lignes de la portée (pas impairs en GABC) pour rester parfaitement lisible !
+        // Punctum mora (. ou ..) — vrai glyphe Mora Exsurge, décalé hors des lignes de portée
+        // Pour un double point (..) sur clivis/podatus (ex. gf..), les 2 points s'empilent verticalement !
         if (n.dot) {
-          const onLine = n.step % 2 === 1;
-          const dotY = onLine ? ny - 2.3 : ny;
-          noteG.appendChild(svgEl('circle', { cx: nx + 10.2, cy: dotY, r: 1.75, class: 'chant-note-head' }));
-          if (n.dotCount >= 2 && cur.isPodatusBottom) {
-            noteG.appendChild(svgEl('circle', { cx: nx + 10.2, cy: dotY - stepPx, r: 1.75, class: 'chant-note-head' }));
+          const rightEdgeNote = (cur.shape === 'podatus-upper' || cur.shape === 'porrectus-end' || cur.shape === 'clivis-bot-liq')
+            ? (baseNoteX + cur.x)
+            : (cx + 50 * exScale);
+          const moraX = rightEdgeNote + 10 * exScale;
+          const dotYForStep = (st) => {
+            const baseY = stepToY(st);
+            return (st % 2 === 1) ? (baseY - stepPx * 0.48) : baseY;
+          };
+          const primaryDotY = dotYForStep(n.step);
+          drawSolesmesGlyph(noteG, 'Mora', moraX, primaryDotY, exScale, { class: 'chant-note-head' });
+          if (n.dotCount >= 2 && Number.isFinite(cur.pairPrevStep)) {
+            let secondDotY = dotYForStep(cur.pairPrevStep);
+            if (Math.abs(secondDotY - primaryDotY) < 4.4) {
+              secondDotY = cur.pairPrevStep > n.step ? (primaryDotY - 5.2) : (primaryDotY + 5.2);
+            }
+            drawSolesmesGlyph(noteG, 'Mora', moraX, secondDotY, exScale, { class: 'chant-note-head' });
           }
         }
 
@@ -887,8 +1396,8 @@ export function renderGregorianInteractiveScore(gabcBody, options = {}) {
       }
     }
 
-    // Custos automatique Solesmes en fin de ligne (sauf dernière portée), converti dans la clé courante en cas de changement de clé !
-    if (sIdx < systems.length - 1) {
+    // Custos automatique Solesmes en bord droit de ligne (sauf dernière portée)
+    if (!isLast) {
       const nextNote = findFirstNoteInSys(systems[sIdx + 1]);
       if (nextNote !== null) {
         const curC = sys.endClef || sys.clef;
@@ -896,7 +1405,7 @@ export function renderGregorianInteractiveScore(gabcBody, options = {}) {
         const clefToRefDia = (c) => (c.clefType === 'f' ? 3 : 0) - ((c.clefLine * 2) + 1);
         const custosStep = nextNote.step + (clefToRefDia(nextC) - clefToRefDia(curC));
         if (custosStep >= 0 && custosStep <= 13) {
-          drawGregorianCustos(svg, maxWidth - 18, stepToY(custosStep), '0.82');
+          drawGregorianCustos(svg, rightEdge - 4.2, stepToY(custosStep), exScale, custosStep, '0.94');
         }
       }
     }
@@ -1093,115 +1602,100 @@ export function spellMidiForKey(midi, clef, keySig, minorTonicPc = -1) {
   return { step: diaAbs - bottomDia, diaIdx, alter, oct };
 }
 
-/** Crisp pure-SVG vector clefs (zero Unicode font dependency across Windows / iOS / Android) */
+/** Helper gravure SMuFL Bravura (glyphes calligraphiques pleins 100 % SVG pur) */
+function drawBravuraGlyph(parent, key, x, y, staffGap, extraAttrs = {}) {
+  const g = BRAVURA_GLYPHS[key];
+  if (!g) return null;
+  const s = staffGap / BRAVURA_UNITS_PER_SPACE;
+  const el = svgEl('path', {
+    d: g.d,
+    transform: `translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${s.toFixed(5)})`,
+    fill: 'currentColor',
+    stroke: 'none',
+    ...extraAttrs
+  });
+  parent.appendChild(el);
+  return el;
+}
+
+/** Clés calligraphiques gravées SMuFL Bravura (Sol, Sol 8vb ténor, Fa, Ut) */
 function drawVectorClef(parent, x, stTop, staffGap, clef) {
-  const g = svgEl('g', { fill: 'none', stroke: 'currentColor', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+  const g = svgEl('g', { class: 'chant-clef-group' });
+  const s = staffGap / BRAVURA_UNITS_PER_SPACE;
   if (clef === 'F') {
-    const fLineY = stTop + staffGap; // 4th line from bottom = 2nd line from top
-    g.appendChild(svgEl('circle', { cx: x + 3.2, cy: fLineY, r: 2.3, fill: 'currentColor', stroke: 'none' }));
-    g.appendChild(svgEl('path', {
-      class: 'chant-clef-path',
-      d: `M ${x + 3.2} ${fLineY} C ${x + 3} ${stTop - 1.5}, ${x + 12.5} ${stTop - 1.5}, ${x + 12.2} ${stTop + staffGap * 1.4} C ${x + 12} ${stTop + staffGap * 2.9}, ${x + 7} ${stTop + staffGap * 3.8}, ${x + 1.5} ${stTop + staffGap * 4.3}`,
-      'stroke-width': 2.0
-    }));
-    g.appendChild(svgEl('circle', { cx: x + 15.8, cy: stTop + staffGap * 0.5, r: 1.35, fill: 'currentColor', stroke: 'none' }));
-    g.appendChild(svgEl('circle', { cx: x + 15.8, cy: stTop + staffGap * 1.5, r: 1.35, fill: 'currentColor', stroke: 'none' }));
+    const fLineY = stTop + staffGap;
+    drawBravuraGlyph(g, 'fClef', x + 0.4, fLineY, staffGap, { class: 'chant-clef-path' });
+  } else if (clef === 'C') {
+    const cLineY = stTop + staffGap * 2;
+    drawBravuraGlyph(g, 'cClef', x, cLineY, staffGap, { class: 'chant-clef-path' });
   } else {
-    // Elegant G (treble) clef calibrated exactly to the 5-line staff
-    const gLineY = stTop + staffGap * 3; // 2nd line from bottom = G4
-    const topY = stTop - staffGap * 1.25;
-    const botY = stTop + staffGap * 4.95;
-    g.appendChild(svgEl('path', {
-      class: 'chant-clef-path',
-      d: `M ${x + 9.2} ${botY} C ${x + 5.2} ${botY + 1.2}, ${x + 4.4} ${botY - 3}, ${x + 7.2} ${botY - 3.6} L ${x + 8.6} ${topY} C ${x + 12.2} ${topY + 1.5}, ${x + 12.4} ${stTop + staffGap * 0.8}, ${x + 7.6} ${stTop + staffGap * 1.9} C ${x + 2.4} ${stTop + staffGap * 2.9}, ${x + 2.4} ${stTop + staffGap * 4.1}, ${x + 8.2} ${stTop + staffGap * 4.05} C ${x + 12.4} ${stTop + staffGap * 4.0}, ${x + 13.0} ${stTop + staffGap * 2.5}, ${x + 8.6} ${gLineY - 1.5} C ${x + 5.8} ${gLineY - 0.8}, ${x + 5.8} ${gLineY + 2.2}, ${x + 8.5} ${gLineY + 2.4}`,
-      'stroke-width': 1.55
-    }));
-    g.appendChild(svgEl('circle', { cx: x + 6.5, cy: botY - 1.2, r: 1.45, fill: 'currentColor', stroke: 'none' }));
+    const gLineY = stTop + staffGap * 3;
+    drawBravuraGlyph(g, 'gClef', x, gLineY, staffGap, { class: 'chant-clef-path' });
     if (clef === 'G8') {
       g.appendChild(svgEl('text', {
-        x: x + 8.5, y: stTop + staffGap * 4 + 11.5,
-        'text-anchor': 'middle', 'font-size': 8.2, 'font-weight': '700',
-        'font-family': 'system-ui, sans-serif', fill: 'currentColor', stroke: 'none'
+        x: (x + 485 * s).toFixed(2),
+        y: (stTop + staffGap * 4 + 18.6).toFixed(2),
+        'text-anchor': 'middle',
+        'font-size': 9.2,
+        'font-style': 'italic',
+        'font-weight': '700',
+        'font-family': 'Georgia, "Times New Roman", serif',
+        fill: 'currentColor',
+        stroke: 'none'
       }, '8'));
     }
   }
   parent.appendChild(g);
 }
 
-/** Draw clean vector sharp (#), flat (b), or natural (nat) accidental */
-function drawAccidentalGlyph(parent, x, y, kind, courtesy = false) {
-  const g = svgEl('g', { stroke: 'currentColor', fill: 'none', 'stroke-linecap': 'round' });
+/** Altérations gravées SMuFL Bravura (♯, ♭, ♮) + parenthèses de précaution */
+function drawAccidentalGlyph(parent, x, y, kind, courtesy = false, staffGap = 6.6) {
+  const g = svgEl('g', { fill: 'currentColor' });
+  const s = staffGap / BRAVURA_UNITS_PER_SPACE;
   if (courtesy) {
-    g.appendChild(svgEl('path', { d: `M ${x - 4.4} ${y - 4.6} Q ${x - 6.6} ${y} ${x - 4.4} ${y + 4.6}`, 'stroke-width': 0.85, opacity: '0.78' }));
-    g.appendChild(svgEl('path', { d: `M ${x + 4.4} ${y - 4.6} Q ${x + 6.6} ${y} ${x + 4.4} ${y + 4.6}`, 'stroke-width': 0.85, opacity: '0.78' }));
+    g.appendChild(svgEl('path', {
+      d: `M ${(x - 4.4).toFixed(2)} ${(y - 4.6).toFixed(2)} Q ${(x - 6.6).toFixed(2)} ${y.toFixed(2)} ${(x - 4.4).toFixed(2)} ${(y + 4.6).toFixed(2)}`,
+      fill: 'none', stroke: 'currentColor', 'stroke-width': 0.85, opacity: '0.78'
+    }));
+    g.appendChild(svgEl('path', {
+      d: `M ${(x + 4.4).toFixed(2)} ${(y - 4.6).toFixed(2)} Q ${(x + 6.6).toFixed(2)} ${y.toFixed(2)} ${(x + 4.4).toFixed(2)} ${(y + 4.6).toFixed(2)}`,
+      fill: 'none', stroke: 'currentColor', 'stroke-width': 0.85, opacity: '0.78'
+    }));
   }
   if (kind === 1) {
-    // Sharp
-    g.appendChild(svgEl('line', { x1: x - 1.6, y1: y - 5.2, x2: x - 1.6, y2: y + 5.2, 'stroke-width': 0.9 }));
-    g.appendChild(svgEl('line', { x1: x + 1.6, y1: y - 5.8, x2: x + 1.6, y2: y + 4.6, 'stroke-width': 0.9 }));
-    g.appendChild(svgEl('line', { x1: x - 3.2, y1: y - 1.2, x2: x + 3.2, y2: y - 2.4, 'stroke-width': 1.45 }));
-    g.appendChild(svgEl('line', { x1: x - 3.2, y1: y + 2.4, x2: x + 3.2, y2: y + 1.2, 'stroke-width': 1.45 }));
+    drawBravuraGlyph(g, 'accidentalSharp', x - 180 * s, y, staffGap);
   } else if (kind === -1) {
-    // Flat
-    g.appendChild(svgEl('path', {
-      d: `M ${x - 2.0} ${y - 6.8} L ${x - 2.0} ${y + 3.0} C ${x + 1.6} ${y + 1.6}, ${x + 2.8} ${y - 1.2}, ${x + 1.0} ${y - 2.1} C ${x - 0.4} ${y - 2.7}, ${x - 1.8} ${y - 1.2}, ${x - 2.0} ${y - 0.3}`,
-      'stroke-width': 1.1
-    }));
+    drawBravuraGlyph(g, 'accidentalFlat', x - 145 * s, y, staffGap);
   } else if (kind === 0) {
-    // Natural
-    g.appendChild(svgEl('line', { x1: x - 1.7, y1: y - 5.8, x2: x - 1.7, y2: y + 2.2, 'stroke-width': 0.9 }));
-    g.appendChild(svgEl('line', { x1: x + 1.7, y1: y - 2.2, x2: x + 1.7, y2: y + 5.8, 'stroke-width': 0.9 }));
-    g.appendChild(svgEl('line', { x1: x - 1.7, y1: y - 1.4, x2: x + 1.7, y2: y - 2.3, 'stroke-width': 1.35 }));
-    g.appendChild(svgEl('line', { x1: x - 1.7, y1: y + 2.2, x2: x + 1.7, y2: y + 1.3, 'stroke-width': 1.35 }));
+    drawBravuraGlyph(g, 'accidentalNatural', x - 121 * s, y, staffGap);
   }
   parent.appendChild(g);
 }
 
-/** Dessine les silences vectoriels exacts (pause, demi-pause, soupir, demi-soupir, quart de soupir) */
+/** Silences gravés SMuFL Bravura (pause, demi-pause, soupir, demi-soupir, quart de soupir) */
 function drawVectorRest(parent, x, stTop, staffGap, dur, isWholeMeasure = false) {
-  const g = svgEl('g', { class: 'poly-rest-el', fill: 'currentColor', stroke: 'currentColor', opacity: '0.78' });
+  const g = svgEl('g', { class: 'poly-rest-el', fill: 'currentColor', opacity: '0.88' });
+  const s = staffGap / BRAVURA_UNITS_PER_SPACE;
   const line2 = stTop + staffGap;
   const line3 = stTop + staffGap * 2;
   if (isWholeMeasure || dur >= 3.75) {
-    // Pause (suspendue sous la 4e ligne depuis le bas = 2e depuis le haut)
-    g.appendChild(svgEl('rect', { x: x - 4.2, y: line2, width: 8.4, height: 3.3, stroke: 'none' }));
+    g.appendChild(svgEl('rect', { x: x - 4.2, y: line2, width: 8.4, height: 3.2 }));
   } else if (dur >= 1.75) {
-    // Demi-pause (posée sur la 3e ligne)
-    g.appendChild(svgEl('rect', { x: x - 4.2, y: line3 - 3.3, width: 8.4, height: 3.3, stroke: 'none' }));
+    g.appendChild(svgEl('rect', { x: x - 4.2, y: line3 - 3.2, width: 8.4, height: 3.2 }));
   } else if (dur >= 0.85) {
-    // Soupir (zigzag gravé)
-    g.appendChild(svgEl('path', {
-      d: `M ${x - 1.5} ${stTop + staffGap * 0.7} L ${x + 2.2} ${stTop + staffGap * 1.65} L ${x - 1.8} ${stTop + staffGap * 2.45} L ${x + 2.0} ${stTop + staffGap * 3.15} C ${x - 1.8} ${stTop + staffGap * 3.05}, ${x - 2.4} ${stTop + staffGap * 3.9}, ${x + 0.6} ${stTop + staffGap * 4.1}`,
-      fill: 'none', 'stroke-width': 1.55, 'stroke-linecap': 'round', 'stroke-linejoin': 'round'
-    }));
+    drawBravuraGlyph(g, 'restQuarter', x - 195 * s, line3, staffGap);
   } else if (dur >= 0.42) {
-    // Demi-soupir (croche)
-    g.appendChild(svgEl('circle', { cx: x - 1.6, cy: stTop + staffGap * 1.45, r: 1.5, stroke: 'none' }));
-    g.appendChild(svgEl('path', {
-      d: `M ${x - 1.0} ${stTop + staffGap * 1.8} Q ${x + 1.8} ${stTop + staffGap * 1.9} ${x + 2.5} ${stTop + staffGap * 1.2} L ${x - 1.2} ${stTop + staffGap * 3.4}`,
-      fill: 'none', 'stroke-width': 1.25, 'stroke-linecap': 'round'
-    }));
+    drawBravuraGlyph(g, 'rest8th', x - 178 * s, line3, staffGap);
   } else {
-    // Quart de soupir (double croche)
-    g.appendChild(svgEl('circle', { cx: x - 1.4, cy: stTop + staffGap * 1.2, r: 1.35, stroke: 'none' }));
-    g.appendChild(svgEl('circle', { cx: x - 2.3, cy: stTop + staffGap * 2.25, r: 1.35, stroke: 'none' }));
-    g.appendChild(svgEl('path', {
-      d: `M ${x + 2.4} ${stTop + staffGap * 1.0} L ${x - 1.4} ${stTop + staffGap * 3.7}`,
-      fill: 'none', 'stroke-width': 1.2, 'stroke-linecap': 'round'
-    }));
+    drawBravuraGlyph(g, 'rest16th', x - 230 * s, line3, staffGap);
   }
   parent.appendChild(g);
 }
 
-/** Point d'orgue (fermata) vectoriel sur accord final tenu */
-function drawFermataGlyph(parent, x, y) {
-  const g = svgEl('g', { stroke: 'currentColor', fill: 'currentColor' });
-  g.appendChild(svgEl('path', {
-    d: `M ${x - 6.2} ${y} A 6.2 5.4 0 0 1 ${x + 6.2} ${y}`,
-    fill: 'none', 'stroke-width': 1.35, 'stroke-linecap': 'round'
-  }));
-  g.appendChild(svgEl('circle', { cx: x, cy: y - 1.3, r: 1.25, stroke: 'none' }));
-  parent.appendChild(g);
+/** Point d'orgue (fermata) gravé SMuFL Bravura */
+function drawFermataGlyph(parent, x, y, staffGap = 6.6) {
+  const s = staffGap / BRAVURA_UNITS_PER_SPACE;
+  drawBravuraGlyph(parent, 'fermataAbove', x - 438 * s, y, staffGap);
 }
 
 /** Découpe les notes traversant des barres de mesure en segments exacts liés, et calcule les silences implicites */
@@ -1371,8 +1865,8 @@ export function renderPolyphonyInteractiveScore(work, options = {}) {
   const measuresPerSystem = options.measuresPerSystem || (vw < 480 ? 2 : (vw < 720 ? 3 : 4));
 
   const width = vw < 480 ? 520 : 660;
-  const keySigW = Math.abs(keySig) * 7.2 + (keySig !== 0 ? 6 : 0);
-  const baseLeftMargin = 56 + keySigW;
+  const keySigW = Math.abs(keySig) * 7.2 + (keySig !== 0 ? 8 : 0);
+  const baseLeftMargin = 59 + keySigW;
   const rightMargin = 14;
   const staffGap = 6.6;
   const voicePitchSpacing = 82; // Generous vertical clearance: 0 stem/ledger/lyric/melisma collisions even on low ledger-line tenor/bass notes
@@ -1579,8 +2073,8 @@ export function renderPolyphonyInteractiveScore(work, options = {}) {
         }));
       }
 
-      // Clé vectorielle
-      drawVectorClef(vg, 31, stTop, staffGap, v.clef);
+      // Clé vectorielle gravée Bravura
+      drawVectorClef(vg, 32.0, stTop, staffGap, v.clef);
 
       // Armure exacte
       if (keySig !== 0) {
@@ -1591,30 +2085,21 @@ export function renderPolyphonyInteractiveScore(work, options = {}) {
         const accKind = keySig > 0 ? 1 : -1;
         const countAcc = Math.abs(keySig);
         for (let ai = 0; ai < countAcc; ai++) {
-          const ax = 53 + ai * 7.0;
+          const ax = 56.5 + ai * 7.2;
           const ay = stBottom - stepsArr[ai] * (staffGap / 2);
-          drawAccidentalGlyph(ksG, ax, ay, accKind);
+          drawAccidentalGlyph(ksG, ax, ay, accKind, false, staffGap);
         }
         vg.appendChild(ksG);
       }
 
-      // Chiffrage (avec symboles classiques C pour 4/4 et ₵ alla breve pour 2/2)
+      // Chiffrage (symboles calligraphiques Bravura C pour 4/4 et ₵ alla breve pour 2/2)
       if (sm.isFirstSys) {
         const tx = baseLeftMargin + 9;
+        const tsScale = staffGap / BRAVURA_UNITS_PER_SPACE;
         if (timeSigNum === 4 && timeSigDen === 4) {
-          vg.appendChild(svgEl('text', {
-            class: 'chant-timesig-el', x: tx, y: stTop + staffGap * 2.85, 'text-anchor': 'middle',
-            'font-size': 17, 'font-weight': '700', 'font-family': 'Georgia, serif', fill: 'currentColor'
-          }, 'C'));
+          drawBravuraGlyph(vg, 'timeSigCommon', tx - 309 * tsScale, stTop + staffGap * 2, staffGap, { class: 'chant-timesig-el' });
         } else if (timeSigNum === 2 && timeSigDen === 2) {
-          vg.appendChild(svgEl('text', {
-            class: 'chant-timesig-el', x: tx, y: stTop + staffGap * 2.85, 'text-anchor': 'middle',
-            'font-size': 17, 'font-weight': '700', 'font-family': 'Georgia, serif', fill: 'currentColor'
-          }, 'C'));
-          vg.appendChild(svgEl('line', {
-            x1: tx, y1: stTop + staffGap * 0.8, x2: tx, y2: stTop + staffGap * 3.3,
-            stroke: 'currentColor', 'stroke-width': 1.25
-          }));
+          drawBravuraGlyph(vg, 'timeSigCutCommon', tx - 301 * tsScale, stTop + staffGap * 2, staffGap, { class: 'chant-timesig-el' });
         } else {
           vg.appendChild(svgEl('text', {
             class: 'chant-timesig-el', x: tx, y: stTop + staffGap * 1.85, 'text-anchor': 'middle',
@@ -1748,11 +2233,11 @@ export function renderPolyphonyInteractiveScore(work, options = {}) {
           const activeAlter = measAlter.has(pitchKey) ? measAlter.get(pitchKey) : keyAlterMap[diaIdx];
           if (!sn.tieFromPrev) {
             if (alter !== activeAlter) {
-              drawAccidentalGlyph(vg, nx - 8.5, ny, alter, false);
+              drawAccidentalGlyph(vg, nx - 8.5, ny, alter, false, staffGap);
               measAlter.set(pitchKey, alter);
               if (alter !== keyAlterMap[diaIdx]) curMeasAlteredKeys.add(pitchKey);
             } else if (prevMeasAlteredKeys.has(pitchKey) && !measAlter.has(pitchKey)) {
-              drawAccidentalGlyph(vg, nx - 9.2, ny, alter, true);
+              drawAccidentalGlyph(vg, nx - 9.2, ny, alter, true, staffGap);
               measAlter.set(pitchKey, alter);
             }
           }
@@ -1806,7 +2291,7 @@ export function renderPolyphonyInteractiveScore(work, options = {}) {
 
           // Point d'orgue (fermata) sur l'accord final tenu de la dernière mesure
           if (mAbsIdx === totalMeasures - 1 && pi === prepared.length - 1 && sn.dur >= 1.9 && sn.end >= maxNoteEnd - 0.5) {
-            drawFermataGlyph(noteG, nx, Math.min(stTop - 5, ny - 8));
+            drawFermataGlyph(noteG, nx, Math.min(stTop - 5, ny - 8), staffGap);
           }
 
           // Vraies liaisons de prolongation courbes (orientées à l'opposé de la hampe !)

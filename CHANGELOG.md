@@ -1,5 +1,10 @@
 # Changelog — Ma prière quotidienne
 
+## V22.5 (22.5.0) — 2026-12-26
+- **Clés et gravure polyphonique SMuFL Bravura** : remplacement des clés filaires par les véritables glyphes vectoriels calligraphiques pleins Steinberg Bravura (`gClef`, `gClef` + `8` italique ténor, `fClef`, `cClef`, altérations `#`/`b`/`♮`, silences `soupir`/`demi-soupir`/`quart de soupir`, points d’orgue et chiffrages `C`/`₵` alla breve), 100 % SVG pur hors ligne (`js/modules/chant-glyphs.js`).
+- **Partitions grégoriennes 100 % Solesmes / Exsurge (*greciliae*)** : refonte complète de `renderGregorianInteractiveScore()` reproduisant fidèlement la mise en page *Chant Tools* / *Liber Usualis* — lettrine monumentale avec annotation liturgique en petites capitales (`INTR.` / `VIII`) et majuscules de 1re syllabe, source rubriquée en carmin, 33 glyphes vectoriels Exsurge (*DoClef*, *FaClef*, *Porrectus1–4* courbes, *PodatusLower/Upper*, *Torculus*, *Clivis*, *PunctumInclinatum*, *Quilisma*, *Oriscus*, *Stropha*, *Liquescents*, *VirgaLong*, *Mora* double, *VerticalEpisema*, *Custos*), justification pleine largeur avec custos au bord droit, rubriques carmin (`*`, `†`, `Ps.`, `℣.`, `℟.`), échelle lisible sur mobile (`viewBox 460`) et mode sombre soigné.
+- Service Worker `ma-priere-v22-5` (pré-cache incluant `./js/modules/chant-glyphs.js`) et Worker API `22.5.0`.
+
 ## V22.4 (22.4.0) — 2026-12-26
 - **Portrait de La Vierge en prière** : hauteur ajustée (`282–300 px` sur iPhone SE 2020, `292–360 px` sur grands écrans, `object-position: center 22%`, fondu `88 % → 100 %`) afin d’afficher **à la fois** une marge noire confortable au-dessus de la tête **et** les mains/doigts joints en prière parfaitement visibles.
 - **Heuristique WebKit iOS 26 maximale en mode PWA** : `#ios-status-shield` étendu à `calc(env(safe-area-inset-top, 0px) + 14px)` (pénétrant de `14 px` dans le viewport sous la barre d’état) avec `z-index: 2147483647`, et retrait de `overflow-x: clip` sur `html`/`body` (déplacé sur `.app-shell`) pour préserver le scroller racine natif.
