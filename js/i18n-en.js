@@ -5,7 +5,7 @@
 
 export const DICT_EN = {
   'app.title': 'My Daily Prayer',
-  'app.versionLine': 'My Daily Prayer · Version V22.6 (22.6.0)',
+  'app.versionLine': 'My Daily Prayer · Version V22.7 (22.7.0)',
   'app.versionShort': 'V22',
 
   'common.ok': 'Done',

@@ -2285,9 +2285,9 @@ function renderMesPrieresBento() {
   const subtitle = document.createElement('p');
   subtitle.className = 'mp-hub-subtitle';
   subtitle.textContent = L(
-    'Votre espace personnel : notes, intentions, neuvaines et recueil.',
-    'Your personal space: notes, intentions, novenas, and treasury.',
-    'Tu espacio personal: notas, intenciones, novenas y devocionario.'
+    'Votre espace personnel : prières, intentions, neuvaines et marque-pages.',
+    'Your personal space: prayers, intentions, novenas, and bookmarks.',
+    'Tu espacio personal: oraciones, intenciones, novenas y marcadores.'
   );
   frag.appendChild(subtitle);
 
@@ -2301,11 +2301,12 @@ function renderMesPrieresBento() {
   let bmCount = 0;
   try { bmCount = getBookmarks().length; } catch { bmCount = 0; }
 
-  // Liste uniforme à égalité (zéro gros bouton carré, zéro doublon avec Bibliothèque)
+  // Liste uniforme à égalité (espace strictement personnel : le Recueil est dans Bibliothèque)
   const group = document.createElement('div');
   group.className = 'mp-list-card';
   const items = [
     {
+      key: 'carnet',
       icon: 'carnet',
       accent: 'navy',
       title: L(`Mes prières (${state.prayers.length})`, `My Prayers (${state.prayers.length})`, `Mis oraciones (${state.prayers.length})`),
@@ -2316,6 +2317,7 @@ function renderMesPrieresBento() {
       }
     },
     {
+      key: 'intentions',
       icon: 'intentions',
       accent: 'gold',
       title: L(`Mes intentions (${state.intentions.length})`, `My Intentions (${state.intentions.length})`, `Mis intenciones (${state.intentions.length})`),
@@ -2323,6 +2325,7 @@ function renderMesPrieresBento() {
       onClick: () => openIntentionsView(captureDirectReturnContext())
     },
     {
+      key: 'novenas',
       icon: 'novenas',
       accent: 'green',
       title: L(`Mes neuvaines (${state.novenas.length})`, `My Novenas (${state.novenas.length})`, `Mis novenas (${state.novenas.length})`),
@@ -2333,13 +2336,7 @@ function renderMesPrieresBento() {
       }
     },
     {
-      icon: 'recueil',
-      accent: 'red',
-      title: L('Recueil des 239 prières', 'Treasury of 239 prayers', 'Tesoro de 239 oraciones'),
-      sub: L('200 prières de saints + 39 classiques', '200 saints prayers + 39 classics', '200 oraciones de santos + 39 clásicas'),
-      onClick: () => openClassicLibraryModal('', captureDirectReturnContext())
-    },
-    {
+      key: 'bookmarks',
       icon: 'bookmarks',
       accent: 'navy',
       title: L(`Mes marque-pages (${bmCount})`, `My Bookmarks (${bmCount})`, `Mis marcadores (${bmCount})`),
@@ -2351,6 +2348,7 @@ function renderMesPrieresBento() {
     const row = document.createElement('button');
     row.type = 'button';
     row.className = 'mp-list-row';
+    row.dataset.mpOpen = it.key;
     const ic = document.createElement('span');
     ic.className = `mp-list-ic shortcut-icon-${it.accent}`;
     ic.setAttribute('aria-hidden', 'true');
@@ -2389,9 +2387,9 @@ function renderLibraryHubView() {
   const sub = document.createElement('p');
   sub.className = 'lib-3b-subtitle';
   sub.textContent = L(
-    'Liturgie, chants, Écriture et guides de l’Église.',
-    'Liturgy, sacred chants, Scripture, and Church guides.',
-    'Liturgia, cantos, Escritura y guías de la Iglesia.'
+    'Liturgie, prières, chants, Écriture et guides de l’Église.',
+    'Liturgy, prayers, sacred chants, Scripture, and Church guides.',
+    'Liturgia, oraciones, cantos, Escritura y guías de la Iglesia.'
   );
   head.append(h1, sub);
   frag.appendChild(head);
@@ -2404,10 +2402,11 @@ function renderLibraryHubView() {
     lastReading = null;
   }
 
-  const buildUniformRow = ({ icon, accent, title, subtitle, datasetModId = '', onClick }) => {
+  const buildUniformRow = ({ id = '', icon, accent, title, subtitle, datasetModId = '', onClick }) => {
     const row = document.createElement('button');
     row.type = 'button';
     row.className = 'lib-3b-row';
+    if (id) row.id = id;
     if (datasetModId) row.dataset.openLibraryModule = datasetModId;
 
     const ic = document.createElement('span');
@@ -2432,10 +2431,10 @@ function renderLibraryHubView() {
     return row;
   };
 
-  // Rubrique 1 — Liturgie & Chant (tous les boutons strictement à égalité, zéro gros carré)
+  // Rubrique 1 — Liturgie, Chants & Prières (tous les boutons strictement à égalité, zéro gros carré)
   const litLbl = document.createElement('p');
   litLbl.className = 'mp-section-label';
-  litLbl.textContent = L('Liturgie & Chant', 'Liturgy & Sacred Music', 'Liturgia y Canto');
+  litLbl.textContent = L('Liturgie, Chants & Prières', 'Liturgy, Chants & Prayers', 'Liturgia, Cantos y Oraciones');
   frag.appendChild(litLbl);
 
   const litList = document.createElement('div');
@@ -2471,6 +2470,15 @@ function renderLibraryHubView() {
     title: t('nav.rosary'),
     subtitle: L('Mystères du jour, méditations & prières', 'Daily mysteries, meditations & prayers', 'Misterios del día, meditaciones y oraciones'),
     onClick: () => openRosaryView(state.rosaryFilter || 'all', captureDirectReturnContext(t('nav.library')))
+  }));
+  litList.appendChild(buildUniformRow({
+    id: 'btn-open-treasury',
+    icon: 'recueil',
+    accent: 'red',
+    title: t('carnet.recueilTitle'),
+    subtitle: L('239 prières · 200 de saints + 39 classiques', '239 prayers · 200 saints + 39 classics', '239 oraciones · 200 de santos + 39 clásicas'),
+    datasetModId: 'recueil',
+    onClick: () => openClassicLibraryModal('', captureDirectReturnContext(t('nav.library')))
   }));
   frag.appendChild(litList);
 
@@ -3389,6 +3397,9 @@ async function switchMainTab(tab, { focusSearch = false, skipHistory = false, re
     if (tab === 'home' && (currentViewName !== 'list' || state.activeTab !== 'home')) {
       clearHomeSearchQuietly();
     }
+    if (tab === 'carnet' && !skipHistory) {
+      mpHubTab = focusSearch ? 'carnet' : 'overview';
+    }
     state.activeTab = tab;
     showView('list', { skipHistory, restoreScrollY });
     renderList();
@@ -4243,15 +4254,15 @@ function renderList() {
   const tab = state.activeTab === 'carnet' || state.activeTab === 'novenas' ? state.activeTab : 'home';
 
   const isHomeHero = tab === 'home';
-  const isMpOverview = tab === 'carnet' && mpHubTab !== 'carnet' && !state.searchQuery.trim();
+  const isMpHub = tab === 'carnet';
   $('main-list-header')?.classList.toggle('is-home-hero', isHomeHero);
-  $('main-list-header')?.classList.toggle('is-mp-hub-hidden', isMpOverview);
+  $('main-list-header')?.classList.toggle('is-mp-hub-hidden', isMpHub);
   $('home-sanctuary-hero')?.classList.toggle('hidden', !isHomeHero);
   document.body.classList.toggle('is-home-screen', isHomeHero && !$('view-list')?.classList.contains('hidden'));
 
   const brandTitle = $('main-brand-title');
   if (brandTitle) {
-    brandTitle.textContent = (tab === 'novenas' || (tab === 'carnet' && mpHubTab === 'novenas'))
+    brandTitle.textContent = tab === 'novenas'
       ? L('Mes neuvaines', 'My Novenas', 'Mis novenas')
       : tab === 'carnet'
         ? L('Carnet de prières', 'Prayer Journal', 'Cuaderno de oraciones')
@@ -4259,7 +4270,6 @@ function renderList() {
   }
   syncMetaThemeColor();
 
-  $('carnet-search-wrap')?.classList.toggle('hidden', tab !== 'carnet' || mpHubTab === 'novenas');
   $('btn-header-search')?.classList.toggle('hidden', tab === 'home' || tab === 'carnet');
 
   $('panel-home')?.classList.toggle('hidden', tab !== 'home');
@@ -4276,23 +4286,22 @@ function renderList() {
     renderHomeSearchState();
   } else if (tab === 'carnet') {
     const hasQuery = Boolean(state.searchQuery.trim());
-    const activeChip = hasQuery ? 'carnet' : mpHubTab;
-    document.querySelectorAll('#mp-hub-chips .mp-chip').forEach((ch) => {
-      const sel = ch.dataset.mpTab === activeChip;
-      ch.classList.toggle('active', sel);
-      ch.setAttribute('aria-selected', String(sel));
-    });
-    const showBento = activeChip === 'overview';
-    const showCarnet = activeChip === 'carnet';
-    const showNovenas = activeChip === 'novenas';
+    const activeSub = hasQuery ? 'carnet' : mpHubTab;
+    const showBento = activeSub === 'overview';
+    const showCarnet = activeSub === 'carnet';
+    const showNovenas = activeSub === 'novenas';
     $('mp-bento-area')?.classList.toggle('hidden', !showBento);
     $('carnet-section-wrap')?.classList.toggle('hidden', !showCarnet);
     $('panel-novenas')?.classList.toggle('hidden', !showNovenas);
-    // Mettre à jour l'étiquette "Tout" et le libellé ARIA selon la langue
-    const chipsBar = $('mp-hub-chips');
-    if (chipsBar) chipsBar.setAttribute('aria-label', L('Filtrer Mes prières', 'Filter My Prayers', 'Filtrar Mis oraciones'));
-    const allChip = document.querySelector('#mp-hub-chips .mp-chip[data-mp-tab="overview"]');
-    if (allChip) allChip.textContent = L('Tout', 'All', 'Todo');
+    $('btn-mp-hub-back')?.classList.toggle('hidden', showBento);
+    const mpTitleEl = $('mp-hub-title');
+    if (mpTitleEl) {
+      mpTitleEl.textContent = showCarnet
+        ? L('Mes prières', 'My Prayers', 'Mis oraciones')
+        : showNovenas
+          ? L('Mes neuvaines', 'My Novenas', 'Mis novenas')
+          : t('nav.carnet');
+    }
     if (showBento) renderMesPrieresBento();
     if (showCarnet) {
       updateSmartFilterPillsVisibility();
@@ -7126,17 +7135,14 @@ function bindEvents() {
     });
   });
 
-  // Onglets pilules du Carnet
-  document.querySelectorAll('#mp-hub-chips .mp-chip').forEach((chip) => {
-    chip.addEventListener('click', () => {
-      const target = chip.dataset.mpTab;
-      if (target === 'intentions') {
-        openIntentionsView(captureDirectReturnContext());
-        return;
-      }
-      mpHubTab = target || 'overview';
-      renderList();
-    });
+  // Retour vers l'accueil du Carnet depuis Mes prières / Mes neuvaines
+  $('btn-mp-hub-back')?.addEventListener('click', () => {
+    state.searchQuery = '';
+    const inp = $('search-input');
+    if (inp) inp.value = '';
+    $('btn-clear-search')?.classList.add('hidden');
+    mpHubTab = 'overview';
+    renderList();
   });
 
   // Mini-lecteur flottant Apple Music (écoute les événements de lecture des chants, 0 bouton imbriqué WCAG)

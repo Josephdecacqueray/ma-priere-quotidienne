@@ -255,7 +255,7 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
     await expect(page.locator('#prayer-cover-title')).toHaveText(uniqueTitle);
     await page.locator('#btn-prayer-back').click();
     await page.locator('#bottom-nav-capsule [data-nav-tab="carnet"]').click();
-    await page.locator('#mp-hub-chips [data-mp-tab="carnet"]').click();
+    await page.locator('#mp-bento-area [data-mp-open="carnet"]').click();
     await expect(page.locator('#prayers-list')).toContainText(uniqueTitle);
 
     // C. Créer une Neuvaine + valider Jour 1 + vérifier persistance F5 (rechargement sur la neuvaine + liste Neuvaines)
@@ -274,7 +274,7 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
     await expect(page.locator('#novena-detail-counter')).toContainText('1 / 9');
     await page.locator('#btn-novena-back').click();
     await page.locator('#bottom-nav-capsule [data-nav-tab="carnet"]').click();
-    await page.locator('#mp-hub-chips [data-mp-tab="novenas"]').click();
+    await page.locator('#mp-bento-area [data-mp-open="novenas"]').click();
     await expect(page.locator('#novenas-list')).toContainText('Neuvaine Audit E2E');
 
     // D. Intentions : 0 checkbox, soumission vide bloquée, double-clic rapide protégé + F5
@@ -357,7 +357,7 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
     await page.keyboard.press('Escape');
 
     await page.locator('#bottom-nav-capsule [data-nav-tab="carnet"]').click();
-    await page.locator('#mp-hub-chips [data-mp-tab="carnet"]').click();
+    await page.locator('#mp-bento-area [data-mp-open="carnet"]').click();
     await expect(page.locator('#prayers-list')).not.toContainText(u1Prayer);
 
     // Déconnexion Compte 2 puis reconnexion Compte 1 : la prière U1 doit revenir intacte !
@@ -375,7 +375,7 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
     await page.keyboard.press('Escape');
 
     await page.locator('#bottom-nav-capsule [data-nav-tab="carnet"]').click();
-    await page.locator('#mp-hub-chips [data-mp-tab="carnet"]').click();
+    await page.locator('#mp-bento-area [data-mp-open="carnet"]').click();
     await expect(page.locator('#prayers-list')).toContainText(u1Prayer);
 
     sentinel.assertZeroErrors();
@@ -497,9 +497,11 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
     await context.setOffline(true);
     await page.locator('#btn-clear-home-search').click();
     await page.locator('#bottom-nav-capsule [data-nav-tab="carnet"]').click();
-    await page.locator('#mp-hub-chips [data-mp-tab="carnet"]').click();
+    await expect(page.locator('#mp-hub-chips')).toHaveCount(0);
+    await page.locator('#mp-bento-area [data-mp-open="carnet"]').click();
     await expect(page.locator('#panel-prayers')).toBeVisible();
-    await expect(page.locator('#carnet-recueil-section')).toBeVisible();
+    await page.locator('#bottom-nav-capsule [data-nav-tab="library"]').click();
+    await expect(page.locator('#view-library #btn-open-treasury')).toBeVisible();
     await page.locator('#bottom-nav-capsule [data-nav-tab="rosary"]').click();
     await expect(page.locator('#view-rosary')).toBeVisible();
     await context.setOffline(false);
@@ -851,20 +853,22 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
       }
       await page.locator('#btn-clear-home-search').click();
 
-      // Mes prières 2C (Bento) + Carnet + Recueil
+      // Carnet épuré (liste personnelle) + Mes prières + Neuvaines
       await page.locator('#bottom-nav-capsule [data-nav-tab="carnet"]').click();
       await waitAndCheck(cfg.lang, 'MesPrieresBento');
-      await page.locator('#mp-hub-chips [data-mp-tab="carnet"]').click();
+      await page.locator('#mp-bento-area [data-mp-open="carnet"]').click();
       await waitAndCheck(cfg.lang, 'Carnet');
-      await page.locator('#btn-open-treasury').click();
+      await page.locator('#btn-mp-hub-back').click();
+      await page.locator('#mp-bento-area [data-mp-open="novenas"]').click();
+      await waitAndCheck(cfg.lang, 'Novenas');
+
+      // Recueil de prières (désormais dans Bibliothèque)
+      await page.locator('#bottom-nav-capsule [data-nav-tab="library"]').click();
+      await page.locator('#view-library #btn-open-treasury').click();
       await expect(page.locator('#classic-prayers-overlay')).toBeVisible();
       await waitAndCheck(cfg.lang, 'Recueil');
       await page.keyboard.press('Escape');
       await expect(page.locator('#classic-prayers-overlay')).toHaveCount(0);
-
-      // Novenas (via Mes prières -> puce Neuvaines)
-      await page.locator('#mp-hub-chips [data-mp-tab="novenas"]').click();
-      await waitAndCheck(cfg.lang, 'Novenas');
 
       // Intentions
       await page.goto('/?open=intentions', { waitUntil: 'domcontentloaded' });

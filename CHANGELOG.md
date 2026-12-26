@@ -1,5 +1,10 @@
 # Changelog — Ma prière quotidienne
 
+## V22.7 (22.7.0) — 2026-12-26
+- **Recueil de prières déplacé dans Bibliothèque** : retrait du Recueil des 239 prières de l’écran **Carnet** (et du bas de la liste des prières) et intégration à égalité dans la rubrique *Liturgie, Chants & Prières* de **Bibliothèque** (avec retour direct vers Bibliothèque).
+- **Épuration de l’écran Carnet** : suppression de la rangée de gros boutons-pilules en haut de la page *Carnet* (`Tout / Carnet / Neuvaines / Intentions`) ; navigation épurée vers *Mes prières* et *Mes neuvaines* avec bouton retour `‹ Carnet` et en-tête unique sans doublon.
+- Service Worker `ma-priere-v22-7` et Worker API `22.7.0`.
+
 ## V22.6 (22.6.0) — 2026-12-26
 - **Gravure polyphonique d’édition niveau Bärenreiter Urtext (`BA 5132`)** :
   - Extension complète du module hors-ligne `js/modules/chant-glyphs.js` à **44 glyphes SMuFL Steinberg Bravura** : têtes de notes calligraphiques pleines (`noteheadBlack`, `noteheadHalf`, `noteheadWhole`, `noteheadDoubleWhole`), point d’augmentation (`augmentationDot`), crochets calligraphiques (`flag8th/16th/32nd` haut/bas), crochet choral gravé (`bracketTop`/`bracketBottom`), chiffres de mesure gravés (`timeSig0`–`timeSig9`, `C`, `₵`), silences complets (`restWhole` à `rest32nd` + points), parenthèses de précaution (`accidentalParensLeft/Right`) et points d’orgue (`fermataAbove`).

@@ -11381,6 +11381,17 @@ html[data-theme="dark"] .sanctuary-hero-veil {
   margin-bottom: 12px;
 }
 
+.mp-hub-header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.carnet-inline-search {
+  margin-bottom: 12px;
+}
+
 /* Bouton '+' net à liseré spéculaire 1px — ZÉRO halo flou baveux */
 #btn-add-menu.compose-btn.mp-hub-plus {
   width: 44px;

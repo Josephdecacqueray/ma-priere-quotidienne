@@ -58,7 +58,7 @@ export const APP_SECTIONS_REGISTRY = Object.freeze([
     id: 'carnet',
     get title() { return L('Carnet', 'Notebook', 'Cuaderno'); },
     get navLabel() { return L('Carnet', 'Notebook', 'Cuaderno'); },
-    get subtitle() { return L('Mes prières & Recueil', 'My Prayers & Treasury', 'Mis oraciones y Tesoro'); },
+    get subtitle() { return L('Mes prières, intentions & neuvaines', 'My Prayers, Intentions & Novenas', 'Mis oraciones, intenciones y novenas'); },
     accent: 'navy',
     moduleReq: null
   },

@@ -85,16 +85,6 @@
         </div>
 
         <h1 id="main-brand-title" class="app-brand-title" data-i18n="app.title">Ma prière quotidienne</h1>
-
-        <div id="carnet-search-wrap" class="search-wrap hidden">
-          <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="11" cy="11" r="8"></circle>
-            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-          </svg>
-          <input id="search-input" type="search" class="search-input" placeholder="Rechercher dans toute l’application…" data-i18n-placeholder="home.searchPlaceholder" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Rechercher par mot-clé dans toute l’application" data-i18n-aria="home.searchInputAria">
-          <span id="search-results-count" class="search-results-count hidden"></span>
-          <button id="btn-clear-search" class="search-clear hidden" type="button" aria-label="Effacer la recherche" data-i18n-aria="common.clearSearch">✕</button>
-        </div>
       </header>
 
       <!-- Ouverture sanctuaire : La Vierge en prière (Sassoferrato) — rognée au bas des doigts, zéro texte sur les mains -->
@@ -218,10 +208,18 @@
           </div>
         </div>
 
-        <!-- ONGLET 2 : MON CARNET (ESPACE PERSONNEL ÉGALITAIRE) -->
+        <!-- ONGLET 2 : MON CARNET (ESPACE PERSONNEL ÉPURÉ) -->
         <div id="panel-prayers" class="hidden">
           <div class="mp-hub-header">
-            <h2 class="mp-hub-title" data-i18n="nav.carnet">Carnet</h2>
+            <div class="mp-hub-header-left">
+              <button id="btn-mp-hub-back" class="nav-back-btn hidden" type="button" aria-label="Retour au Carnet" data-i18n-aria="nav.carnet">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="15 18 9 12 15 6"></polyline>
+                </svg>
+                <span data-i18n="nav.carnet">Carnet</span>
+              </button>
+              <h2 id="mp-hub-title" class="mp-hub-title" data-i18n="nav.carnet">Carnet</h2>
+            </div>
             <button id="btn-add-menu" class="compose-btn mp-hub-plus" type="button" aria-label="Ajouter une prière, un PDF, une neuvaine ou une intention" title="Ajouter" data-i18n-aria="nav.addAria" data-i18n-title="common.add">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <line x1="12" y1="5" x2="12" y2="19"></line>
@@ -229,20 +227,23 @@
               </svg>
             </button>
           </div>
-          <div id="mp-hub-chips" class="mp-hub-chips" role="tablist" aria-label="Filtrer Mes prières" data-i18n-aria="nav.filterPrayersAria">
-            <button type="button" class="mp-chip active" role="tab" aria-selected="true" data-mp-tab="overview" data-i18n="common.all">Tout</button>
-            <button type="button" class="mp-chip" role="tab" aria-selected="false" data-mp-tab="carnet" data-i18n="nav.carnet">Carnet</button>
-            <button type="button" class="mp-chip" role="tab" aria-selected="false" data-mp-tab="novenas" data-i18n="nav.novenas">Neuvaines</button>
-            <button type="button" class="mp-chip" role="tab" aria-selected="false" data-mp-tab="intentions" data-i18n="nav.intentionsShort">Intentions</button>
-          </div>
 
-          <!-- Vue Bento 2C (par défaut sur Mes prières) -->
+          <!-- Vue d'accueil personnelle du Carnet (liste uniforme) -->
           <div id="mp-bento-area" class="mp-bento-area"></div>
 
           <!-- Résultats de recherche globale plein texte -->
           <section id="global-search-results" class="global-search-results hidden" aria-label="Résultats de recherche globale" data-i18n-aria="home.searchResultsAria"></section>
 
           <div id="carnet-section-wrap" class="carnet-section-wrap">
+          <div id="carnet-search-wrap" class="search-wrap carnet-inline-search">
+            <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input id="search-input" type="search" class="search-input" placeholder="Rechercher dans toute l’application…" data-i18n-placeholder="home.searchPlaceholder" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Rechercher par mot-clé dans toute l’application" data-i18n-aria="home.searchInputAria">
+            <span id="search-results-count" class="search-results-count hidden"></span>
+            <button id="btn-clear-search" class="search-clear hidden" type="button" aria-label="Effacer la recherche" data-i18n-aria="common.clearSearch">✕</button>
+          </div>
           <div id="carnet-toolbar-row" class="collapsible-toolbar-row">
             <button id="btn-toggle-carnet-filters" class="collapsible-trigger-btn" type="button" aria-expanded="false" aria-controls="carnet-filter-panel">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -285,34 +286,8 @@
           <div id="prayers-list" class="notes-group"></div>
           <div id="prayers-empty" class="empty-state hidden">
             <p class="empty-title" data-i18n="carnet.emptyTitle">Aucune prière trouvée</p>
-            <p class="empty-sub" data-i18n="carnet.emptySub">Touchez le bouton + en bas à droite pour rédiger une prière, importer un PDF ou prendre une photo.</p>
+            <p class="empty-sub" data-i18n="carnet.emptySub">Touchez le bouton + en haut à droite pour rédiger une prière, importer un PDF ou prendre une photo.</p>
           </div>
-
-          <!-- Recueil de prières déplacé tout en bas du Carnet (5.1) -->
-          <section id="carnet-recueil-section" class="carnet-recueil-section" aria-label="Recueil de prières" data-i18n-aria="carnet.recueilTitle">
-            <button id="btn-open-treasury" class="shortcut-row-btn carnet-recueil-card" type="button">
-              <div class="intentions-home-left">
-                <span class="shortcut-icon-pill shortcut-icon-gold" aria-hidden="true">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M12 3v18"></path>
-                    <path d="M7 8h10"></path>
-                  </svg>
-                </span>
-                <div class="intentions-home-text">
-                  <span class="intentions-home-title" data-i18n="carnet.recueilTitle">Recueil de prières</span>
-                  <span class="intentions-home-sub" data-i18n="carnet.recueilSub">239 prières de saints et de la Tradition · vouvoiement</span>
-                </div>
-              </div>
-              <div class="intentions-home-right">
-                <span id="recueil-count-badge" class="missal-badge-pill">239</span>
-                <span class="chevron" aria-hidden="true">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="9 18 15 12 9 6"></polyline>
-                  </svg>
-                </span>
-              </div>
-            </button>
-          </section>
           </div>
         </div>
 
@@ -1551,7 +1526,7 @@
             <p class="field-help">
               <a href="./privacy.html" data-i18n="settings.privacyLink">Politique de confidentialité</a> · <a href="./terms.html" data-i18n="settings.termsLink">Conditions d’utilisation</a>
             </p>
-            <p id="info-app-version" class="field-help" data-i18n="app.versionLine">Ma prière quotidienne · Version V22.6 (22.6.0)</p>
+            <p id="info-app-version" class="field-help" data-i18n="app.versionLine">Ma prière quotidienne · Version V22.7 (22.7.0)</p>
           </div>
         </div>
       </div>
