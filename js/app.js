@@ -624,17 +624,17 @@ function syncMetaThemeColor() {
   const onHomeHero = !$('view-list')?.classList.contains('hidden') && state.activeTab === 'home';
   const isAtHomeTop = onHomeHero && (window.scrollY || 0) < 165;
   document.documentElement.classList.toggle('home-hero-top', isAtHomeTop);
-  if (!metaTheme) return;
+  let shieldColor = resolved === 'dark' ? '#07090D' : '#F3EDE1';
   if (activePaperView && (activePaperView.id === 'view-missal' || activePaperView.classList.contains('paper-missal-surface'))) {
     const savedPaper = safeLsGet('mpq_paper_theme_v1', '');
     const pt = activePaperView.dataset.paperTheme
       || (['day', 'candle', 'night'].includes(savedPaper) ? savedPaper : (resolved === 'dark' ? 'night' : 'day'));
-    metaTheme.setAttribute('content', pt === 'candle' ? '#EFE0C2' : (pt === 'night' ? '#16120E' : '#F4EBDC'));
+    shieldColor = pt === 'candle' ? '#EFE0C2' : (pt === 'night' ? '#16120E' : '#F4EBDC');
   } else if (isAtHomeTop) {
-    metaTheme.setAttribute('content', '#060709');
-  } else {
-    metaTheme.setAttribute('content', resolved === 'dark' ? '#07090D' : '#F3EDE1');
+    shieldColor = '#060709';
   }
+  document.documentElement.style.setProperty('--status-shield-bg', shieldColor);
+  if (metaTheme) metaTheme.setAttribute('content', shieldColor);
 }
 
 let lastHomeTopScrollFlag = null;

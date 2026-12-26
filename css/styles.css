@@ -13145,3 +13145,96 @@ body.is-home-screen #view-list > .list-content {
 #library-hub-content {
   padding-bottom: calc(120px + var(--safe-bottom));
 }
+
+/* =========================================================
+   V22.2 — DOIGTS DE LA VIERGE VISIBLES + SUPPRESSION TOTALE DU
+   FLOU / DEGRADE SALE EN HAUT DE CHAQUE PAGE EN MODE APP iOS 26
+   ========================================================= */
+
+/* 1) Bouclier fixe 100 % opaque pleine largeur sur la barre d'état iOS :
+      satisfait l'heuristique WebKit iOS 26 (zéro alpha, zéro backdrop-filter)
+      pour supprimer définitivement le flou progressif de bord supérieur. */
+.ios-status-shield {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--safe-top);
+  z-index: 95;
+  pointer-events: none;
+  background-color: var(--status-shield-bg, var(--bg-app));
+}
+
+/* 2) Suppression du dégradé semi-transparent flou sur les barres de navigation
+      de toutes les sous-pages (Carnet, Bibliothèque, Chapelet, Missel, Bible, etc.) :
+      fond uni propre + pilules Liquid Glass nettes à l'intérieur. */
+.ios-nav-bar,
+.view-navbar {
+  background: var(--bg-app) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.ios-header-large:not(.is-home-hero) {
+  background: var(--bg-app) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
+html .paper-missal-surface .ios-nav-bar,
+html[data-theme="dark"] .paper-missal-surface .ios-nav-bar {
+  background: var(--pm-bg) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html .paper-missal-surface .missal-controls-bar,
+html[data-theme="dark"] .paper-missal-surface .missal-controls-bar {
+  background: var(--pm-bg) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* 3) Portrait de La Vierge en prière : début des doigts joints bien visible
+      et dégradé démarrant juste en dessous (79 % -> 92 % -> 100 %). */
+.sanctuary-hero-img {
+  height: clamp(256px, 35.5svh, 330px);
+  object-position: center 28%;
+}
+
+@media (max-height: 700px) and (min-height: 481px) {
+  .sanctuary-hero-img {
+    height: clamp(224px, 33svh, 254px);
+    object-position: center 29.5%;
+  }
+
+  .home-title-below {
+    margin-top: -6px;
+    margin-bottom: 8px;
+  }
+
+  .today-card-hero {
+    margin-bottom: 10px;
+  }
+}
+
+.sanctuary-hero-veil {
+  background: linear-gradient(
+    180deg,
+    rgba(6, 7, 9, 0) 0%,
+    rgba(6, 7, 9, 0) 79%,
+    rgba(243, 237, 225, 0.56) 92%,
+    var(--bg-app) 100%
+  ) !important;
+}
+
+html[data-theme="dark"] .sanctuary-hero-veil {
+  background: linear-gradient(
+    180deg,
+    rgba(6, 7, 9, 0) 0%,
+    rgba(6, 7, 9, 0) 79%,
+    rgba(7, 9, 13, 0.62) 92%,
+    var(--bg-app) 100%
+  ) !important;
+}

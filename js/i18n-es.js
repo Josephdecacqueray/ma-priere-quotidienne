@@ -5,7 +5,7 @@
 
 export const DICT_ES = {
   'app.title': 'Mi Oración Diaria',
-  'app.versionLine': 'Mi Oración Diaria · Versión V22.1 (22.1.0)',
+  'app.versionLine': 'Mi Oración Diaria · Versión V22.2 (22.2.0)',
   'app.versionShort': 'V22',
 
   'common.ok': 'Listo',

@@ -133,17 +133,19 @@ export function getPaperThemeMetaHex(theme = getMissalPaperTheme()) {
 
 export function syncPaperMetaColor(theme = getMissalPaperTheme()) {
   const meta = document.getElementById('meta-theme-color');
-  if (!meta) return;
   const activePaperView = ['view-missal', 'view-breviary', 'view-bible', 'view-imitation']
     .map((id) => document.getElementById(id))
     .find((v) => v && !v.classList.contains('hidden'));
   if (!activePaperView) return;
+  let hex;
   if (activePaperView.classList.contains('paper-missal-surface')) {
-    meta.setAttribute('content', getPaperThemeMetaHex(activePaperView.dataset.paperTheme || theme));
+    hex = getPaperThemeMetaHex(activePaperView.dataset.paperTheme || theme);
   } else {
     const isDark = document.documentElement.dataset.theme === 'dark';
-    meta.setAttribute('content', isDark ? '#07090D' : '#F3EDE1');
+    hex = isDark ? '#07090D' : '#F3EDE1';
   }
+  document.documentElement.style.setProperty('--status-shield-bg', hex);
+  if (meta) meta.setAttribute('content', hex);
 }
 
 /**

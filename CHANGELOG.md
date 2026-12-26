@@ -1,5 +1,13 @@
 # Changelog — Ma prière quotidienne
 
+## V22.2 (22.2.0) — 2026-12-26
+- **Portrait de La Vierge en prière** : cadrage ajusté et dégradé décalé sous le début des doigts joints (`79 % → 100 %`) afin que le début des doigts reste parfaitement visible sur l’Accueil (iPhone SE 2020 et grands écrans, Clair & Sombre).
+- **Suppression totale du flou / dégradé en haut de chaque page en mode PWA iOS 26** :
+  - Passage de `apple-mobile-web-app-status-bar-style` de `black-translucent` (déprécié sur iOS 26 et responsable du voile flou progressif) à `default`.
+  - Ajout d’un bouclier de bord supérieur fixe 100 % opaque (`#ios-status-shield`, zéro transparence, zéro `backdrop-filter`) synchronisé dynamiquement avec la teinte exacte de chaque écran (`#060709` Accueil, `#F3EDE1`/`#07090D` App, teintes Papier Jour/Bougie/Nuit).
+  - Remplacement du dégradé semi-transparent flou sur `.ios-nav-bar`, `.view-navbar` et les en-têtes de sous-pages par un fond uni propre mettant en valeur les boutons Liquid Glass.
+- Service Worker `ma-priere-v22-2` et Worker API `22.2.0`.
+
 ## V22.1 (22.1.0) — 2026-12-26
 - **Correctif définitif barre floue haute iOS 26 / iPhone SE 2020** : passage dynamique de `html`/`body` et du fond fixe en noir profond `#060709` sur le haut de l’Accueil (`html.home-hero-top` + `theme-color`), supprimant tout voile flou crème/gris sur *La Vierge en prière* ; calibrage harmonieux sur écrans compacts (`375×667`).
 - **Clarification totale Accueil / Carnet / Bibliothèque & égalité de tous les boutons** :

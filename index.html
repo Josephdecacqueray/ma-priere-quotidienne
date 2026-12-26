@@ -29,7 +29,7 @@
   <!-- iOS / Android / PWA -->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Ma prière">
   <meta id="meta-theme-color" name="theme-color" content="#060709">
   <link rel="preload" as="image" href="./img/vierge-en-priere.webp" fetchpriority="high">
@@ -43,6 +43,7 @@
   <script type="module" src="./js/app.js"></script>
 </head>
 <body>
+  <div id="ios-status-shield" class="ios-status-shield" aria-hidden="true"></div>
   <div id="app" class="app-shell">
     <main id="app-main" class="app-main">
 
@@ -1550,7 +1551,7 @@
             <p class="field-help">
               <a href="./privacy.html" data-i18n="settings.privacyLink">Politique de confidentialité</a> · <a href="./terms.html" data-i18n="settings.termsLink">Conditions d’utilisation</a>
             </p>
-            <p id="info-app-version" class="field-help" data-i18n="app.versionLine">Ma prière quotidienne · Version V22.1 (22.1.0)</p>
+            <p id="info-app-version" class="field-help" data-i18n="app.versionLine">Ma prière quotidienne · Version V22.2 (22.2.0)</p>
           </div>
         </div>
       </div>
