@@ -172,11 +172,22 @@ export async function clearUserStoresLocal() {
       'mpq_bookmarks_v1',
       'mpq_pinned_chants',
       'mpq_nav_bar_items',
+      'mpq_space_profile',
+      'mpq_home_shortcuts',
+      'mpq_calm_mode',
       'mpq_breviary_tutoiement',
       'mpq_audio_timbre',
       'mpq_lang',
       'mpq_last_seen_announcement',
-      'mpq_pdf_night'
+      'mpq_pdf_night',
+      'mpq_recent_searches_v1',
+      'mpq_paper_theme_v1',
+      'mpq_reader_paper_opt_v1',
+      'mpq_missal_hide_notes_v1',
+      'mpq_missal_flow_mode_v1',
+      'mpq_rosary_counter_v1',
+      'mpq_rosary_prayers_lang_v1',
+      'mpq_today_liturgy_cache_v1'
     ];
     for (const k of userScopedKeys) {
       localStorage.removeItem(k);
@@ -190,6 +201,20 @@ export async function clearUserStoresLocal() {
     }
     for (const k of keysToRemove) {
       localStorage.removeItem(k);
+    }
+    if (typeof document !== 'undefined') {
+      document.body?.classList?.remove('is-missal-immersive');
+      for (const vid of ['view-missal', 'view-breviary', 'view-bible', 'view-imitation']) {
+        const vEl = document.getElementById(vid);
+        if (vEl) {
+          vEl.classList.remove('paper-missal-surface', 'is-notes-collapsed', 'is-missal-immersive');
+          delete vEl.dataset.paperTheme;
+        }
+      }
+    }
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('mpq:bookmarks-changed', { detail: { count: 0 } }));
+      window.dispatchEvent(new CustomEvent('mpq:pinned-chants-changed'));
     }
   } catch {
     // Ignoré
@@ -441,29 +466,66 @@ function readLocalSettingsState() {
         if (Array.isArray(parsed)) {
           pinnedChants = parsed
             .map((x) => (typeof x === 'string' ? x : String(x?.key || '')))
-            .filter((k) => /^(?:poly:[a-zA-Z0-9._:-]{1,96}|greg:(?:classics|kyriale|proper):[a-zA-Z0-9._:-]{1,80})$/.test(k))
+            .filter((k) => /^(?:poly:[a-zA-Z0-9._:-]{1,96}|greg:(?:classics|kyriale|proper|psalmtones):[a-zA-Z0-9._:-]{1,80})$/.test(k))
             .slice(0, 120);
         }
       }
     } catch {
       pinnedChants = null;
     }
+    let homeShortcuts = null;
+    try {
+      const rawHs = localStorage.getItem('mpq_home_shortcuts');
+      if (rawHs) {
+        const parsed = JSON.parse(rawHs);
+        if (Array.isArray(parsed)) homeShortcuts = parsed.map((k) => String(k || '').trim()).filter(Boolean).slice(0, 6);
+      }
+    } catch {
+      homeShortcuts = null;
+    }
+    const savedProfile = localStorage.getItem('mpq_space_profile') || '';
+    const rawCalm = localStorage.getItem('mpq_calm_mode');
+    const rawTut = localStorage.getItem('mpq_breviary_tutoiement');
+    const rawPaperTheme = localStorage.getItem('mpq_paper_theme_v1');
+    const rawReaderPaper = localStorage.getItem('mpq_reader_paper_opt_v1');
+    const rawMissalNotes = localStorage.getItem('mpq_missal_hide_notes_v1');
+    const rawMissalFlow = localStorage.getItem('mpq_missal_flow_mode_v1');
+    const rawRosaryLang = localStorage.getItem('mpq_rosary_prayers_lang_v1');
+    const rawAutoWake = localStorage.getItem('mpq_auto_wake_lock');
+    const rawBibleLang = localStorage.getItem('mpq_bible_lang_mode');
+    const rawBrevLang = localStorage.getItem('mpq_breviary_lang_mode');
     const uiPrefs = {
       ...(navBarItems ? { navBarItems } : {}),
-      breviaryTutoiement: localStorage.getItem('mpq_breviary_tutoiement') === '1',
-      lang: ['fr', 'en', 'es'].includes(savedLang) ? savedLang : 'fr',
-      audioTimbre: ['organ', 'choir', 'piano'].includes(savedTimbre) ? savedTimbre : 'organ',
+      ...(savedProfile ? { spaceProfile: savedProfile.slice(0, 40) } : {}),
+      ...(homeShortcuts !== null ? { homeShortcuts } : {}),
+      ...(rawCalm !== null ? { calmMode: rawCalm === '1' } : {}),
+      ...(rawTut !== null ? { breviaryTutoiement: rawTut === '1' } : {}),
+      ...(['fr', 'en', 'es'].includes(savedLang) ? { lang: savedLang } : {}),
+      ...(['organ', 'choir', 'piano'].includes(savedTimbre) ? { audioTimbre: savedTimbre } : {}),
+      ...(['day', 'candle', 'night'].includes(rawPaperTheme) ? { paperTheme: rawPaperTheme } : {}),
+      ...(rawReaderPaper !== null ? { readerPaperOpt: rawReaderPaper === '1' } : {}),
+      ...(rawMissalNotes !== null ? { missalHideNotes: rawMissalNotes === '1' } : {}),
+      ...(['continuous', 'propers'].includes(rawMissalFlow) ? { missalFlowMode: rawMissalFlow } : {}),
+      ...(['fr', 'bi', 'la'].includes(rawRosaryLang) ? { rosaryPrayersLang: rawRosaryLang } : {}),
+      ...(rawAutoWake !== null ? { autoWakeLock: rawAutoWake !== '0' } : {}),
+      ...(['fr', 'bi', 'la'].includes(rawBibleLang) ? { bibleLangMode: rawBibleLang } : {}),
+      ...(['fr', 'bi', 'la'].includes(rawBrevLang) ? { breviaryLangMode: rawBrevLang } : {}),
       ...(savedAnn ? { lastSeenAnnouncementId: savedAnn.slice(0, 80) } : {}),
       ...(pinnedChants !== null ? { pinnedChants } : {})
     };
+    const rawTheme = localStorage.getItem('mpq_theme_mode');
+    const rawFont = Number(localStorage.getItem('mpq_font_size_px'));
+    const rawDrive = localStorage.getItem('mpq_drive_sync_enabled');
+    const rawRosary = localStorage.getItem('mpq_rosary_cycle_mode');
+    const rawRite = localStorage.getItem('mpq_liturgical_rite');
     return {
-      themeMode: localStorage.getItem('mpq_theme_mode') || 'auto',
-      fontSizePx: Number(localStorage.getItem('mpq_font_size_px')) || 15.5,
-      driveSyncEnabled: localStorage.getItem('mpq_drive_sync_enabled') === '1',
-      rosaryCycle: localStorage.getItem('mpq_rosary_cycle_mode') === '20' ? '20' : 'trad',
-      missalLang: ['fr', 'bi', 'la'].includes(rawMissal) ? rawMissal : 'fr',
-      liturgicalRite: localStorage.getItem('mpq_liturgical_rite') === 'ordinary' ? 'ordinary' : '1962',
-      enabledModules,
+      ...(['auto', 'dark', 'light'].includes(rawTheme) ? { themeMode: rawTheme } : {}),
+      ...(Number.isFinite(rawFont) && rawFont >= 13 && rawFont <= 22 ? { fontSizePx: rawFont } : {}),
+      ...(rawDrive !== null ? { driveSyncEnabled: rawDrive === '1' } : {}),
+      ...(rawRosary === 'trad' || rawRosary === '20' ? { rosaryCycle: rawRosary } : {}),
+      ...(['fr', 'bi', 'la'].includes(rawMissal) ? { missalLang: rawMissal } : {}),
+      ...(rawRite === 'ordinary' || rawRite === '1962' ? { liturgicalRite: rawRite } : {}),
+      ...(enabledModules ? { enabledModules } : {}),
       uiPrefs,
       updatedAt: Number(localStorage.getItem('mpq_settings_updated_at')) || 1
     };
@@ -689,6 +751,15 @@ export async function replaceAllFromMergedState(mergedState, { syncStartedAt = 0
           if (Array.isArray(mergedState.settings.uiPrefs.navBarItems) && mergedState.settings.uiPrefs.navBarItems.length > 0) {
             localStorage.setItem('mpq_nav_bar_items', JSON.stringify(mergedState.settings.uiPrefs.navBarItems));
           }
+          if (typeof mergedState.settings.uiPrefs.spaceProfile === 'string' && mergedState.settings.uiPrefs.spaceProfile) {
+            localStorage.setItem('mpq_space_profile', mergedState.settings.uiPrefs.spaceProfile);
+          }
+          if (Array.isArray(mergedState.settings.uiPrefs.homeShortcuts)) {
+            localStorage.setItem('mpq_home_shortcuts', JSON.stringify(mergedState.settings.uiPrefs.homeShortcuts.slice(0, 6)));
+          }
+          if (typeof mergedState.settings.uiPrefs.calmMode === 'boolean') {
+            localStorage.setItem('mpq_calm_mode', mergedState.settings.uiPrefs.calmMode ? '1' : '0');
+          }
           if (typeof mergedState.settings.uiPrefs.breviaryTutoiement === 'boolean') {
             localStorage.setItem('mpq_breviary_tutoiement', mergedState.settings.uiPrefs.breviaryTutoiement ? '1' : '0');
           }
@@ -709,6 +780,30 @@ export async function replaceAllFromMergedState(mergedState, { syncStartedAt = 0
           }
           if (['organ', 'choir', 'piano'].includes(mergedState.settings.uiPrefs.audioTimbre)) {
             localStorage.setItem('mpq_audio_timbre', mergedState.settings.uiPrefs.audioTimbre);
+          }
+          if (['day', 'candle', 'night'].includes(mergedState.settings.uiPrefs.paperTheme)) {
+            localStorage.setItem('mpq_paper_theme_v1', mergedState.settings.uiPrefs.paperTheme);
+          }
+          if (typeof mergedState.settings.uiPrefs.readerPaperOpt === 'boolean') {
+            localStorage.setItem('mpq_reader_paper_opt_v1', mergedState.settings.uiPrefs.readerPaperOpt ? '1' : '0');
+          }
+          if (typeof mergedState.settings.uiPrefs.missalHideNotes === 'boolean') {
+            localStorage.setItem('mpq_missal_hide_notes_v1', mergedState.settings.uiPrefs.missalHideNotes ? '1' : '0');
+          }
+          if (['continuous', 'propers'].includes(mergedState.settings.uiPrefs.missalFlowMode)) {
+            localStorage.setItem('mpq_missal_flow_mode_v1', mergedState.settings.uiPrefs.missalFlowMode);
+          }
+          if (['fr', 'bi', 'la'].includes(mergedState.settings.uiPrefs.rosaryPrayersLang)) {
+            localStorage.setItem('mpq_rosary_prayers_lang_v1', mergedState.settings.uiPrefs.rosaryPrayersLang);
+          }
+          if (typeof mergedState.settings.uiPrefs.autoWakeLock === 'boolean') {
+            localStorage.setItem('mpq_auto_wake_lock', mergedState.settings.uiPrefs.autoWakeLock ? '1' : '0');
+          }
+          if (['fr', 'bi', 'la'].includes(mergedState.settings.uiPrefs.bibleLangMode)) {
+            localStorage.setItem('mpq_bible_lang_mode', mergedState.settings.uiPrefs.bibleLangMode);
+          }
+          if (['fr', 'bi', 'la'].includes(mergedState.settings.uiPrefs.breviaryLangMode)) {
+            localStorage.setItem('mpq_breviary_lang_mode', mergedState.settings.uiPrefs.breviaryLangMode);
           }
           if (typeof mergedState.settings.uiPrefs.lastSeenAnnouncementId === 'string' && mergedState.settings.uiPrefs.lastSeenAnnouncementId) {
             localStorage.setItem('mpq_last_seen_announcement', mergedState.settings.uiPrefs.lastSeenAnnouncementId);

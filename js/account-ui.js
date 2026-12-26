@@ -1169,7 +1169,11 @@ async function renderSignedInView(body, authState, seq) {
   delPw.type = 'password';
   delPw.required = true;
   delPw.autocomplete = 'current-password';
-  delPw.placeholder = L('Confirmez votre mot de passe actuel', 'Confirm your current password', 'Confirma tu contraseña actual');
+  delPw.placeholder = L(
+    'Mot de passe actuel ou clé de secours (compte Google)',
+    'Current password or recovery key (Google account)',
+    'Contraseña actual o clave de recuperación (cuenta Google)'
+  );
   delPw.setAttribute('aria-label', delPw.placeholder);
   const delSubmit = el('button', 'btn-danger-ios', L('Supprimer mon compte', 'Delete my account', 'Eliminar mi cuenta'));
   delSubmit.id = 'btn-account-delete-submit';
@@ -1192,7 +1196,9 @@ async function renderSignedInView(body, authState, seq) {
     try {
       try { await unsubscribeFromPush(); } catch { /* ignoré */ }
       disconnectGoogleDrive({ persistSetting: false });
-      await deleteAccount({ password: delPw.value });
+      const rawSecret = String(delPw.value || '').trim();
+      const isRecoveryKey = /^[A-Z0-9]{4}(?:-[A-Z0-9]{4}){3,}$/i.test(rawSecret);
+      await deleteAccount(isRecoveryKey ? { recoveryKey: rawSecret } : { password: delPw.value });
       pendingRecoveryKey = '';
       pendingDevVerifyCode = '';
       activeMode = 'login';

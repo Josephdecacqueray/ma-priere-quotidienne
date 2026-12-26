@@ -9,6 +9,12 @@
    ========================================================= */
 
 import { createCollapsibleFilterBar } from '../collapsible-ui.js';
+import {
+  applyPaperThemeToView,
+  createPaperComfortBar,
+  getMissalPaperTheme,
+  isLongReaderPaperEnabled
+} from './missal-paper-mode.js';
 import { t, L, getLanguage, getLocaleCode } from '../i18n.js';
 
 const LANG_KEY = 'mpq_bible_lang_mode';
@@ -506,9 +512,23 @@ function renderBooksListOnly(wrap, idx) {
   wrap.appendChild(grid);
 }
 
+function formatHebrewToVulgatePsalm(hebrewNum, appLang = getLanguage()) {
+  const n = Number(hebrewNum);
+  if (!Number.isFinite(n) || n < 10 || n > 147) return '';
+  const tag = L('Vulg.', 'Vulg.', 'Vulg.', appLang);
+  if (n === 10) return `${tag} 9`;
+  if (n >= 11 && n <= 113) return `${tag} ${n - 1}`;
+  if (n === 114 || n === 115) return `${tag} 113`;
+  if (n === 116) return `${tag} 114–115`;
+  if (n >= 117 && n <= 146) return `${tag} ${n - 1}`;
+  if (n === 147) return `${tag} 146–147`;
+  return '';
+}
+
 function renderChaptersPicker(container, idx, bookMeta) {
   const lang = getLanguage();
   const chCount = getChaptersCount(bookMeta);
+  const isPsalms = bookMeta.id === 'PSA';
   const frag = document.createDocumentFragment();
   const topBar = el('div', 'module-controls-bar');
   const allBtn = el('button', 'btn-outline-ios', L('← Tous les livres', '← All books', '← Todos los libros', lang));
@@ -523,18 +543,32 @@ function renderChaptersPicker(container, idx, bookMeta) {
   const hero = el('div', 'lp-header-block module-hero-card');
   hero.appendChild(el('span', 'module-kicker', `${formatTestamentLabel(bookMeta.testament, lang)} · ${formatBookGroup(bookMeta.group, lang)}`));
   hero.appendChild(el('h1', 'prayer-cover-title', bookMeta.name));
-  hero.appendChild(el('p', 'lp-intro-subtitle', L(
-    `Choisissez un chapitre (1 à ${chCount}).`,
-    `Choose a chapter (1 to ${chCount}).`,
-    `Elige un capítulo (1 a ${chCount}).`,
-    lang
-  )));
+  hero.appendChild(el('p', 'lp-intro-subtitle', isPsalms
+    ? L(
+        `Choisissez un psaume (1 à ${chCount}) — double numérotation hébraïque / Vulgate (entre parenthèses).`,
+        `Choose a Psalm (1 to ${chCount}) — dual Hebrew / Vulgate numbering (in parentheses).`,
+        `Elige un Salmo (1 a ${chCount}) — doble numeración hebrea / Vulgata (entre paréntesis).`,
+        lang
+      )
+    : L(
+        `Choisissez un chapitre (1 à ${chCount}).`,
+        `Choose a chapter (1 to ${chCount}).`,
+        `Elige un capítulo (1 a ${chCount}).`,
+        lang
+      )));
   frag.appendChild(hero);
 
-  const grid = el('div', 'module-chip-grid');
+  const grid = el('div', isPsalms ? 'module-chip-grid psalm-dual-grid' : 'module-chip-grid');
   for (let c = 1; c <= chCount; c += 1) {
-    const btn = el('button', `module-num-btn${c === state.chapter ? ' active' : ''}`, String(c));
+    const vulgTag = isPsalms ? formatHebrewToVulgatePsalm(c, lang) : '';
+    const btn = el('button', `module-num-btn${c === state.chapter ? ' active' : ''}${vulgTag ? ' psalm-dual-btn' : ''}`);
     btn.type = 'button';
+    if (vulgTag) {
+      btn.append(el('span', 'psalm-dual-main', String(c)), el('span', 'psalm-dual-sub', vulgTag));
+      btn.title = `${L('Psaume', 'Psalm', 'Salmo', lang)} ${c} (${vulgTag})`;
+    } else {
+      btn.textContent = String(c);
+    }
     btn.addEventListener('click', () => {
       navigateBibleForward(() => {
         state.chapter = c;
@@ -644,14 +678,16 @@ async function renderChapterReader(container, idx, bookMeta, seq) {
   const translationShort = state.lang === 'la'
     ? L('Vulgate clémentine', 'Clementine Vulgate', 'Vulgata Clementina', appLang)
     : L('Traduction Crampon (1923)', 'Douay-Rheims (1899)', 'Biblia Libre Latinoamericano', appLang);
+  const psalmVulg = bookMeta.id === 'PSA' ? formatHebrewToVulgatePsalm(state.chapter, appLang) : '';
   const sheet = el('article', 'prayer-sheet');
-  sheet.appendChild(el('span', 'module-kicker', `${formatTestamentLabel(bookMeta.testament, appLang)} · ${appLang === 'fr' ? 'Traduction Crampon (1923)' : translationShort}`));
+  sheet.appendChild(el('span', 'module-kicker', `${formatTestamentLabel(bookMeta.testament, appLang)} · ${translationShort}`));
   sheet.appendChild(el('h1', 'prayer-cover-title', L(
-    `${bookMeta.name} — Chapitre ${state.chapter}`,
-    `${bookMeta.name} — Chapter ${state.chapter}`,
-    `${bookMeta.name} — Capítulo ${state.chapter}`,
+    `${bookMeta.name} — ${bookMeta.id === 'PSA' ? 'Psaume' : 'Chapitre'} ${state.chapter}${psalmVulg ? ` (${psalmVulg})` : ''}`,
+    `${bookMeta.name} — ${bookMeta.id === 'PSA' ? 'Psalm' : 'Chapter'} ${state.chapter}${psalmVulg ? ` (${psalmVulg})` : ''}`,
+    `${bookMeta.name} — ${bookMeta.id === 'PSA' ? 'Salmo' : 'Capítulo'} ${state.chapter}${psalmVulg ? ` (${psalmVulg})` : ''}`,
     appLang
   )));
+  sheet.appendChild(createPaperComfortBar({ isOptionalReader: true, lang: appLang }));
 
   if (needVulgate && !laBook) {
     sheet.appendChild(el('p', 'field-help', L(
@@ -662,28 +698,102 @@ async function renderChapterReader(container, idx, bookMeta, seq) {
     )));
   }
 
+  let activeVerseBar = null;
+  let activeVerseNode = null;
+  const openVerseActionBar = (node, item) => {
+    if (activeVerseNode === node && activeVerseBar) {
+      activeVerseBar.remove();
+      activeVerseBar = null;
+      activeVerseNode.classList.remove('is-verse-selected');
+      activeVerseNode = null;
+      return;
+    }
+    if (activeVerseBar) activeVerseBar.remove();
+    if (activeVerseNode) activeVerseNode.classList.remove('is-verse-selected');
+    activeVerseNode = node;
+    node.classList.add('is-verse-selected');
+
+    const refLabel = `${bookMeta.name} ${state.chapter}, ${item.v}${psalmVulg ? ` (${psalmVulg})` : ''}`;
+    const vText = state.lang === 'la' && item.la
+      ? item.la
+      : (state.lang === 'bi' && item.la ? `${item.text || ''}\n${item.la}` : (item.text || item.la || ''));
+    const fullCitation = `« ${vText} » — ${refLabel}`;
+
+    const bar = el('div', 'bible-verse-action-bar');
+    const copyBtn = el('button', 'missal-jump-chip', L('Copier', 'Copy', 'Copiar', appLang));
+    copyBtn.type = 'button';
+    copyBtn.addEventListener('click', async (ev) => {
+      ev.stopPropagation();
+      try {
+        await navigator.clipboard?.writeText(fullCitation);
+        hostCallbacks.showToast?.(L('Verset copié ✓', 'Verse copied ✓', 'Versículo copiado ✓', appLang));
+      } catch {
+        hostCallbacks.showToast?.(refLabel);
+      }
+    });
+    const saveVBtn = el('button', 'missal-jump-chip', L('+ Carnet', '+ Notebook', '+ Cuaderno', appLang));
+    saveVBtn.type = 'button';
+    saveVBtn.addEventListener('click', async (ev) => {
+      ev.stopPropagation();
+      if (saveVBtn.disabled) return;
+      saveVBtn.disabled = true;
+      try {
+        await hostCallbacks.onSaveToCarnet?.({
+          title: refLabel,
+          content: `${vText}\n\n— ${refLabel}`,
+          folder: L('Écriture', 'Scripture', 'Escritura', appLang)
+        });
+      } finally {
+        saveVBtn.disabled = false;
+      }
+    });
+    const shareVBtn = el('button', 'missal-jump-chip', L('Partager', 'Share', 'Compartir', appLang));
+    shareVBtn.type = 'button';
+    shareVBtn.addEventListener('click', async (ev) => {
+      ev.stopPropagation();
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        try {
+          await navigator.share({ title: refLabel, text: fullCitation });
+          return;
+        } catch (err) {
+          if (err?.name === 'AbortError') return;
+        }
+      }
+      try {
+        await navigator.clipboard?.writeText(fullCitation);
+        hostCallbacks.showToast?.(L('Verset copié pour partage ✓', 'Verse copied to share ✓', 'Versículo copiado para compartir ✓', appLang));
+      } catch { /* ignoré */ }
+    });
+    bar.append(el('span', 'bible-verse-bar-ref', refLabel), copyBtn, saveVBtn, shareVBtn);
+    node.insertAdjacentElement('afterend', bar);
+    activeVerseBar = bar;
+  };
+
   const versesWrap = el('div', 'bible-verses-wrap');
   for (const item of verses) {
+    let rowNode;
     if (state.lang === 'bi' && item.la) {
-      const row = el('div', 'bible-bilingual-row');
+      const row = el('div', 'bible-bilingual-row bible-verse-interactive');
       row.dataset.verse = String(item.v);
       const vernP = el('p', 'bible-verse-line');
       vernP.append(el('span', 'bible-verse-num', String(item.v)), document.createTextNode(item.text || ''));
       const laP = el('p', 'bible-verse-line bible-latin-verse');
       laP.append(el('span', 'bible-verse-num', String(item.v)), document.createTextNode(item.la));
       row.append(vernP, laP);
-      versesWrap.appendChild(row);
+      rowNode = row;
     } else if (state.lang === 'la' && item.la) {
-      const p = el('p', 'bible-verse-line bible-latin-verse');
+      const p = el('p', 'bible-verse-line bible-latin-verse bible-verse-interactive');
       p.dataset.verse = String(item.v);
       p.append(el('span', 'bible-verse-num', String(item.v)), document.createTextNode(item.la));
-      versesWrap.appendChild(p);
+      rowNode = p;
     } else {
-      const p = el('p', 'bible-verse-line');
+      const p = el('p', 'bible-verse-line bible-verse-interactive');
       p.dataset.verse = String(item.v);
       p.append(el('span', 'bible-verse-num', String(item.v)), document.createTextNode(item.text || item.la || ''));
-      versesWrap.appendChild(p);
+      rowNode = p;
     }
+    rowNode.addEventListener('click', () => openVerseActionBar(rowNode, item));
+    versesWrap.appendChild(rowNode);
   }
   sheet.appendChild(versesWrap);
 
@@ -801,6 +911,8 @@ function navigateBibleForward(nextFn) {
 async function renderBible() {
   const container = $('bible-content');
   if (!container) return;
+  const viewEl = $('view-bible');
+  if (viewEl) applyPaperThemeToView(viewEl, isLongReaderPaperEnabled() ? getMissalPaperTheme() : '');
   const seq = ++renderSeq;
   const lang = getLanguage();
   try {

@@ -7,6 +7,12 @@
    ========================================================= */
 
 import { createCollapsibleFilterBar } from '../collapsible-ui.js';
+import {
+  applyPaperThemeToView,
+  createPaperComfortBar,
+  getMissalPaperTheme,
+  isLongReaderPaperEnabled
+} from './missal-paper-mode.js';
 import { t, L, getLanguage, getLocaleCode } from '../i18n.js';
 
 const LAST_READING_KEY = 'mpq_last_reading_v1';
@@ -268,6 +274,35 @@ function renderCatalog(container, idx) {
   searchForm.append(input, goBtn);
   frag.appendChild(searchForm);
 
+  // Accès méditatif : ouvrir un chapitre au hasard (tradition de lecture spirituelle de L'Imitation)
+  const randomRow = el('div', 'module-controls-bar');
+  const randomBtn = el('button', 'btn-secondary-ios', L(
+    '✦ Ouvrir un chapitre au hasard',
+    '✦ Open a random chapter',
+    '✦ Abrir un capítulo al azar',
+    lang
+  ));
+  randomBtn.type = 'button';
+  randomBtn.dataset.imitRandom = '1';
+  randomBtn.addEventListener('click', () => {
+    const allC = [];
+    for (const b of books) {
+      for (const c of b.chapters || []) allC.push({ book: b.book, n: c.n });
+    }
+    if (!allC.length) return;
+    const pick = allC[Math.floor(Math.random() * allC.length)];
+    catalogScrollY = Math.round(window.scrollY || 0);
+    hostCallbacks.onBeforeNav?.();
+    state.bookNum = pick.book;
+    state.chapterNum = pick.n;
+    state.screen = 'reader';
+    hostCallbacks.onPushHistory?.();
+    pendingRestoreScrollY = 0;
+    renderImitation();
+  });
+  randomRow.appendChild(randomBtn);
+  frag.appendChild(randomRow);
+
   // Onglets des 4 Livres rétractables (fermés par défaut · 3.3)
   const pills = el('div', 'module-pills-scroll');
   pills.setAttribute('role', 'group');
@@ -491,6 +526,7 @@ async function renderChapterReader(container, idx, seq) {
   const sheet = el('article', 'prayer-sheet');
   sheet.appendChild(el('span', 'module-kicker', `${bookData.label} · ${L('Chapitre', 'Chapter', 'Capítulo', lang)} ${chap.n}`));
   sheet.appendChild(el('h1', 'prayer-cover-title', chap.title));
+  sheet.appendChild(createPaperComfortBar({ isOptionalReader: true, lang }));
 
   for (const p of chap.paragraphs || []) {
     const trimmed = String(p || '').trim();
@@ -570,6 +606,8 @@ function applyScrollRestore(defaultTop = 0) {
 async function renderImitation() {
   const container = $('imitation-content');
   if (!container) return;
+  const viewEl = $('view-imitation');
+  if (viewEl) applyPaperThemeToView(viewEl, isLongReaderPaperEnabled() ? getMissalPaperTheme() : '');
   const seq = ++renderSeq;
   const lang = getLanguage();
   try {
@@ -579,9 +617,9 @@ async function renderImitation() {
     if (backLbl && !hostCallbacks.directReturn) {
       if (!backLbl.dataset.rootLabel) backLbl.dataset.rootLabel = backLbl.textContent || t('nav.library', null, lang);
       const rawRoot = backLbl.dataset.rootLabel;
-      const localizedRoot = rawRoot === 'Bibliothèque'
+      const localizedRoot = /^(?:Bibliothèque|Library|Biblioteca)$/i.test(rawRoot)
         ? t('nav.library', null, lang)
-        : rawRoot === 'Accueil'
+        : /^(?:Accueil|Home|Inicio)$/i.test(rawRoot)
           ? t('nav.home', null, lang)
           : rawRoot;
       backLbl.textContent = state.screen === 'reader'

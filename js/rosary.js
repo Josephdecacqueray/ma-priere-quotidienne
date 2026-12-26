@@ -372,3 +372,62 @@ et après cet exil, montrez-nous Jésus, le fruit béni de vos entrailles.
 ℟. Afin que nous devenions dignes des promesses du Christ.`
   }
 ];
+
+export const ROSARY_PRAYERS_LATIN = [
+  {
+    title: 'Signum Crucis',
+    text: 'In nómine Patris, et Fílii, et Spíritus Sancti. Amen.'
+  },
+  {
+    title: 'Symbolum Apostolorum (Credo)',
+    text: `Credo in Deum, Patrem omnipoténtem, Creatórem cæli et terræ.
+Et in Jesum Christum, Fílium ejus únicum, Dóminum nostrum, qui concéptus est de Spíritu Sancto, natus ex María Vírgine, passus sub Póntio Piláto, crucifíxus, mórtuus, et sepúltus, descéndit ad ínferos, tértia die resurréxit a mórtuis, ascéndit ad cælos, sedet ad déxteram Dei Patris omnipoténtis, inde ventúrus est judicáre vivos et mórtuos.
+Credo in Spíritum Sanctum, sanctam Ecclésiam cathólicam, sanctórum communiónem, remissiónem peccatórum, carnis resurrectiónem, vitam ætérnam. Amen.`
+  },
+  {
+    title: 'Pater Noster',
+    text: `Pater noster, qui es in cælis, sanctificétur nomen tuum.
+Advéniat regnum tuum.
+Fiat volúntas tua, sicut in cælo et in terra.
+Panem nostrum quotidiánum da nobis hódie, et dimítte nobis débita nostra, sicut et nos dimíttimus debitóribus nostris.
+Et ne nos indúcas in tentatiónem : sed líbera nos a malo. Amen.`
+  },
+  {
+    title: 'Ave María',
+    text: `Ave, María, grátia plena, Dóminus tecum.
+Benedícta tu in muliéribus, et benedíctus fructus ventris tui, Jesus.
+Sancta María, Mater Dei, ora pro nobis peccatóribus, nunc et in hora mortis nostræ. Amen.`
+  },
+  {
+    title: 'Glória Patri',
+    text: `Glória Patri, et Fílio, et Spirítui Sancto.
+Sicut erat in princípio, et nunc, et semper, et in sǽcula sæculórum. Amen.`
+  },
+  {
+    title: 'Oratio de Fatima (O mi Jesu)',
+    text: `O mi Jesu, dimítte nobis débita nostra, líbera nos ab igne inférni, conduc in cælum omnes ánimas, præsértim illas quæ máxime índigent misericórdia tua. Amen.`
+  },
+  {
+    title: 'Salve Regína',
+    text: `Salve, Regína, Mater misericórdiæ, vita, dulcédo, et spes nostra, salve.
+Ad te clamámus, éxsules fílii Hevæ. Ad te suspirámus, geméntes et flentes in hac lacrimárum valle.
+Eia ergo, advocáta nostra, illos tuos misericórdes óculos ad nos convérte.
+Et Jesum, benedíctum fructum ventris tui, nobis post hoc exsílium osténde.
+O clemens, O pia, O dulcis Virgo María.
+℣. Ora pro nobis, sancta Dei Génitrix.
+℟. Ut digni efficiámur promissiónibus Christi.`
+  }
+];
+
+export function getRosaryClosingOratio(lang = getLanguage()) {
+  return {
+    title: L('Oraison finale du Rosaire', 'Closing Collect of the Rosary', 'Oración final del Rosario', lang),
+    fr: L(
+      'Prions. Ô Dieu, dont le Fils unique, par sa vie, sa mort et sa résurrection, nous a acquis les récompenses du salut éternel, accordez-nous, nous vous en supplions, qu’en méditant ces mystères dans le très saint Rosaire de la bienheureuse Vierge Marie, nous imitions ce qu’ils contiennent et nous obtenions ce qu’ils promettent. Par le même Christ notre Seigneur. Amen.',
+      'Let us pray. O God, whose only begotten Son, by His life, death, and resurrection, has purchased for us the rewards of eternal life, grant, we beseech Thee, that meditating upon these mysteries of the Most Holy Rosary of the Blessed Virgin Mary, we may imitate what they contain and obtain what they promise, through the same Christ our Lord. Amen.',
+      'Oremos. Oh Dios, cuyo Hijo unigénito, por su vida, muerte y resurrección, nos ha merecido el premio de la vida eterna, concédenos, te suplicamos, que meditando estos misterios del santísimo Rosario de la bienaventurada Virgen María, imitemos lo que contienen y alcancemos lo que prometen. Por el mismo Jesucristo nuestro Señor. Amén.',
+      lang
+    ),
+    la: 'Orémus. Deus, cujus Unigénitus per vitam, mortem et resurrectiónem suam nobis salútis ætérnæ prǽmia comparávit : concéde, quǽsumus ; ut hæc mystéria sacratíssimo beátæ Maríæ Vírginis Rosário recoléntes, et imitémur quod cóntinent, et quod promíttunt assequámur. Per eúndem Christum Dóminum nostrum. Amen.'
+  };
+}

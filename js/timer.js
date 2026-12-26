@@ -156,10 +156,27 @@ async function playGentleBell() {
   }
 }
 
-export function openPrayerTimerSheet({ showToast, onOpen, onClose } = {}) {
+let activeTimerOnClose = null;
+
+export function openPrayerTimerSheet({ showToast, onOpen, onClose, initialMinutes = null } = {}) {
   bindVisibilityWakeLockOnce();
-  let modal = document.getElementById('prayer-timer-overlay');
-  if (modal) modal.remove();
+  const hasExplicitMin = Number.isFinite(Number(initialMinutes)) && Number(initialMinutes) >= 1;
+  if (hasExplicitMin) {
+    if (running) stopTimer();
+    selectedMinutes = Math.max(1, Math.min(180, Math.round(Number(initialMinutes))));
+    remainingSec = selectedMinutes * 60;
+  } else if (!running && ![5, 10, 15, 20, 30, 60].includes(selectedMinutes)) {
+    selectedMinutes = 10;
+    remainingSec = 600;
+  }
+  const existingModal = document.getElementById('prayer-timer-overlay');
+  if (existingModal) {
+    existingModal.remove();
+    const prevClose = activeTimerOnClose;
+    activeTimerOnClose = null;
+    prevClose?.();
+  }
+  activeTimerOnClose = onClose || null;
 
   const overlay = document.createElement('div');
   overlay.id = 'prayer-timer-overlay';
@@ -170,6 +187,7 @@ export function openPrayerTimerSheet({ showToast, onOpen, onClose } = {}) {
 
   const closeOverlay = () => {
     overlay.remove();
+    activeTimerOnClose = null;
     onClose?.();
   };
 

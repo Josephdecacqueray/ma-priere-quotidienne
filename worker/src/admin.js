@@ -139,33 +139,47 @@ export async function handleTrackVisit(request, env, origin) {
   // Hachage anonyme 100 % côté serveur (sans cookie ni jeton client manipulable)
   const visitorHash = (await sha256Hex(`${dayIso}|${ipHash}|${ua}`)).slice(0, 32);
 
-  // Insertion atomique anti-race condition : unique_visitors n'est incrémenté que sur réelle création
-  const insRes = await env.DB
-    .prepare('INSERT OR IGNORE INTO site_visitors_daily (day_iso, visitor_hash, visits_count, first_seen_at, last_seen_at) VALUES (?, ?, 1, ?, ?)')
-    .bind(dayIso, visitorHash, now, now)
-    .run();
-  const isNewUnique = Boolean(insRes?.meta?.changes);
-
-  if (isNewUnique) {
-    await env.DB
-      .prepare(
-        'INSERT INTO site_visits_daily (day_iso, page_views, unique_visitors, updated_at) VALUES (?, 1, 1, ?) ' +
-        'ON CONFLICT(day_iso) DO UPDATE SET page_views = page_views + 1, unique_visitors = unique_visitors + 1, updated_at = excluded.updated_at'
-      )
-      .bind(dayIso, now)
+  const recordVisit = async () => {
+    // Insertion atomique anti-race condition : unique_visitors n'est incrémenté que sur réelle création
+    const insRes = await env.DB
+      .prepare('INSERT OR IGNORE INTO site_visitors_daily (day_iso, visitor_hash, visits_count, first_seen_at, last_seen_at) VALUES (?, ?, 1, ?, ?)')
+      .bind(dayIso, visitorHash, now, now)
       .run();
-  } else {
-    await env.DB.batch([
-      env.DB
-        .prepare('UPDATE site_visitors_daily SET visits_count = visits_count + 1, last_seen_at = ? WHERE day_iso = ? AND visitor_hash = ?')
-        .bind(now, dayIso, visitorHash),
-      env.DB
+    const isNewUnique = Boolean(insRes?.meta?.changes);
+
+    if (isNewUnique) {
+      await env.DB
         .prepare(
-          'INSERT INTO site_visits_daily (day_iso, page_views, unique_visitors, updated_at) VALUES (?, 1, 0, ?) ' +
-          'ON CONFLICT(day_iso) DO UPDATE SET page_views = page_views + 1, updated_at = excluded.updated_at'
+          'INSERT INTO site_visits_daily (day_iso, page_views, unique_visitors, updated_at) VALUES (?, 1, 1, ?) ' +
+          'ON CONFLICT(day_iso) DO UPDATE SET page_views = page_views + 1, unique_visitors = unique_visitors + 1, updated_at = excluded.updated_at'
         )
         .bind(dayIso, now)
-    ]);
+        .run();
+    } else {
+      await env.DB.batch([
+        env.DB
+          .prepare('UPDATE site_visitors_daily SET visits_count = visits_count + 1, last_seen_at = ? WHERE day_iso = ? AND visitor_hash = ?')
+          .bind(now, dayIso, visitorHash),
+        env.DB
+          .prepare(
+            'INSERT INTO site_visits_daily (day_iso, page_views, unique_visitors, updated_at) VALUES (?, 1, 0, ?) ' +
+            'ON CONFLICT(day_iso) DO UPDATE SET page_views = page_views + 1, updated_at = excluded.updated_at'
+          )
+          .bind(dayIso, now)
+      ]);
+    }
+  };
+
+  try {
+    await recordVisit();
+  } catch {
+    // Résilience SQLite/D1 en cas de verrou transitoire concurrent : 1 nouvelle tentative courte sans jamais renvoyer de 5xx
+    await new Promise((r) => setTimeout(r, 60));
+    try {
+      await recordVisit();
+    } catch {
+      return jsonResponse({ ok: true, dayIso, deferred: true }, 200, origin);
+    }
   }
 
   return jsonResponse({ ok: true, dayIso }, 200, origin);
@@ -298,7 +312,7 @@ export async function handleAdminStats(env, origin) {
     env.DB.prepare(
       'SELECT COUNT(*) AS total, ' +
       'SUM(CASE WHEN email_verified = 1 THEN 1 ELSE 0 END) AS verified, ' +
-      'SUM(CASE WHEN marketing_opt_out = 0 THEN 1 ELSE 0 END) AS subscribed, ' +
+      'SUM(CASE WHEN marketing_opt_out = 0 AND email_verified = 1 THEN 1 ELSE 0 END) AS subscribed, ' +
       'SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS today_new, ' +
       'SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS last7_new, ' +
       'SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS last30_new ' +
@@ -536,17 +550,10 @@ export async function handleAdminDeleteFeedback(env, origin, fbId) {
 }
 
 /* --- 3. ENVOI D'E-MAILS DE MASSE & E-MAIL DE TEST --- */
-async function ensureUserUnsubToken(db, user) {
-  if (user.unsubscribe_token) return user.unsubscribe_token;
-  const tok = randomToken(24);
-  await db.prepare('UPDATE users SET unsubscribe_token = ? WHERE id = ?').bind(tok, user.id).run();
-  return tok;
-}
-
 export async function handleAdminListBroadcasts(env, origin) {
   const [rows, subRow] = await Promise.all([
     env.DB.prepare('SELECT id, subject, body_text, recipient_count, sent_count, failed_count, is_test, provider, created_by, created_at FROM email_broadcasts ORDER BY created_at DESC LIMIT 30').all(),
-    env.DB.prepare('SELECT COUNT(*) AS cnt FROM users WHERE marketing_opt_out = 0').first()
+    env.DB.prepare('SELECT COUNT(*) AS cnt FROM users WHERE marketing_opt_out = 0 AND email_verified = 1').first()
   ]);
   return jsonResponse(
     {

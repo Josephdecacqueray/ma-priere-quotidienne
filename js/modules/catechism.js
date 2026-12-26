@@ -18,6 +18,7 @@ let initialized = false;
 let renderSeq = 0;
 let hostCallbacks = {
   onExit: () => {},
+  onSaveToCarnet: async () => {},
   showToast: () => {}
 };
 
@@ -529,6 +530,44 @@ async function renderSectionReader(container, idx, seq) {
   sheet.appendChild(el('span', 'module-kicker', `${secData.part || secMeta.part} · §§ ${secData.from}–${secData.to}`));
   sheet.appendChild(el('h1', 'prayer-cover-title', secData.title || secMeta.title));
 
+function appendCecLineWithCrossLinks(parent, text, sections) {
+  // Rend les références croisées internes CEC/CCC/§ cliquables (ex. « cf. § 1324 », « CEC 2558 », « (§ 1854) »)
+  // SANS JAMAIS capturer les canons du Code de Droit Canonique (CIC / CCEO) !
+  const rx = /(?<!\b(?:CIC|CCEO)\s{1,3})(?:(?:\bcf\.?\s*)?(?:(?:CEC|CCC)\s*)?§{1,2}\s*(\d{1,4})(?:\s*[-–]\s*\d{1,4})?|\b(?:CEC|CCC)\s+(\d{1,4})\b)/gi;
+  let lastIdx = 0;
+  let m;
+  while ((m = rx.exec(text)) !== null) {
+    if (m.index > lastIdx) {
+      parent.appendChild(document.createTextNode(text.slice(lastIdx, m.index)));
+    }
+    const num = Number(m[1] || m[2] || 0);
+    if (num >= 1 && num <= 2865) {
+      const refBtn = el('button', 'cec-inline-ref-btn', m[0]);
+      refBtn.type = 'button';
+      refBtn.dataset.cecJumpPara = String(num);
+      refBtn.title = `§ ${num}`;
+      refBtn.addEventListener('click', () => {
+        const targetSec = findSectionForPara(num, sections);
+        if (targetSec) {
+          hostCallbacks.onBeforeNav?.();
+          state.sectionId = targetSec.id;
+          state.highlightPara = num;
+          state.screen = 'reader';
+          hostCallbacks.onPushHistory?.();
+          renderCatechism();
+        }
+      });
+      parent.appendChild(refBtn);
+    } else {
+      parent.appendChild(document.createTextNode(m[0]));
+    }
+    lastIdx = m.index + m[0].length;
+  }
+  if (lastIdx < text.length) {
+    parent.appendChild(document.createTextNode(text.slice(lastIdx)));
+  }
+}
+
   let highlightNode = null;
   for (const item of secData.items || []) {
     const card = el('div', 'cec-para-card');
@@ -544,9 +583,37 @@ async function renderSectionReader(container, idx, seq) {
       if (idxLine === 0) {
         p.appendChild(el('span', 'cec-para-num', `§ ${item.n}`));
       }
-      p.appendChild(document.createTextNode(line));
+      appendCecLineWithCrossLinks(p, line, sections);
       card.appendChild(p);
     });
+    const paraActions = el('div', 'cec-para-actions');
+    const copyPBtn = el('button', 'missal-jump-chip', L('Copier', 'Copy', 'Copiar', lang));
+    copyPBtn.type = 'button';
+    copyPBtn.addEventListener('click', async () => {
+      const refTag = `${L('CEC', 'CCC', 'CEC', lang)} § ${item.n}`;
+      try {
+        await navigator.clipboard?.writeText(`« ${item.t} » — ${refTag}`);
+        hostCallbacks.showToast?.(L(`${refTag} copié ✓`, `${refTag} copied ✓`, `${refTag} copiado ✓`, lang));
+      } catch { /* ignoré */ }
+    });
+    const savePBtn = el('button', 'missal-jump-chip', L('+ Carnet', '+ Notebook', '+ Cuaderno', lang));
+    savePBtn.type = 'button';
+    savePBtn.addEventListener('click', async () => {
+      if (savePBtn.disabled) return;
+      savePBtn.disabled = true;
+      try {
+        const refTag = `${L('CEC', 'CCC', 'CEC', lang)} § ${item.n}`;
+        await hostCallbacks.onSaveToCarnet?.({
+          title: `${refTag} — ${secData.title || secMeta.title}`,
+          content: `${item.t}\n\n— ${refTag} (${secData.part || secMeta.part})`,
+          folder: L('Catéchisme', 'Catechism', 'Catecismo', lang)
+        });
+      } finally {
+        savePBtn.disabled = false;
+      }
+    });
+    paraActions.append(copyPBtn, savePBtn);
+    card.appendChild(paraActions);
     sheet.appendChild(card);
   }
 
@@ -675,6 +742,7 @@ export async function openCatechism(opts = {}) {
     onBeforeNav: opts.onBeforeNav || hostCallbacks.onBeforeNav,
     onPushHistory: opts.onPushHistory || hostCallbacks.onPushHistory,
     onReplaceHistory: opts.onReplaceHistory || hostCallbacks.onReplaceHistory,
+    onSaveToCarnet: opts.onSaveToCarnet || hostCallbacks.onSaveToCarnet,
     showToast: opts.showToast || hostCallbacks.showToast,
     directReturn: Boolean(opts.returnLabel)
   };

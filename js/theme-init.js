@@ -1,4 +1,4 @@
-/* Initialisation synchrone du thème avant le premier rendu (zéro flash blanc, 100 % CSP 'self') */
+/* Initialisation synchrone du thème & confort avant le premier rendu (zéro flash, 100 % CSP 'self') */
 (function () {
   try {
     var mode = localStorage.getItem('mpq_theme_mode') || 'auto';
@@ -10,9 +10,22 @@
     } else {
       delete root.dataset.theme;
     }
+    if (localStorage.getItem('mpq_calm_mode') === '1') {
+      root.dataset.calm = '1';
+    } else {
+      delete root.dataset.calm;
+    }
     var meta = document.getElementById('meta-theme-color');
     if (meta) {
-      meta.setAttribute('content', isDark ? '#0B1128' : '#F3EDE1');
+      var qs = window.location && window.location.search ? window.location.search : '';
+      var isMissalLaunch = /[?&]open=missal(?:&|$)/i.test(qs);
+      var isNonHomeLaunch = /[?&](open|chant)=/i.test(qs) && !/[?&]open=home(?:&|$)/i.test(qs);
+      if (isMissalLaunch) {
+        var pt = localStorage.getItem('mpq_paper_theme_v1') || (isDark ? 'night' : 'day');
+        meta.setAttribute('content', pt === 'candle' ? '#EFE0C2' : (pt === 'night' ? '#16120E' : '#F4EBDC'));
+      } else {
+        meta.setAttribute('content', isNonHomeLaunch ? (isDark ? '#07090D' : '#F3EDE1') : '#060709');
+      }
     }
   } catch (e) {
     // Stockage indisponible

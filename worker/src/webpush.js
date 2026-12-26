@@ -386,8 +386,9 @@ export async function runDueRemindersCron(env, { nowUtc = Date.now(), fetchImpl 
     if (diffMin < 0 || diffMin >= 45) continue;
 
     // Si on vient de passer minuit (ex. rappel 23:30 vérifié à 00:05), la date liturgique du rappel est celle de la veille !
+    // Soustraire 6 h (au lieu de 24 h) garantit le jour civil précédent même lors d'un passage à l'heure d'été (23 h).
     const effectiveLocalDate = localMinutes < remMinutes
-      ? getLocalDateAndMinutes(nowUtc - 86400000, row.timezone, row.tz_offset_minutes).localDate
+      ? getLocalDateAndMinutes(nowUtc - 6 * 3600 * 1000, row.timezone, row.tz_offset_minutes).localDate
       : localDate;
 
     const totalDays = Math.max(1, Number(row.total_days) || 9);

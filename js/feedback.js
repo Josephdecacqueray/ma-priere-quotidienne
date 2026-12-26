@@ -57,7 +57,7 @@ function loadTurnstileScript() {
       waitReady();
       return;
     }
-    const cbName = '__mpqTurnstileReady';
+    const cbName = '__mpqFeedbackTurnstileReady';
     let settled = false;
     const finish = (ok) => {
       if (settled) return;
@@ -77,8 +77,8 @@ function loadTurnstileScript() {
     s.dataset.mpqTurnstile = '1';
     s.onload = () => {
       setTimeout(() => {
-        if (!settled && window.turnstile) finish(true);
-      }, 150);
+        if (!settled) finish(Boolean(window.turnstile));
+      }, 250);
     };
     s.onerror = () => {
       s.remove();
@@ -97,7 +97,7 @@ async function mountTurnstile() {
   slot.replaceChildren();
   slot.classList.add('hidden');
 
-  if (!navigator.onLine || !getApiBaseUrl()) return;
+  if (!navigator.onLine || !getApiBaseUrl() || isSignedIn()) return;
   const cfg = await fetchServerConfig();
   if (seq !== turnstileMountSeq || !cfg.turnstileSiteKey) return;
 
@@ -123,7 +123,15 @@ async function mountTurnstile() {
       'error-callback': () => { turnstileToken = ''; }
     });
   } catch {
-    slot.replaceChildren();
+    turnstileRequired = false;
+    const msg = document.createElement('span');
+    msg.className = 'field-help';
+    msg.textContent = L(
+      'Vérification anti-spam bloquée par le navigateur. Désactivez temporairement votre bloqueur ou connectez-vous pour envoyer un message.',
+      'Anti-spam verification was blocked by the browser. Temporarily disable your blocker or sign in to send a message.',
+      'La verificación antispam fue bloqueada por el navegador. Desactiva temporalmente tu bloqueador o inicia sesión para enviar un mensaje.'
+    );
+    slot.replaceChildren(msg);
   }
 }
 

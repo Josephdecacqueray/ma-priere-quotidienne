@@ -1,0 +1,102 @@
+{
+  "version": "1.0",
+  "source": "Missale Romanum (Ordo Missae · Forme ordinaire, structure liturgique officielle)",
+  "sections": [
+    {
+      "id": "opening",
+      "label": {
+        "fr": "Rites d’ouverture & Acte pénitentiel",
+        "en": "Introductory Rites & Penitential Act",
+        "es": "Ritos iniciales y Acto penitencial"
+      },
+      "la": "[Rubrica] In nómine Patris, ✠ et Fílii, et Spíritus Sancti. ℟. Amen.\n℣. Grátia Dómini nostri Jesu Christi, et cáritas Dei, et communicátio Sancti Spíritus sit cum ómnibus vobis. ℟. Et cum spíritu tuo.\n[Rubrica] Actus pœnitentiális (Confíteor) :\nConfíteor Deo omnipoténti et vobis, fratres, quia peccávi nimis cogitatióne, verbo, ópere et omissióne : mea culpa, mea culpa, mea máxima culpa. Ídeo precor beátam Maríam semper Vírginem, omnes Angelos et Sanctos, et vos, fratres, oráre pro me ad Dóminum Deum nostrum.\n℣. Misereátur nostri omnípotens Deus et, dimíssis peccátis nostris, perdúcat nos ad vitam ætérnam. ℟. Amen.\n℣. Kýrie, eléison. ℟. Kýrie, eléison. ℣. Christe, eléison. ℟. Christe, eléison. ℣. Kýrie, eléison. ℟. Kýrie, eléison.",
+      "fr": "[Rubrique] Signe de la croix & Salutation\n℣. Au nom du Père, ✠ et du Fils, et du Saint-Esprit. ℟. Amen.\n℣. Le Seigneur soit avec vous. ℟. Et avec votre esprit.\n[Rubrique] Acte pénitentiel : Je confesse à Dieu tout-puissant… puis Kyrie eleison (Seigneur, prends pitié · Ô Christ, prends pitié · Seigneur, prends pitié).",
+      "en": "[Rubric] Sign of the Cross & Greeting\n℣. In the name of the Father, ✠ and of the Son, and of the Holy Spirit. ℟. Amen.\n℣. The Lord be with you. ℟. And with your spirit.\n[Rubric] Penitential Act (Confiteor) followed by Kyrie, eleison (Lord, have mercy · Christ, have mercy · Lord, have mercy).",
+      "es": "[Rúbrica] Señal de la cruz y Saludo\n℣. En el nombre del Padre, ✠ y del Hijo, y del Espíritu Santo. ℟. Amén.\n℣. El Señor esté con vosotros. ℟. Y con tu espíritu.\n[Rúbrica] Acto penitencial (Yo confieso…) seguido del Kyrie, eleison (Señor, ten piedad · Cristo, ten piedad · Señor, ten piedad)."
+    },
+    {
+      "id": "gloria",
+      "label": {
+        "fr": "Gloria in excelsis (Dimanches hors Avent/Carême & Fêtes)",
+        "en": "Gloria in excelsis (Sundays outside Advent/Lent & Feasts)",
+        "es": "Gloria in excelsis (Domingos fuera de Adviento/Cuaresma y Fiestas)"
+      },
+      "la": "Glória in excélsis Deo et in terra pax homínibus bonæ voluntátis. Laudámus te, benedícimus te, adorámus te, glorificámus te, grátias ágimus tibi propter magnam glóriam tuam, Dómine Deus, Rex cæléstis, Deus Pater omnípotens. Dómine Fili unigénite, Jesu Christe, Dómine Deus, Agnus Dei, Fílius Patris, qui tollis peccáta mundi, miserére nobis ; qui tollis peccáta mundi, súscipe deprecatiónem nostram. Qui sedes ad déxteram Patris, miserére nobis. Quóniam tu solus Sanctus, tu solus Dóminus, tu solus Altíssimus, Jesu Christe, cum Sancto Spíritu : ✠ in glória Dei Patris. Amen.",
+      "fr": "[Rubrique] Dit les dimanches (hors Avent et Carême), solennités et fêtes.\nGloire à Dieu au plus haut des cieux, et paix sur la terre aux hommes de bonne volonté. Nous vous louons, nous vous bénissons, nous vous adorons, nous vous glorifions, nous vous rendons grâce pour votre immense gloire… Car vous seul êtes Saint, vous seul êtes Seigneur, vous seul êtes le Très-Haut, Jésus-Christ, avec le Saint-Esprit, ✠ dans la gloire de Dieu le Père. Amen.",
+      "en": "[Rubric] Said on Sundays (outside Advent and Lent), solemnities, and feasts.\nGlory to God in the highest, and on earth peace to people of good will. We praise Thee, we bless Thee, we adore Thee, we glorify Thee, we give Thee thanks for Thy great glory… For Thou alone art the Holy One, Thou alone art the Lord, Thou alone art the Most High, Jesus Christ, with the Holy Spirit, ✠ in the glory of God the Father. Amen.",
+      "es": "[Rúbrica] Se dice los domingos (fuera de Adviento y Cuaresma), solemnidades y fiestas.\nGloria a Dios en las alturas, y en la tierra paz a los hombres de buena voluntad. Te alabamos, te bendecimos, te adoramos, te glorificamos, te damos gracias por tu inmensa gloria… Porque sólo Tú eres Santo, sólo Tú Señor, sólo Tú Altísimo, Jesucristo, con el Espíritu Santo ✠ en la gloria de Dios Padre. Amén."
+    },
+    {
+      "id": "credo",
+      "label": {
+        "fr": "Profession de foi (Credo — Dimanches & Solennités)",
+        "en": "Profession of Faith (Creed — Sundays & Solemnities)",
+        "es": "Profesión de fe (Credo — Domingos y Solemnidades)"
+      },
+      "la": "Credo in unum Deum, Patrem omnipoténtem, factórem cæli et terræ, visibílium ómnium et invisibílium. Et in unum Dóminum Jesum Christum, Fílium Dei unigénitum, et ex Patre natum ante ómnia sǽcula… Et incarnátus est de Spíritu Sancto ex María Vírgine, et homo factus est… Et in Spíritum Sanctum, Dóminum et vivificántem… Et unam, sanctam, cathólicam et apostólicam Ecclésiam. Confíteor unum baptísma in remissiónem peccatórum. Et exspécto resurrectiónem mortuórum, et vitam ventúri sǽculi. Amen.",
+      "fr": "[Rubrique] Symbole de Nicée-Constantinople (ou Symbole des Apôtres) les dimanches et solennités, suivi de la Prière universelle.",
+      "en": "[Rubric] Nicene-Constantinopolitan Creed (or Apostles’ Creed) on Sundays and solemnities, followed by the Prayer of the Faithful.",
+      "es": "[Rúbrica] Símbolo Niceno-Constantinopolitano (o Símbolo de los Apóstoles) los domingos y solemnidades, seguido de la Oración de los fieles."
+    },
+    {
+      "id": "offertory",
+      "label": {
+        "fr": "Liturgie eucharistique — Présentation des dons",
+        "en": "Liturgy of the Eucharist — Preparation of the Gifts",
+        "es": "Liturgia eucarística — Presentación de las ofrendas"
+      },
+      "la": "[Rubrica] Benedíctus es, Dómine, Deus univérsi, quia de tua largitáte accépimus panem (vinum), quem tibi offérimus… ℟. Benedíctus Deus in sǽcula.\n℣. Oráte, fratres : ut meum ac vestrum sacrifícium acceptábile fiat apud Deum Patrem omnipoténtem.\n℟. Suscípiat Dóminus sacrifícium de mánibus tuis ad laudem et glóriam nóminis sui, ad utilitátem quoque nostram totiúsque Ecclésiæ suæ sanctæ.",
+      "fr": "[Rubrique] Présentation du pain et du vin.\n℟. Béni soit Dieu, maintenant et toujours.\n℣. Priez, frères et sœurs, que mon sacrifice, qui est aussi le vôtre, soit agréable à Dieu le Père tout-puissant.\n℟. Que le Seigneur reçoive de vos mains ce sacrifice à la louange et à la gloire de son nom, pour notre bien et celui de toute l’Église.",
+      "en": "[Rubric] Presentation of the bread and wine.\n℟. Blessed be God for ever.\n℣. Pray, brethren, that my sacrifice and yours may be acceptable to God, the almighty Father.\n℟. May the Lord accept the sacrifice at your hands for the praise and glory of His name, for our good and the good of all His holy Church.",
+      "es": "[Rúbrica] Presentación del pan y del vino.\n℟. Bendito seas por siempre, Señor.\n℣. Orad, hermanos, para que este sacrificio, mío y vuestro, sea agradable a Dios, Padre todopoderoso.\n℟. El Señor reciba de tus manos este sacrificio, para alabanza y gloria de su nombre, para nuestro bien y el de toda su santa Iglesia."
+    },
+    {
+      "id": "preface-sanctus",
+      "label": {
+        "fr": "Dialogue de la Préface & Sanctus",
+        "en": "Preface Dialogue & Sanctus",
+        "es": "Diálogo del Prefacio y Sanctus"
+      },
+      "la": "℣. Dóminus vobíscum. ℟. Et cum spíritu tuo.\n℣. Sursum corda. ℟. Habémus ad Dóminum.\n℣. Grátias agámus Dómino Deo nostro. ℟. Dignum et justum est.\n[Rubrica] Post Præfatiónem :\nSanctus, Sanctus, Sanctus Dóminus Deus Sábaoth. Pleni sunt cæli et terra glória tua. Hosánna in excélsis. Benedíctus qui venit in nómine Dómini. Hosánna in excélsis.",
+      "fr": "℣. Le Seigneur soit avec vous. ℟. Et avec votre esprit.\n℣. Élevons notre cœur. ℟. Nous le tournons vers le Seigneur.\n℣. Rendons grâce au Seigneur notre Dieu. ℟. Cela est juste et bon.\n[Rubrique] Après la Préface du temps ou de la fête :\nSaint ! Saint ! Saint, le Seigneur, Dieu de l’univers ! Le ciel et la terre sont remplis de votre gloire. Hosanna au plus haut des cieux ! Béni soit celui qui vient au nom du Seigneur ! Hosanna au plus haut des cieux !",
+      "en": "℣. The Lord be with you. ℟. And with your spirit.\n℣. Lift up your hearts. ℟. We lift them up to the Lord.\n℣. Let us give thanks to the Lord our God. ℟. It is right and just.\n[Rubric] After the Preface:\nHoly, Holy, Holy Lord God of hosts. Heaven and earth are full of Your glory. Hosanna in the highest. Blessed is He who comes in the name of the Lord. Hosanna in the highest.",
+      "es": "℣. El Señor esté con vosotros. ℟. Y con tu espíritu.\n℣. Levantemos el corazón. ℟. Lo tenemos levantado hacia el Señor.\n℣. Demos gracias al Señor, nuestro Dios. ℟. Es justo y necesario.\n[Rúbrica] Después del Prefacio:\nSanto, Santo, Santo es el Señor, Dios del universo. Llenos están el cielo y la tierra de tu gloria. Hosanna en el cielo. Bendito el que viene en nombre del Señor. Hosanna en el cielo."
+    },
+    {
+      "id": "eucharistic-prayer",
+      "label": {
+        "fr": "Prière eucharistique (Consécration & Doxologie)",
+        "en": "Eucharistic Prayer (Consecration & Doxology)",
+        "es": "Plegaria eucarística (Consagración y Doxología)"
+      },
+      "la": "[Rubrica] Prex Eucharística (I Canon Romanus, II, III vel IV) — Institutio :\nAccípite et manducáte ex hoc omnes : Hoc est enim Corpus meum, quod pro vobis tradétur.\nAccípite et bíbite ex eo omnes : Hic est enim calix Sánguinis mei novi et ætérni testaménti, qui pro vobis et pro multis effundétur in remissiónem peccatórum. Hoc fácite in meam commemoratiónem.\n℣. Mystérium fídei.\n℟. Mortem tuam annuntiámus, Dómine, et tuam resurrectiónem confitémur, donec vénias.\n[Rubrica] Doxologia finalis :\n℣. Per ipsum, et cum ipso, et in ipso, est tibi Deo Patri omnipoténti, in unitáte Spíritus Sancti, omnis honor et glória per ómnia sǽcula sæculórum. ℟. Amen.",
+      "fr": "[Rubrique] Prière eucharistique (I Canon romain, II, III ou IV) — À genoux pour la Consécration.\n[Rubrique] Paroles de l’Institution sur le pain et le calice, puis acclamation d’anamnèse :\n℣. Il est grand le mystère de la foi.\n℟. Nous proclamons ta mort, Seigneur Jésus, nous célébrons ta résurrection, nous attendons ta venue dans la gloire.\n[Rubrique] Doxologie finale : Par lui, avec lui et en lui… ℟. Amen.",
+      "en": "[Rubric] Eucharistic Prayer (I Roman Canon, II, III, or IV) — Kneel for the Consecration.\n[Rubric] Words of Institution over the Bread and Chalice, followed by the Memorial Acclamation:\n℣. The mystery of faith.\n℟. We proclaim Your Death, O Lord, and profess Your Resurrection until You come again.\n[Rubric] Concluding Doxology: Through Him, and with Him, and in Him… ℟. Amen.",
+      "es": "[Rúbrica] Plegaria eucarística (I Canon Romano, II, III o IV) — De rodillas para la Consagración.\n[Rúbrica] Palabras de la Institución sobre el pan y el cáliz, seguidas de la aclamación:\n℣. Éste es el sacramento de nuestra fe.\n℟. Anunciamos tu muerte, proclamamos tu resurrección. ¡Ven, Señor Jesús!\n[Rúbrica] Doxología final: Por Cristo, con Él y en Él… ℟. Amén."
+    },
+    {
+      "id": "communion",
+      "label": {
+        "fr": "Rite de la Communion (Pater, Agnus Dei & Domine non sum dignus)",
+        "en": "Communion Rite (Our Father, Agnus Dei & Communion)",
+        "es": "Rito de la Comunión (Padrenuestro, Cordero de Dios y Comunión)"
+      },
+      "la": "Pater noster, qui es in cælis : sanctificétur nomen tuum ; advéniat regnum tuum ; fiat volúntas tua, sicut in cælo, et in terra. Panem nostrum cotidiánum da nobis hódie ; et dimítte nobis débita nostra, sicut et nos dimíttimus debitóribus nostris ; et ne nos indúcas in tentatiónem ; sed líbera nos a malo.\n[Rubrica] Embolísmus… ℟. Quia tuum est regnum, et potéstas, et glória in sǽcula.\n℣. Pax Dómini sit semper vobíscum. ℟. Et cum spíritu tuo.\nAgnus Dei, qui tollis peccáta mundi : miserére nobis. (×2)\nAgnus Dei, qui tollis peccáta mundi : dona nobis pacem.\n℣. Ecce Agnus Dei, ecce qui tollit peccáta mundi. Beáti qui ad cenam Agni vocáti sunt.\n℟. Dómine, non sum dignus, ut intres sub tectum meum, sed tantum dic verbo, et sanábitur ánima mea.",
+      "fr": "[Rubrique] Notre Père, suivi de l’embolisme et du rite de la paix.\nAgneau de Dieu, qui enlèves le péché du monde, prends pitié de nous. (×2) … donne-nous la paix.\n℣. Voici l’Agneau de Dieu… Heureux les invités au repas des noces de l’Agneau !\n℟. Seigneur, je ne suis pas digne de te recevoir ; mais dis seulement une parole et je serai guéri.",
+      "en": "[Rubric] The Lord’s Prayer, Embolism, and Sign of Peace.\nLamb of God, You take away the sins of the world, have mercy on us. (×2) … grant us peace.\n℣. Behold the Lamb of God… Blessed are those called to the supper of the Lamb.\n℟. Lord, I am not worthy that You should enter under my roof, but only say the word and my soul shall be healed.",
+      "es": "[Rúbrica] Padrenuestro, embolismo y rito de la paz.\nCordero de Dios, que quitas el pecado del mundo, ten piedad de nosotros. (×2) … danos la paz.\n℣. Éste es el Cordero de Dios… Dichosos los invitados a la cena del Señor.\n℟. Señor, no soy digno de que entres en mi casa, pero una palabra tuya bastará para sanarme."
+    },
+    {
+      "id": "concluding",
+      "label": {
+        "fr": "Bénédiction finale & Envoi",
+        "en": "Final Blessing & Dismissal",
+        "es": "Bendición final y Despedida"
+      },
+      "la": "℣. Dóminus vobíscum. ℟. Et cum spíritu tuo.\n℣. Benedícat vos omnípotens Deus, Pater, et Fílius, ✠ et Spíritus Sanctus. ℟. Amen.\n℣. Ite, missa est. ℟. Deo grátias.",
+      "fr": "℣. Le Seigneur soit avec vous. ℟. Et avec votre esprit.\n℣. Que Dieu tout-puissant vous bénisse, le Père, et le Fils, ✠ et le Saint-Esprit. ℟. Amen.\n℣. Allez, dans la paix du Christ. ℟. Nous rendons grâce à Dieu.",
+      "en": "℣. The Lord be with you. ℟. And with your spirit.\n℣. May almighty God bless you, the Father, and the Son, ✠ and the Holy Spirit. ℟. Amen.\n℣. Go in peace. ℟. Thanks be to God.",
+      "es": "℣. El Señor esté con vosotros. ℟. Y con tu espíritu.\n℣. La bendición de Dios todopoderoso, Padre, Hijo ✠ y Espíritu Santo, descienda sobre vosotros. ℟. Amén.\n℣. Podéis ir en paz. ℟. Demos gracias a Dios."
+    }
+  ]
+}

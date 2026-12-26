@@ -7,13 +7,14 @@
    ========================================================= */
 
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { test, expect } = require('@playwright/test');
 
-const I18N_SHOT_DIR = 'C:\\Users\\compteadmin\\.gemini\\antigravity\\brain\\9a07d330-fa3a-43b0-8f80-5adfb8d9dfc5\\scratch\\v20_i18n_shots';
+const I18N_SHOT_DIR = path.join(os.homedir(), '.mpq-local-runtime', 'pw-audit-results', 'i18n_shots');
 
 const ADMIN_EMAIL = '__audit_test_admin@example.test';
 const ADMIN_PASS = 'AuditAdmin-2026!#99';

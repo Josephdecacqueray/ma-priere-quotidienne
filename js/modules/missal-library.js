@@ -12,7 +12,9 @@
 
 import { createCollapsibleToc } from '../collapsible-ui.js';
 import { L, getLanguage } from '../i18n.js';
+import { getEasterDate } from '../liturgy.js';
 import { BoundedMap, fetchJsonDeduped } from './cache-utils.js';
+import { createPaperComfortBar } from './missal-paper-mode.js';
 
 const LANG_MODE_KEY = 'mpq_missal_lang_mode';
 const INDEX_CACHE = new BoundedMap(4);
@@ -106,6 +108,18 @@ async function loadCategoryPack(catId, lang = getLanguage()) {
   return pack;
 }
 
+function appendInlineCrosses(node, text) {
+  const parts = String(text || '').split(/(✠|†)/g);
+  for (const part of parts) {
+    if (!part) continue;
+    if (part === '✠' || part === '†') {
+      node.appendChild(el('span', 'missal-cross-mark', '✠'));
+    } else {
+      node.appendChild(document.createTextNode(part));
+    }
+  }
+}
+
 function renderLiturgicalBlock(parent, text) {
   const lines = String(text || '').split('\n');
   for (const raw of lines) {
@@ -114,14 +128,14 @@ function renderLiturgicalBlock(parent, text) {
     const isRubric = /^\[(?:Rubrique|Rubric|Rúbrica|Rubrica)\]/i.test(line);
     const p = el('p', isRubric ? 'missal-rubric-line' : 'missal-text-line');
     if (isRubric) {
-      p.textContent = line.replace(/^\[(?:Rubrique|Rubric|Rúbrica|Rubrica)\]\s*/i, '');
-    } else if (/^([℣℟]\.)/.test(line)) {
+      appendInlineCrosses(p, line.replace(/^\[(?:Rubrique|Rubric|Rúbrica|Rubrica)\]\s*/i, ''));
+    } else if (/^([℣℟SMOP]\.)/.test(line)) {
       const mark = line.slice(0, 2);
       const rest = line.slice(2).trim();
       p.appendChild(el('span', 'liturgical-vr-mark', `${mark} `));
-      p.appendChild(document.createTextNode(rest));
+      appendInlineCrosses(p, rest);
     } else {
-      p.textContent = line;
+      appendInlineCrosses(p, line);
     }
     parent.appendChild(p);
   }
@@ -240,7 +254,31 @@ export async function renderLibrary() {
       return renderLibrary();
     }
     const catMeta = idx.categories.find((c) => c.id === entry.cat);
-    const pack = await loadCategoryPack(entry.cat, lang);
+    let pack;
+    try {
+      pack = await loadCategoryPack(entry.cat, lang);
+    } catch {
+      if (seq !== renderSeq) return;
+      const errBox = el('article', 'prayer-sheet');
+      errBox.appendChild(
+        el(
+          'p',
+          'empty-sub',
+          L(
+            'Ce texte n’est pas disponible hors connexion. Reconnectez-vous pour l’ouvrir.',
+            'This text is not available offline. Reconnect to open it.',
+            'Este texto no está disponible sin conexión. Vuelve a conectarte para abrirlo.',
+            lang
+          )
+        )
+      );
+      const retry = el('button', 'btn-outline-ios', t('common.retry', null, lang));
+      retry.type = 'button';
+      retry.addEventListener('click', () => renderLibrary());
+      errBox.appendChild(retry);
+      container.replaceChildren(errBox);
+      return;
+    }
     if (seq !== renderSeq) return;
     const item = pack.items.find((x) => x.id === entry.id);
     if (!item) {
@@ -269,12 +307,13 @@ export async function renderLibrary() {
     headCard.appendChild(el('h1', 'prayer-cover-title missal-feast-title', item.title));
     if (item.latinTitle) headCard.appendChild(el('p', 'missal-latin-title', item.latinTitle));
     if (item.subtitle) headCard.appendChild(el('p', 'mlib-reader-sub', item.subtitle));
+    headCard.appendChild(createPaperComfortBar({ includeNotesToggle: true, includeImmersiveToggle: true, lang }));
 
     const actions = el('div', 'mlib-reader-actions');
     if (item.sections?.length > 1) {
       const toc = createCollapsibleToc({
         label: L(`Sommaire (${item.sections.length})`, `Contents (${item.sections.length})`, `Índice (${item.sections.length})`, lang),
-        items: item.sections.map((s) => ({ id: s.id, label: s.label })),
+        items: item.sections.map((s, idx) => ({ id: `${idx}-${s.id}`, label: s.label })),
         onSelect: (it) => document.getElementById(`mlib-sec-${it.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
       });
       actions.appendChild(toc.wrap);
@@ -283,14 +322,20 @@ export async function renderLibrary() {
       const saveBtn = el('button', 'btn-outline-ios mlib-save-btn', L('+ Ajouter au Carnet', '+ Add to Notebook', '+ Añadir al Cuaderno', lang));
       saveBtn.type = 'button';
       saveBtn.addEventListener('click', async () => {
-        const textOut = item.sections
-          .map((s) => `# ${s.label}\n${state.langMode === 'la' ? (s.la || s.t) : (s.t || s.la)}`)
-          .join('\n\n');
-        await hostCallbacks.onSaveToCarnet({
-          title: item.title,
-          content: textOut,
-          folder: L('Missel', 'Missal', 'Misal', lang)
-        });
+        if (saveBtn.disabled) return;
+        saveBtn.disabled = true;
+        try {
+          const textOut = item.sections
+            .map((s) => `# ${s.label}\n${state.langMode === 'la' ? (s.la || s.t) : (s.t || s.la)}`)
+            .join('\n\n');
+          await hostCallbacks.onSaveToCarnet({
+            title: item.title,
+            content: textOut,
+            folder: L('Missel', 'Missal', 'Misal', lang)
+          });
+        } finally {
+          saveBtn.disabled = false;
+        }
       });
       actions.appendChild(saveBtn);
     }
@@ -298,9 +343,10 @@ export async function renderLibrary() {
     frag.appendChild(headCard);
 
     const bodySheet = el('article', 'prayer-sheet missal-body-sheet');
-    for (const sec of item.sections || []) {
+    for (let sIdx = 0; sIdx < (item.sections || []).length; sIdx += 1) {
+      const sec = item.sections[sIdx];
       const secBox = el('section', 'missal-section');
-      secBox.id = `mlib-sec-${sec.id}`;
+      secBox.id = `mlib-sec-${sIdx}-${sec.id}`;
       const h2 = el('h2', 'missal-section-title');
       h2.appendChild(el('span', '', sec.label));
       secBox.appendChild(h2);
@@ -365,9 +411,27 @@ export async function renderLibrary() {
     frag.appendChild(listHost);
     container.replaceChildren(frag);
 
-    const yearStr = '2026';
-    const calData = await fetchJson(`./data/missel-1962/cal/${yearStr}.json`).catch(() => ({}));
+    const curYr = new Date().getFullYear();
+    const yearNum = Math.max(2025, Math.min(2035, curYr));
+    const yearStr = String(yearNum);
+    const [calData, titleMap] = await Promise.all([
+      fetchJson(`./data/missel-1962/cal/${yearStr}.json`).catch(() => ({})),
+      lang !== 'fr' ? fetchJson(`./data/i18n/${lang}/missel-1962/titles.json`).catch(() => null) : Promise.resolve(null)
+    ]);
     if (seq !== renderSeq) return;
+
+    const easterD = getEasterDate(yearNum);
+    const shiftDateIso = (d, delta) => {
+      const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() + delta);
+      return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+    };
+    const palmIso = shiftDateIso(easterD, -7);
+    const holySatIso = shiftDateIso(easterD, -1);
+    const easterIso = shiftDateIso(easterD, 0);
+    const pentSatIso = shiftDateIso(easterD, 55);
+    const dec25 = new Date(yearNum, 11, 25);
+    const advOffset = dec25.getDay() === 0 ? 28 : 21 + dec25.getDay();
+    const adventIso = shiftDateIso(dec25, -advOffset);
 
     const bucketDefs = [
       { id: 'holy-week', label: L('Semaine Sainte (Rameaux → Vigile Pascale)', 'Holy Week (Palm Sunday → Easter Vigil)', 'Semana Santa (Ramos → Vigilia Pascual)', lang) },
@@ -377,17 +441,21 @@ export async function renderLibrary() {
       { id: 'pent', label: L('Temps après la Pentecôte & Sanctoral', 'Time after Pentecost & Sanctoral', 'Después de Pentecostés y Santoral', lang) }
     ];
     const classify = (iso) => {
-      if (iso >= '2026-03-29' && iso <= '2026-04-04') return 'holy-week';
-      if (iso >= '2026-11-29' || iso <= '2026-01-05') return 'advent-xmas';
-      if (iso >= '2026-01-06' && iso < '2026-03-29') return 'epiph-lent';
-      if (iso >= '2026-04-05' && iso <= '2026-05-30') return 'easter';
+      if (iso >= palmIso && iso <= holySatIso) return 'holy-week';
+      if (iso >= adventIso || iso <= `${yearStr}-01-05`) return 'advent-xmas';
+      if (iso >= `${yearStr}-01-06` && iso < palmIso) return 'epiph-lent';
+      if (iso >= easterIso && iso <= pentSatIso) return 'easter';
       return 'pent';
+    };
+    const translateCalTitle = (rawTitle) => {
+      if (!rawTitle || lang === 'fr' || !titleMap) return rawTitle || '';
+      return titleMap[rawTitle] || rawTitle;
     };
     const entries = Object.entries(calData)
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([iso, val]) => ({
         iso,
-        title: val?.t || iso,
+        title: translateCalTitle(val?.t) || iso,
         latin: val?.tl || '',
         rank: val?.r || 4,
         cat: classify(iso)
@@ -577,6 +645,10 @@ export async function renderLibrary() {
   frag.appendChild(resultsBox);
 
   container.replaceChildren(frag);
+}
+
+export function getMissalLibraryState() {
+  return { screen: state.screen, catId: state.catId, itemId: state.itemId };
 }
 
 export async function openMissalLibrary(opts = {}) {

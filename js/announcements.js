@@ -48,16 +48,19 @@ export async function trackDailyVisitOnce() {
     if (stored && stored.day === today && stored.sent) return;
 
     const dailyToken = stored?.token || `${today}_${Math.random().toString(36).slice(2, 12)}`;
-    try {
-      sessionStorage.setItem(DAILY_TOKEN_KEY, JSON.stringify({ day: today, token: dailyToken, sent: true }));
-    } catch { /* ignoré */ }
-
     const resp = await fetch(`${base}/api/analytics/visit`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ dailyToken })
     }).catch(() => null);
-    if (resp) await resp.text().catch(() => {});
+    if (resp) {
+      await resp.text().catch(() => {});
+      if (resp.ok) {
+        try {
+          sessionStorage.setItem(DAILY_TOKEN_KEY, JSON.stringify({ day: today, token: dailyToken, sent: true }));
+        } catch { /* ignoré */ }
+      }
+    }
   } catch { /* ignoré */ }
 }
 

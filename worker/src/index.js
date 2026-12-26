@@ -1,5 +1,5 @@
 /* =========================================================
-   POINT D'ENTRÉE CLOUDFLARE WORKER (ma-priere-api v17)
+   POINT D'ENTRÉE CLOUDFLARE WORKER (ma-priere-api v22)
    - CORS strict liste blanche (jamais *)
    - En-têtes sécurité OWASP sur toutes les réponses
    - Authentification universelle, Confirmation e-mail, Google OAuth
@@ -78,7 +78,7 @@ export default {
     try {
       // Santé & configuration publique non sensible
       if (method === 'GET' && pathname === '/health') {
-        return jsonResponse({ ok: true, version: '20.0.0' }, 200, allowedOrigin);
+        return jsonResponse({ ok: true, version: '22.0.0' }, 200, allowedOrigin);
       }
 
       if (method === 'GET' && pathname === '/api/config') {
@@ -86,7 +86,7 @@ export default {
         return jsonResponse(
           {
             ok: true,
-            version: '20.0.0',
+            version: '22.0.0',
             maxUsers: Number(env.MAX_USERS) || 1000,
             maxTextBytes: Number(env.MAX_USER_TEXT_BYTES) || 2097152,
             vapidPublicKey: env.VAPID_PUBLIC_KEY || '',

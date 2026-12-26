@@ -1,3 +1,5 @@
+import { L } from './i18n.js';
+
 /**
  * Convertit un entier positif en chiffres romains majuscules.
  */
@@ -132,7 +134,7 @@ export function renderPrayerContentToNode(containerEl, rawText) {
   if (blockCount === 0) {
     const empty = document.createElement('p');
     empty.className = 'empty-prayer-note';
-    empty.textContent = '(Note vide)';
+    empty.textContent = L('(Note vide)', '(Empty note)', '(Nota vacía)');
     frag.appendChild(empty);
   }
 

@@ -93,7 +93,9 @@ export function getBookmarks() {
     const raw = localStorage.getItem(BOOKMARKS_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed)
+      ? parsed.filter((b) => b && typeof b === 'object' && typeof b.id === 'string' && typeof b.module === 'string')
+      : [];
   } catch {
     return [];
   }
@@ -340,12 +342,15 @@ export function findBookmarkNodeInView(viewName, bm) {
     const hit = nodes.find((n) => n.dataset?.cecPara === pStr || rx.test((n.textContent || '').trim()));
     if (hit) return hit;
   }
-  // 2. Par texte d'ancre normalisé
+  // 2. Par texte d'ancre normalisé (préfère le nœud feuille le plus spécifique plutôt qu'un conteneur parent)
   if (bm.anchorText) {
     const needle = normKey(bm.anchorText).slice(0, 48);
     if (needle.length >= 8) {
-      const hit = nodes.find((n) => normKey(n.textContent).includes(needle));
-      if (hit) return hit;
+      const hits = nodes.filter((n) => normKey(n.textContent).includes(needle));
+      if (hits.length > 0) {
+        const innermost = hits.find((cand) => !hits.some((other) => other !== cand && cand.contains(other)));
+        return innermost || hits[hits.length - 1];
+      }
     }
   }
   // 3. Par indice de passage
@@ -462,7 +467,11 @@ export function startPassagePickMode({ viewName, context = {}, onPicked, onCance
   };
 
   const onClickCapture = (e) => {
-    if (e.target.closest('.ios-nav-bar')) return;
+    if (e.target.closest('.ios-nav-bar')) {
+      cancelPassagePickMode();
+      onCancel?.();
+      return;
+    }
     const hit = e.target.closest(sel);
     if (!hit || !viewEl.contains(hit)) return;
     e.preventDefault();
@@ -585,78 +594,142 @@ export function renderBookmarksSheet({
     frag.appendChild(placeCard);
   }
 
-  const inCurrent = canPlaceHere && activeView
-    ? all.filter((b) => matchesCurrentContext(b, activeView, context || {}))
-    : [];
-  const others = all.filter((b) => !inCurrent.includes(b));
+  const listHost = el('div', 'bookmarks-filtered-host');
+  let filterText = '';
+  let filterView = 'all';
 
-  const renderGroup = (heading, items) => {
-    if (!items.length) return;
-    const block = el('div', 'info-block bookmark-list-block');
-    block.appendChild(el('h3', '', `${heading} (${items.length})`));
-    const listWrap = el('div', 'bookmark-items-list');
+  const renderFilteredLists = () => {
+    listHost.replaceChildren();
+    const qNorm = normKey(filterText);
+    const matching = all.filter((bm) => {
+      if (filterView !== 'all' && bm.view !== filterView) return false;
+      if (!qNorm) return true;
+      const hay = normKey(`${bm.title || ''} ${bm.note || ''} ${bm.excerpt || ''} ${bm.positionLabel || ''} ${MODULE_LABELS[bm.view] || bm.moduleLabel || ''}`);
+      return hay.includes(qNorm);
+    });
 
-    for (const bm of items) {
-      const row = el('div', 'bookmark-item-row');
-      const mainBtn = el('button', 'bookmark-item-main');
-      mainBtn.type = 'button';
-      mainBtn.dataset.bookmarkId = bm.id;
+    const inCurrent = canPlaceHere && activeView
+      ? matching.filter((b) => matchesCurrentContext(b, activeView, context || {}))
+      : [];
+    const others = matching.filter((b) => !inCurrent.includes(b));
 
-      const modLabel = MODULE_LABELS[bm.view] || bm.moduleLabel || defaultReadingLabel();
-      const dateStr = formatBookmarkDate(bm.createdAt);
-      const posLabel = localizePositionLabel(bm.positionLabel);
-      mainBtn.title = dateStr
-        ? L(`Ouvrir ${bm.title} (${dateStr})`, `Open ${bm.title} (${dateStr})`, `Abrir ${bm.title} (${dateStr})`)
-        : L(`Ouvrir ${bm.title}`, `Open ${bm.title}`, `Abrir ${bm.title}`);
+    const renderGroup = (heading, items) => {
+      if (!items.length) return;
+      const block = el('div', 'info-block bookmark-list-block');
+      block.appendChild(el('h3', '', `${heading} (${items.length})`));
+      const listWrap = el('div', 'bookmark-items-list');
 
-      const top = el('div', 'bookmark-item-top');
-      top.appendChild(el('span', 'bookmark-item-module', dateStr ? `${modLabel} · ${dateStr}` : modLabel));
-      if (posLabel) {
-        top.appendChild(el('span', 'missal-badge-pill', posLabel));
+      for (const bm of items) {
+        const row = el('div', 'bookmark-item-row');
+        const mainBtn = el('button', 'bookmark-item-main');
+        mainBtn.type = 'button';
+        mainBtn.dataset.bookmarkId = bm.id;
+
+        const modLabel = MODULE_LABELS[bm.view] || bm.moduleLabel || defaultReadingLabel();
+        const dateStr = formatBookmarkDate(bm.createdAt);
+        const posLabel = localizePositionLabel(bm.positionLabel);
+        mainBtn.title = dateStr
+          ? L(`Ouvrir ${bm.title} (${dateStr})`, `Open ${bm.title} (${dateStr})`, `Abrir ${bm.title} (${dateStr})`)
+          : L(`Ouvrir ${bm.title}`, `Open ${bm.title}`, `Abrir ${bm.title}`);
+
+        const top = el('div', 'bookmark-item-top');
+        top.appendChild(el('span', 'bookmark-item-module', dateStr ? `${modLabel} · ${dateStr}` : modLabel));
+        if (posLabel) {
+          top.appendChild(el('span', 'missal-badge-pill', posLabel));
+        }
+        mainBtn.appendChild(top);
+        mainBtn.appendChild(el('strong', 'bookmark-item-title', bm.title || defaultReadingLabel()));
+        if (bm.note) {
+          mainBtn.appendChild(el('span', 'bookmark-item-note', bm.note));
+        }
+        if (bm.excerpt) {
+          mainBtn.appendChild(el('span', 'bookmark-item-excerpt', formatBookmarkQuote(bm.excerpt)));
+        }
+        mainBtn.addEventListener('click', () => {
+          onOpenBookmark?.(bm);
+        });
+
+        const delBtn = el('button', 'bookmark-item-del', '✕');
+        delBtn.type = 'button';
+        delBtn.setAttribute('aria-label', L(
+          `Supprimer le marque-page ${bm.title}`,
+          `Delete bookmark ${bm.title}`,
+          `Eliminar marcador ${bm.title}`
+        ));
+        delBtn.title = L('Supprimer ce marque-page', 'Delete this bookmark', 'Eliminar este marcador');
+        delBtn.addEventListener('click', () => {
+          removeBookmark(bm.id);
+          if (activeView) decorateActiveViewBookmarks(activeView, context || {});
+          showToast?.(L('Marque-page retiré', 'Bookmark removed', 'Marcador eliminado'));
+          onChanged?.();
+          renderBookmarksSheet({ container, activeView, context, canPlaceHere, onOpenBookmark, onStartPickMode, onChanged, showToast });
+        });
+
+        row.append(mainBtn, delBtn);
+        listWrap.appendChild(row);
       }
-      mainBtn.appendChild(top);
-      mainBtn.appendChild(el('strong', 'bookmark-item-title', bm.title || defaultReadingLabel()));
-      if (bm.note) {
-        mainBtn.appendChild(el('span', 'bookmark-item-note', bm.note));
-      }
-      if (bm.excerpt) {
-        mainBtn.appendChild(el('span', 'bookmark-item-excerpt', formatBookmarkQuote(bm.excerpt)));
-      }
-      mainBtn.addEventListener('click', () => {
-        onOpenBookmark?.(bm);
-      });
 
-      const delBtn = el('button', 'bookmark-item-del', '✕');
-      delBtn.type = 'button';
-      delBtn.setAttribute('aria-label', L(
-        `Supprimer le marque-page ${bm.title}`,
-        `Delete bookmark ${bm.title}`,
-        `Eliminar marcador ${bm.title}`
-      ));
-      delBtn.title = L('Supprimer ce marque-page', 'Delete this bookmark', 'Eliminar este marcador');
-      delBtn.addEventListener('click', () => {
-        removeBookmark(bm.id);
-        if (activeView) decorateActiveViewBookmarks(activeView, context || {});
-        showToast?.(L('Marque-page retiré', 'Bookmark removed', 'Marcador eliminado'));
-        onChanged?.();
-        renderBookmarksSheet({ container, activeView, context, canPlaceHere, onOpenBookmark, onStartPickMode, onChanged, showToast });
-      });
+      block.appendChild(listWrap);
+      listHost.appendChild(block);
+    };
 
-      row.append(mainBtn, delBtn);
-      listWrap.appendChild(row);
+    renderGroup(L('Dans cette lecture', 'In this reading', 'En esta lectura'), inCurrent);
+    renderGroup(
+      inCurrent.length
+        ? L('Autres marque-pages', 'Other bookmarks', 'Otros marcadores')
+        : L('Mes marque-pages', 'My bookmarks', 'Mis marcadores'),
+      others
+    );
+
+    if (all.length > 0 && matching.length === 0) {
+      const noMatch = el('div', 'info-block');
+      noMatch.appendChild(el('p', 'field-help', L('Aucun marque-page ne correspond à ce filtre.', 'No bookmark matches this filter.', 'Ningún marcador coincide con este filtro.')));
+      listHost.appendChild(noMatch);
     }
-
-    block.appendChild(listWrap);
-    frag.appendChild(block);
   };
 
-  renderGroup(L('Dans cette lecture', 'In this reading', 'En esta lectura'), inCurrent);
-  renderGroup(
-    inCurrent.length
-      ? L('Autres marque-pages', 'Other bookmarks', 'Otros marcadores')
-      : L('Mes marque-pages', 'My bookmarks', 'Mis marcadores'),
-    others
-  );
+  if (all.length >= 2) {
+    const filterBlock = el('div', 'bookmarks-filter-bar');
+    const searchInp = el('input', 'ios-input bookmarks-search-input');
+    searchInp.type = 'search';
+    searchInp.placeholder = L('Filtrer mes marque-pages…', 'Filter my bookmarks…', 'Filtrar mis marcadores…');
+    searchInp.setAttribute('aria-label', L('Rechercher dans mes marque-pages', 'Search my bookmarks', 'Buscar en mis marcadores'));
+    searchInp.addEventListener('input', () => {
+      filterText = searchInp.value;
+      renderFilteredLists();
+    });
+    filterBlock.appendChild(searchInp);
+
+    const presentViews = [...new Set(all.map((b) => b.view).filter(Boolean))];
+    if (presentViews.length >= 2) {
+      const pillsRow = el('div', 'module-pills-scroll bookmarks-mod-pills');
+      const allPill = el('button', 'pill-btn active', L(`Tous (${all.length})`, `All (${all.length})`, `Todos (${all.length})`));
+      allPill.type = 'button';
+      allPill.dataset.bmView = 'all';
+      pillsRow.appendChild(allPill);
+      for (const v of presentViews) {
+        const cnt = all.filter((b) => b.view === v).length;
+        const p = el('button', 'pill-btn', `${MODULE_LABELS[v] || v} (${cnt})`);
+        p.type = 'button';
+        p.dataset.bmView = v;
+        pillsRow.appendChild(p);
+      }
+      pillsRow.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-bm-view]');
+        if (!btn) return;
+        filterView = btn.dataset.bmView;
+        pillsRow.querySelectorAll('button[data-bm-view]').forEach((b) => {
+          b.classList.toggle('active', b.dataset.bmView === filterView);
+        });
+        renderFilteredLists();
+      });
+      filterBlock.appendChild(pillsRow);
+    }
+    frag.appendChild(filterBlock);
+  }
+
+  renderFilteredLists();
+  frag.appendChild(listHost);
 
   if (all.length === 0) {
     const empty = el('div', 'info-block');

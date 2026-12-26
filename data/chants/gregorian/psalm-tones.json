@@ -1,0 +1,116 @@
+{
+  "version": "1.0",
+  "source": "Liber Usualis (1961, pp. 113–117) · Tons psalmodiques romains (domaine public)",
+  "items": [
+    {
+      "id": "tone-1g",
+      "mode": "1",
+      "termination": "g",
+      "title": "Ton I (terminaison g) — Dixit Dominus",
+      "category": "Tons psalmodiques",
+      "frLabel": "Mode I · Protus authentique (teneur La)",
+      "source": "Liber Usualis (1961, p. 113)",
+      "latin": "1. Dixit Dóminus Dómino meo : * Sede a dextris meis.\n2. Donec ponam inimícos tuos, * scabéllum pedum tuórum.\n3. Glória Patri, et Fílio, * et Spirítui Sancto.\n4. Sicut erat in princípio, et nunc, et semper, * et in sǽcula sæculórum. Amen.",
+      "gabc": "(c4) Di(f)xit(gh) Dó(h)mi(h)nus(h) Dó(h)mi(h)no(ixhi) me(h)o :(h.) *(:) Se(h)de(h) a(h) dex(g)tris(f) me(gh)is.(g.) (::)\nDo(f)nec(gh) po(h)nam(h) in(h)i(h)mí(h)cos(h) tu(h)os,(h) †(,) in(h)i(h)mí(ixhi)cos(h) tu(h)os,(h.) *(:) sca(h)bél(h)lum(h) pe(g)dum(f) tu(gh)ó(g)rum.(g.) (::)\nGló(f)ri(gh)a(h) Pa(h)tri,(h) et(ixhi) Fí(h)li(h)o,(h.) *(:) et(h) Spi(h)rí(g)tu(f)i(gh) San(g)cto.(g.) (::)\nSi(h)cut(h) e(h)rat(h) in(h) prin(h)cí(h)pi(h)o,(h) et(h) nunc,(ixhi) et(h) sem(h)per,(h.) *(:) et(h) in(h) sǽ(h)cu(h)la(h) sæ(h)cu(g)ló(f)rum.(gh) A(g)men.(g.) (::)"
+    },
+    {
+      "id": "tone-2d",
+      "mode": "2",
+      "termination": "D",
+      "title": "Ton II (terminaison D) — Dixit Dominus",
+      "category": "Tons psalmodiques",
+      "frLabel": "Mode II · Protus plagal (teneur Fa)",
+      "source": "Liber Usualis (1961, p. 114)",
+      "latin": "1. Dixit Dóminus Dómino meo : * Sede a dextris meis.\n2. Glória Patri, et Fílio, * et Spirítui Sancto.\n3. Sicut erat in princípio, et nunc, et semper, * et in sǽcula sæculórum. Amen.",
+      "gabc": "(f3) Di(e)xit(f) Dó(h)mi(h)nus(h) Dó(h)mi(h)no(i) me(h)o :(h.) *(:) Se(h)de(h) a(h) dex(g)tris(e) me(f.)is.(f.) (::)\nGló(e)ri(f)a(h) Pa(h)tri,(h) et(i) Fí(h)li(h)o,(h.) *(:) et(h) Spi(h)rí(h)tu(g)i(e) San(f.)cto.(f.) (::)\nSi(h)cut(h) e(h)rat(h) in(h) prin(h)cí(h)pi(h)o,(h) et(h) nunc,(i) et(h) sem(h)per,(h.) *(:) et(h) in(h) sǽ(h)cu(h)la(h) sæ(h)cu(g)ló(e)rum.(f) A(f.)men.(f.) (::)"
+    },
+    {
+      "id": "tone-3a",
+      "mode": "3",
+      "termination": "a",
+      "title": "Ton III (terminaison a) — Dixit Dominus",
+      "category": "Tons psalmodiques",
+      "frLabel": "Mode III · Deuterus authentique (teneur Do)",
+      "source": "Liber Usualis (1961, p. 114)",
+      "latin": "1. Dixit Dóminus Dómino meo : * Sede a dextris meis.\n2. Glória Patri, et Fílio, * et Spirítui Sancto.\n3. Sicut erat in princípio, et nunc, et semper, * et in sǽcula sæculórum. Amen.",
+      "gabc": "(c4) Di(g)xit(hj) Dó(j)mi(j)nus(j) Dó(k)mi(j)no(j) me(ih)o :(j.) *(:) Se(j)de(j) a(h) dex(j)tris(i) me(h.)is.(h.) (::)\nGló(g)ri(hj)a(j) Pa(j)tri,(k) et(j) Fí(j)li(ih)o,(j.) *(:) et(j) Spi(j)rí(h)tu(j)i(i) San(h.)cto.(h.) (::)\nSi(j)cut(j) e(j)rat(j) in(j) prin(j)cí(j)pi(j)o,(j) et(k) nunc,(j) et(j) sem(ih)per,(j.) *(:) et(j) in(j) sǽ(j)cu(j)la(j) sæ(h)cu(j)ló(i)rum.(h) A(h.)men.(h.) (::)"
+    },
+    {
+      "id": "tone-4e",
+      "mode": "4",
+      "termination": "E",
+      "title": "Ton IV (terminaison E) — Dixit Dominus",
+      "category": "Tons psalmodiques",
+      "frLabel": "Mode IV · Deuterus plagal (teneur La)",
+      "source": "Liber Usualis (1961, p. 115)",
+      "latin": "1. Dixit Dóminus Dómino meo : * Sede a dextris meis.\n2. Glória Patri, et Fílio, * et Spirítui Sancto.\n3. Sicut erat in princípio, et nunc, et semper, * et in sǽcula sæculórum. Amen.",
+      "gabc": "(c4) Di(h)xit(gh) Dó(h)mi(h)nus(h) Dó(g)mi(h)no(i) me(h)o :(h.) *(:) Se(h)de(g) a(h) dex(i)tris(h) me(g)is.(e.) (::)\nGló(h)ri(gh)a(h) Pa(h)tri,(g) et(h) Fí(i)li(h)o,(h.) *(:) et(h) Spi(g)rí(h)tu(i)i(h) San(g)cto.(e.) (::)\nSi(h)cut(h) e(h)rat(h) in(h) prin(h)cí(h)pi(h)o,(g) et(h) nunc,(i) et(h) sem(h)per,(h.) *(:) et(h) in(h) sǽ(h)cu(g)la(h) sæ(i)cu(h)ló(g)rum.(e) A(e.)men.(e.) (::)"
+    },
+    {
+      "id": "tone-5a",
+      "mode": "5",
+      "termination": "a",
+      "title": "Ton V (terminaison a) — Dixit Dominus",
+      "category": "Tons psalmodiques",
+      "frLabel": "Mode V · Tritus authentique (teneur Do)",
+      "source": "Liber Usualis (1961, p. 115)",
+      "latin": "1. Dixit Dóminus Dómino meo : * Sede a dextris meis.\n2. Glória Patri, et Fílio, * et Spirítui Sancto.\n3. Sicut erat in princípio, et nunc, et semper, * et in sǽcula sæculórum. Amen.",
+      "gabc": "(c3) Di(d)xit(f) Dó(h)mi(h)nus(h) Dó(h)mi(h)no(i) me(h)o :(h.) *(:) Se(h)de(i) a(g) dex(h)tris(f) me(f.)is.(f.) (::)\nGló(d)ri(f)a(h) Pa(h)tri,(h) et(i) Fí(h)li(h)o,(h.) *(:) et(h) Spi(i)rí(g)tu(h)i(f) San(f.)cto.(f.) (::)\nSi(h)cut(h) e(h)rat(h) in(h) prin(h)cí(h)pi(h)o,(h) et(h) nunc,(i) et(h) sem(h)per,(h.) *(:) et(h) in(h) sǽ(h)cu(h)la(h) sæ(i)cu(g)ló(h)rum.(f) A(f.)men.(f.) (::)"
+    },
+    {
+      "id": "tone-6f",
+      "mode": "6",
+      "termination": "F",
+      "title": "Ton VI (terminaison F) — Dixit Dominus",
+      "category": "Tons psalmodiques",
+      "frLabel": "Mode VI · Tritus plagal (teneur La)",
+      "source": "Liber Usualis (1961, p. 116)",
+      "latin": "1. Dixit Dóminus Dómino meo : * Sede a dextris meis.\n2. Glória Patri, et Fílio, * et Spirítui Sancto.\n3. Sicut erat in princípio, et nunc, et semper, * et in sǽcula sæculórum. Amen.",
+      "gabc": "(c4) Di(f)xit(gh) Dó(h)mi(h)nus(h) Dó(h)mi(g)no(h) me(f)o :(f.) *(:) Se(h)de(h) a(f) dex(gh)tris(g) me(f.)is.(f.) (::)\nGló(f)ri(gh)a(h) Pa(h)tri,(g) et(h) Fí(f)li(f)o,(f.) *(:) et(h) Spi(h)rí(f)tu(gh)i(g) San(f.)cto.(f.) (::)\nSi(h)cut(h) e(h)rat(h) in(h) prin(h)cí(h)pi(h)o,(h) et(g) nunc,(h) et(f) sem(f)per,(f.) *(:) et(h) in(h) sǽ(h)cu(h)la(h) sæ(f)cu(gh)ló(g)rum.(f) A(f.)men.(f.) (::)"
+    },
+    {
+      "id": "tone-7a",
+      "mode": "7",
+      "termination": "a",
+      "title": "Ton VII (terminaison a) — Dixit Dominus",
+      "category": "Tons psalmodiques",
+      "frLabel": "Mode VII · Tetrardus authentique (teneur Ré)",
+      "source": "Liber Usualis (1961, p. 116)",
+      "latin": "1. Dixit Dóminus Dómino meo : * Sede a dextris meis.\n2. Glória Patri, et Fílio, * et Spirítui Sancto.\n3. Sicut erat in princípio, et nunc, et semper, * et in sǽcula sæculórum. Amen.",
+      "gabc": "(c3) Di(hg)xit(hi) Dó(i)mi(i)nus(i) Dó(k)mi(j)no(i) me(j)o :(j.) *(:) Se(i)de(j) a(i) dex(h)tris(gf) me(gf)is.(gf..) (::)\nGló(hg)ri(hi)a(i) Pa(i)tri,(k) et(j) Fí(i)li(j)o,(j.) *(:) et(i) Spi(j)rí(i)tu(h)i(gf) San(gf)cto.(gf..) (::)\nSi(i)cut(i) e(i)rat(i) in(i) prin(i)cí(i)pi(i)o,(i) et(k) nunc,(j) et(i) sem(j)per,(j.) *(:) et(i) in(i) sǽ(i)cu(i)la(i) sæ(j)cu(i)ló(h)rum.(gf) A(gf)men.(gf..) (::)"
+    },
+    {
+      "id": "tone-8g",
+      "mode": "8",
+      "termination": "G",
+      "title": "Ton VIII (terminaison G) — Dixit Dominus",
+      "category": "Tons psalmodiques",
+      "frLabel": "Mode VIII · Tetrardus plagal (teneur Do)",
+      "source": "Liber Usualis (1961, p. 117)",
+      "latin": "1. Dixit Dóminus Dómino meo : * Sede a dextris meis.\n2. Glória Patri, et Fílio, * et Spirítui Sancto.\n3. Sicut erat in princípio, et nunc, et semper, * et in sǽcula sæculórum. Amen.",
+      "gabc": "(c4) Di(g)xit(h) Dó(j)mi(j)nus(j) Dó(j)mi(j)no(k) me(j)o :(j.) *(:) Se(j)de(j) a(i) dex(j)tris(h) me(g.)is.(g.) (::)\nGló(g)ri(h)a(j) Pa(j)tri,(j) et(k) Fí(j)li(j)o,(j.) *(:) et(j) Spi(j)rí(i)tu(j)i(h) San(g.)cto.(g.) (::)\nSi(j)cut(j) e(j)rat(j) in(j) prin(j)cí(j)pi(j)o,(j) et(j) nunc,(k) et(j) sem(j)per,(j.) *(:) et(j) in(j) sǽ(j)cu(j)la(j) sæ(i)cu(j)ló(h)rum.(g) A(g.)men.(g.) (::)"
+    },
+    {
+      "id": "tone-peregrinus",
+      "mode": "P",
+      "termination": "D",
+      "title": "Tonus Peregrinus — In exitu Israël (Ps. 113)",
+      "category": "Tons psalmodiques",
+      "frLabel": "Ton pérégrin · Double teneur (La → Sol)",
+      "source": "Liber Usualis (1961, p. 117)",
+      "latin": "1. In éxitu Israël de Ægýpto, * domus Jacob de pópulo bárbaro.\n2. Facta est Judǽa sanctificátio ejus, * Israël potéstas ejus.\n3. Glória Patri, et Fílio, * et Spirítui Sancto.\n4. Sicut erat in princípio, et nunc, et semper, * et in sǽcula sæculórum. Amen.",
+      "gabc": "(c4) In(ixhi) é(h)xi(h)tu(h) Is(h)ra(h)ël(h) de(g) Æ(ixhi)gý(h)pto,(g.) *(:) do(g)mus(g) Ja(g)cob(g) de(g) pó(d)pu(f)lo(f) bár(ed)ba(d)ro.(d.) (::)\nFa(ixhi)cta(h) est(h) Ju(h)dǽ(h)a(h) san(h)cti(h)fi(g)cá(ixhi)ti(h)o(h) e(g)jus,(g.) *(:) Is(g)ra(g)ël(g) po(d)té(f)stas(f) e(ed)jus.(d.) (::)\nGló(ixhi)ri(h)a(h) Pa(h)tri,(g) et(ixhi) Fí(h)li(h)o,(g.) *(:) et(g) Spi(g)rí(d)tu(f)i(f) San(ed)cto.(d.) (::)\nSi(h)cut(h) e(h)rat(h) in(h) prin(h)cí(h)pi(h)o,(h) et(g) nunc,(ixhi) et(h) sem(g)per,(g.) *(:) et(g) in(g) sǽ(g)cu(g)la(g) sæ(d)cu(f)ló(f)rum.(ed) A(d.)men.(d.) (::)"
+    },
+    {
+      "id": "tone-in-directum",
+      "mode": "D",
+      "termination": "in dir.",
+      "title": "Tonus in Directum — Psalmodie sans antienne",
+      "category": "Tons psalmodiques",
+      "frLabel": "Ton direct · Psaumes pénitentiels & Défunts",
+      "source": "Liber Usualis (1961, p. 118)",
+      "latin": "1. De profúndis clamávi ad te, Dómine : * Dómine, exáudi vocem meam.\n2. Réquiem ætérnam * dona eis, Dómine.\n3. Et lux perpétua * lúceat eis.",
+      "gabc": "(c3) De(h) pro(h)fún(h)dis(h) cla(h)má(h)vi(h) ad(h) te,(g) Dó(f)mi(h)ne :(h.) *(:) Dó(h)mi(h)ne,(h) ex(h)áu(h)di(h) vo(h)cem(f) me(f.)am.(f.) (::)\nRé(h)qui(h)em(h) æ(g)tér(f)nam(h.) *(:) do(h)na(h) e(h)is,(f) Dó(f.)mi(f.)ne.(f.) (::)\nEt(h) lux(h) per(g)pé(f)tu(h)a(h.) *(:) lú(h)ce(h)at(f) e(f.)is.(f.) (::)"
+    }
+  ]
+}

@@ -102,7 +102,8 @@ export function sanitizeNavBarItems(raw, enabledMap = getEnabledModules()) {
     }
   }
   if (out.length === 0) {
-    return [...DEFAULT_NAV_BAR_ITEMS];
+    const availDefaults = DEFAULT_NAV_BAR_ITEMS.filter((id) => isSectionAvailable(id, enabledMap));
+    return availDefaults.length > 0 ? availDefaults : ['carnet'];
   }
   return out;
 }

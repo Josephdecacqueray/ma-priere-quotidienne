@@ -278,7 +278,7 @@ export async function handleLogin(request, env, origin) {
 
   const user = await env.DB
     .prepare(
-      'SELECT id, email_normalized, password_hash, password_salt, role, email_verified, failed_login_count, locked_until ' +
+      'SELECT id, email_normalized, password_hash, password_salt, role, email_verified, failed_login_count, locked_until, updated_at ' +
       'FROM users WHERE email_normalized = ?'
     )
     .bind(email)

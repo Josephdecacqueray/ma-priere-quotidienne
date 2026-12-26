@@ -556,11 +556,11 @@ const FR_PACK = {
     items: {
       breviary: {
         titleTemplate: 'Bréviaire · {hour}',
-        subOrdinary: 'Liturgie des Heures (Forme ordinaire)',
+        subOrdinary: 'Office divin 1962 (Psautier & Heures)',
         subTraditional: 'Office divin 1962 · Heure actuelle'
       },
       prayer: {
-        title: 'Recueil de prières (235)',
+        title: 'Recueil de prières (239)',
         sub: 'Lire sur place une prière de saint ou de la Tradition'
       },
       intentions: {
@@ -1491,6 +1491,7 @@ async function renderInlinePrayerInto(bodyEl, initialKey, hostNav, onClose, pack
 }
 
 function renderInlinePrayersHubInto(bodyEl, guideDefaults, hostNav, onClose, pack, appLang) {
+  nextDrawerSeq(bodyEl);
   const ui = pack.UI;
   const hub = pack.PRAYERS_HUB;
   const hr = getCurrentCanonicalHourInfo();
@@ -1674,6 +1675,9 @@ export function createGuideCompanionDock(guideId, hostNav = {}) {
   }
 
   refreshDock();
+  for (const w of mountedWidgets) {
+    if (!w.node?.isConnected) mountedWidgets.delete(w);
+  }
   mountedWidgets.add({ node: wrap, rerender: refreshDock });
   return wrap;
 }
@@ -1798,6 +1802,9 @@ export function createStepMeditationBar(guideId, stepIdx, hostNav = {}) {
   }
 
   refreshBar();
+  for (const w of mountedWidgets) {
+    if (!w.node?.isConnected) mountedWidgets.delete(w);
+  }
   mountedWidgets.add({ node: box, rerender: refreshBar });
   return box;
 }

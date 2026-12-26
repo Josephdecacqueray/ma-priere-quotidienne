@@ -533,11 +533,12 @@ export async function changePassword({ currentPassword, newPassword }) {
   return { ok: true };
 }
 
-export async function deleteAccount({ password }) {
+export async function deleteAccount({ password = '', recoveryKey = '' } = {}) {
+  const payload = recoveryKey ? { recoveryKey } : { password };
   const resp = await authFetch('/api/auth/account', {
     method: 'DELETE',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ password })
+    body: JSON.stringify(payload)
   });
   if (!resp.ok) throw await parseErrorResponse(resp);
   await clearUserStoresLocal();

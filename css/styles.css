@@ -11120,3 +11120,1940 @@ html[data-theme="dark"] .ios-font-live-preview {
     gap: 9px;
   }
 }
+
+/* =========================================================
+   V22 — VRAI APPLE LIQUID GLASS iOS 27, CORRECTIFS PWA STANDALONE
+   & ARCHITECTURE UNIVERSELLE (PERSONNALISATION + CONFORT COGNITIF)
+   ========================================================= */
+
+:root {
+  /* Jetons optiques Liquid Glass iOS 27 (Clair — verre cristallin à liseré spéculaire 1px) */
+  --lg-surface: linear-gradient(160deg, rgba(255, 255, 255, 0.68) 0%, rgba(255, 253, 248, 0.44) 100%);
+  --lg-surface-strong: linear-gradient(165deg, rgba(255, 255, 255, 0.78) 0%, rgba(252, 249, 242, 0.56) 100%);
+  --lg-capsule-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.54) 0%, rgba(250, 247, 240, 0.36) 100%);
+  --lg-border: rgba(255, 255, 255, 0.88);
+  --lg-border-soft: rgba(24, 32, 62, 0.08);
+  --lg-shadow-lift: 0 8px 22px -8px rgba(18, 24, 48, 0.11), 0 1px 3px rgba(18, 24, 48, 0.05);
+  --lg-specular-inset: inset 0 1px 0 rgba(255, 255, 255, 0.98), inset 0 -0.75px 0 rgba(255, 255, 255, 0.48);
+  --lg-blur: blur(20px) saturate(190%) brightness(1.03);
+  --lg-blur-card: blur(14px) saturate(170%);
+
+  /* Variables réservées pour la transition harmonieuse vers le mode Vrai Papier (Prompt 2) */
+  --surface-paper-bg: #F6EFE0;
+  --surface-paper-ink: #1F1B16;
+  --surface-paper-rubric: #A62B24;
+}
+
+html[data-theme="dark"] {
+  --lg-surface: linear-gradient(160deg, rgba(36, 46, 76, 0.56) 0%, rgba(19, 25, 45, 0.42) 100%);
+  --lg-surface-strong: linear-gradient(165deg, rgba(38, 48, 80, 0.70) 0%, rgba(20, 26, 46, 0.56) 100%);
+  --lg-capsule-bg: linear-gradient(180deg, rgba(38, 48, 78, 0.54) 0%, rgba(18, 24, 42, 0.42) 100%);
+  --lg-border: rgba(255, 255, 255, 0.20);
+  --lg-border-soft: rgba(255, 255, 255, 0.12);
+  --lg-shadow-lift: 0 10px 26px -8px rgba(0, 0, 0, 0.44), 0 1px 3px rgba(0, 0, 0, 0.22);
+  --lg-specular-inset: inset 0 1px 0 rgba(255, 255, 255, 0.26), inset 0 -0.5px 0 rgba(255, 255, 255, 0.08);
+  --lg-blur: blur(22px) saturate(190%) brightness(1.06);
+  --lg-blur-card: blur(16px) saturate(175%);
+
+  --surface-paper-bg: #1A1510;
+  --surface-paper-ink: #EDE3D0;
+  --surface-paper-rubric: #DF6B5E;
+}
+
+/* --- 1. CORRECTIF DÉFINITIF PWA STANDALONE : ZÉRO BANDE GRISE AU-DESSUS DE LA VIERGE --- */
+#view-list {
+  position: relative;
+}
+
+.ios-header-large.is-home-hero {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  margin-bottom: 0;
+  padding: calc(var(--safe-top) + 8px) calc(16px + var(--safe-right)) 8px calc(16px + var(--safe-left));
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+  pointer-events: none;
+}
+
+.ios-header-large.is-home-hero .header-top-row {
+  padding-top: 0;
+  margin-bottom: 0;
+}
+
+.ios-header-large.is-home-hero .header-top-row > * {
+  pointer-events: auto;
+}
+
+/* Verre optique transparent pur sur les contrôles flottants au-dessus de La Vierge */
+.ios-header-large.is-home-hero .header-date-pill,
+.ios-header-large.is-home-hero #btn-open-info {
+  background: rgba(255, 255, 255, 0.13);
+  backdrop-filter: blur(18px) saturate(185%);
+  -webkit-backdrop-filter: blur(18px) saturate(185%);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  color: #FAF7F0;
+}
+
+.ios-header-large.is-home-hero #btn-open-info {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+}
+
+/* La Vierge démarre strictement à y = 0 (sous la barre d'état iPhone en noir pur continu #060709) */
+.sanctuary-hero {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  background: #060709;
+}
+
+.sanctuary-hero::before {
+  content: '';
+  position: absolute;
+  top: -180px;
+  left: 0;
+  right: 0;
+  height: 180px;
+  background: #060709;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.sanctuary-hero-frame,
+html[data-theme="dark"] .sanctuary-hero-frame {
+  position: relative;
+  z-index: 1;
+  background: #060709;
+  padding-top: var(--safe-top);
+  overflow: hidden;
+}
+
+/* Fondu noir pur sans couture entre la safe-area iPhone et le bord supérieur du tableau */
+.sanctuary-hero-frame::after {
+  content: '';
+  position: absolute;
+  top: var(--safe-top);
+  left: 0;
+  right: 0;
+  height: 36px;
+  background: linear-gradient(180deg, #060709 0%, rgba(6, 7, 9, 0) 100%);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.sanctuary-hero-img {
+  display: block;
+  width: 100%;
+  height: clamp(246px, 34svh, 325px);
+  object-fit: cover;
+  object-position: center 24%;
+}
+
+@media (max-height: 480px) {
+  .sanctuary-hero-img {
+    height: 148px;
+    object-position: center 18%;
+  }
+}
+
+@media (min-width: 520px) and (max-width: 719px) {
+  .sanctuary-hero-img {
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+}
+
+@media (min-width: 720px) {
+  .sanctuary-hero-img {
+    height: 360px;
+    width: auto;
+    max-width: 100%;
+    margin: 0 auto;
+    object-fit: cover;
+    object-position: center 22%;
+  }
+}
+
+/* Zéro voile gris en haut ; fondu doux uniquement sous les doigts de la Vierge */
+.sanctuary-hero-veil {
+  background: linear-gradient(
+    180deg,
+    rgba(6, 7, 9, 0) 0%,
+    rgba(6, 7, 9, 0) 64%,
+    rgba(243, 237, 225, 0.54) 85%,
+    var(--bg-app) 100%
+  );
+}
+
+html[data-theme="dark"] .sanctuary-hero-veil {
+  background: linear-gradient(
+    180deg,
+    rgba(6, 7, 9, 0) 0%,
+    rgba(6, 7, 9, 0) 64%,
+    rgba(11, 16, 32, 0.62) 86%,
+    var(--bg-app) 100%
+  );
+}
+
+/* --- 2. CORRECTIF PWA STANDALONE : SAFE-TOP SUR « PRIÈRES » + ZÉRO HALO SUR '+' + MARGE DROITE PUCES --- */
+.ios-header.is-mp-hub-hidden ~ .list-content {
+  padding-top: calc(var(--safe-top) + 14px);
+}
+
+.mp-hub-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+/* Bouton '+' net à liseré spéculaire 1px — ZÉRO halo flou baveux */
+#btn-add-menu.compose-btn.mp-hub-plus {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 50%;
+  background: linear-gradient(155deg, #2A3F7A 0%, #17254F 100%);
+  color: #FFFFFF;
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow:
+    0 2px 6px rgba(18, 28, 62, 0.18),
+    0 6px 14px -8px rgba(18, 28, 62, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.38);
+}
+
+html[data-theme="dark"] #btn-add-menu.compose-btn.mp-hub-plus {
+  background: linear-gradient(155deg, #D5B064 0%, #9E7932 100%);
+  color: #111624;
+  border-color: rgba(255, 255, 255, 0.34);
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.42);
+}
+
+/* Rangée de puces Mes prières avec respiration symétrique gauche/droite (zéro écrasement bord droit) */
+.mp-hub-chips {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  margin: 0 -16px 14px;
+  padding: 2px 16px 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.mp-chip {
+  flex: 0 0 auto;
+  min-height: 38px;
+  padding: 7px 15px;
+  border-radius: 999px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-surface);
+  backdrop-filter: var(--lg-blur-card);
+  -webkit-backdrop-filter: var(--lg-blur-card);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px -4px rgba(18, 24, 48, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  cursor: pointer;
+}
+
+.mp-chip.active {
+  background: linear-gradient(155deg, #253870 0%, #17254E 100%);
+  border-color: rgba(255, 255, 255, 0.26);
+  color: #FFFFFF;
+  box-shadow: 0 2px 8px -2px rgba(21, 33, 69, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+html[data-theme="dark"] .mp-chip {
+  background: var(--lg-surface);
+  border-color: var(--lg-border);
+  color: rgba(242, 236, 224, 0.86);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+html[data-theme="dark"] .mp-chip.active {
+  background: linear-gradient(155deg, #E8D5A8 0%, #CBB176 100%);
+  border-color: rgba(255, 255, 255, 0.42);
+  color: #121726;
+  box-shadow: 0 2px 8px -2px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+
+/* --- 3. BARRE BASSE FLOTTANTE, BULLE ACTIVE, BADGES & LOUPE — VERRE OPTIQUE APPLE MUSIC (06_REF) --- */
+.bottom-tab-dock {
+  bottom: calc(12px + var(--safe-bottom));
+  gap: 10px;
+}
+
+.bottom-nav-capsule {
+  min-height: 62px;
+  padding: 4px;
+  border-radius: 999px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-capsule-bg);
+  backdrop-filter: var(--lg-blur);
+  -webkit-backdrop-filter: var(--lg-blur);
+  box-shadow: var(--lg-shadow-lift), var(--lg-specular-inset);
+}
+
+html[data-theme="dark"] .bottom-nav-capsule {
+  border-color: var(--lg-border);
+  background: var(--lg-capsule-bg);
+  box-shadow: var(--lg-shadow-lift), var(--lg-specular-inset);
+}
+
+/* Bulle active plate dépolie façon Apple Music iOS 27 — ZÉRO halo flou baveux */
+.tab-glass-bubble {
+  top: 4px;
+  bottom: 4px;
+  border-radius: 999px;
+  background: rgba(24, 34, 68, 0.085);
+  border: 0.75px solid rgba(255, 255, 255, 0.72);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    inset 0 -0.5px 0 rgba(24, 34, 68, 0.06);
+}
+
+html[data-theme="dark"] .tab-glass-bubble {
+  background: rgba(255, 255, 255, 0.14);
+  border: 0.75px solid rgba(255, 255, 255, 0.24);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -0.5px 0 rgba(0, 0, 0, 0.20);
+}
+
+.tab-glass-bubble.is-sliding,
+.tab-glass-bubble.is-pressed,
+.tab-glass-bubble.is-dragging {
+  background: rgba(24, 34, 68, 0.115);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 0 0 0.75px rgba(255, 255, 255, 0.78);
+  filter: none;
+}
+
+html[data-theme="dark"] .tab-glass-bubble.is-sliding,
+html[data-theme="dark"] .tab-glass-bubble.is-pressed,
+html[data-theme="dark"] .tab-glass-bubble.is-dragging {
+  background: rgba(255, 255, 255, 0.20);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.36);
+  filter: none;
+}
+
+/* Enveloppe d'icône garantissant 0 pixel de chevauchement entre l'icône et le badge numérique */
+.tab-icon-box {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+.bottom-tab-btn {
+  opacity: 0.78;
+  padding: 5px 4px 4px;
+  gap: 2px;
+}
+
+.bottom-tab-btn.active {
+  opacity: 1;
+  color: #1C2D6E;
+}
+
+.tab-btn-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.tab-mini-badge {
+  position: absolute;
+  top: -5px;
+  left: calc(100% + 1px);
+  right: auto;
+  min-width: 16px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: rgba(30, 45, 91, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  color: #1D2D70;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: none;
+  pointer-events: none;
+}
+
+.bottom-tab-btn.active .tab-mini-badge {
+  background: #1F3270;
+  border-color: rgba(255, 255, 255, 0.92);
+  color: #FFFFFF;
+}
+
+html[data-theme="dark"] .tab-mini-badge {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #F5F1E8;
+}
+
+html[data-theme="dark"] .bottom-tab-btn.active .tab-mini-badge {
+  background: #E8D5A8;
+  border-color: rgba(255, 255, 255, 0.55);
+  color: #121726;
+}
+
+/* Orbe Loupe circulaire strictement assorti au verre cristallin Apple Music (06_REF) */
+.bottom-compose-btn.search-fab-btn {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-capsule-bg);
+  color: #1B2A5A;
+  backdrop-filter: var(--lg-blur);
+  -webkit-backdrop-filter: var(--lg-blur);
+  box-shadow: var(--lg-shadow-lift), var(--lg-specular-inset);
+}
+
+.bottom-compose-btn.search-fab-btn::before,
+.bottom-compose-btn.search-fab-btn::after {
+  display: none;
+}
+
+.bottom-compose-btn.search-fab-btn:hover {
+  transform: scale(1.04);
+  box-shadow: var(--lg-shadow-lift), var(--lg-specular-inset);
+}
+
+html[data-theme="dark"] .bottom-compose-btn.search-fab-btn {
+  background: var(--lg-capsule-bg);
+  color: #F6F1E6;
+  border-color: var(--lg-border);
+  box-shadow: var(--lg-shadow-lift), var(--lg-specular-inset);
+}
+
+/* --- 4. MINI-LECTEUR FLOTTANT EN VERRE OPTIQUE CRISTALLIN (06_REF) --- */
+.global-chant-miniplayer {
+  z-index: 36;
+  bottom: calc(var(--safe-bottom) + 84px);
+  padding: 5px 7px 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-capsule-bg);
+  backdrop-filter: blur(24px) saturate(210%) brightness(1.04);
+  -webkit-backdrop-filter: blur(24px) saturate(210%) brightness(1.04);
+  color: var(--text-primary);
+  box-shadow: var(--lg-shadow-lift), var(--lg-specular-inset);
+  gap: 8px;
+}
+
+html[data-theme="dark"] .global-chant-miniplayer {
+  color: #F8F4EC;
+}
+
+.gmp-open-btn {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  padding: 4px 2px;
+  cursor: pointer;
+}
+
+.gmp-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(30, 45, 91, 0.10);
+  color: #1E2D5B;
+  flex-shrink: 0;
+}
+
+html[data-theme="dark"] .gmp-icon {
+  background: rgba(240, 213, 144, 0.16);
+  color: #F0D590;
+}
+
+.gmp-sub {
+  color: var(--text-secondary);
+  opacity: 0.9;
+}
+
+.gmp-play-btn {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  border-radius: 50%;
+  border: 1px solid var(--lg-border);
+  background: rgba(255, 255, 255, 0.56);
+  color: var(--text-primary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+html[data-theme="dark"] .gmp-play-btn {
+  background: rgba(255, 255, 255, 0.14);
+  color: #FFFFFF;
+}
+
+/* --- 5. TUILES, CARTES, PILULES & BOUTONS EN VERRE OPTIQUE iOS 27 (03_REF · 04_REF · 05_REF) --- */
+.home-grid-tile-1a {
+  min-height: 62px;
+  padding: 11px 12px;
+  border-radius: 22px;
+  background: var(--lg-surface);
+  backdrop-filter: var(--lg-blur-card);
+  -webkit-backdrop-filter: var(--lg-blur-card);
+  border: 1px solid var(--lg-border);
+  box-shadow: var(--lg-shadow-lift), var(--lg-specular-inset);
+}
+
+.home-grid-tile-1a:hover {
+  background: var(--lg-surface-strong);
+}
+
+html[data-theme="dark"] .home-grid-tile-1a {
+  background: var(--lg-surface);
+  border-color: var(--lg-border);
+  box-shadow: var(--lg-shadow-lift), var(--lg-specular-inset);
+}
+
+#home-shortcuts-group.home-shortcuts-grid.is-compact-pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* Carte héros Messe du jour : verre outremer translucide lumineux à fin liseré spéculaire */
+#panel-home #today-card.today-card-hero,
+body.is-home-screen #panel-home #today-card.today-card-hero {
+  background: linear-gradient(145deg, rgba(35, 54, 108, 0.94) 0%, rgba(20, 32, 68, 0.92) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 24px;
+  box-shadow:
+    0 12px 28px -10px rgba(18, 28, 62, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.30),
+    inset 0 -0.75px 0 rgba(255, 255, 255, 0.08);
+}
+
+.today-hero-cta {
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.36);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32);
+}
+
+/* Cartes Bento & Couvertures : fin liseré spéculaire 1px, ombres propres sans bave */
+.mp-bento-hero,
+.lib-3b-cover {
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow:
+    0 10px 24px -10px rgba(18, 24, 48, 0.30),
+    inset 0 1px 0 rgba(255, 255, 255, 0.30);
+}
+
+.mp-list-card,
+.lib-3b-list {
+  border-radius: 24px;
+  background: var(--lg-surface);
+  backdrop-filter: var(--lg-blur-card);
+  -webkit-backdrop-filter: var(--lg-blur-card);
+  border: 1px solid var(--lg-border);
+  box-shadow: var(--lg-shadow-lift), var(--lg-specular-inset);
+}
+
+html[data-theme="dark"] .mp-list-card,
+html[data-theme="dark"] .lib-3b-list {
+  background: var(--lg-surface);
+  border-color: var(--lg-border);
+  box-shadow: var(--lg-shadow-lift), var(--lg-specular-inset);
+}
+
+.lib-3b-covers.is-single-cover {
+  grid-template-columns: 1fr;
+}
+
+.ios-spatial-card {
+  background: var(--lg-surface);
+  border: 1px solid var(--lg-border);
+  box-shadow: var(--lg-shadow-lift), var(--lg-specular-inset);
+}
+
+.ios-spatial-search-wrap,
+.ios-spatial-adv-pill,
+.ios-settings-back-btn,
+.ios-settings-close-orb {
+  background: var(--lg-surface);
+  backdrop-filter: var(--lg-blur-card);
+  -webkit-backdrop-filter: var(--lg-blur-card);
+  border: 1px solid var(--lg-border);
+  box-shadow: 0 3px 10px -4px rgba(18, 24, 48, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.90);
+}
+
+html[data-theme="dark"] .ios-spatial-search-wrap,
+html[data-theme="dark"] .ios-spatial-adv-pill,
+html[data-theme="dark"] .ios-settings-back-btn,
+html[data-theme="dark"] .ios-settings-close-orb {
+  box-shadow: 0 4px 12px -4px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+/* Barre d'actions discrète sous la grille d'accueil : Tous les outils & Personnaliser */
+.home-tools-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 4px 0 14px;
+  flex-wrap: wrap;
+}
+
+.home-tools-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 9px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-surface);
+  backdrop-filter: var(--lg-blur-card);
+  -webkit-backdrop-filter: var(--lg-blur-card);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: var(--lg-shadow-lift), var(--lg-specular-inset);
+  cursor: pointer;
+}
+
+.home-tools-pill svg {
+  color: var(--accent-notes);
+  flex-shrink: 0;
+}
+
+/* --- 6. PERSONNALISER MON ESPACE & TIROIR « TOUS LES OUTILS » (PHASE C) --- */
+.personalize-space-host {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pers-block {
+  border-radius: 22px;
+  padding: 14px;
+  background: var(--lg-surface);
+  border: 1px solid var(--lg-border);
+  box-shadow: var(--lg-shadow-lift), var(--lg-specular-inset);
+}
+
+.pers-section-title {
+  margin: 0 0 6px;
+  font-family: var(--font-ui);
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.pers-profile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  margin-top: 10px;
+}
+
+@media (max-width: 440px) {
+  .pers-profile-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.pers-profile-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 12px;
+  border-radius: 18px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-surface-strong);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  min-height: 44px;
+  box-shadow: 0 2px 10px -4px rgba(18, 24, 48, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.90);
+}
+
+html[data-theme="dark"] .pers-profile-card {
+  box-shadow: 0 3px 12px -4px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.pers-profile-card.is-selected {
+  border-color: var(--accent-notes);
+  box-shadow: 0 0 0 1.5px var(--accent-notes), 0 6px 16px -8px rgba(46, 62, 130, 0.25);
+}
+
+.pers-profile-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.pers-ic {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.pers-profile-titles {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.pers-profile-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.pers-profile-aud {
+  font-size: 11px;
+  color: var(--text-secondary);
+  line-height: 1.25;
+}
+
+.pers-check {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent-notes);
+  flex-shrink: 0;
+}
+
+.pers-profile-card.is-selected .pers-check {
+  background: var(--accent-notes);
+  color: #FFFFFF;
+}
+
+.pers-profile-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.38;
+  color: var(--text-secondary);
+}
+
+.pers-calm-row {
+  align-items: center;
+  gap: 12px;
+}
+
+.pers-calm-label,
+.pers-mod-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.pers-calm-label strong,
+.pers-mod-label strong {
+  font-size: 14px;
+  color: var(--text-primary);
+}
+
+.pers-chips-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.pers-toggle-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-surface-strong);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pers-toggle-chip.is-active {
+  background: linear-gradient(155deg, #253870 0%, #17254E 100%);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #FFFFFF;
+}
+
+html[data-theme="dark"] .pers-toggle-chip.is-active {
+  background: linear-gradient(155deg, #E8D5A8 0%, #CBB176 100%);
+  color: #121726;
+}
+
+.pers-toggle-chip.is-muted {
+  opacity: 0.72;
+}
+
+.pers-chip-ic {
+  display: inline-flex;
+  align-items: center;
+}
+
+.pers-chip-state {
+  font-size: 11px;
+  opacity: 0.85;
+}
+
+.pers-modules-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.pers-mod-row {
+  padding-top: 8px;
+  border-top: 0.5px solid var(--hairline-color);
+}
+
+.pers-mod-row:first-child {
+  padding-top: 0;
+  border-top: none;
+}
+
+/* Boutons modaux & surfaces de feuilles (zéro biseau iOS 4) */
+.sheet-cancel,
+.sheet-done,
+.secondary-btn,
+.btn-outline-ios {
+  background: var(--lg-surface);
+  border: 1px solid var(--lg-border);
+  box-shadow: var(--lg-shadow-lift), var(--lg-specular-inset);
+  backdrop-filter: var(--lg-blur-card);
+  -webkit-backdrop-filter: var(--lg-blur-card);
+}
+
+.btn-primary-ios {
+  background: var(--accent-notes);
+  color: #FAF8F2;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 2px 6px rgba(18, 28, 62, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+}
+
+html[data-theme="dark"] .btn-primary-ios {
+  background: #D8BA70;
+  color: #141926;
+  border-color: rgba(255, 255, 255, 0.28);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.36);
+}
+
+.alltools-intro {
+  margin: 0 0 10px;
+  flex-shrink: 0;
+}
+
+.alltools-group-heading {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin: 14px 6px 6px;
+  flex-shrink: 0;
+}
+
+.alltools-card {
+  border-radius: 22px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: var(--lg-surface);
+  border: 1px solid var(--lg-border);
+  box-shadow: var(--lg-shadow-lift), var(--lg-specular-inset);
+}
+
+.alltools-row {
+  width: 100%;
+  min-height: 54px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  position: relative;
+}
+
+.alltools-row + .alltools-row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 60px;
+  right: 14px;
+  height: 0.6px;
+  background: var(--hairline-color);
+}
+
+.alltools-ic {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.alltools-txt {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.alltools-txt strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.alltools-txt span {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.alltools-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.alltools-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(46, 62, 130, 0.12);
+  color: var(--accent-notes);
+}
+
+.alltools-badge.is-hidden-daily {
+  background: rgba(120, 112, 98, 0.14);
+  color: var(--text-secondary);
+}
+
+.alltools-pers-btn {
+  margin-top: 16px;
+  width: 100%;
+  flex-shrink: 0;
+}
+
+.pers-block {
+  flex-shrink: 0;
+}
+
+/* Grille compacte des 6 profils dans l'Étape 2 de la visite guidée (compatible 320×568 & 667×375) */
+.tour-profile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.tour-profile-btn {
+  padding: 8px 10px;
+  min-height: 44px;
+}
+
+.tour-profile-btn .tour-rite-card-title {
+  font-size: 13px;
+}
+
+.tour-profile-btn .tour-rite-card-sub {
+  font-size: 10.5px;
+  line-height: 1.22;
+}
+
+@media (max-height: 580px) {
+  .tour-profile-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .tour-profile-btn {
+    padding: 6px 7px;
+  }
+  .tour-profile-btn .tour-rite-card-sub {
+    display: none;
+  }
+}
+
+/* --- 7. MODE CONFORT & CLARTÉ COGNITIVE (html[data-calm="1"]) --- */
+html[data-calm="1"] .home-grid-tile-1a {
+  min-height: 78px;
+  padding: 14px 12px;
+}
+
+html[data-calm="1"] .home-tile-title-1a {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+html[data-calm="1"] .home-tile-sub-1a {
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+html[data-calm="1"] .paper-opt-btn,
+html[data-calm="1"] .paper-util-btn,
+html[data-calm="1"] .missal-today-btn,
+html[data-calm="1"] .mp-chip,
+html[data-calm="1"] .pers-toggle-chip,
+html[data-calm="1"] .segment-btn {
+  min-height: 44px;
+}
+
+/* Empêche le débordement sur 320px (date nav & barre Chapelet) */
+.missal-date-nav {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+@media (max-width: 350px) {
+  #view-rosary .ios-nav-bar {
+    gap: 4px;
+  }
+  #view-rosary .nav-group-btn {
+    padding: 0 7px;
+    font-size: 11px;
+  }
+}
+
+/* Z-index : Toast, Undo & PWA banner TOUJOURS au-dessus des overlays modaux (.tour-overlay z-index 80) */
+.toast {
+  z-index: 120;
+}
+
+.undo-toast-bar {
+  z-index: 115;
+}
+
+.pwa-update-banner {
+  z-index: 110;
+}
+
+/* Contraste Mode Sombre pour Réglages & Boutons principaux (bat la spécificité antérieure) */
+html[data-theme="dark"] .ios-font-live-kicker {
+  color: #E3C27A;
+}
+
+html:not([data-theme="dark"]) .sheet-done {
+  background: var(--accent-notes);
+  color: #FFFFFF;
+  border-color: transparent;
+}
+
+html[data-theme="dark"] .ios-spatial-card {
+  background: rgba(24, 30, 48, 0.72);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+html[data-theme="dark"] .ios-spatial-search-wrap,
+html[data-theme="dark"] .ios-spatial-adv-pill,
+html[data-theme="dark"] .ios-settings-back-btn,
+html[data-theme="dark"] .ios-settings-close-orb {
+  background: rgba(30, 38, 60, 0.78);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #F2ECE0;
+}
+
+html[data-calm="1"] .today-hero-heading {
+  font-size: 23px;
+}
+
+html[data-calm="1"] .today-card-hero .today-saint-name {
+  font-size: 14px;
+}
+
+html[data-calm="1"] .bottom-tab-btn {
+  font-size: 11.5px;
+}
+
+html[data-calm="1"] .mp-list-row,
+html[data-calm="1"] .lib-3b-row,
+html[data-calm="1"] .ios-settings-row {
+  min-height: 60px;
+}
+
+
+/* =========================================================
+   V22 PROMPT 2 — INTERFACE « VRAI MISSEL PAPIER » ANTI-LUMIÈRE BLEUE
+   - 3 ambiances papier physiques (Papier Jour / Bougie / Nuit)
+   - Texture subtile de papier Bible, reliure douce, rubriques carmin,
+     propres du jour distingués dans le flux continu de l'Ordinaire,
+     commentaires/rubriques repliables et mode recueillement immersif
+   ========================================================= */
+
+.paper-missal-surface {
+  --pm-bg: #F4EBDC;
+  --pm-sheet: #F8F1E3;
+  --pm-sheet-proper: #FBF5E8;
+  --pm-ink: #241C15;
+  --pm-ink-soft: #57493B;
+  --pm-rubric: #8F2420;
+  --pm-gold: #9A7434;
+  --pm-border: rgba(118, 92, 58, 0.24);
+  --pm-bar-bg: rgba(244, 235, 220, 0.94);
+  --pm-pill-bg: rgba(255, 250, 240, 0.84);
+  --pm-pill-active-bg: #7A231E;
+  --pm-pill-active-fg: #FBF6EC;
+  /* Isolation complète des jetons sémantiques : garantit WCAG AA+ même en App Sombre + Papier Jour/Bougie ! */
+  --text-primary: var(--pm-ink);
+  --text-secondary: var(--pm-ink-soft);
+  --text-muted: #6C5C4C;
+  --bg-app: var(--pm-bg);
+  --bg-card: var(--pm-sheet);
+  --bg-elevated: var(--pm-pill-bg);
+  --glass-bg: var(--pm-pill-bg);
+  --glass-bg-strong: var(--pm-sheet);
+  --glass-border: var(--pm-border);
+  --lg-surface: var(--pm-pill-bg);
+  --lg-surface-strong: var(--pm-sheet);
+  --lg-border: var(--pm-border);
+  --accent-notes: var(--pm-rubric);
+  --accent-red: var(--pm-rubric);
+  --hairline-color: var(--pm-border);
+  --input-bg: var(--pm-pill-bg);
+  color-scheme: light;
+  background-color: var(--pm-bg) !important;
+  background-image:
+    radial-gradient(ellipse at 50% 0%, rgba(255, 252, 244, 0.55) 0%, transparent 65%),
+    repeating-linear-gradient(
+      0deg,
+      rgba(120, 90, 50, 0.015) 0px,
+      rgba(120, 90, 50, 0.015) 1px,
+      transparent 1px,
+      transparent 3px
+    ) !important;
+  color: var(--pm-ink);
+  transition: background-color 0.28s ease, color 0.28s ease;
+}
+
+/* Ambiance 2 : Papier Bougie / Église (filtre anti-lumière bleue ambré chaleureux) */
+.paper-missal-surface[data-paper-theme="candle"] {
+  --pm-bg: #EFE0C2;
+  --pm-sheet: #F4E7CC;
+  --pm-sheet-proper: #F7ECCF;
+  --pm-ink: #2B1F14;
+  --pm-ink-soft: #5E4832;
+  --pm-rubric: #8B231D;
+  --pm-gold: #8E6424;
+  --pm-border: rgba(132, 92, 44, 0.28);
+  --pm-bar-bg: rgba(239, 224, 194, 0.94);
+  --pm-pill-bg: rgba(252, 241, 218, 0.86);
+  --pm-pill-active-bg: #7B251D;
+  --pm-pill-active-fg: #FAF0DC;
+  --text-muted: #6B533B;
+  color-scheme: light;
+}
+
+/* Ambiance 3 : Papier Nuit (église sombre, zéro éblouissement — même en App Claire !) */
+.paper-missal-surface[data-paper-theme="night"] {
+  --pm-bg: #16120E;
+  --pm-sheet: #1D1813;
+  --pm-sheet-proper: #241E17;
+  --pm-ink: #E2D6C2;
+  --pm-ink-soft: #B2A38C;
+  --pm-rubric: #DF766D;
+  --pm-gold: #D4B06C;
+  --pm-border: rgba(214, 184, 134, 0.22);
+  --pm-bar-bg: rgba(22, 18, 14, 0.95);
+  --pm-pill-bg: rgba(44, 36, 29, 0.90);
+  --pm-pill-active-bg: #B94F47;
+  --pm-pill-active-fg: #FAF4E8;
+  --text-muted: #9C8E78;
+  color-scheme: dark;
+  background-image:
+    radial-gradient(ellipse at 50% 0%, rgba(214, 178, 107, 0.05) 0%, transparent 65%),
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 232, 198, 0.012) 0px,
+      rgba(255, 232, 198, 0.012) 1px,
+      transparent 1px,
+      transparent 4px
+    ) !important;
+}
+
+/* Spécificité renforcée (html .paper-missal-surface / html[data-theme="dark"] .paper-missal-surface) pour battre TOUTES les règles Dark/Light globales */
+html .paper-missal-surface .ios-nav-bar,
+html[data-theme="dark"] .paper-missal-surface .ios-nav-bar {
+  background: var(--pm-bar-bg);
+  border-bottom: 1px solid var(--pm-border);
+  color: var(--pm-ink);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+html .paper-missal-surface .nav-back-btn,
+html[data-theme="dark"] .paper-missal-surface .nav-back-btn,
+html .paper-missal-surface .nav-glass-group,
+html[data-theme="dark"] .paper-missal-surface .nav-glass-group {
+  background: var(--pm-pill-bg);
+  color: var(--pm-ink);
+  border: 1px solid var(--pm-border);
+  box-shadow: none;
+}
+
+html .paper-missal-surface .nav-back-btn svg,
+html .paper-missal-surface .nav-group-btn,
+html .paper-missal-surface .nav-group-icon,
+html[data-theme="dark"] .paper-missal-surface .nav-back-btn svg,
+html[data-theme="dark"] .paper-missal-surface .nav-group-btn,
+html[data-theme="dark"] .paper-missal-surface .nav-group-icon {
+  color: var(--pm-ink);
+}
+
+/* Bouton Écran allumé actif : texte & icône blancs nets sur pilule verte même en Papier Jour/Bougie */
+html .paper-missal-surface .nav-group-btn.is-active-wake,
+html .paper-missal-surface .nav-group-btn.is-active-wake svg,
+html[data-theme="dark"] .paper-missal-surface .nav-group-btn.is-active-wake,
+html[data-theme="dark"] .paper-missal-surface .nav-group-btn.is-active-wake svg {
+  color: #FFFFFF;
+}
+
+/* Barre sticky contrôles Missel/Bréviaire : fond papier opaque-doux + alignée sous .ios-nav-bar (zéro texte qui transpire derrière) */
+html .paper-missal-surface .missal-controls-bar,
+html[data-theme="dark"] .paper-missal-surface .missal-controls-bar {
+  background: var(--pm-bar-bg);
+  top: calc(61px + var(--safe-top));
+  border-bottom: 1px solid var(--pm-border);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.paper-missal-surface .prayer-sheet,
+.paper-missal-surface .missal-header-sheet,
+.paper-missal-surface .missal-body-sheet {
+  background: var(--pm-sheet);
+  color: var(--pm-ink);
+  border: 1px solid var(--pm-border);
+  box-shadow:
+    inset 4px 0 10px rgba(90, 62, 30, 0.06),
+    inset -1px 0 0 rgba(255, 250, 240, 0.35),
+    0 2px 10px rgba(40, 26, 12, 0.07);
+}
+
+.paper-missal-surface[data-paper-theme="night"] .prayer-sheet,
+.paper-missal-surface[data-paper-theme="night"] .missal-header-sheet,
+.paper-missal-surface[data-paper-theme="night"] .missal-body-sheet {
+  box-shadow:
+    inset 4px 0 12px rgba(0, 0, 0, 0.32),
+    0 2px 14px rgba(0, 0, 0, 0.35);
+}
+
+.paper-missal-surface .missal-feast-title {
+  color: var(--pm-ink);
+  font-family: Georgia, "Palatino Linotype", "Book Antiqua", serif;
+  letter-spacing: -0.01em;
+}
+
+.paper-missal-surface .missal-latin-title,
+.paper-missal-surface .missal-comm-line,
+.paper-missal-surface .missal-col-tag,
+.paper-missal-surface .missal-source-credit,
+.paper-missal-surface .mlib-reader-sub,
+.paper-missal-surface .field-help {
+  color: var(--pm-ink-soft);
+}
+
+.paper-missal-surface .missal-section {
+  border-bottom-color: var(--pm-border);
+}
+
+.paper-missal-surface .missal-section-title {
+  color: var(--pm-rubric);
+  font-family: Georgia, "Palatino Linotype", serif;
+  font-variant-caps: small-caps;
+  letter-spacing: 0.03em;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.paper-missal-surface .missal-para,
+.paper-missal-surface .missal-versicle,
+.paper-missal-surface .missal-text-line {
+  color: var(--pm-ink);
+  font-family: Georgia, "Palatino Linotype", "Book Antiqua", serif;
+  line-height: 1.72;
+}
+
+/* Propre du jour inséré dans le flux continu de l'Ordinaire (filet doré style signet du Barroux) */
+.missal-section.is-proper-section {
+  background: var(--pm-sheet-proper, rgba(154, 116, 52, 0.06));
+  border-left: 3px solid var(--pm-gold, #9A7434);
+  border-radius: 0 12px 12px 0;
+  padding: 14px 14px 14px 15px;
+  margin-left: -4px;
+  margin-right: -4px;
+}
+
+.missal-proper-ribbon-tag {
+  font-family: var(--font-ui);
+  font-variant-caps: normal;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(154, 116, 52, 0.16);
+  color: var(--pm-gold, #8C6622);
+  border: 0.8px solid rgba(154, 116, 52, 0.32);
+}
+
+.missal-rubric-cue-pill {
+  font-family: var(--font-ui);
+  font-variant-caps: normal;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(130, 112, 90, 0.13);
+  color: var(--pm-ink-soft, var(--text-secondary));
+}
+
+.missal-rubric-cue-pill.is-active {
+  background: rgba(143, 36, 32, 0.13);
+  color: var(--pm-rubric, #8F2420);
+}
+
+/* Rubriques liturgiques en carmin italique, croix carmin, lettrines sobres */
+.missal-rubric-line {
+  margin: 6px 0;
+  font-family: Georgia, "Palatino Linotype", serif;
+  font-style: italic;
+  font-size: 0.9em;
+  line-height: 1.5;
+  color: var(--pm-rubric, #8F2420);
+  padding-left: 10px;
+  border-left: 2px solid rgba(143, 36, 32, 0.28);
+}
+
+.missal-rubric-line + .missal-rubric-line {
+  margin-top: -6px;
+  padding-top: 2px;
+}
+
+.missal-cross-mark {
+  color: var(--pm-rubric, #8F2420);
+  font-weight: 700;
+  margin: 0 2px;
+}
+
+.paper-missal-surface .missal-rubric-sig,
+.paper-missal-surface .liturgical-vr-mark {
+  color: var(--pm-rubric);
+  font-weight: 700;
+}
+
+.paper-missal-surface .missal-ref-line {
+  color: var(--pm-rubric);
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+  font-style: italic;
+  font-size: 0.88em;
+}
+
+.paper-missal-surface .missal-incipit {
+  color: var(--pm-rubric);
+  font-weight: 600;
+  font-style: italic;
+}
+
+.paper-missal-surface .missal-dropcap::first-letter {
+  float: left;
+  font-family: Georgia, "Palatino Linotype", serif;
+  font-size: 2.65em;
+  line-height: 0.86;
+  padding: 3px 7px 0 0;
+  color: var(--pm-rubric);
+  font-weight: 700;
+}
+
+/* Replier les rubriques explicatives (Texte seul) */
+.is-notes-collapsed .missal-rubric-line {
+  display: none;
+}
+
+/* Sections repliables (ex. Prières léonines) */
+.missal-collapsible-sec > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.missal-collapsible-sec > summary::-webkit-details-marker {
+  display: none;
+}
+
+.missal-collapsible-sec > summary::after {
+  content: '▾';
+  font-size: 13px;
+  opacity: 0.7;
+}
+
+.missal-collapsible-sec[open] > summary::after {
+  content: '▴';
+}
+
+/* Barre d'outils Missel Barroux (Flux + Langue + Confort Papier) */
+.missal-reader-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--pm-border, var(--hairline-color));
+}
+
+.missal-flow-switch,
+.missal-inline-lang-switch {
+  width: 100%;
+}
+
+.paper-missal-surface .segmented-control {
+  background: var(--pm-pill-bg);
+  border: 1px solid var(--pm-border);
+  box-shadow: none;
+}
+
+.paper-missal-surface .segment-btn {
+  color: var(--pm-ink-soft);
+}
+
+.paper-missal-surface .segment-btn.active {
+  background: var(--pm-pill-active-bg);
+  color: var(--pm-pill-active-fg);
+  box-shadow: none;
+}
+
+.paper-comfort-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+  margin-top: 4px;
+}
+
+.paper-ambiance-group,
+.paper-extras-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.paper-opt-btn,
+.paper-util-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--pm-border, var(--hairline-color));
+  background: var(--pm-pill-bg, var(--lg-surface));
+  color: var(--pm-ink, var(--text-primary));
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.paper-opt-btn.active,
+.paper-util-btn.active {
+  background: var(--pm-pill-active-bg, #7A231E);
+  color: var(--pm-pill-active-fg, #FBF6EC);
+  border-color: transparent;
+}
+
+.paper-swatch {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.25);
+  flex-shrink: 0;
+}
+
+.paper-swatch-std { background: linear-gradient(135deg, #F6F0E4 50%, #1E2D5B 50%); }
+.paper-swatch-day { background: #F4EBDC; }
+.paper-swatch-candle { background: #E9CE99; }
+.paper-swatch-night { background: #1B1510; border-color: rgba(255, 232, 198, 0.5); }
+
+.missal-today-btn {
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--pm-border, var(--hairline-color));
+  background: var(--pm-pill-active-bg, var(--accent-notes));
+  color: var(--pm-pill-active-fg, #FAF7F0);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+/* Mode Recueillement immersif (masque la barre supérieure, révélable en 1 tap) */
+.missal-exit-immersive-pill {
+  display: none;
+  position: fixed;
+  top: calc(var(--safe-top) + 10px);
+  right: 14px;
+  z-index: 38;
+  min-height: 36px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--pm-border, rgba(140, 110, 70, 0.3));
+  background: var(--pm-bar-bg, rgba(244, 235, 220, 0.92));
+  color: var(--pm-ink, #241C15);
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.14);
+  cursor: pointer;
+}
+
+.is-missal-immersive .ios-nav-bar,
+.is-missal-immersive .missal-controls-bar,
+body.is-missal-immersive #bottom-tab-bar {
+  display: none !important;
+}
+
+.is-missal-immersive .missal-scroll-area {
+  padding-top: calc(var(--safe-top) + 16px) !important;
+}
+
+.is-missal-immersive .missal-exit-immersive-pill {
+  display: inline-flex;
+  align-items: center;
+}
+
+html .paper-missal-surface .missal-date-input,
+html .paper-missal-surface .missal-day-btn,
+html .paper-missal-surface .collapsible-trigger-btn,
+html .paper-missal-surface .btn-outline-ios,
+html .paper-missal-surface .btn-secondary-ios,
+html .paper-missal-surface .pill-btn,
+html .paper-missal-surface .missal-jump-chip,
+html .paper-missal-surface .missal-color-pill,
+html .paper-missal-surface .missal-rank-pill,
+html .paper-missal-surface .module-search-input,
+html .paper-missal-surface .mlib-search-input,
+html .paper-missal-surface .module-num-btn,
+html .paper-missal-surface .bible-verse-action-bar,
+html[data-theme="dark"] .paper-missal-surface .missal-date-input,
+html[data-theme="dark"] .paper-missal-surface .missal-day-btn,
+html[data-theme="dark"] .paper-missal-surface .collapsible-trigger-btn,
+html[data-theme="dark"] .paper-missal-surface .btn-outline-ios,
+html[data-theme="dark"] .paper-missal-surface .btn-secondary-ios,
+html[data-theme="dark"] .paper-missal-surface .pill-btn,
+html[data-theme="dark"] .paper-missal-surface .missal-jump-chip,
+html[data-theme="dark"] .paper-missal-surface .missal-color-pill,
+html[data-theme="dark"] .paper-missal-surface .missal-rank-pill,
+html[data-theme="dark"] .paper-missal-surface .module-search-input,
+html[data-theme="dark"] .paper-missal-surface .mlib-search-input,
+html[data-theme="dark"] .paper-missal-surface .module-num-btn,
+html[data-theme="dark"] .paper-missal-surface .bible-verse-action-bar {
+  background: var(--pm-pill-bg);
+  color: var(--pm-ink);
+  border: 1px solid var(--pm-border);
+  box-shadow: none;
+}
+
+html .paper-missal-surface .pill-btn.active,
+html[data-theme="dark"] .paper-missal-surface .pill-btn.active,
+html .paper-missal-surface .missal-today-btn.active,
+html[data-theme="dark"] .paper-missal-surface .missal-today-btn.active {
+  background: var(--pm-pill-active-bg);
+  color: var(--pm-pill-active-fg);
+  border-color: transparent;
+}
+
+html .paper-missal-surface .mlib-cat-card,
+html .paper-missal-surface .mlib-item-btn,
+html .paper-missal-surface .mlib-item-card,
+html .paper-missal-surface .module-hero-card,
+html .paper-missal-surface .module-card-btn,
+html .paper-missal-surface .ios-card,
+html[data-theme="dark"] .paper-missal-surface .mlib-cat-card,
+html[data-theme="dark"] .paper-missal-surface .mlib-item-btn,
+html[data-theme="dark"] .paper-missal-surface .mlib-item-card,
+html[data-theme="dark"] .paper-missal-surface .module-hero-card,
+html[data-theme="dark"] .paper-missal-surface .module-card-btn,
+html[data-theme="dark"] .paper-missal-surface .ios-card {
+  background: var(--pm-sheet);
+  color: var(--pm-ink);
+  border: 1px solid var(--pm-border);
+  box-shadow: 0 1px 6px rgba(36, 24, 12, 0.06);
+}
+
+html .paper-missal-surface .prayer-cover-title,
+html .paper-missal-surface .bible-verse-line,
+html .paper-missal-surface .bible-latin-verse,
+html .paper-missal-surface .mlib-group-heading,
+html[data-theme="dark"] .paper-missal-surface .prayer-cover-title,
+html[data-theme="dark"] .paper-missal-surface .bible-verse-line,
+html[data-theme="dark"] .paper-missal-surface .bible-latin-verse,
+html[data-theme="dark"] .paper-missal-surface .mlib-group-heading {
+  color: var(--pm-ink);
+}
+
+html .paper-missal-surface .missal-date-pill,
+html .paper-missal-surface .module-kicker,
+html .paper-missal-surface .mlib-cat-icon,
+html .paper-missal-surface .mlib-cat-sub,
+html .paper-missal-surface .mlib-item-latin,
+html .paper-missal-surface .mlib-item-sub,
+html[data-theme="dark"] .paper-missal-surface .missal-date-pill,
+html[data-theme="dark"] .paper-missal-surface .module-kicker,
+html[data-theme="dark"] .paper-missal-surface .mlib-cat-icon,
+html[data-theme="dark"] .paper-missal-surface .mlib-cat-sub,
+html[data-theme="dark"] .paper-missal-surface .mlib-item-latin,
+html[data-theme="dark"] .paper-missal-surface .mlib-item-sub {
+  color: var(--pm-ink-soft);
+}
+
+/* =========================================================
+   CHANTS PRO : TRANSPOSITION, DIAPASON, BOUCLE A–B & EXPORT WAV
+   ========================================================= */
+.tempo-extra-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  margin-top: 8px;
+  border-top: 0.5px solid var(--hairline-color);
+}
+
+.tempo-extra-label {
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.tempo-extra-controls {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.tempo-mini-btn {
+  padding: 4px 9px;
+  font-size: 11.5px;
+  min-height: 30px;
+}
+
+.tempo-semi-badge {
+  min-width: 44px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.loop-ab-input {
+  width: 54px;
+  min-height: 30px;
+  padding: 3px 6px;
+  font-size: 12.5px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.tempo-ab-dash {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.chant-wav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+.chant-wav-btn:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+/* =========================================================
+   LOT 6 : COMPLÉTUDE MODULES TRANSVERSES (CHAPELET, BIBLE,
+   CEC, SOMME, LA PRIÈRE, NEUVAINES, INTENTIONS, MARQUE-PAGES)
+   ========================================================= */
+.rosary-interactive-host {
+  margin-bottom: 14px;
+}
+
+.rosary-counter-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rosary-counter-mystery {
+  margin: 2px 0 0;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  line-height: 1.3;
+  color: var(--text-primary);
+}
+
+.rosary-decade-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rosary-dec-btn {
+  padding: 5px 11px;
+  font-size: 12px;
+}
+
+.rosary-beads-visual {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 8px 4px;
+}
+
+.rosary-bead-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--glass-bg-subtle);
+  border: 1.5px solid var(--hairline-color);
+  transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease;
+}
+
+.rosary-bead-dot.is-pater,
+.rosary-bead-dot.is-gloria {
+  width: 16px;
+  height: 16px;
+  border-color: var(--accent-gold, #B68B40);
+}
+
+.rosary-bead-dot.is-done {
+  background: var(--accent-notes);
+  border-color: var(--accent-notes);
+}
+
+.rosary-bead-dot.is-current {
+  background: var(--accent-red);
+  border-color: var(--accent-red);
+  transform: scale(1.28);
+}
+
+.rosary-bead-cue {
+  margin: 0;
+  text-align: center;
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.rosary-counter-controls {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.rosary-next-bead-btn {
+  min-height: 44px;
+  font-weight: 700;
+}
+
+.rosary-lang-switch {
+  margin-bottom: 12px;
+}
+
+.psalm-dual-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 6px 4px;
+}
+
+.psalm-dual-main {
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.psalm-dual-sub {
+  font-size: 9.5px;
+  opacity: 0.72;
+  line-height: 1.05;
+}
+
+.bible-verse-interactive {
+  cursor: pointer;
+  border-radius: 8px;
+  transition: background 0.14s ease;
+}
+
+.bible-verse-interactive.is-verse-selected {
+  background: rgba(182, 139, 64, 0.14);
+  padding: 4px 8px;
+}
+
+.bible-verse-action-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 10px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: var(--glass-bg-subtle);
+  border: 0.5px solid var(--hairline-color);
+}
+
+.bible-verse-bar-ref {
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--accent-notes);
+  margin-right: auto;
+}
+
+.cec-inline-ref-btn {
+  display: inline;
+  padding: 0 3px;
+  margin: 0 1px;
+  border: none;
+  border-radius: 5px;
+  background: rgba(46, 62, 130, 0.10);
+  color: var(--accent-notes);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.cec-para-actions,
+.summa-art-quickbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+  margin-bottom: 6px;
+}
+
+.lp-step-timer-btn {
+  border: 1px solid var(--hairline-color);
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.lp-step-timer-btn:hover {
+  opacity: 0.85;
+}
+
+.lp-resolution-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.novena-templates-host {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.novena-tpl-strip {
+  padding-bottom: 4px;
+}
+
+.intentions-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0;
+}
+
+.intention-item.is-answered .intention-text {
+  opacity: 0.72;
+}
+
+.intention-mini-btn.is-answered-btn {
+  color: var(--accent-green, #2F684A);
+  background: rgba(47, 104, 74, 0.14);
+}
+
+.bookmarks-filter-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.classic-font-btn {
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 700;
+}

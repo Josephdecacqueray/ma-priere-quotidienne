@@ -451,6 +451,9 @@ async function loadAnnouncements() {
       delBtn.disabled = true;
       try {
         await apiFetch(`/api/admin/announcements/${encodeURIComponent(ann.id)}`, { method: 'DELETE' });
+        if ($('ann-edit-id')?.value === ann.id) {
+          resetAnnouncementForm();
+        }
         showToast(L('Annonce supprimée', 'Announcement deleted', 'Anuncio eliminado'));
         await Promise.allSettled([loadAnnouncements(), loadStats()]);
       } catch (err) {
@@ -737,6 +740,9 @@ async function boot() {
       if (!resp.ok) {
         if (data?.code === 'TURNSTILE_REQUIRED') {
           await mountAdminTurnstileIfNeeded();
+        } else if (adminWidgetByContainer.has('admin-turnstile-wrap') && window.turnstile) {
+          try { window.turnstile.reset(adminWidgetByContainer.get('admin-turnstile-wrap')); } catch { /* ignoré */ }
+          adminTurnstileToken = '';
         }
         throw new Error(translateApiError(data?.error) || L('Identifiants invalides.', 'Invalid credentials.', 'Credenciales no válidas.'));
       }
@@ -843,6 +849,13 @@ async function boot() {
       $('admin-forgot-panel')?.classList.add('hidden');
       msgEl.classList.add('hidden');
       await enterDashboard(me);
+      if (data.recoveryKey) {
+        window.alert(L(
+          `Mot de passe mis à jour.\n\nNouvelle clé de secours (notez-la en lieu sûr, elle remplace l’ancienne) :\n${data.recoveryKey}`,
+          `Password updated.\n\nNew recovery key (save it safely, it replaces the previous one):\n${data.recoveryKey}`,
+          `Contraseña actualizada.\n\nNueva clave de recuperación (guárdala en un lugar seguro, sustituye a la anterior):\n${data.recoveryKey}`
+        ));
+      }
       showToast(L('Mot de passe mis à jour & connecté ✓', 'Password updated & signed in ✓', 'Contraseña actualizada e inicio de sesión completado ✓'));
     } catch (err) {
       if (candidateSession) await revokeSessionOnServer(candidateSession);

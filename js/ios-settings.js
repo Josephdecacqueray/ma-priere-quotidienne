@@ -23,6 +23,8 @@ let callbacks = {
   getRite: () => '1962',
   getThemeMode: () => 'auto',
   getAuthUser: () => null,
+  getSpaceProfileLabel: () => '',
+  onRenderPersonalize: () => {},
   onOpenAccount: () => {},
   onOpenFeedback: () => {},
   onOpenAnnouncements: () => {},
@@ -34,6 +36,7 @@ const $ = (id) => document.getElementById(id);
 
 const PAGE_TITLE_KEYS = {
   root: 'settings.title',
+  personalize: 'settings.rowPersonalize',
   liturgy: 'settings.rowLiturgy',
   reminders: 'settings.rowReminders',
   language: 'settings.rowLanguage',
@@ -62,6 +65,8 @@ export function navigateSettingsPage(pageId = 'root') {
   if (currentPage === 'root') {
     const searchEl = $('settings-search-input');
     if (searchEl && searchEl.value) filterSettingsRows(searchEl.value);
+  } else if (currentPage === 'personalize') {
+    callbacks.onRenderPersonalize?.();
   }
   updateSettingsLivePreview();
 
@@ -193,6 +198,11 @@ export function renderAudioTimbrePickerList() {
 }
 
 export function refreshIosSettingsSummaryValues() {
+  const persVal = $('ios-val-personalize');
+  if (persVal && callbacks.getSpaceProfileLabel) {
+    persVal.textContent = callbacks.getSpaceProfileLabel();
+  }
+
   const rite = callbacks.getRite?.() || '1962';
   const riteVal = $('ios-val-liturgy');
   if (riteVal) riteVal.textContent = rite === 'ordinary' ? t('home.ordinaryTime') : t('home.missal1962');
@@ -277,9 +287,10 @@ export function refreshIosSettingsSummaryValues() {
   }
   const advLbl = $('ios-adv-pill-label');
   if (advLbl) {
-    advLbl.textContent = L('Réglages avancés & V21', 'Advanced settings & V21', 'Ajustes avanzados y V21');
+    advLbl.textContent = L('Réglages avancés & V22', 'Advanced settings & V22', 'Ajustes avanzados y V22');
   }
   const subMap = {
+    personalize: L('Profil d’usage, accueil, barre du bas et clarté', 'Profile, Home screen, bottom bar & clarity', 'Perfil, inicio, barra inferior y claridad'),
     liturgy: L('1962 ou Temps ordinaire, latin, tutoiement', '1962 or Ordinary Time, Latin, tu/you', '1962 u Ordinario, latín, tuteo'),
     appearance: L('Taille des lettres, clair ou sombre, écran actif', 'Text size, light or dark, keep awake', 'Tamaño, claro u oscuro, pantalla activa'),
     language: L('Français, English, Español', 'French, English, Spanish', 'Francés, inglés, español'),
@@ -356,6 +367,14 @@ function filterSettingsRows(rawQuery) {
     }
   }
 
+  const accRow = $('ios-settings-account-row');
+  if (accRow) {
+    const accHay = normSetting(`${accRow.textContent || ''} compte synchro cloud connexion account sync cuenta sincronizar`);
+    const accMatch = !q || accHay.includes(q);
+    accRow.classList.toggle('hidden', !accMatch);
+    if (accMatch) visibleCount += 1;
+  }
+
   if (emptyEl) {
     emptyEl.classList.toggle('hidden', !(q && visibleCount === 0));
     emptyEl.textContent = L('Aucun réglage trouvé.', 'No matching setting.', 'No se encontró ningún ajuste.');
@@ -367,51 +386,51 @@ export const refreshIosSettingsValues = refreshIosSettingsSummaryValues;
 export function initIosSettings(opts = {}) {
   callbacks = { ...callbacks, ...opts };
 
-  $('btn-settings-sub-back')?.addEventListener('click', () => {
-    navigateSettingsPage('root');
-  });
-
-  document.querySelectorAll('#ios-settings-home [data-open-settings-page]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const target = btn.dataset.openSettingsPage;
-      if (target) navigateSettingsPage(target);
-    });
-  });
-
-  $('ios-settings-account-row')?.addEventListener('click', () => {
-    callbacks.onOpenAccount?.();
-  });
-
-  $('btn-ios-open-whatsnew')?.addEventListener('click', () => {
-    callbacks.onOpenAnnouncements?.();
-  });
-
-  $('btn-ios-open-feedback')?.addEventListener('click', () => {
-    callbacks.onOpenFeedback?.();
-  });
-
-  const advBtn = $('btn-toggle-advanced-settings');
-  const advDrawer = $('settings-advanced-drawer');
-  advBtn?.addEventListener('click', () => {
-    const next = advBtn.getAttribute('aria-expanded') !== 'true';
-    advBtn.setAttribute('aria-expanded', String(next));
-    advDrawer?.classList.toggle('hidden', !next);
-    const chev = advBtn.querySelector('.ios-adv-chev');
-    if (chev) chev.textContent = next ? '▴' : '▾';
-  });
-
-  const searchInput = $('settings-search-input');
-  searchInput?.addEventListener('input', () => filterSettingsRows(searchInput.value));
-  searchInput?.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && searchInput.value) {
-      e.stopPropagation();
-      searchInput.value = '';
-      filterSettingsRows('');
-    }
-  });
-
   if (!globalListenersBound) {
     globalListenersBound = true;
+    $('btn-settings-sub-back')?.addEventListener('click', () => {
+      navigateSettingsPage('root');
+    });
+
+    document.querySelectorAll('#ios-settings-home [data-open-settings-page]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.openSettingsPage;
+        if (target) navigateSettingsPage(target);
+      });
+    });
+
+    $('ios-settings-account-row')?.addEventListener('click', () => {
+      callbacks.onOpenAccount?.();
+    });
+
+    $('btn-ios-open-whatsnew')?.addEventListener('click', () => {
+      callbacks.onOpenAnnouncements?.();
+    });
+
+    $('btn-ios-open-feedback')?.addEventListener('click', () => {
+      callbacks.onOpenFeedback?.();
+    });
+
+    const advBtn = $('btn-toggle-advanced-settings');
+    const advDrawer = $('settings-advanced-drawer');
+    advBtn?.addEventListener('click', () => {
+      const next = advBtn.getAttribute('aria-expanded') !== 'true';
+      advBtn.setAttribute('aria-expanded', String(next));
+      advDrawer?.classList.toggle('hidden', !next);
+      const chev = advBtn.querySelector('.ios-adv-chev');
+      if (chev) chev.textContent = next ? '▴' : '▾';
+    });
+
+    const searchInput = $('settings-search-input');
+    searchInput?.addEventListener('input', () => filterSettingsRows(searchInput.value));
+    searchInput?.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && searchInput.value) {
+        e.stopPropagation();
+        searchInput.value = '';
+        filterSettingsRows('');
+      }
+    });
+
     window.addEventListener('mpq:audio-timbre-changed', () => {
       renderAudioTimbrePickerList();
       refreshIosSettingsSummaryValues();

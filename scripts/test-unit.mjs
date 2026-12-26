@@ -78,6 +78,15 @@ import { generateNovenaIcs, buildReminderMessage } from '../js/ics.js';
 import { getBookmarks, BOOKMARKS_STORAGE_KEY } from '../js/bookmarks.js';
 import { AUDIO_TIMBRES, getSavedAudioTimbre, AUDIO_TIMBRE_KEY } from '../js/audio-prefs.js';
 import { getLanguage, setLanguage, getLocaleCode, t, L, formatBytes, translateApiError, LANG_STORAGE_KEY } from '../js/i18n.js';
+import {
+  SPACE_PROFILES,
+  applySpaceProfile,
+  getSpaceProfileId,
+  getHomeShortcuts,
+  saveHomeShortcuts,
+  isCalmModeEnabled,
+  setCalmModeEnabled
+} from '../js/personalization.js';
 
 function readJson(rel) {
   return JSON.parse(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
@@ -542,4 +551,339 @@ test('Cache utils V21: BoundedMap LRU eviction and fetchJsonDeduped deduplicatio
   } finally {
     globalThis.fetch = origFetch;
   }
+});
+
+test('Personalization V22: 6 starter profiles, disabled-module strict respect, zero duplicate Missal & calm mode', () => {
+  localStorage.clear();
+  assert.equal(SPACE_PROFILES.length, 6);
+
+  // Profil "essentiel" : mode confort apaisé actif, modules avancés masqués
+  const ess = applySpaceProfile('essentiel');
+  assert.ok(ess);
+  assert.equal(getSpaceProfileId(), 'essentiel');
+  assert.equal(isCalmModeEnabled(), true);
+  const essMods = getEnabledModules();
+  assert.equal(essMods.breviary, false);
+  assert.equal(essMods.chants, false);
+  const essShortcuts = getHomeShortcuts(essMods, getNavBarItems());
+  assert.ok(!essShortcuts.includes('breviary'), 'Disabled breviary must never appear on Home');
+  assert.ok(!essShortcuts.includes('chants'), 'Disabled chants must never appear on Home');
+  assert.ok(!essShortcuts.includes('missal'), 'Home shortcuts must never duplicate Missal');
+
+  // Profil "chorale" : chants actifs et mis en avant dans la barre ou sur l'Accueil
+  const cho = applySpaceProfile('chorale');
+  assert.ok(cho);
+  assert.equal(getSpaceProfileId(), 'chorale');
+  assert.equal(isCalmModeEnabled(), false);
+  const choMods = getEnabledModules();
+  assert.equal(choMods.chants, true);
+  const choNav = getNavBarItems();
+  const choHome = getHomeShortcuts(choMods, choNav);
+  assert.ok(choNav.includes('chants') || choHome.includes('chants'));
+
+  // Raccourcis personnalisés : filtre automatiquement les onglets déjà en barre basse
+  saveHomeShortcuts(['breviary', 'chants', 'carnet', 'invalid_id']);
+  const filtered = getHomeShortcuts(
+    { breviary: true, bible: true, laPriere: true, imitation: true, summa: true, catechism: true, chants: false },
+    ['carnet', 'rosary', 'library']
+  );
+  assert.deepEqual(filtered, ['breviary']);
+
+  setCalmModeEnabled(true);
+  assert.equal(isCalmModeEnabled(), true);
+  setCalmModeEnabled(false);
+  assert.equal(isCalmModeEnabled(), false);
+  localStorage.clear();
+});
+
+test('Breviary Tutoiement & Liturgy V22 regressions: nuage, purifiez, ASCII apostrophe, Purification 1962 & Sunday transfers', () => {
+  const txt = "Votre nuage nous couvre ; vous purifiez nos cœurs ; Seigneur, purifiez mon âme et écoutez l'appel à votre bonté.";
+  const out = convertOfficeTextToTutoiement(txt, 'laudes');
+  assert.match(out, /\bTon nuage\b/);
+  assert.match(out, /\btu purifies\b/i);
+  assert.match(out, /\bSeigneur, purifie\b/i);
+  assert.match(out, /à ta bonté/i);
+  assert.doesNotMatch(out, /\bTa nuage\b|\bpurifiez\b|\bpurifis\b|\bvotre bonté\b/i);
+
+  // 1962 : 2 février (Purification) reste Blanc même en Septuagésime (ex. 2026 : Pâques 5 avril → Septuagésime 1 fév)
+  const purif2026 = getLiturgicalSeason(new Date(2026, 1, 2), '1962');
+  assert.match(purif2026.colorLabel, /Blanc/i);
+  assert.match(purif2026.name, /Purification/i);
+
+  // 1962 : Saint Joseph (19 mars) tombant un dimanche en 2028 (dimanche de Carême) est transféré au lundi 20 mars
+  const stJos19 = getLiturgicalSeason(new Date(2028, 2, 19), '1962');
+  const stJos20 = getLiturgicalSeason(new Date(2028, 2, 20), '1962');
+  assert.notEqual(stJos19.key, 'st_joseph');
+  assert.match(stJos20.colorLabel, /Blanc/i);
+  assert.match(stJos20.name, /Saint Joseph/i);
+
+  // Forme ordinaire : Immaculée Conception (8 déc.) tombant un dimanche en 2024 (2e dim. Avent) transférée au lundi 9 déc.
+  const immOrd8 = getOrdinaryLiturgicalSeason(new Date(2024, 11, 8));
+  const immOrd9 = getOrdinaryLiturgicalSeason(new Date(2024, 11, 9));
+  assert.equal(immOrd8.key, 'advent');
+  assert.match(immOrd9.colorLabel, /Blanc/i);
+  assert.match(immOrd9.name, /Immaculée Conception/i);
+
+  // En 1962, le 8 déc. 2024 reste bien l'Immaculée Conception (1re classe prime le 2e dim. Avent)
+  const imm62 = getLiturgicalSeason(new Date(2024, 11, 8), '1962');
+  assert.match(imm62.colorLabel, /Blanc/i);
+  assert.match(imm62.name, /Immaculée Conception/i);
+});
+
+test('Prompt 2 — Missal Barroux Data Integrity & Continuous Mass Merger (1962 + 1970)', async () => {
+  const { buildContinuous1962Mass, buildContinuousOrdinary1970Mass, getProperCanonInserts1962 } = await import('../js/modules/missal-continuous.js');
+
+  // 1. Intégrité de ordo.json FR/EN/ES réparé
+  for (const rel of ['data/missel-complet/items/ordo.json', 'data/i18n/en/missel-complet/items/ordo.json', 'data/i18n/es/missel-complet/items/ordo.json']) {
+    const ordoPack = JSON.parse(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
+    const byId = (id) => (ordoPack.items || []).find((x) => x.id === id);
+    const om = byId('ordo-missae');
+    assert.ok(om && Array.isArray(om.sections), `${rel}: ordo-missae present`);
+    const secById = (id) => om.sections.find((s) => s.id === id);
+    const kg = secById('kyrie-gloria');
+    assert.ok(kg && !/Glória Patri/i.test(kg.la || ''), `${rel}: no intrusive Gloria Patri in kyrie-gloria`);
+    const col = secById('collecte');
+    assert.ok(col && !/Ave María/i.test(col.la || ''), `${rel}: no Leonine Ave Maria in collecte.la`);
+    const concl = secById('conclusion');
+    assert.ok(concl && /In princípio erat Verbum/i.test(concl.la || ''), `${rel}: Jn 1 Last Gospel present in conclusion`);
+    const prefAdv = byId('ordo-prefationes')?.sections?.find((s) => s.id === 'pref-adv');
+    assert.ok(prefAdv && !/\(sed feria 1\)/i.test(prefAdv.la || ''), `${rel}: pref-adv has no corrupted rubric`);
+    const comGloria = byId('ordo-reponses-usuelles')?.sections?.find((s) => s.id === 'common-gloria');
+    assert.ok(comGloria && /Glória in excélsis Deo/i.test(comGloria.la || ''), `${rel}: common-gloria is real Gloria in excelsis`);
+  }
+
+  // 2. Vendredi Saint sans Préface, Messes spéciales complètes FR/EN/ES
+  const gf = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/missel-1962/propers/quad6-5r-091f9f.json'), 'utf8'));
+  assert.ok(!(gf.sections || []).some((x) => x.id === 'Prefatio'), 'Good Friday must have no Preface');
+  for (const rel of ['data/missel-complet/items/messes-speciales.json', 'data/i18n/en/missel-complet/items/messes-speciales.json', 'data/i18n/es/missel-complet/items/messes-speciales.json']) {
+    const sp = JSON.parse(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
+    const byId = (id) => (sp.items || []).find((x) => x.id === id);
+    assert.equal(byId('mass-pro-sponsis')?.sections?.length, 11, `${rel}: Nuptial Mass has 11 sections`);
+    assert.equal(byId('mass-requiem-quotidienne')?.sections?.length, 11, `${rel}: Requiem Mass has 11 sections`);
+  }
+
+  // 3. Flux continu 1962 sur Noël (2026-12-25) : Propres + Communicantes de Noël insérés dans l'Ordinaire
+  const ordoFr = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/missel-complet/items/ordo.json'), 'utf8'));
+  const ordoMissaeFr = (ordoFr.items || []).find((x) => x.id === 'ordo-missae');
+  const cal2026 = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/missel-1962/cal/2026.json'), 'utf8'));
+  const xmasEntry = cal2026['2026-12-25'];
+  const xmasMass = xmasEntry?.m?.[0];
+  assert.ok(xmasMass?.p, '2026-12-25 proper slug exists');
+  const xmasProper = JSON.parse(fs.readFileSync(path.join(ROOT, `data/missel-1962/propers/${xmasMass.p}.json`), 'utf8'));
+  const xmasCanon = getProperCanonInserts1962('2026-12-25', 0, 'fr');
+  assert.ok(xmasCanon?.communicantes?.la?.includes('Communicántes'), 'Christmas proper Communicantes detected');
+  const merged = buildContinuous1962Mass({
+    ordoItem: ordoMissaeFr,
+    properSections: xmasProper.sections,
+    entry: xmasEntry,
+    dateIso: '2026-12-25',
+    massIndex: 0,
+    lang: 'fr'
+  });
+  const ids = merged.map((s) => s.id);
+  const canonMerged = merged.find((s) => s.id === 'ordo-canon');
+  assert.ok(ids.includes('Introitus') && ids.includes('Evangelium') && Boolean(canonMerged), 'Continuous 1962 Mass merges Propers & Ordinary');
+  assert.ok(canonMerged?.hasProperCanon && /Communicántes/i.test(canonMerged.la || ''), 'Christmas proper Communicantes embedded inside Canon');
+  assert.ok(ids.indexOf('Introitus') < ids.indexOf('ordo-kyrie-gloria'), 'Introit comes before Kyrie');
+  assert.ok(ids.indexOf('Oratio') < ids.indexOf('Evangelium'), 'Collect comes before Gospel');
+
+  // 4. Flux continu Ordinaire 1970
+  const ordo1970 = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/ordinaire/ordo-1970.json'), 'utf8'));
+  const merged70 = buildContinuousOrdinary1970Mass({
+    ordo1970,
+    properSections: [{ id: 'evangile', label: 'Évangile', fr: 'Au commencement…' }],
+    entry: { t: 'Dimanche', d: 'Temps ordinaire', c: 'g' },
+    lang: 'fr'
+  });
+  assert.ok(merged70.length >= 6, 'Continuous 1970 Mass merges Ordinary rites + daily readings');
+  assert.ok(merged70.some((s) => s.id === 'evangile' && s.kind === 'proper'), '1970 Gospel is marked as daily proper');
+});
+
+test('Prompt 2 — Solesmes GABC Parser (Chant Tools), Psalm Tones & Polyphony Pro Engraver', async () => {
+  const {
+    parseGabc,
+    gabcToAudioSequence,
+    detectMinorTonicPc,
+    spellMidiForKey,
+    buildPolyMeasureSegments,
+    encodeAudioBufferToWav
+  } = await import('../js/modules/chant-audio-svg.js');
+
+  // 1. Tags Gregorio [oh:h] / [ll:1] supprimés sans créer de notes fantômes
+  const parsedTag = parseGabc('(c4) Ký(g[oh:h]h)ri(g[ll:1])e(f.) (::)');
+  const allNotes = parsedTag.tokens.filter((tk) => tk.type === 'syllable').flatMap((tk) => tk.notes).filter((n) => n.kind === 'note');
+  assert.equal(allNotes.length, 4, 'Gregorio bracket tags must produce zero phantom notes');
+
+  // 2. Quilisma (w) allonge la note précédente (x1.25), ictus, liquescent, virgula et reset de bémol en fin de mot
+  const parsedSolesmes = parseGabc("(c4) Al(g)le(ixhi)lú(hwj')ia(j~) (`) Pa(i)x(h..) (::)");
+  const syls = parsedSolesmes.tokens.filter((tk) => tk.type === 'syllable');
+  const bars = parsedSolesmes.tokens.filter((tk) => tk.type === 'bar');
+  assert.ok(bars.some((b) => b.bar === '`'), 'Virgula bar parsed');
+  const quilSyl = syls.find((s) => s.notes.some((n) => n.quilisma));
+  assert.ok(quilSyl, 'Quilisma note detected');
+  assert.ok(syls.some((s) => s.notes.some((n) => n.ictus)), 'Vertical episema (ictus) detected');
+  assert.ok(syls.some((s) => s.notes.some((n) => n.liquescent)), 'Liquescent note detected');
+  const seqQ = gabcToAudioSequence('(c4) A(g)b(ghwj)c(h)');
+  // Inside b(ghwj), 'g' right before quilisma 'hw' gets +0.22 lengthening compared to normal 'g' in A(g)
+  assert.ok(seqQ.notes.length === 5 && seqQ.notes[1][1] > seqQ.notes[0][1], 'Pre-quilisma note is lengthened');
+  // Word-level flat reset & true Gregorio pitch calibration:
+  // In c4, j=C5, i=B4, h=A4, g=G4, e=E4, c=C4 -> Salve Regina (c-e-g-h) must be C-E-G-A (+4, +3, +2 semitones)!
+  const seqSalve = gabcToAudioSequence('(c4) Sal(c)ve(e) Re(g)gí(h)na(g)');
+  assert.equal(seqSalve.notes[1][2] - seqSalve.notes[0][2], 4, 'Salve Regina c->e is a Major 3rd (4 semitones)');
+  assert.equal(seqSalve.notes[2][2] - seqSalve.notes[1][2], 3, 'Salve Regina e->g is a Minor 3rd (3 semitones)');
+  assert.equal(seqSalve.notes[3][2] - seqSalve.notes[2][2], 2, 'Salve Regina g->h is a Major 2nd (2 semitones)');
+  // Word-level flat reset: in "Al(ixhi) Pa(i)", notes[0]=h (A), notes[1]=i (Bb via ix), notes[2]=i (B-natural after word boundary!)
+  const seqFlat = gabcToAudioSequence('(c4) Al(ixhi) Pa(i)');
+  assert.equal(seqFlat.notes[2][2] - seqFlat.notes[1][2], 1, 'B-flat inside word rises by +1 semitone to B-natural in next word');
+
+  // 3. Tous les 10 Tons psalmodiques parsent et produisent des notes jouables
+  const psalmTones = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/chants/gregorian/psalm-tones.json'), 'utf8'));
+  assert.equal(psalmTones.items.length, 10, '10 canonical Roman psalm tones present');
+  for (const pt of psalmTones.items) {
+    const sq = gabcToAudioSequence(pt.gabc);
+    assert.ok(sq.notes.length >= 20, `Psalm tone ${pt.id} produces playable audio notes`);
+  }
+
+  // 4. Orthographe enharmonique en mineur (ex. Requiem de Mozart en Ré mineur, keySig = -1)
+  const dMinorVoices = [{ notes: [[0, 4, 62], [4, 4, 65], [8, 4, 69], [12, 4, 62]] }];
+  const minorPc = detectMinorTonicPc(dMinorVoices, -1);
+  assert.equal(minorPc, 2, 'D minor tonic (pc=2) detected for keySig=-1');
+  const cSharp = spellMidiForKey(73, 'G', -1, minorPc);
+  assert.equal(cSharp.alter, 1, 'Leading tone C# in D minor is spelled with sharp (+1), not Db');
+  const gSharp = spellMidiForKey(68, 'G', -1, minorPc);
+  assert.equal(gSharp.alter, 1, 'Raised 4th G# in D minor is spelled with sharp (+1), not Ab');
+
+  // 5. Découpe inter-mesures + liaisons (ties), silences implicites & encodage WAV 16-bit stéréo
+  const segs = buildPolyMeasureSegments([[3, 3, 60]], 2, 4);
+  assert.equal(segs[0]?.notes?.length, 1);
+  assert.equal(segs[0].notes[0].tieToNext, true, 'Cross-bar note marks tieToNext in measure 0');
+  assert.ok(segs[0].rests.length >= 1, 'Implicit rests computed before beat 3 in measure 0');
+  assert.equal(segs[1]?.notes?.length, 1);
+  assert.equal(segs[1].notes[0].tieFromPrev, true, 'Cross-bar continuation marks tieFromPrev in measure 1');
+
+  const fakeBuf = {
+    numberOfChannels: 2,
+    sampleRate: 44100,
+    length: 100,
+    getChannelData: () => new Float32Array(100)
+  };
+  const wavBlob = encodeAudioBufferToWav(fakeBuf);
+  assert.equal(wavBlob.type, 'audio/wav');
+  assert.equal(wavBlob.size, 44 + 100 * 2 * 2, 'Exact 16-bit stereo RIFF/WAV byte size');
+});
+
+test('Prompt 2 — Breviary Liturgical Rules (Te Deum penitential guard & Compline Salva nos)', async () => {
+  const { shouldSayTeDeum1962, getComplineNuncDimittisAntiphon } = await import('../js/modules/breviary.js');
+  // Dimanche de Carême / Avent en violet -> JAMAIS de Te Deum
+  assert.equal(shouldSayTeDeum1962({ c: 'v', r: 1 }, 'lent', 0), false);
+  assert.equal(shouldSayTeDeum1962({ c: 'v', r: 1 }, 'advent', 0), false);
+  // Dimanche de Gaudete / Laetare en rose -> JAMAIS de Te Deum
+  assert.equal(shouldSayTeDeum1962({ c: 'p', r: 1 }, 'lent', 0), false);
+  // Fête de saint Joseph (19 mars, Blanc 1re classe en Carême) -> OUI Te Deum
+  assert.equal(shouldSayTeDeum1962({ c: 'w', r: 1 }, 'lent', 4), true);
+  // Dimanche ordinaire en vert -> OUI Te Deum
+  assert.equal(shouldSayTeDeum1962({ c: 'g', r: 2 }, 'ordinary', 0), true);
+
+  // Antienne Salva nos à Complies (ordinaire + temps pascal avec Alléluia)
+  const ordSalva = getComplineNuncDimittisAntiphon('ordinary', 'fr');
+  assert.match(ordSalva.la, /Salva nos, Dómine, vigilántes/);
+  assert.doesNotMatch(ordSalva.la, /Allelúia/);
+  const easSalva = getComplineNuncDimittisAntiphon('easter', 'fr');
+  assert.match(easSalva.la, /Allelúia/);
+  assert.match(easSalva.fr, /^Sauve-nous, Seigneur/, 'Compline Salva nos uses direct tutoiement in French Offices');
+});
+
+test('Prompt 3 — Zero-Trust Counter-Audit Regressions (Liturgy 1962/1970, Breviary, Tutoiement, CEC, Bookmarks & Nav)', async () => {
+  const {
+    buildContinuous1962Mass,
+    buildContinuousOrdinary1970Mass,
+    getGloriaCredoRubricCues1962,
+    getGloriaCredoRubricCues1970,
+    getProperCanonInserts1962
+  } = await import('../js/modules/missal-continuous.js');
+  const { shouldSayTeDeum1962 } = await import('../js/modules/breviary.js');
+  const { convertOfficeTextToTutoiement } = await import('../js/modules/breviary-tutoiement.js');
+  const { sanitizeNavBarItems } = await import('../js/modules.js');
+  const { getBookmarks } = await import('../js/bookmarks.js');
+
+  // 1. 1962 Rubrics: Gaudete, Laetare, Palm Sunday, Vigil of Christmas, Maundy Thursday, Christmas Octave
+  assert.equal(getGloriaCredoRubricCues1962({ c: 'p', r: 1, t: '3e dimanche de l’Avent' }, '2026-12-13').gloriaSaid, false, 'Gaudete Sunday has NO Gloria');
+  assert.equal(getGloriaCredoRubricCues1962({ c: 'p', r: 1, t: '4e dimanche de Carême' }, '2026-03-15').gloriaSaid, false, 'Laetare Sunday has NO Gloria');
+  assert.equal(getGloriaCredoRubricCues1962({ c: 'r', r: 1, t: '2e dimanche de la Passion ou des Rameaux' }, '2026-03-29').gloriaSaid, false, 'Palm Sunday has NO Gloria');
+  assert.equal(getGloriaCredoRubricCues1962({ c: 'v', r: 1, t: 'Vigile de la Nativité' }, '2026-12-24').gloriaSaid, false, 'Vigil of Christmas 1962 has NO Gloria');
+  assert.equal(getGloriaCredoRubricCues1962({ c: 'v', r: 1, t: 'Vigile de la Nativité' }, '2026-12-24').credoSaid, false, 'Vigil of Christmas 1962 has NO Credo');
+  assert.equal(getGloriaCredoRubricCues1962({ c: 'w', r: 1, t: 'Jeudi Saint (In Cœna Domini)' }, '2026-04-02').gloriaSaid, true, 'Maundy Thursday HAS Gloria');
+  assert.equal(getGloriaCredoRubricCues1962({ c: 'w', r: 1, t: 'Jeudi Saint (In Cœna Domini)' }, '2026-04-02').credoSaid, false, 'Maundy Thursday 1962 has NO Credo');
+  assert.equal(getGloriaCredoRubricCues1962({ c: 'r', r: 2, t: 'St Étienne Protomartyr' }, '2026-12-26').credoSaid, true, 'Christmas Octave (Dec 26) HAS Credo');
+
+  // 2. 1962 Continuous Mass: Lavabo present in Offertory, ZERO Sanctus before Proper Preface, Canon inserts AFTER Te igitur, Requiem has Requiescant & no Blessing
+  const ordoFr = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/missel-complet/items/ordo.json'), 'utf8'));
+  const ordoMissae = ordoFr.items.find((x) => x.id === 'ordo-missae');
+  const introitSec = ordoMissae.sections.find((s) => s.id === 'introit');
+  const offertorySec = ordoMissae.sections.find((s) => s.id === 'offertoire');
+  assert.doesNotMatch(introitSec.la, /Lavábo inter innocéntes/, 'Lavabo removed from introit');
+  assert.match(offertorySec.la, /Lavábo inter innocéntes/, 'Lavabo present in offertoire');
+  assert.match(offertorySec.la, /Oráte, fratres/, 'Orate fratres present in offertoire');
+
+  const easterFlow = buildContinuous1962Mass({
+    ordoItem: ordoMissae,
+    properSections: [
+      { id: 'Introitus', label: 'Introït', fr: 'Resurrexi', la: 'Resurréxi' },
+      { id: 'Prefatio', label: 'Préface de Pâques', fr: 'Il est vraiment juste…', la: 'Vere dignum…' },
+      { id: 'Communio', label: 'Communion', fr: 'Pascha nostrum', la: 'Pascha nostrum' }
+    ],
+    entry: { c: 'w', r: 1, t: 'Dimanche de Pâques' },
+    dateIso: '2026-04-05',
+    massIndex: 0,
+    lang: 'fr'
+  });
+  const prefDlg = easterFlow.find((s) => s.id === 'ordo-preface-dialogue');
+  assert.doesNotMatch(prefDlg.fr, /Saint, Saint, Saint/, 'Preface dialogue must NOT render Sanctus before Proper Preface');
+  assert.doesNotMatch(prefDlg.la, /Sanctus, Sanctus/, 'Latin preface dialogue must NOT render Sanctus before Proper Preface');
+  const canon = easterFlow.find((s) => s.id === 'ordo-canon');
+  assert.ok(canon.la.indexOf('Te ígitur') < canon.la.indexOf('Communicántes'), 'Te igitur precedes proper Communicantes');
+  assert.ok(canon.la.indexOf('Communicántes') < canon.la.indexOf('Hanc ígitur'), 'Proper Communicantes precedes proper Hanc igitur');
+  assert.doesNotMatch(canon.la, /Communicantes propre de Pâques/, 'No vernacular French rubric leaked into Latin Canon');
+  assert.ok(getProperCanonInserts1962('2026-04-04', 0, 'fr')?.communicantes, 'Easter Vigil has proper Communicantes');
+  assert.ok(getProperCanonInserts1962('2026-05-23', 0, 'fr')?.communicantes, 'Vigil of Pentecost has proper Communicantes');
+
+  const reqFlow = buildContinuous1962Mass({
+    ordoItem: ordoMissae,
+    properSections: [{ id: 'Introitus', label: 'Introït', fr: 'Requiem', la: 'Réquiem' }],
+    entry: { c: 'b', r: 1, t: 'Commémoration des fidèles défunts' },
+    dateIso: '2026-11-02',
+    massIndex: 0,
+    lang: 'fr'
+  });
+  const reqConcl = reqFlow.find((s) => s.id === 'ordo-conclusion');
+  assert.match(reqConcl.la, /Requiéscant in pace/, 'Requiem uses Requiescant in pace without Final Blessing');
+  assert.equal(reqFlow.some((s) => s.id === 'ordo-leonines'), false, 'Leonine prayers omitted on Requiem');
+
+  // 3. 1970 Continuous Mass: Good Friday & Palm Sunday Procession NEVER wrapped in Consecration/Eucharistic Prayer
+  const ordo1970 = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/ordinaire/ordo-1970.json'), 'utf8'));
+  const gf70 = buildContinuousOrdinary1970Mass({
+    ordo1970,
+    properSections: [{ id: 'lecture_1', label: '1re lecture', fr: 'Is 52', la: 'Is 52' }],
+    entry: { t: 'Vendredi Saint', d: 'Vendredi Saint', s: 'careme' },
+    massObj: { n: 'Célébration de la Passion du Seigneur' },
+    dateIso: '2026-04-03',
+    lang: 'fr'
+  });
+  assert.equal(gf70.some((s) => s.id === 'ordo70-eucharistic-prayer'), false, '1970 Good Friday MUST NOT inject Eucharistic Prayer / Consecration');
+  assert.equal(getGloriaCredoRubricCues1970({ s: 'careme', g: '', t: 'de la férie' }, '2026-03-04').gloriaSaid, false, '1970 Lenten feria has NO Gloria');
+
+  // 4. Breviary Te Deum: Palm Sunday & Maundy Thursday FALSE; Eastertide 4th-class feria TRUE
+  assert.equal(shouldSayTeDeum1962({ c: 'r', r: 1, t: '2e dimanche de la Passion ou des Rameaux' }, 'lent', 0), false, 'Palm Sunday has NO Te Deum');
+  assert.equal(shouldSayTeDeum1962({ c: 'w', r: 1, t: 'Jeudi Saint (In Cœna Domini)' }, 'lent', 4), false, 'Maundy Thursday Tenebrae has NO Te Deum');
+  assert.equal(shouldSayTeDeum1962({ c: 'w', r: 4, t: 'Férie du Temps pascal' }, 'easter', 2), true, 'Eastertide 4th-class feria HAS Te Deum');
+
+  // 5. Tutoiement stem-changing verbs + reflexive Vous vous
+  assert.match(convertOfficeTextToTutoiement('Vous protégez vos serviteurs et vous vous souvenez de votre alliance.'), /Tu protèges tes serviteurs et tu te souviens de ton alliance\./);
+
+  // 6. SanitizeNavBarItems never resurrects disabled library + corrupted bookmarks array safe
+  const noLib = { bible: false, breviary: false, summa: false, catechism: false, imitation: false, laPriere: false, chants: false };
+  assert.equal(sanitizeNavBarItems(['library'], noLib).includes('library'), false, 'Disabled library never resurrected in bottom nav');
+  localStorage.setItem('mpq_bookmarks_v1', '[null, "bad", {"id":"ok","module":"bible","title":"Gn 1"}]');
+  assert.equal(getBookmarks().length, 1, 'Corrupted bookmark entries filtered out cleanly');
+  localStorage.removeItem('mpq_bookmarks_v1');
 });

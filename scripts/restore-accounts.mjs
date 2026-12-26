@@ -203,8 +203,11 @@ async function main() {
       if (useLocalTx) await adapter.commit();
       console.log(`\n=== RESTAURATION TERMINÉE AVEC SUCCÈS (${applied} ligne(s) écrite(s)/mises à jour) ===`);
     } catch (err) {
-      if (useLocalTx) await adapter.rollback();
-      throw new Error(`Restauration annulée (ROLLBACK complet) : ${err?.message || err}`);
+      if (useLocalTx) {
+        await adapter.rollback();
+        throw new Error(`Restauration annulée (ROLLBACK complet) : ${err?.message || err}`);
+      }
+      throw new Error(`Restauration interrompue en cours d'application D1 distante (snapshot pré-restauration conservé dans ${preSnap.encPath}) : ${err?.message || err}`);
     }
   } finally {
     adapter.close();

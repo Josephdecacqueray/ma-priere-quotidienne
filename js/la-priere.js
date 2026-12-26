@@ -6,7 +6,7 @@
 const INDEX_URL = './data/la-priere/index.json';
 const GUIDES_URL = './data/la-priere/guides.json';
 import { createCollapsibleFilterBar, createCollapsibleToc } from './collapsible-ui.js';
-import { L, getLanguage } from './i18n.js';
+import { L, getLanguage, getLocaleCode } from './i18n.js';
 
 let indexCache = null;
 let guidesCache = null;
@@ -30,6 +30,8 @@ let hostCallbacks = {
   showToast: () => {},
   onPushHistory: () => {},
   onReplaceHistory: () => {},
+  onSaveToCarnet: async () => {},
+  openTimer: null,
   openExternalResource: null,
   rootBackLabel: 'Accueil'
 };
@@ -239,22 +241,28 @@ function updateNavChrome(entry, idxData) {
 
   if (navStack.length <= 1) {
     const rootLbl = hostCallbacks.rootBackLabel;
-    backLabel.textContent = (!rootLbl || rootLbl === 'Accueil')
-      ? L('Accueil', 'Home', 'Inicio')
-      : (rootLbl === 'Bibliothèque' ? L('Bibliothèque', 'Library', 'Biblioteca') : rootLbl);
+    if (backLabel) {
+      backLabel.textContent = (!rootLbl || rootLbl === 'Accueil' || rootLbl === 'Home' || rootLbl === 'Inicio')
+        ? L('Accueil', 'Home', 'Inicio')
+        : ((rootLbl === 'Bibliothèque' || rootLbl === 'Library' || rootLbl === 'Biblioteca')
+          ? L('Bibliothèque', 'Library', 'Biblioteca')
+          : rootLbl);
+    }
   } else {
     const prev = navStack[navStack.length - 2];
-    if (prev.screen === 'home') {
-      backLabel.textContent = L('La prière', 'Prayer', 'La oración');
-    } else if (prev.screen === 'theme') {
-      const th = idxData?.themes?.find((t) => t.id === prev.themeId);
-      backLabel.textContent = th ? th.shortTitle : L('Thème', 'Topic', 'Tema');
-    } else if (prev.screen === 'guides') {
-      backLabel.textContent = L('Méthodes', 'Guides', 'Guías');
-    } else if (prev.screen === 'guide') {
-      backLabel.textContent = L('Retour au guide', 'Back to guide', 'Volver a la guía');
-    } else {
-      backLabel.textContent = L('Retour', 'Back', 'Volver');
+    if (backLabel) {
+      if (prev.screen === 'home') {
+        backLabel.textContent = L('La prière', 'Prayer', 'La oración');
+      } else if (prev.screen === 'theme') {
+        const th = idxData?.themes?.find((t) => t.id === prev.themeId);
+        backLabel.textContent = th ? th.shortTitle : L('Thème', 'Topic', 'Tema');
+      } else if (prev.screen === 'guides') {
+        backLabel.textContent = L('Méthodes', 'Guides', 'Guías');
+      } else if (prev.screen === 'guide') {
+        backLabel.textContent = L('Retour au guide', 'Back to guide', 'Volver a la guía');
+      } else {
+        backLabel.textContent = L('Retour', 'Back', 'Volver');
+      }
     }
   }
 
@@ -784,6 +792,15 @@ async function renderGuideDetail(container, idxData, entry, seq) {
     dispSec.appendChild(ul);
     sheet.appendChild(dispSec);
 
+function parseStepMinutes(timeCue) {
+  const s = String(timeCue || '').toLowerCase();
+  const mMin = s.match(/(\d+)\s*(?:min|mn|m\b)/);
+  if (mMin) return Math.max(1, Math.min(120, Number(mMin[1])));
+  const mHr = s.match(/(\d+)\s*h/);
+  if (mHr) return Math.max(5, Math.min(120, Number(mHr[1]) * 60));
+  return 0;
+}
+
     // Progression par étapes
     const stepsSec = el('section', 'lp-guide-section');
     stepsSec.appendChild(el('h2', 'lp-guide-h2', L('Progression proposée (repères indicatifs)', 'Suggested Progression (Flexible Guide)', 'Progresión propuesta (referencias indicativas)')));
@@ -798,7 +815,16 @@ async function renderGuideDetail(container, idxData, entry, seq) {
       head.appendChild(numBadge);
       head.appendChild(titleBox);
       if (st.timeCue) {
-        head.appendChild(el('span', 'lp-step-time', st.timeCue));
+        const mins = parseStepMinutes(st.timeCue);
+        if (mins > 0 && typeof hostCallbacks.openTimer === 'function') {
+          const tBtn = el('button', 'lp-step-time lp-step-timer-btn', `⏱ ${st.timeCue}`);
+          tBtn.type = 'button';
+          tBtn.title = L(`Lancer le minuteur pour ${mins} min`, `Start ${mins}-minute timer`, `Iniciar temporizador de ${mins} min`);
+          tBtn.addEventListener('click', () => hostCallbacks.openTimer(mins));
+          head.appendChild(tBtn);
+        } else {
+          head.appendChild(el('span', 'lp-step-time', st.timeCue));
+        }
       }
       card.appendChild(head);
 
@@ -859,6 +885,43 @@ async function renderGuideDetail(container, idxData, entry, seq) {
     closeBody.appendChild(el('p', '', guide.closing));
     closeSec.appendChild(closeBody);
     sheet.appendChild(closeSec);
+
+    // Résolution & lumière reçue -> enregistrement direct dans le Carnet
+    if (typeof hostCallbacks.onSaveToCarnet === 'function') {
+      const resSec = el('section', 'lp-guide-section lp-resolution-card');
+      resSec.appendChild(el('h2', 'lp-guide-h2', L('Noter ma résolution / lumière reçue', 'Note my resolution / grace received', 'Anotar mi propósito / luz recibida')));
+      const resArea = el('textarea', 'ios-input lp-resolution-input');
+      resArea.rows = 3;
+      resArea.placeholder = L(
+        'Une parole qui m’a touché, une résolution concrète pour aujourd’hui…',
+        'A word that touched my heart, a concrete resolution for today…',
+        'Una palabra que me tocó el corazón, un propósito concreto para hoy…'
+      );
+      resArea.setAttribute('aria-label', L('Ma résolution d’oraison', 'My prayer resolution', 'Mi propósito de oración'));
+      const resSaveBtn = el('button', 'btn-secondary-ios', L('+ Enregistrer dans mon Carnet', '+ Save to my Notebook', '+ Guardar en mi Cuaderno'));
+      resSaveBtn.type = 'button';
+      resSaveBtn.addEventListener('click', async () => {
+        const txt = resArea.value.trim();
+        if (!txt) {
+          hostCallbacks.showToast?.(L('Écrivez quelques mots avant d’enregistrer.', 'Write a few words before saving.', 'Escribe unas palabras antes de guardar.'));
+          return;
+        }
+        resSaveBtn.disabled = true;
+        try {
+          const todayLabel = new Date().toLocaleDateString(getLocaleCode(), { day: 'numeric', month: 'long', year: 'numeric' });
+          await hostCallbacks.onSaveToCarnet({
+            title: `${L('Oraison', 'Prayer Note', 'Oración')} — ${guide.title} (${todayLabel})`,
+            content: `${txt}\n\n— ${guide.title} (${todayLabel})`,
+            folder: L('Oraison', 'Mental Prayer', 'Oración')
+          });
+          resArea.value = '';
+        } finally {
+          resSaveBtn.disabled = false;
+        }
+      });
+      resSec.append(resArea, resSaveBtn);
+      sheet.appendChild(resSec);
+    }
 
     // OBLIGATOIRE : Sources et références cliquables vers les textes du site
     const refsSec = el('section', 'lp-guide-section lp-references-section');
@@ -941,7 +1004,9 @@ async function renderCurrentScreen({ restoreScroll = false } = {}) {
     renderBreadcrumbs(entry, idxData);
 
     if (entry.screen === 'guide') {
-      hostCallbacks.enableWakeLock?.();
+      let autoWake = true;
+      try { autoWake = localStorage.getItem('mpq_auto_wake_lock') !== '0'; } catch { /* ignoré */ }
+      if (autoWake) hostCallbacks.enableWakeLock?.();
     }
 
     if (entry.screen === 'home') {
@@ -977,15 +1042,15 @@ function bindEventsOnce() {
   if (initialized) return;
   initialized = true;
 
-  $('btn-lp-back').addEventListener('click', popScreen);
-  $('btn-lp-guides-shortcut').addEventListener('click', () => {
+  $('btn-lp-back')?.addEventListener('click', popScreen);
+  $('btn-lp-guides-shortcut')?.addEventListener('click', () => {
     const cur = currentEntry();
     if (cur.screen !== 'guides') {
       pushScreen({ screen: 'guides' });
     }
   });
-  $('btn-lp-font-smaller').addEventListener('click', () => hostCallbacks.adjustFontSize(-1));
-  $('btn-lp-font-larger').addEventListener('click', () => hostCallbacks.adjustFontSize(1));
+  $('btn-lp-font-smaller')?.addEventListener('click', () => hostCallbacks.adjustFontSize?.(-1));
+  $('btn-lp-font-larger')?.addEventListener('click', () => hostCallbacks.adjustFontSize?.(1));
   window.addEventListener('mpq:lang-changed', () => {
     const viewEl = $('view-la-priere');
     if (viewEl && !viewEl.classList.contains('hidden')) {

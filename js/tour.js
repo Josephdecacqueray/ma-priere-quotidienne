@@ -7,6 +7,7 @@
    ========================================================= */
 
 import { getLanguage, t } from './i18n.js';
+import { SPACE_PROFILES } from './personalization.js';
 
 const TOUR_SEEN_KEY = 'mpq_tour_seen_v1';
 
@@ -59,6 +60,9 @@ function getTourCopy(lang = getLanguage()) {
       start: 'Get started',
       chooseMissalLabel: 'Choose your Missal',
       chooseMissalHint: 'You can change this choice anytime in Settings.',
+      chooseProfileLabel: 'Choose your starting space',
+      chooseProfileHint: 'Everything remains accessible in “All tools” and customizable anytime.',
+      profileSelectedToast: (label) => `Space set to “${label}” ✓`,
       ordinaryTitle,
       ordinarySub: 'Ordinary Roman Calendar · Daily Mass & Readings',
       missal1962Title,
@@ -72,27 +76,30 @@ function getTourCopy(lang = getLanguage()) {
         {
           kicker: 'Welcome',
           title: appTitle,
-          body: 'Welcome to your sober, offline-ready Catholic prayer companion. Start by choosing the Missal you wish to follow each day:',
-          tip: 'Everything works offline on mobile and desktop.',
+          body: 'Welcome to your calm, offline-ready Catholic prayer companion. First, choose the Missal you follow:',
+          tip: 'Works 100% offline on iPhone, Android, and desktop.',
           portrait: './img/vierge-en-priere.webp',
           accent: 'gold',
           hasRiteChooser: true
         },
         {
-          kicker: 'Liturgy, Sacred Chants & Library',
-          title: 'Daily Readings, Chants & Catholic Classics',
-          body: 'Access daily Mass readings, the Divine Office, Rosary mysteries, over 5,000 sacred polyphonies & Gregorian chants, the Bible, Catechism, Summa Theologiae, and Imitation of Christ.',
-          tip: 'Drop bookmarks anywhere in your readings and share any score in one tap.',
+          kicker: 'Your Pace, Your Clarity',
+          title: 'Choose what you want to see every day',
+          body: 'Pick a starter layout tailored to your prayer life — from pure simplicity to full liturgy, study, or choir:',
+          tip: 'Hidden tools are never deleted — open “All tools” anytime.',
           iconShapes: [
-            ['path', { d: 'M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z' }],
-            ['path', { d: 'M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z' }]
+            ['rect', { x: '3.5', y: '3.5', width: '6.8', height: '6.8', rx: '2' }],
+            ['rect', { x: '13.7', y: '3.5', width: '6.8', height: '6.8', rx: '2' }],
+            ['rect', { x: '3.5', y: '13.7', width: '6.8', height: '6.8', rx: '2' }],
+            ['rect', { x: '13.7', y: '13.7', width: '6.8', height: '6.8', rx: '2' }]
           ],
-          accent: 'green'
+          accent: 'green',
+          hasProfileChooser: true
         },
         {
           kicker: 'Account & Continuity',
           title: 'Keep your notebook across all your devices',
-          body: 'Tap the profile icon at the top left to sign in or create a free account with any e-mail address and sync your prayers, intentions, novenas, and preferences.',
+          body: 'Open Settings at the top right to sign in or create a free account with any e-mail address and sync your prayers, intentions, novenas, and preferences.',
           tip: 'You can reopen this introduction anytime from Settings.',
           iconShapes: [
             ['path', { d: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2' }],
@@ -115,6 +122,9 @@ function getTourCopy(lang = getLanguage()) {
       start: 'Comenzar',
       chooseMissalLabel: 'Elige tu Misal',
       chooseMissalHint: 'Podrás cambiar esta opción en cualquier momento en Ajustes.',
+      chooseProfileLabel: 'Elige tu espacio inicial',
+      chooseProfileHint: 'Todo sigue disponible en «Todas las herramientas» y personalizable en cualquier momento.',
+      profileSelectedToast: (label) => `Espacio ajustado a «${label}» ✓`,
       ordinaryTitle,
       ordinarySub: 'Calendario romano ordinario · Misa y lecturas del día',
       missal1962Title,
@@ -128,27 +138,30 @@ function getTourCopy(lang = getLanguage()) {
         {
           kicker: 'Bienvenido',
           title: appTitle,
-          body: 'Bienvenido a tu cuaderno de oración católica, sobrio y disponible sin conexión. Elige primero el Misal que deseas seguir cada día:',
-          tip: 'Todo funciona incluso en modo avión, en móvil y en ordenador.',
+          body: 'Tu espacio católico de oración, sereno y sin conexión. Elige primero el Misal que sigues cada día:',
+          tip: 'Funciona 100 % sin conexión en móvil y ordenador.',
           portrait: './img/vierge-en-priere.webp',
           accent: 'gold',
           hasRiteChooser: true
         },
         {
-          kicker: 'Liturgia, Cantos y Biblioteca',
-          title: 'Lecturas del día, Cantos sagrados y Biblioteca',
-          body: 'Encuentra cada día las lecturas de la Misa, el Breviario, el Santo Rosario, más de 5 000 cantos sagrados y polifonías, la Biblia, el Catecismo, la Suma Teológica y la Imitación de Cristo.',
-          tip: 'Coloca marcadores en cualquier lectura y comparte partituras en un toque.',
+          kicker: 'A tu medida',
+          title: 'Elige qué deseas ver cada día',
+          body: 'Escoge un perfil inicial adaptado a tu ritmo — desde la sencillez total hasta la liturgia, el estudio o el coro:',
+          tip: 'Nada se borra: abre «Todas las herramientas» en un toque.',
           iconShapes: [
-            ['path', { d: 'M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z' }],
-            ['path', { d: 'M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z' }]
+            ['rect', { x: '3.5', y: '3.5', width: '6.8', height: '6.8', rx: '2' }],
+            ['rect', { x: '13.7', y: '3.5', width: '6.8', height: '6.8', rx: '2' }],
+            ['rect', { x: '3.5', y: '13.7', width: '6.8', height: '6.8', rx: '2' }],
+            ['rect', { x: '13.7', y: '13.7', width: '6.8', height: '6.8', rx: '2' }]
           ],
-          accent: 'green'
+          accent: 'green',
+          hasProfileChooser: true
         },
         {
           kicker: 'Cuenta y Continuidad',
           title: 'Tu cuaderno en todos tus dispositivos',
-          body: 'Toca el icono de perfil arriba a la izquierda para iniciar sesión o crear una cuenta gratuita con cualquier correo electrónico y sincronizar tus oraciones, intenciones y novenas.',
+          body: 'Abre Ajustes arriba a la derecha para iniciar sesión o crear una cuenta gratuita con cualquier correo electrónico y sincronizar tus oraciones, intenciones y novenas.',
           tip: 'Puedes volver a ver esta presentación desde Ajustes en cualquier momento.',
           iconShapes: [
             ['path', { d: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2' }],
@@ -170,6 +183,9 @@ function getTourCopy(lang = getLanguage()) {
     start: 'Commencer',
     chooseMissalLabel: 'Choisissez votre Missel',
     chooseMissalHint: 'Modifiable à tout moment dans les Paramètres.',
+    chooseProfileLabel: 'Choisissez votre profil d’espace',
+    chooseProfileHint: 'Modifiable à tout moment dans « Personnaliser ». Rien n’est jamais supprimé.',
+    profileSelectedToast: (label) => `Espace réglé sur « ${label} » ✓`,
     ordinaryTitle,
     ordinarySub: 'Calendrier romain ordinaire · Messe et lectures du jour',
     missal1962Title,
@@ -183,27 +199,30 @@ function getTourCopy(lang = getLanguage()) {
       {
         kicker: 'Bienvenue',
         title: appTitle,
-        body: 'Votre carnet de prière catholique, sobre et disponible hors connexion. Choisissez dès maintenant le Missel que vous souhaitez suivre au quotidien :',
-        tip: 'Tout fonctionne même en mode avion, sur mobile comme sur ordinateur.',
+        body: 'Votre compagnon de prière catholique, clair et disponible hors connexion. Choisissez d’abord votre Missel\u00A0:',
+        tip: 'Tout fonctionne même en mode avion, sur téléphone comme sur ordinateur.',
         portrait: './img/vierge-en-priere.webp',
         accent: 'gold',
         hasRiteChooser: true
       },
       {
-        kicker: 'Liturgie, Chants & Bibliothèque',
-        title: 'Lectures du jour, Chants sacrés & Bibliothèque',
-        body: 'Retrouvez chaque jour les lectures de la Messe, les Heures du Bréviaire, le Chapelet, les chants grégoriens et polyphoniques, la Bible, le Catéchisme, saint Thomas et l’Imitation de Jésus-Christ.',
-        tip: 'Posez des marque-pages partout dans vos lectures et partagez vos partitions en un geste.',
+        kicker: 'Un espace à votre rythme',
+        title: 'Choisissez quoi afficher au quotidien',
+        body: 'Sélectionnez un profil de départ adapté à vos besoins — de la simplicité absolue jusqu’à l’étude ou la chorale.',
+        tip: 'Les outils masqués restent accessibles en 1 geste dans « Tous les outils ».',
         iconShapes: [
-          ['path', { d: 'M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z' }],
-          ['path', { d: 'M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z' }]
+          ['rect', { x: '3.5', y: '3.5', width: '6.8', height: '6.8', rx: '2' }],
+          ['rect', { x: '13.7', y: '3.5', width: '6.8', height: '6.8', rx: '2' }],
+          ['rect', { x: '3.5', y: '13.7', width: '6.8', height: '6.8', rx: '2' }],
+          ['rect', { x: '13.7', y: '13.7', width: '6.8', height: '6.8', rx: '2' }]
         ],
-        accent: 'green'
+        accent: 'green',
+        hasProfileChooser: true
       },
       {
         kicker: 'Compte & Continuité',
         title: 'Retrouvez votre carnet sur tous vos appareils',
-        body: 'Utilisez l’icône de profil en haut à gauche pour créer un compte gratuit avec n’importe quelle adresse e-mail et synchroniser vos prières, intentions, neuvaines et préférences sans jamais rien perdre.',
+        body: 'Ouvrez les Paramètres en haut à droite pour créer un compte gratuit avec n’importe quelle adresse e-mail et synchroniser vos prières, intentions, neuvaines et préférences sans jamais rien perdre.',
         tip: 'Vous pouvez revoir cette présentation à tout moment dans les Paramètres.',
         iconShapes: [
           ['path', { d: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2' }],
@@ -318,6 +337,45 @@ function renderStep(overlay, state, copy, onClose) {
     scrollBody.appendChild(chooserWrap);
   }
 
+  // Choix du profil d'espace (Étape 2 — 1 geste pour adapter l'interface à tous les publics)
+  if (step.hasProfileChooser) {
+    const profWrap = el('div', 'tour-rite-chooser tour-profile-chooser');
+    profWrap.setAttribute('role', 'radiogroup');
+    profWrap.setAttribute('aria-label', copy.chooseProfileLabel);
+    const grid = el('div', 'tour-profile-grid');
+    SPACE_PROFILES.forEach((prof) => {
+      const selected = state.selectedProfile === prof.id;
+      const btn = el('button', `tour-rite-card tour-profile-btn${selected ? ' is-selected' : ''}`);
+      btn.type = 'button';
+      btn.dataset.tourProfile = prof.id;
+      btn.setAttribute('role', 'radio');
+      btn.setAttribute('aria-checked', String(selected));
+      const headRow = el('div', 'tour-rite-card-head');
+      headRow.appendChild(el('strong', 'tour-rite-card-title', prof.shortLabel));
+      const check = el('span', 'tour-rite-check', selected ? '✓' : '');
+      check.setAttribute('aria-hidden', 'true');
+      headRow.appendChild(check);
+      btn.appendChild(headRow);
+      btn.appendChild(el('span', 'tour-rite-card-sub', prof.audience));
+      btn.addEventListener('click', () => {
+        state.selectedProfile = prof.id;
+        grid.querySelectorAll('.tour-profile-btn').forEach((cardBtn) => {
+          const isSel = cardBtn.dataset.tourProfile === prof.id;
+          cardBtn.classList.toggle('is-selected', isSel);
+          cardBtn.setAttribute('aria-checked', String(isSel));
+          const chk = cardBtn.querySelector('.tour-rite-check');
+          if (chk) chk.textContent = isSel ? '✓' : '';
+        });
+        state.onSelectProfile?.(prof.id);
+        state.showToast?.(copy.profileSelectedToast(prof.shortLabel));
+      });
+      grid.appendChild(btn);
+    });
+    profWrap.appendChild(grid);
+    profWrap.appendChild(el('p', 'tour-rite-hint', copy.chooseProfileHint));
+    scrollBody.appendChild(profWrap);
+  }
+
   scrollBody.appendChild(el('p', 'tour-tip', step.tip));
   card.appendChild(scrollBody);
   scrollBody.scrollTop = 0;
@@ -361,7 +419,7 @@ function renderStep(overlay, state, copy, onClose) {
   card.appendChild(footer);
 }
 
-export function openGuidedTour({ currentRite = '1962', onSelectRite, onFinish, onOpen, onClose, showToast } = {}) {
+export function openGuidedTour({ currentRite = '1962', currentProfile = 'liturgie', onSelectRite, onSelectProfile, onFinish, onOpen, onClose, showToast } = {}) {
   const existing = document.getElementById('guided-tour-overlay');
   if (existing) existing.remove();
 
@@ -369,7 +427,9 @@ export function openGuidedTour({ currentRite = '1962', onSelectRite, onFinish, o
   let copy = getTourCopy(getLanguage());
   const state = {
     selectedRite: currentRite === 'ordinary' ? 'ordinary' : '1962',
+    selectedProfile: currentProfile || 'liturgie',
     onSelectRite,
+    onSelectProfile,
     showToast
   };
 

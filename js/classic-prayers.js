@@ -1082,17 +1082,26 @@ export async function loadAllClassicPrayers(lang = getLanguage()) {
   return allPrayersPromiseByLang.get('fr');
 }
 
+let activeClassicOverlayCloser = null;
+
 export function openClassicPrayersLibrary({
   existingTitles = new Set(),
   onAddPrayer,
   onSharePrayer,
   onToggleWakeLock,
   onSyncWakeLockUi,
+  onAdjustFontSize,
+  onStartNovenaWithPrayer,
   initialSection = 'all',
   initialKey = '',
   onOpen,
   onClose
 } = {}) {
+  if (typeof activeClassicOverlayCloser === 'function') {
+    const prevCloser = activeClassicOverlayCloser;
+    activeClassicOverlayCloser = null;
+    prevCloser();
+  }
   const prev = document.getElementById('classic-prayers-overlay');
   if (prev) prev.remove();
 
@@ -1128,12 +1137,13 @@ export function openClassicPrayersLibrary({
 
   const onKeyDown = (e) => {
     if (e.key === 'Escape') {
+      if (document.getElementById('mpq-dialog-overlay')) return;
       e.preventDefault();
       e.stopPropagation();
       closeOverlay();
     }
   };
-  document.addEventListener('keydown', onKeyDown, true);
+  document.addEventListener('keydown', onKeyDown, false);
 
   const onLangChanged = (ev) => {
     if (!overlay.isConnected) return;
@@ -1164,7 +1174,11 @@ export function openClassicPrayersLibrary({
   };
   window.addEventListener('mpq:lang-changed', onLangChanged);
 
+  let isClosed = false;
   const closeOverlay = () => {
+    if (isClosed) return;
+    isClosed = true;
+    if (activeClassicOverlayCloser === closeOverlay) activeClassicOverlayCloser = null;
     clearTimeout(searchDebounce);
     document.removeEventListener('keydown', onKeyDown, true);
     window.removeEventListener('mpq:lang-changed', onLangChanged);
@@ -1174,6 +1188,7 @@ export function openClassicPrayersLibrary({
       try { prevFocused.focus({ preventScroll: true }); } catch { /* ignoré */ }
     }
   };
+  activeClassicOverlayCloser = closeOverlay;
 
   const card = el('div', 'tour-card classic-library-card');
 
@@ -1196,6 +1211,17 @@ export function openClassicPrayersLibrary({
       head.appendChild(kickerNode);
     }
     const headRight = el('div', 'tour-top-actions');
+    if (previewItem && typeof onAdjustFontSize === 'function') {
+      const fDown = el('button', 'tour-skip-btn classic-font-btn', 'A-');
+      fDown.type = 'button';
+      fDown.setAttribute('aria-label', L('Réduire la taille du texte', 'Decrease text size', 'Reducir tamaño del texto', lang));
+      fDown.addEventListener('click', () => onAdjustFontSize(-1));
+      const fUp = el('button', 'tour-skip-btn classic-font-btn', 'A+');
+      fUp.type = 'button';
+      fUp.setAttribute('aria-label', L('Agrandir la taille du texte', 'Increase text size', 'Aumentar tamaño del texto', lang));
+      fUp.addEventListener('click', () => onAdjustFontSize(1));
+      headRight.append(fDown, fUp);
+    }
     if (previewItem && typeof onToggleWakeLock === 'function') {
       const wlBtn = el('button', 'tour-skip-btn classic-wake-btn', t('common.screenShort', null, lang));
       wlBtn.type = 'button';
@@ -1283,6 +1309,25 @@ export function openClassicPrayersLibrary({
         }
       });
       actionStack.appendChild(addBtn);
+
+      if (typeof onStartNovenaWithPrayer === 'function') {
+        const novBtn = el('button', 'btn-secondary-ios', L('Lancer une neuvaine avec cette prière', 'Start a novena with this prayer', 'Iniciar una novena con esta oración', lang));
+        novBtn.type = 'button';
+        novBtn.addEventListener('click', async () => {
+          novBtn.disabled = true;
+          try {
+            const enriched = {
+              ...item,
+              content: `${item.content}\n\n— ${item.author} (${item.source})`
+            };
+            closeOverlay();
+            await onStartNovenaWithPrayer(enriched);
+          } finally {
+            novBtn.disabled = false;
+          }
+        });
+        actionStack.appendChild(novBtn);
+      }
 
       if (typeof onSharePrayer === 'function') {
         const shareBtn = el('button', 'btn-secondary-ios', L('Exporter en PDF / Partager', 'Export PDF / Share', 'Exportar a PDF / Compartir', lang));
@@ -1443,6 +1488,12 @@ export function openClassicPrayersLibrary({
   overlay.appendChild(card);
   document.body.appendChild(overlay);
   onOpen?.(closeOverlay);
+  requestAnimationFrame(() => {
+    const focusTarget = card.querySelector('button, input');
+    if (focusTarget && typeof focusTarget.focus === 'function') {
+      try { focusTarget.focus({ preventScroll: true }); } catch { /* ignoré */ }
+    }
+  });
 
   // Charger les 200 prières de saints complémentaires (et la langue active EN/ES) sans voler le focus de recherche
   if (!allPrayersCacheByLang.has(currentLang)) {

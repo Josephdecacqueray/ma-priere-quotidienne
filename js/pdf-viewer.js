@@ -153,7 +153,7 @@ export function releasePdfResources(containerEl) {
   if (activeLoadingTask) {
     const lt = activeLoadingTask;
     activeLoadingTask = null;
-    try { lt.destroy?.(); } catch { /* ignoré */ }
+    try { Promise.resolve(lt.destroy?.()).catch(() => {}); } catch { /* ignoré */ }
   }
 
   if (activePdfDoc) {
@@ -161,7 +161,7 @@ export function releasePdfResources(containerEl) {
     activePdfDoc = null;
     try {
       doc.cleanup?.();
-      doc.destroy?.();
+      Promise.resolve(doc.destroy?.()).catch(() => {});
     } catch {
       // Ignoré
     }
@@ -213,12 +213,20 @@ async function paintPageCanvas(pdf, pageNum, availWidth, safeScale, dpr, myToken
   canvas.setAttribute('aria-label', L(`Page ${pageNum}`, `Page ${pageNum}`, `Página ${pageNum}`));
 
   const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    zeroOutCanvas(canvas);
+    page.cleanup?.();
+    return null;
+  }
   ctx.setTransform(safeDpr, 0, 0, safeDpr, 0, 0);
 
   const renderTask = page.render({ canvasContext: ctx, viewport });
   activeRenderTasks.add(renderTask);
   try {
     await renderTask.promise;
+  } catch (err) {
+    zeroOutCanvas(canvas);
+    throw err;
   } finally {
     activeRenderTasks.delete(renderTask);
     page.cleanup?.();
@@ -307,7 +315,7 @@ export async function renderPdfIntoContainer(
   }
 
   if (myToken !== activeRenderToken) {
-    pdf.destroy?.();
+    Promise.resolve(pdf.destroy?.()).catch(() => {});
     return;
   }
 
@@ -403,21 +411,29 @@ export async function renderPdfIntoContainer(
     st.rendering = true;
     try {
       const painted = await paintPageCanvas(pdf, pageNum, availWidth, safeScale, dpr, myToken);
-      if (!painted || myToken !== activeRenderToken || !slot.isConnected) return;
+      if (!painted) return;
+      if (myToken !== activeRenderToken || !slot.isConnected) {
+        zeroOutCanvas(painted.canvas);
+        return;
+      }
       slot.style.width = `${painted.cssWidth}px`;
       slot.style.height = `${painted.cssHeight}px`;
       slot.style.minWidth = `${painted.cssWidth}px`;
       slot.replaceChildren(painted.canvas);
       st.rendered = true;
 
-      // Si le document dépasse 12 pages, libérer les pages très éloignées pour plafonner la mémoire GPU
+      // Si le document dépasse 12 pages, libérer uniquement les pages hors viewport éloignées (jamais un slot encore intersectant)
       if (pdf.numPages > 12) {
         for (const [otherPage, otherSt] of slotStates.entries()) {
-          if (otherSt.rendered && Math.abs(otherPage - pageNum) > 6) {
+          if (otherSt.rendered && !otherSt.isIntersecting && Math.abs(otherPage - pageNum) > 6) {
             const oldCanvas = otherSt.slot.querySelector('canvas');
             if (oldCanvas) zeroOutCanvas(oldCanvas);
             otherSt.slot.replaceChildren();
             otherSt.rendered = false;
+            if (activePageObserver && otherSt.slot.isConnected) {
+              activePageObserver.unobserve(otherSt.slot);
+              activePageObserver.observe(otherSt.slot);
+            }
           }
         }
       }
@@ -430,8 +446,10 @@ export async function renderPdfIntoContainer(
     activePageObserver = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          if (!entry.isIntersecting) continue;
           const pageNum = Number(entry.target.dataset.pageNum);
+          const st = slotStates.get(pageNum);
+          if (st) st.isIntersecting = entry.isIntersecting;
+          if (!entry.isIntersecting) continue;
           if (pageNum > 0) {
             renderSlot(entry.target, pageNum).catch(() => {});
           }
@@ -453,7 +471,7 @@ export async function renderPdfIntoContainer(
     slot.style.margin = '0 auto';
     slot.style.flexShrink = '0';
     containerEl.appendChild(slot);
-    slotStates.set(pageNum, { slot, rendered: false, rendering: false });
+    slotStates.set(pageNum, { slot, rendered: false, rendering: false, isIntersecting: false });
 
     if (activePageObserver) {
       activePageObserver.observe(slot);

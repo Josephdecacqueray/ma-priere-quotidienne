@@ -141,6 +141,13 @@ export async function buildSharePrayerUrl(prayers) {
   }
   const payload = JSON.stringify({ v: 1, p: clean });
   const encoded = await compressUtf8(payload);
+  if (encoded.length > 60000) {
+    throw new Error(L(
+      'Ce partage est trop volumineux pour un lien URL. Sélectionnez moins de prières ou exportez en PDF.',
+      'This share is too large for a URL link. Select fewer prayers or export as PDF.',
+      'Este enlace es demasiado grande. Selecciona menos oraciones o exporta en PDF.'
+    ));
+  }
   const base = `${window.location.origin}${window.location.pathname}`;
   return `${base}#share=${encoded}`;
 }
@@ -150,22 +157,42 @@ export async function parseSharedPrayersFromLocation() {
   const qs = new URLSearchParams(window.location.search || '');
   let token = '';
   if (hash.startsWith('#share=')) {
-    token = decodeURIComponent(hash.slice('#share='.length));
+    try {
+      token = decodeURIComponent(hash.slice('#share='.length));
+    } catch {
+      throw new Error(L(
+        'Ce lien de partage est incomplet ou endommagé.',
+        'This shared link is incomplete or damaged.',
+        'Este enlace compartido está incompleto o dañado.'
+      ));
+    }
   } else if (qs.get('share')) {
     token = qs.get('share');
   }
   if (!token) return null;
 
-  const jsonStr = await decompressUtf8(token);
-  const parsed = JSON.parse(jsonStr);
-  if (!parsed || !Array.isArray(parsed.p) || parsed.p.length === 0) {
+  let parsed;
+  try {
+    const jsonStr = await decompressUtf8(token);
+    parsed = JSON.parse(jsonStr);
+  } catch {
+    throw new Error(L(
+      'Impossible de lire ce lien de partage (lien tronqué ou corrompu).',
+      'Unable to read this shared link (truncated or corrupted).',
+      'No se pudo leer este enlace compartido (truncado o dañado).'
+    ));
+  }
+  const validItems = Array.isArray(parsed?.p)
+    ? parsed.p.filter((item) => item && typeof item === 'object')
+    : [];
+  if (validItems.length === 0) {
     throw new Error(L(
       'Aucune prière valide dans ce lien.',
       'No valid prayer found in this link.',
       'No hay ninguna oración válida en este enlace.'
     ));
   }
-  return parsed.p.slice(0, 20).map((item) => ({
+  return validItems.slice(0, 20).map((item) => ({
     title: String(item.t || t('share.readerTitle')).slice(0, 180),
     content: String(item.c || '').slice(0, 30000),
     author: String(item.a || '').slice(0, 140),

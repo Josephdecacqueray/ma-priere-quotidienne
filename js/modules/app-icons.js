@@ -124,6 +124,28 @@ const ICON_SHAPES = {
   ],
   chevronRight: [
     ['polyline', { points: '9 18 15 12 9 6' }]
+  ],
+  allTools: [
+    ['rect', { x: '3.5', y: '3.5', width: '6.8', height: '6.8', rx: '2' }],
+    ['rect', { x: '13.7', y: '3.5', width: '6.8', height: '6.8', rx: '2' }],
+    ['rect', { x: '3.5', y: '13.7', width: '6.8', height: '6.8', rx: '2' }],
+    ['rect', { x: '13.7', y: '13.7', width: '6.8', height: '6.8', rx: '2' }]
+  ],
+  personalize: [
+    ['line', { x1: '4', y1: '7', x2: '20', y2: '7' }],
+    ['circle', { cx: '9', cy: '7', r: '2.2', fill: 'currentColor' }],
+    ['line', { x1: '4', y1: '12', x2: '20', y2: '12' }],
+    ['circle', { cx: '16', cy: '12', r: '2.2', fill: 'currentColor' }],
+    ['line', { x1: '4', y1: '17', x2: '20', y2: '17' }],
+    ['circle', { cx: '11', cy: '17', r: '2.2', fill: 'currentColor' }]
+  ],
+  timer: [
+    ['circle', { cx: '12', cy: '13', r: '8' }],
+    ['polyline', { points: '12 9 12 13 15 15' }],
+    ['line', { x1: '9', y1: '2', x2: '15', y2: '2' }]
+  ],
+  bookmarks: [
+    ['path', { d: 'M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z' }]
   ]
 };
 

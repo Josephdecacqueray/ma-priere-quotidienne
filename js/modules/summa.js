@@ -19,6 +19,7 @@ let initialized = false;
 let renderSeq = 0;
 let hostCallbacks = {
   onExit: () => {},
+  onSaveToCarnet: async () => {},
   showToast: () => {}
 };
 
@@ -498,16 +499,19 @@ function renderCatalog(container, idx) {
       return;
     }
     if (matched?.question) {
+      const targetQid = matched.question.id;
       state.partFilter = matched.question.part;
-      state.questionId = matched.question.id;
+      state.questionId = targetQid;
       state.targetArticleIdx = matched.artIdx ?? -1;
       state.screen = 'reader';
       renderSumma().then(() => {
-        if (state.targetArticleIdx >= 0) {
+        if (state.screen === 'reader' && state.questionId === targetQid && state.targetArticleIdx >= 0) {
           const aIdx = state.targetArticleIdx;
           state.targetArticleIdx = -1;
           requestAnimationFrame(() => {
-            document.querySelector(`#summa-content [data-summa-art="${aIdx}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            if (state.screen === 'reader' && state.questionId === targetQid) {
+              document.querySelector(`#summa-content [data-summa-art="${aIdx}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
           });
         }
       });
@@ -723,6 +727,28 @@ async function renderQuestionReader(container, idx, seq) {
     });
     ctrl.appendChild(nb);
   }
+  const saveQBtn = el('button', 'btn-secondary-ios', L('+ Carnet', '+ Notebook', '+ Cuaderno', lang));
+  saveQBtn.type = 'button';
+  saveQBtn.addEventListener('click', async () => {
+    if (saveQBtn.disabled) return;
+    saveQBtn.disabled = true;
+    try {
+      const qN = qData.q ?? qData.num ?? qMeta.q;
+      const bodyParts = [];
+      if (Array.isArray(qData.intro) && qData.intro.length) bodyParts.push(qData.intro.join('\n\n'));
+      for (const art of qData.articles || []) {
+        bodyParts.push(`# ${art.title || ''}\n${(art.paragraphs || []).join('\n\n')}`);
+      }
+      await hostCallbacks.onSaveToCarnet?.({
+        title: `${formatPartDisplay(qMeta.part, lang)} q. ${qN} — ${qData.title || qMeta.title}`,
+        content: `${bodyParts.join('\n\n')}\n\n— ${L('Saint Thomas d’Aquin, Somme théologique', 'St. Thomas Aquinas, Summa Theologiae', 'Santo Tomás de Aquino, Suma Teológica', lang)}`,
+        folder: L('Somme théologique', 'Summa Theologiae', 'Suma Teológica', lang)
+      });
+    } finally {
+      saveQBtn.disabled = false;
+    }
+  });
+  ctrl.appendChild(saveQBtn);
   frag.appendChild(ctrl);
 
   // En-tête de la question
@@ -758,7 +784,7 @@ async function renderQuestionReader(container, idx, seq) {
     sheet.appendChild(toc.wrap);
   }
 
-  // Articles
+  // Articles (avec liens rapides Objection ↔ Réponse / Respondeo)
   articles.forEach((art, i) => {
     const sec = el('section', 'missal-section summa-article-card');
     sec.dataset.summaArt = String(i);
@@ -766,10 +792,43 @@ async function renderQuestionReader(container, idx, seq) {
     h2.appendChild(el('span', '', art.title || L(`Article ${i + 1}`, `Article ${i + 1}`, `Artículo ${i + 1}`, lang)));
     sec.appendChild(h2);
 
-    for (const rawP of art.paragraphs || []) {
-      const { tag, body } = classifySummaParagraph(rawP, lang);
+    const classified = (art.paragraphs || []).map((rawP) => classifySummaParagraph(rawP, lang));
+    const hasRespondeo = classified.some((c) => /Respondeo|Conclusión|Conclusion/i.test(c.tag));
+    const hasReplies = classified.some((c) => /Réponse à l|Reply to Objection|Respuesta a l|Solución a l|A las objeciones/i.test(c.tag));
+    if (hasRespondeo || hasReplies) {
+      const quickBar = el('div', 'summa-art-quickbar');
+      if (hasRespondeo) {
+        const respJump = el('button', 'missal-jump-chip', L('Réponse (Respondeo) ↓', 'Response (Respondeo) ↓', 'Respuesta (Respondeo) ↓', lang));
+        respJump.type = 'button';
+        respJump.addEventListener('click', () => {
+          sec.querySelector('.summa-respondeo-anchor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+        quickBar.appendChild(respJump);
+      }
+      if (hasReplies) {
+        const repJump = el('button', 'missal-jump-chip', L('Solutions aux objections ↓', 'Replies to objections ↓', 'Respuestas a objeciones ↓', lang));
+        repJump.type = 'button';
+        repJump.addEventListener('click', () => {
+          sec.querySelector('.summa-reply-anchor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+        quickBar.appendChild(repJump);
+      }
+      sec.appendChild(quickBar);
+    }
+
+    let markedResp = false;
+    let markedReply = false;
+    for (const { tag, body } of classified) {
       if (tag) {
-        sec.appendChild(el('div', 'summa-section-tag', tag));
+        const tagEl = el('div', 'summa-section-tag', tag);
+        if (!markedResp && /Respondeo|Conclusión|Conclusion/i.test(tag)) {
+          tagEl.classList.add('summa-respondeo-anchor');
+          markedResp = true;
+        } else if (!markedReply && /Réponse à l|Reply to Objection|Respuesta a l|Solución a l|A las objeciones/i.test(tag)) {
+          tagEl.classList.add('summa-reply-anchor');
+          markedReply = true;
+        }
+        sec.appendChild(tagEl);
       }
       if (body) {
         sec.appendChild(el('p', 'missal-body-text missal-para', body));
@@ -897,6 +956,7 @@ export async function openSumma(opts = {}) {
     onBeforeNav: opts.onBeforeNav || hostCallbacks.onBeforeNav,
     onPushHistory: opts.onPushHistory || hostCallbacks.onPushHistory,
     onReplaceHistory: opts.onReplaceHistory || hostCallbacks.onReplaceHistory,
+    onSaveToCarnet: opts.onSaveToCarnet || hostCallbacks.onSaveToCarnet,
     showToast: opts.showToast || hostCallbacks.showToast,
     directReturn: Boolean(opts.returnLabel)
   };

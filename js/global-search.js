@@ -102,9 +102,9 @@ const LITURGICAL_ALIAS_PAIRS = [
 const SEARCH_FILTER_GROUP_MAP = {
   all: null,
   prayers: new Set(['prayers', 'recueil', 'novenas', 'intentions', 'rosary']),
-  readings: new Set(['missal', 'breviary', 'bible']),
+  readings: new Set(['missal', 'lectures', 'breviary', 'bible']),
   chants: new Set(['chants']),
-  library: new Set(['bible', 'summa', 'cec', 'imitation', 'la-priere'])
+  library: new Set(['bible', 'summa', 'cec', 'imitation', 'la-priere', 'lectures'])
 };
 
 export function normalizeQuery(str) {
@@ -335,7 +335,9 @@ const cache = {
   bibleAtPromise: null,
   summaDocs: null,
   summaDocsPromise: null,
-  summaShards: new Map()
+  summaShards: new Map(),
+  missalLib: null,
+  missalLibPromise: null
 };
 
 function ensureCacheLang() {
@@ -353,6 +355,8 @@ function ensureCacheLang() {
     cache.summaDocs = null;
     cache.summaDocsPromise = null;
     cache.summaShards.clear();
+    cache.missalLib = null;
+    cache.missalLibPromise = null;
   }
   return lang;
 }
@@ -427,6 +431,18 @@ async function loadCoreIndex() {
     for (const it of d.breviary || []) {
       it._nt = normalizeQuery(it.title);
       it._n = normalizeQuery(`${it.title} ${it.t}`);
+    }
+    d._normReady = true;
+  }
+  return d;
+}
+
+async function loadPsalmTonesSearchIndex() {
+  const d = await fetchJsonCached('psalmTones', './data/chants/gregorian/psalm-tones.json');
+  if (d && Array.isArray(d.items) && !d._normReady) {
+    for (const it of d.items) {
+      it._nt = normalizeQuery(`${it.title || ''} ${it.frLabel || ''}`);
+      it._n = normalizeQuery(`${it.title || ''} ${it.frLabel || ''} ${it.category || ''} ${it.latin || ''} ton psalmodique psalm tone tono salmodico`);
     }
     d._normReady = true;
   }
@@ -974,10 +990,11 @@ export async function runGlobalFullTextSearch({
 
   if (!needDeep || isCancelled()) return;
 
-  // Phase 2 : Index plein texte complet (Core + Polyphonie + CEC + Bible + Somme théologique)
-  const [core, polyIdx, cec, bibleNt, bibleAt, summaHits] = await Promise.all([
+  // Phase 2 : Index plein texte complet (Core + Polyphonie + Tons psalmodiques + CEC + Bible + Somme théologique)
+  const [core, polyIdx, psalmTonesIdx, cec, bibleNt, bibleAt, summaHits] = await Promise.all([
     loadCoreIndex(),
     isModOn('chants') ? loadPolyphonySearchIndex() : Promise.resolve(null),
+    isModOn('chants') ? loadPsalmTonesSearchIndex() : Promise.resolve(null),
     isModOn('catechism') ? loadCecIndex() : Promise.resolve(null),
     isModOn('bible') ? loadBiblePart('bibleNt', 'bible-nt.json') : Promise.resolve(null),
     (isModOn('bible') && qNorm.length >= 2) ? loadBiblePart('bibleAt', 'bible-at.json') : Promise.resolve(null),
@@ -1076,7 +1093,7 @@ export async function runGlobalFullTextSearch({
   const gBible = sortAndTrimGroup('bible', L('Sainte Bible', 'Holy Bible', 'Santa Biblia'), bibleMerged, 8);
   if (gBible) deepGroups.push(gBible);
 
-  // La prière (66 textes + 10 guides plein texte)
+  // La prière (66 textes + 11 guides plein texte)
   if (core) {
     if (isModOn('laPriere')) {
       const lpHits = [];
@@ -1120,6 +1137,17 @@ export async function runGlobalFullTextSearch({
           });
         }
       }
+      for (const pt of psalmTonesIdx?.items || []) {
+        const sc = scoreTitleAndBody(pt._nt, pt._n, variants);
+        if (sc > 0) {
+          scoredChants.push({
+            score: sc + 14,
+            title: pt.title,
+            subtitle: L(`Grégorien · ${pt.frLabel || pt.category}`, `Gregorian · ${pt.frLabel || pt.category}`, `Gregoriano · ${pt.frLabel || pt.category}`),
+            action: { type: 'chant-greg', id: pt.id }
+          });
+        }
+      }
       if (polyIdx && Array.isArray(polyIdx.items)) {
         const items = polyIdx.items;
         const nt = polyIdx._nt || [];
@@ -1135,7 +1163,7 @@ export async function runGlobalFullTextSearch({
             scoredChants.push({
               score: scTitleOnly * 3 + scTitleComp * 1.2 + scFull,
               title: r[1],
-              subtitle: `${r[2]} · ${r[6]}${incipitClean ? ` · « ${incipitClean} »` : ''}`,
+              subtitle: `${r[2]} · ${r[6]}${incipitClean ? L(` · « ${incipitClean} »`, ` · “${incipitClean}”`, ` · «${incipitClean}»`) : ''}`,
               action: { type: 'chant-poly', id: r[0] }
             });
           }

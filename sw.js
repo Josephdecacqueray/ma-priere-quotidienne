@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ma-priere-v21-3';
+const CACHE_NAME = 'ma-priere-v22-0';
 
 // App Shell léger au démarrage ('./' sert l'HTML racine sans redirection 308 sur Cloudflare Pages ni GitHub Pages)
 const PRECACHE_URLS = [
@@ -35,6 +35,11 @@ const PRECACHE_URLS = [
   './js/modules/chants.js',
   './js/modules/imitation.js',
   './js/modules/missal-library.js',
+  './js/modules/missal-continuous.js',
+  './js/modules/missal-paper-mode.js',
+  './data/ordinaire/ordo-1970.json',
+  './data/missel-complet/items/ordo.json',
+  './data/chants/gregorian/psalm-tones.json',
   './js/modules/summa.js',
   './data/missel-complet/index.json',
   './js/collapsible-ui.js',
@@ -51,6 +56,7 @@ const PRECACHE_URLS = [
   './js/prayer-share.js',
   './js/missal.js',
   './js/modules.js',
+  './js/personalization.js',
   './js/classic-prayers.js',
   './data/recueil/saints-prayers.json',
   './js/tour.js',
@@ -216,12 +222,15 @@ self.addEventListener('message', (event) => {
     event.waitUntil(
       (async () => {
         const cache = await caches.open(CACHE_NAME);
-        for (const u of data.urls) {
+        for (const rawUrl of data.urls.slice(0, 150)) {
           try {
-            const hit = await cache.match(u);
+            const parsed = new URL(String(rawUrl || ''), self.location.origin);
+            if (parsed.origin !== self.location.origin) continue;
+            if (!/^\/(?:data|js|css|img|icons|vendor)\//.test(parsed.pathname)) continue;
+            const hit = await cache.match(parsed.href);
             if (!hit) {
-              const resp = await fetch(u);
-              if (resp && resp.ok) await cache.put(u, resp.clone());
+              const resp = await fetch(parsed.href);
+              if (resp && resp.ok && resp.type === 'basic') await cache.put(parsed.href, resp.clone());
             }
           } catch {
             // Hors-ligne

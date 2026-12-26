@@ -34,7 +34,8 @@ $MigrationsFwd = (Join-Path $WorkerDir "migrations") -replace '\\', '/'
 $tomlContent = (Get-Content -LiteralPath (Join-Path $WorkerDir "wrangler.toml") -Raw) `
   -replace 'main\s*=\s*"[^"]+"', "main = `"$WorkerMainFwd`"" `
   -replace 'migrations_dir\s*=\s*"[^"]+"', "migrations_dir = `"$MigrationsFwd`""
-Set-Content -LiteralPath (Join-Path $WorkerRunDir "wrangler.toml") -Value $tomlContent -Encoding UTF8
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+[System.IO.File]::WriteAllText((Join-Path $WorkerRunDir "wrangler.toml"), $tomlContent, $utf8NoBom)
 
 $DevVarsSrc = Join-Path $WorkerDir ".dev.vars"
 $DevVarsDst = Join-Path $WorkerRunDir ".dev.vars"
@@ -53,13 +54,28 @@ $workerProc = Start-Process -FilePath "cmd.exe" `
   -WorkingDirectory $WorkerRunDir `
   -PassThru -NoNewWindow
 
-Start-Sleep -Seconds 3
+# Attente active de /health (jusqu'a 20 s) pour eviter tout 503 transitoire au demarrage
+$workerReady = $false
+for ($i = 0; $i -lt 40; $i++) {
+  if ($workerProc.HasExited) { break }
+  try {
+    $resp = Invoke-WebRequest -Uri "http://127.0.0.1:8787/health" -UseBasicParsing -TimeoutSec 2 -ErrorAction Stop
+    if ($resp.StatusCode -eq 200) {
+      $workerReady = $true
+      break
+    }
+  } catch { }
+  Start-Sleep -Milliseconds 500
+}
+if (-not $workerReady) {
+  Write-Warning "Le Worker API local n'a pas encore repondu sur /health ; demarrage du serveur statique malgre tout."
+}
 
 Write-Host "3/3 Demarrage du serveur local Site + Admin (http://127.0.0.1:4173)..." -ForegroundColor Green
 try {
   node (Join-Path $ProjectDir "scripts\local-dev-server.mjs")
 } finally {
   if ($workerProc -and -not $workerProc.HasExited) {
-    Stop-Process -Id $workerProc.Id -Force -ErrorAction SilentlyContinue
+    cmd /c "taskkill /PID $($workerProc.Id) /T /F" 2>$null | Out-Null
   }
 }

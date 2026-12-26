@@ -90,6 +90,12 @@ function validateNovenaInput(raw) {
 
 const ALLOWED_MODULE_KEYS = ['breviary', 'bible', 'laPriere', 'imitation', 'summa', 'catechism', 'chants'];
 const ALLOWED_NAV_SECTION_KEYS = ['carnet', 'rosary', 'novenas', 'missal', 'breviary', 'intentions', 'library', 'chants'];
+const ALLOWED_SPACE_PROFILE_KEYS = ['essentiel', 'messe_chapelet', 'liturgie', 'etude', 'chorale', 'tout', 'custom'];
+const ALLOWED_HOME_SHORTCUT_KEYS = [
+  'breviary', 'missal-complete', 'ardor', 'chants',
+  'rosary', 'intentions', 'novenas', 'carnet',
+  'bible', 'catechism', 'summa', 'imitation', 'recueil'
+];
 
 function sanitizeEnabledModulesInput(raw) {
   if (!raw || typeof raw !== 'object') return null;
@@ -131,6 +137,26 @@ function sanitizeUiPrefsInput(raw) {
       hasAny = true;
     }
   }
+  if (typeof raw.spaceProfile === 'string' && ALLOWED_SPACE_PROFILE_KEYS.includes(raw.spaceProfile.trim())) {
+    clean.spaceProfile = raw.spaceProfile.trim();
+    hasAny = true;
+  }
+  if (Array.isArray(raw.homeShortcuts)) {
+    const hs = [];
+    for (const item of raw.homeShortcuts) {
+      const k = String(item || '').trim();
+      if (ALLOWED_HOME_SHORTCUT_KEYS.includes(k) && !hs.includes(k)) {
+        hs.push(k);
+        if (hs.length >= 6) break;
+      }
+    }
+    clean.homeShortcuts = hs;
+    hasAny = true;
+  }
+  if (typeof raw.calmMode === 'boolean') {
+    clean.calmMode = raw.calmMode;
+    hasAny = true;
+  }
   if (typeof raw.breviaryTutoiement === 'boolean') {
     clean.breviaryTutoiement = raw.breviaryTutoiement;
     hasAny = true;
@@ -143,12 +169,44 @@ function sanitizeUiPrefsInput(raw) {
     clean.audioTimbre = raw.audioTimbre;
     hasAny = true;
   }
+  if (raw.paperTheme === 'day' || raw.paperTheme === 'candle' || raw.paperTheme === 'night') {
+    clean.paperTheme = raw.paperTheme;
+    hasAny = true;
+  }
+  if (typeof raw.readerPaperOpt === 'boolean') {
+    clean.readerPaperOpt = raw.readerPaperOpt;
+    hasAny = true;
+  }
+  if (typeof raw.missalHideNotes === 'boolean') {
+    clean.missalHideNotes = raw.missalHideNotes;
+    hasAny = true;
+  }
+  if (raw.missalFlowMode === 'continuous' || raw.missalFlowMode === 'propers') {
+    clean.missalFlowMode = raw.missalFlowMode;
+    hasAny = true;
+  }
+  if (raw.rosaryPrayersLang === 'fr' || raw.rosaryPrayersLang === 'bi' || raw.rosaryPrayersLang === 'la') {
+    clean.rosaryPrayersLang = raw.rosaryPrayersLang;
+    hasAny = true;
+  }
+  if (typeof raw.autoWakeLock === 'boolean') {
+    clean.autoWakeLock = raw.autoWakeLock;
+    hasAny = true;
+  }
+  if (raw.bibleLangMode === 'fr' || raw.bibleLangMode === 'bi' || raw.bibleLangMode === 'la') {
+    clean.bibleLangMode = raw.bibleLangMode;
+    hasAny = true;
+  }
+  if (raw.breviaryLangMode === 'fr' || raw.breviaryLangMode === 'bi' || raw.breviaryLangMode === 'la') {
+    clean.breviaryLangMode = raw.breviaryLangMode;
+    hasAny = true;
+  }
   if (typeof raw.lastSeenAnnouncementId === 'string' && raw.lastSeenAnnouncementId.trim()) {
     clean.lastSeenAnnouncementId = sanitizeString(raw.lastSeenAnnouncementId.trim(), 80);
     hasAny = true;
   }
   if (Array.isArray(raw.pinnedChants)) {
-    const SAFE_CHANT_KEY_RE = /^(?:poly:[a-zA-Z0-9._:-]{1,96}|greg:(?:classics|kyriale|proper):[a-zA-Z0-9._:-]{1,80})$/;
+    const SAFE_CHANT_KEY_RE = /^(?:poly:[a-zA-Z0-9._:-]{1,96}|greg:(?:classics|kyriale|proper|psalmtones):[a-zA-Z0-9._:-]{1,80})$/;
     const pinned = [];
     for (const item of raw.pinnedChants) {
       const k = typeof item === 'string' ? item.trim() : String(item?.key || '').trim();
@@ -565,7 +623,7 @@ export async function handlePostSync(request, env, origin, auth) {
       ? body.rosaryState.groupKey
       : 'joyeux';
     const dec = Math.max(0, Math.min(4, Math.floor(Number(body.rosaryState.decadeIndex) || 0)));
-    const bead = Math.max(0, Math.min(10, Math.floor(Number(body.rosaryState.beadIndex) || 0)));
+    const bead = Math.max(0, Math.min(11, Math.floor(Number(body.rosaryState.beadIndex) || 0)));
     const rTs = cleanTs(body.rosaryState.updatedAt);
     statements.push(
       env.DB

@@ -83,10 +83,12 @@ function formatUtcStamp(date) {
  * et alarme VALARM pour notification native hors-ligne.
  */
 export function generateNovenaIcs(novena, prayerTitle = '', appUrl = '') {
-  const rawDate = String(novena?.startDate || new Date().toISOString().slice(0, 10));
+  const nowLocal = new Date();
+  const localToday = `${nowLocal.getFullYear()}-${pad2(nowLocal.getMonth() + 1)}-${pad2(nowLocal.getDate())}`;
+  const rawDate = String(novena?.startDate || localToday);
   const startDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate)
     ? rawDate.replace(/-/g, '')
-    : new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    : localToday.replace(/-/g, '');
 
   const [hhStr, mmStr] = String(novena?.reminder?.time || '08:00').split(':');
   const hhParsed = /^\d{1,2}$/.test(String(hhStr ?? '').trim()) ? Number(hhStr) : 8;
@@ -162,6 +164,8 @@ export function downloadNovenaIcs(novena, prayerTitle = '', appUrl = '') {
   const a = document.createElement('a');
   const defaultSlug = L('neuvaine', 'novena', 'novena');
   const safeName = (novena?.title || defaultSlug)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/gi, '-')
     .replace(/(^-|-$)/g, '');

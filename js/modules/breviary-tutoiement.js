@@ -49,7 +49,7 @@ const FEMININE_CONSONANT_NOUNS = new Set([
   'regle', 'mesure', 'balance', 'part', 'recompense', 'famille', 'nation', 'tribu', 'race',
   'generation', 'posterite', 'semence', 'mere', 'fille', 'sœur', 'soeur', 'epouse', 'reine',
   'charite', 'patience', 'douceur', 'purete', 'beaute', 'richesse', 'largesse', 'pluie',
-  'rosee', 'nuage', 'flamme', 'colonne', 'mer', 'riviere', 'fontaine', 'pierre', 'muraille',
+  'rosee', 'flamme', 'colonne', 'mer', 'riviere', 'fontaine', 'pierre', 'muraille',
   'tour', 'forteresse', 'retraite', 'grande', 'sainte', 'divine', 'celeste', 'toute', 'seule',
   'douce', 'belle', 'bonne', 'juste', 'vive', 'vraie', 'pleine', 'ferme', 'forte', 'longue',
   'haute', 'profonde', 'nouvelle', 'premiere', 'derniere'
@@ -325,11 +325,51 @@ function conjugateVerb2pTo2s(verb) {
   if (low.endsWith('âtes')) return applyCap(`${low.slice(0, -4)}as`);
   if (low.endsWith('îtes')) return applyCap(`${low.slice(0, -4)}is`);
   if (low.endsWith('ûtes')) return applyCap(`${low.slice(0, -4)}us`);
-  // Futur / conditionnel (-erez, -irez, -rez, -riez)
+  // Futur / conditionnel (-erez, -irez, -rez, -riez) et imparfait -iez (hors présents en -ier/-fier : priez, purifiez, sanctifiez, glorifiez…)
+  const PRESENT_IER_2P = new Set(['priez', 'criez', 'liez', 'niez', 'fiez', 'pliez', 'triez', 'oubliez', 'suppliez', 'multipliez', 'humiliez', 'purifiez', 'sanctifiez', 'glorifiez', 'justifiez', 'fortifiez', 'vivifiez', 'magnifiez', 'pacifiez', 'édifiez', 'sacrifiez', 'certifiez', 'vérifiez', 'signifiez', 'enviez', 'conviez', 'remerciez', 'associez', 'appréciez', 'étudiez', 'confiez', 'méfiez', 'défiez', 'variez', 'mariez']);
   if (low.endsWith('riez')) return applyCap(`${low.slice(0, -3)}ais`);
-  if (low.endsWith('iez') && low.length > 4) return applyCap(`${low.slice(0, -3)}ais`);
+  if (low.endsWith('iez') && low.length > 4) {
+    if (PRESENT_IER_2P.has(low) || low.endsWith('ifiez')) return applyCap(`${low.slice(0, -2)}es`);
+    return applyCap(`${low.slice(0, -3)}ais`);
+  }
   if (/(?:er|ir|dr|tr|vr|rr)ez$/.test(low) && !['venez', 'tenez', 'prenez', 'ouvrez', 'couvrez', 'offrez', 'souffrez', 'livrez', 'délivrez', 'entrez', 'montrez', 'rencontrez', 'pleurez', 'demeurez', 'honorez', 'adorez', 'implorez', 'restorez', 'procurez', 'assurez', 'endurez', 'mesurez', 'jurez', 'murez', 'tirez', 'retirez', 'attirez', 'admirez', 'aspirez', 'inspirez', 'respirez', 'expirez', 'désirez', 'préférez', 'espérez', 'considérez', 'modérez', 'opérez', 'libérez', 'vénérez', 'célébrez', 'altérez', 'éclairez', 'préparez', 'séparez', 'réparez', 'déclarez', 'égarez'].includes(low)) {
     return applyCap(`${low.slice(0, -2)}as`);
+  }
+  // Verbes à changement de radical (-é-er -> -è-es, -e-er -> -è-es, -eler/-eter -> -elles/-ettes)
+  const STEM_CHANGING_2P = {
+    célébrez: 'célèbres',
+    espérez: 'espères',
+    protégez: 'protèges',
+    élevez: 'élèves',
+    levez: 'lèves',
+    relevez: 'relèves',
+    appelez: 'appelles',
+    rappelez: 'rappelles',
+    jetez: 'jettes',
+    rejetez: 'rejettes',
+    projetez: 'projettes',
+    renouvelez: 'renouvelles',
+    répétez: 'répètes',
+    possédez: 'possèdes',
+    pénétrez: 'pénètres',
+    opérez: 'opères',
+    vénérez: 'vénères',
+    considérez: 'considères',
+    libérez: 'libères',
+    modérez: 'modères',
+    préférez: 'préfères',
+    altérez: 'altères',
+    révélez: 'révèles',
+    achevez: 'achèves',
+    semez: 'sèmes',
+    menez: 'mènes',
+    ramenez: 'ramènes',
+    amenez: 'amènes',
+    pesez: 'pèses',
+    rachetez: 'rachètes'
+  };
+  if (STEM_CHANGING_2P[low]) {
+    return applyCap(STEM_CHANGING_2P[low]);
   }
   // Présent régulier -ez -> -es
   if (low.endsWith('ez') && low.length > 3) {
@@ -366,21 +406,22 @@ function convertSentence(seg) {
   s = s.replace(/(^|[.!?]\s+|℣\.\s+|℟\.\s+)tes\b/g, '$1Tes');
 
   // 2) "Vous qui + verbe 2p" -> "toi qui + verbe 2s"
-  s = s.replace(/\b([Vv])ous\s+qui\s+((?:ne\s+|n’)?(?:me\s+|m’|nous\s+|le\s+|la\s+|l’|les\s+|lui\s+|leur\s+)?)([a-zà-ÿ]+)\b/g, (m, v, clit, verb, offset) => {
+  s = s.replace(/\b([Vv])ous\s+qui\s+((?:ne\s+|n[’'])?(?:me\s+|m[’']|nous\s+|le\s+|la\s+|l[’']|les\s+|lui\s+|leur\s+)?)([a-zà-ÿ]+)\b/g, (m, v, clit, verb, offset) => {
     const startCap = offset === 0 || /(?:^|[.!?]\s+|:\s+)$/.test(s.slice(0, offset));
     const pron = startCap ? 'Toi' : 'toi';
     return `${pron} qui ${clit || ''}${conjugateVerb2pTo2s(verb)}`;
   });
 
-  // 3) "Vous + clitiques optionnels + verbe 2p" -> "Tu/tu + clitiques + verbe 2s"
+  // 3) "Vous + clitiques optionnels (y compris réfléchi vous -> te/t') + verbe 2p" -> "Tu/tu + clitiques + verbe 2s"
   // NOTE CRITIQUE : [a-zà-ÿ]* (0 ou plus lettres avant êtes/faites/dites/avez!)
   s = s.replace(
-    /\b([Vv])ous\s+((?:ne\s+|n’)?(?:me\s+|m’|nous\s+|le\s+|la\s+|l’|les\s+|lui\s+|leur\s+|y\s+|en\s+){0,2})((?:êtes|faites|dites|avez|allez|soyez|ayez|fûtes|eûtes|fîtes|vîntes|tîntes)|[a-zà-ÿ]+(?:ez|êtes|faites|dites|âtes|îtes|ûtes|fûtes|eûtes|fîtes))\b/g,
+    /\b([Vv])ous\s+((?:ne\s+|n[’'])?(?:vous\s+|me\s+|m[’']|nous\s+|le\s+|la\s+|l[’']|les\s+|lui\s+|leur\s+|y\s+|en\s+){0,2})((?:êtes|faites|dites|avez|allez|soyez|ayez|fûtes|eûtes|fîtes|vîntes|tîntes)|[a-zà-ÿ]+(?:ez|êtes|faites|dites|âtes|îtes|ûtes|fûtes|eûtes|fîtes))\b/g,
     (m, v, clitics, verb, offset) => {
       const startCap = offset === 0 || /(?:^|[.!?]\s+|:\s+|℣\.\s+|℟\.\s+)$/.test(s.slice(0, offset));
       const pron = startCap ? 'Tu' : 'tu';
       const conv = conjugateVerb2pTo2s(verb);
-      return `${pron} ${clitics}${conv}`;
+      const fixedClitics = String(clitics || '').replace(/\bvous\s+/i, () => (/^[aeiouyâàéèêëîïôùûh]/i.test(conv) ? 't’' : 'te '));
+      return `${pron} ${fixedClitics}${conv}`;
     }
   );
   // Cas spécifique "Vous, Seigneur, avez/êtes/..." ou "Vous avez, Seigneur," déjà couvert ci-dessus, gérer "Vous, Seigneur, + verbe 2p"
@@ -395,22 +436,22 @@ function convertSentence(seg) {
   // 4) "Vous-même" -> "toi-même"
   s = s.replace(/\b([Vv])ous-même\b/g, 'toi-même');
 
-  // 5) Prépositions + Vous -> toi (sauf si suivi d'un verbe 2p non encore conjugué)
+  // 5) Prépositions + Vous -> toi (sauf si suivi d'un verbe 2p non encore conjugué ; compatible lettres accentuées en tête : à, après)
   s = s.replace(
-    /\b(en|de|d’|à|vers|pour|par|avec|devant|contre|sans|sur|sous|chez|comme|selon|après|avant|près de|loin de|auprès de|au-devant de|hors de|outre|que|ni)\s+[Vv]ous\b(?!\s+(?:ne\s+|n’)?(?:me\s+|m’|nous\s+|le\s+|la\s+|l’|les\s+)?(?:êtes|faites|dites|avez|soyez|ayez|[a-zà-ÿ]+(?:ez|âtes|îtes|ûtes)))/g,
-    '$1 toi'
+    /(^|[^A-Za-zÀ-ÿœŒæÆ])(en|de|d[’']|à|vers|pour|par|avec|devant|contre|sans|sur|sous|chez|comme|selon|après|avant|près de|loin de|auprès de|au-devant de|hors de|outre|que|ni)\s+[Vv]ous\b(?!\s+(?:ne\s+|n[’'])?(?:me\s+|m[’']|nous\s+|le\s+|la\s+|l[’']|les\s+)?(?:êtes|faites|dites|avez|soyez|ayez|[a-zà-ÿ]+(?:ez|âtes|îtes|ûtes)))/g,
+    '$1$2 toi'
   );
   s = s.replace(/\b[Vv]ous seul\b/g, 'toi seul');
 
-  // 6) Pronom objet "je/nous/il/ils/terre/… + Vous + verbe (1re ou 3e pers., JAMAIS 2e pers.)" -> te / t'
+  // 6) Pronom objet "je/nous/il/ils/terre/âme/église… + Vous + verbe (1re ou 3e pers., JAMAIS 2e pers.)" -> te / t'
   s = s.replace(
-    /\b(je|nous|il|ils|elle|elles|on|qui|ne|se|et|car|mais|terre|ciel|monde|église|peuple|cœur|âme|bouche|voix|création)\s+[Vv]ous\s+([a-zà-ÿœæ]+)/gi,
-    (m, subj, nextW) => {
+    /(^|[^A-Za-zÀ-ÿœŒæÆ])(je|nous|il|ils|elle|elles|on|qui|ne|se|et|car|mais|terre|ciel|monde|église|peuple|cœur|âme|bouche|voix|création)\s+[Vv]ous\s+([a-zà-ÿœæ]+)/gi,
+    (m, pre, subj, nextW) => {
       if (/^(?:êtes|faites|dites|avez|soyez|ayez|[a-zà-ÿ]+(?:ez|âtes|îtes|ûtes))$/i.test(nextW)) {
-        return `${subj} tu ${conjugateVerb2pTo2s(nextW)}`;
+        return `${pre}${subj} tu ${conjugateVerb2pTo2s(nextW)}`;
       }
       const elide = startsWithVowelSound(nextW);
-      return elide ? `${subj} t’${nextW}` : `${subj} te ${nextW}`;
+      return elide ? `${pre}${subj} t’${nextW}` : `${pre}${subj} te ${nextW}`;
     }
   );
   s = s.replace(

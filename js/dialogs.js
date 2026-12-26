@@ -267,6 +267,17 @@ function syncOverlayInertState() {
 
   if (hasOverlay) {
     const topOverlay = activeOverlays[activeOverlays.length - 1];
+    activeOverlays.forEach((ov) => {
+      const isTop = ov === topOverlay;
+      ov.inert = !isTop;
+      if (isTop) {
+        ov.removeAttribute('inert');
+        ov.removeAttribute('aria-hidden');
+      } else {
+        ov.setAttribute('inert', '');
+        ov.setAttribute('aria-hidden', 'true');
+      }
+    });
     requestAnimationFrame(() => {
       if (!topOverlay.isConnected) return;
       if (topOverlay.contains(document.activeElement)) return;
@@ -278,6 +289,8 @@ function syncOverlayInertState() {
   }
 }
 
+let globalEscapeBound = false;
+
 export function bindGlobalEscapeHandler(closeSheetsFn) {
   if (!overlayObserverBound && typeof MutationObserver === 'function' && document.body) {
     overlayObserverBound = true;
@@ -286,6 +299,8 @@ export function bindGlobalEscapeHandler(closeSheetsFn) {
     syncOverlayInertState();
   }
 
+  if (globalEscapeBound) return;
+  globalEscapeBound = true;
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
     // Priorité aux modales / overlays au-dessus des sheets

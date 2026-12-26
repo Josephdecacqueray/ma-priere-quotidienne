@@ -81,57 +81,77 @@ function proxyToWorker(req, res) {
   const chunks = [];
   let totalBytes = 0;
   let aborted = false;
+  req.on('aborted', () => {
+    aborted = true;
+  });
   req.on('data', (c) => {
     if (aborted) return;
     totalBytes += c.length;
     if (totalBytes > MAX_PROXY_BODY_BYTES) {
       aborted = true;
-      res.writeHead(413, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ error: 'Payload too large' }));
+      if (!res.headersSent) {
+        res.writeHead(413, { 'Content-Type': 'application/json; charset=utf-8' });
+      }
+      if (!res.writableEnded) res.end(JSON.stringify({ error: 'Payload too large' }));
       req.destroy();
       return;
     }
     chunks.push(c);
   });
   req.on('end', () => {
-    if (aborted) return;
+    if (aborted || res.writableEnded) return;
     const bodyBuf = Buffer.concat(chunks);
     if (bodyBuf.length > 0) {
       reqHeaders['content-length'] = String(bodyBuf.length);
     } else {
       delete reqHeaders['content-length'];
     }
-    const proxyReq = http.request(
-      {
-        hostname: API_HOST,
-        port: API_PORT,
-        path: req.url,
-        method: req.method,
-        headers: reqHeaders
-      },
-      (proxyRes) => {
-        const resChunks = [];
-        proxyRes.on('data', (c) => resChunks.push(c));
-        proxyRes.on('end', () => {
-          const outBuf = Buffer.concat(resChunks);
-          const outHeaders = { ...proxyRes.headers };
-          delete outHeaders['transfer-encoding'];
-          delete outHeaders.connection;
-          delete outHeaders['keep-alive'];
-          outHeaders['content-length'] = String(outBuf.length);
-          res.writeHead(proxyRes.statusCode || 502, outHeaders);
-          res.end(outBuf);
-        });
-      }
-    );
-    proxyReq.on('error', () => {
-      if (!res.headersSent) {
-        res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
-      }
-      res.end(JSON.stringify({ error: `API Worker locale non démarrée sur le port ${API_PORT}.` }));
-    });
-    if (bodyBuf.length > 0) proxyReq.write(bodyBuf);
-    proxyReq.end();
+
+    const attemptProxy = (attempt) => {
+      if (aborted || res.writableEnded) return;
+      const proxyReq = http.request(
+        {
+          hostname: API_HOST,
+          port: API_PORT,
+          path: req.url,
+          method: req.method,
+          headers: reqHeaders
+        },
+        (proxyRes) => {
+          const resChunks = [];
+          proxyRes.on('data', (c) => resChunks.push(c));
+          proxyRes.on('end', () => {
+            if (aborted || res.writableEnded) return;
+            const outBuf = Buffer.concat(resChunks);
+            const outHeaders = { ...proxyRes.headers };
+            delete outHeaders['transfer-encoding'];
+            delete outHeaders.connection;
+            delete outHeaders['keep-alive'];
+            outHeaders['content-length'] = String(outBuf.length);
+            if (!res.headersSent) {
+              res.writeHead(proxyRes.statusCode || 502, outHeaders);
+            }
+            res.end(outBuf);
+          });
+        }
+      );
+      proxyReq.on('error', (err) => {
+        if (aborted || res.writableEnded) return;
+        const transient = err && (err.code === 'ECONNREFUSED' || err.code === 'ECONNRESET');
+        if (transient && attempt < 2) {
+          setTimeout(() => attemptProxy(attempt + 1), 150);
+          return;
+        }
+        if (!res.headersSent) {
+          res.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' });
+        }
+        res.end(JSON.stringify({ error: `API Worker locale non démarrée sur le port ${API_PORT}.` }));
+      });
+      if (bodyBuf.length > 0) proxyReq.write(bodyBuf);
+      proxyReq.end();
+    };
+
+    attemptProxy(0);
   });
 }
 

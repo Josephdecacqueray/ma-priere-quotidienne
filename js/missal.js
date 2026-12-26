@@ -7,12 +7,31 @@
    ========================================================= */
 
 import { getLiturgicalRite } from './liturgy.js';
+import { isModuleEnabled } from './modules.js';
 import { createCollapsibleToc } from './collapsible-ui.js';
 import { getActiveServiceWorkerRegistration } from './push.js';
 import { L, t, getLanguage, getLocaleCode } from './i18n.js';
 import { BoundedMap, fetchJsonDeduped } from './modules/cache-utils.js';
+import {
+  getMissalPaperTheme,
+  applyPaperThemeToView,
+  syncPaperMetaColor,
+  areMissalNotesHidden,
+  setMissalNotesHidden,
+  getMissalFlowMode,
+  setMissalFlowMode,
+  createPaperComfortBar
+} from './modules/missal-paper-mode.js';
+
+let continuousModPromise = null;
+function loadContinuousMod() {
+  if (!continuousModPromise) continuousModPromise = import('./modules/missal-continuous.js');
+  return continuousModPromise;
+}
 
 const LANG_MODE_KEY = 'mpq_missal_lang_mode';
+const ORDO_1962_CACHE = new BoundedMap(4);
+let ordo1970Cache = null;
 const CALENDAR_CACHE = new BoundedMap(6);
 const ORD_CALENDAR_CACHE = new BoundedMap(6);
 const PROPER_CACHE = new BoundedMap(36);
@@ -69,6 +88,7 @@ function getOrdReadingLabel(lt, lang = getLanguage()) {
     case 'cantique': return L('Cantique biblique', 'Biblical Canticle', 'Cántico bíblico', lang);
     case 'epitre': return L('Épître', 'Epistle', 'Epístola', lang);
     case 'sequence': return L('Séquence', 'Sequence', 'Secuencia', lang);
+    case 'entree_messianique': return L('Évangile de la Procession (Rameaux)', 'Gospel of the Procession (Palm Sunday)', 'Evangelio de la Procesión (Ramos)', lang);
     case 'evangile': return L('Évangile du jour', 'Gospel', 'Evangelio del día', lang);
     default: return L('Lecture', 'Reading', 'Lectura', lang);
   }
@@ -174,6 +194,8 @@ let hostCallbacks = {
   onSaveToCarnet: null
 };
 
+let lastMissalLibMod = null;
+
 async function setMissalTab(tab, opts = {}) {
   const next = tab === 'library' ? 'library' : 'daily';
   activeMissalTab = next;
@@ -195,9 +217,18 @@ async function setMissalTab(tab, opts = {}) {
   dailyContent?.classList.toggle('hidden', next === 'library');
   libContent?.classList.toggle('hidden', next !== 'library');
 
+  // Appliquer la surface Vrai Missel Papier sur la vue Missel dans les 2 onglets
+  const viewEl = $('view-missal');
+  if (viewEl) {
+    applyPaperThemeToView(viewEl, getMissalPaperTheme());
+    setMissalNotesHidden(areMissalNotesHidden());
+    syncPaperMetaColor();
+  }
+
   if (next === 'library' && libContent) {
     if (!missalLibModPromise) missalLibModPromise = import('./modules/missal-library.js');
     const mod = await missalLibModPromise;
+    lastMissalLibMod = mod;
     await mod.openMissalLibrary({
       containerEl: libContent,
       showToast: hostCallbacks.showToast,
@@ -276,8 +307,8 @@ export function localizeMissalTitle(rawTitle, rite = '1962', lang = getLanguage(
 function getOrdinaryDisplayTitle(entry, lang = getLanguage()) {
   const rawT = String(entry?.t || '').trim();
   const rawD = String(entry?.d || '').trim();
-  const isGenericFeria = !rawT || /^de la f[eé]rie$/i.test(rawT);
-  const chosen = isGenericFeria ? (rawD || 'Férie du jour') : rawT;
+  const isGenericRankOrFeria = !rawT || /^(?:de la f[eé]rie|solennit[eé](?: du seigneur)?|f[eê]te(?: du seigneur)?|m[eé]moire(?: facultative| obligatoire)?|comm[eé]moration)$/i.test(rawT);
+  const chosen = (isGenericRankOrFeria && rawD) ? rawD : (rawT || rawD || 'Férie du jour');
   if (lang !== 'fr') {
     const loc = localizeMissalTitle(chosen, 'ordinary', lang);
     return loc ? loc.charAt(0).toUpperCase() + loc.slice(1) : L('Messe du jour', 'Mass of the Day', 'Misa del día', lang);
@@ -544,9 +575,9 @@ async function resolveBibleReference(refStr, type) {
       continue;
     }
 
-    // Psaume avec numérotation double : "26 (27), 1, 4abcd, 13-14"
+    // Psaume avec numérotation double : "26 (27), 1, 4abcd, 13-14" ou "44, (45), 11-12a"
     if (bookId === 'PSA') {
-      const pm = seg.match(/^(?:Ps\s+)?(\d+)\s*(?:\((\d+)\))?\s*,?\s*(.*)$/i);
+      const pm = seg.match(/^(?:Ps\s+)?(\d+)\s*,?\s*(?:\((\d+)\))?\s*,?\s*(.*)$/i);
       if (pm) {
         const chNum = pm[2] ? Number(pm[2]) : vulgateToHebrewPsalm(Number(pm[1]));
         const vSpec = (pm[3] || '').trim();
@@ -722,20 +753,21 @@ export async function downloadMissalOffline({ scope = 'month', dateObj = new Dat
       for (const m of entry?.m || []) {
         for (const pair of m?.l || []) {
           const [lt, ref] = pair || [];
-          const raw = String(ref || '').trim();
-          if (lt === 'psaume' && /^\d+/.test(raw)) {
+          const raw = String(ref || '').trim().replace(/^\[CANTIQUE\]\s*/i, '').replace(/^(?:Cantique|Stabat Mater\.)\s+/i, '');
+          if (lt === 'psaume' && /^(?:Ps\.?\s*)?\d+/i.test(raw)) {
             bookIds.add('PSA');
           } else {
             const bm = raw.match(/^([1-3]?\s*[A-Za-zÀ-ÿ]+)\s+/);
             if (bm) {
-              const bid = BIBLE_ABBR_MAP[bm[1].replace(/\s+/g, '').toLowerCase()];
+              const key = bm[1].normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '').toLowerCase();
+              const bid = BIBLE_ABBR_MAP[key];
               if (bid) bookIds.add(bid);
             }
           }
         }
       }
     }
-    urls = [calUrl, ...Array.from(bookIds, (b) => `./data/bible/books/${encodeURIComponent(b)}.json`)];
+    urls = ['./data/ordinaire/ordo-1970.json', calUrl, ...Array.from(bookIds, (b) => `./data/bible/books/${encodeURIComponent(b)}.json`)];
     if (appLang !== 'fr') {
       urls.push(`./data/i18n/${appLang}/ordinaire/titles.json`);
       for (const b of bookIds) {
@@ -752,8 +784,9 @@ export async function downloadMissalOffline({ scope = 'month', dateObj = new Dat
         if (m?.p) slugs.add(m.p);
       }
     }
-    urls = [calUrl, ...Array.from(slugs, (s) => `./data/missel-1962/propers/${encodeURIComponent(s)}.json`)];
+    urls = ['./data/missel-complet/items/ordo.json', calUrl, ...Array.from(slugs, (s) => `./data/missel-1962/propers/${encodeURIComponent(s)}.json`)];
     if (appLang !== 'fr') {
+      urls.push(`./data/i18n/${appLang}/missel-complet/items/ordo.json`);
       urls.push(`./data/i18n/${appLang}/missel-1962/titles.json`);
       urls.push(`./data/i18n/${appLang}/missel-1962/meta.json`);
       const meta = await loadI18nMissalMeta(appLang);
@@ -824,12 +857,47 @@ export async function downloadMissalOffline({ scope = 'month', dateObj = new Dat
   return { total, downloaded, alreadyCached, failed, scope };
 }
 
-function renderFormattedLiturgicalText(parent, rawText) {
+async function loadOrdo1962Item(lang = getLanguage()) {
+  const key = lang === 'en' || lang === 'es' ? lang : 'fr';
+  if (ORDO_1962_CACHE.has(key)) return ORDO_1962_CACHE.get(key);
+  const url = key === 'fr'
+    ? './data/missel-complet/items/ordo.json'
+    : `./data/i18n/${key}/missel-complet/items/ordo.json`;
+  const pack = await fetchJson(url).catch(() => null);
+  const item = pack?.items?.find((x) => x.id === 'ordo-missae') || null;
+  if (item) ORDO_1962_CACHE.set(key, item);
+  return item;
+}
+
+async function loadOrdo1970Data() {
+  if (ordo1970Cache) return ordo1970Cache;
+  ordo1970Cache = await fetchJson('./data/ordinaire/ordo-1970.json').catch(() => null);
+  return ordo1970Cache;
+}
+
+function appendInlineLiturgicalText(node, text) {
+  const parts = String(text || '').split(/(✠|†)/g);
+  for (const part of parts) {
+    if (!part) continue;
+    if (part === '✠' || part === '†') {
+      node.appendChild(el('span', 'missal-cross-mark', '✠'));
+    } else {
+      node.appendChild(document.createTextNode(part));
+    }
+  }
+}
+
+function renderFormattedLiturgicalText(parent, rawText, { allowDropCap = false } = {}) {
   const lines = String(rawText || '').split('\n');
   let curPara = null;
+  let usedDropCap = !allowDropCap;
 
   const flushPara = () => {
     if (curPara && curPara.childNodes.length > 0) {
+      if (!usedDropCap && curPara.className === 'missal-para' && (curPara.textContent || '').trim().length >= 36) {
+        curPara.classList.add('missal-dropcap');
+        usedDropCap = true;
+      }
       parent.appendChild(curPara);
     }
     curPara = null;
@@ -839,6 +907,15 @@ function renderFormattedLiturgicalText(parent, rawText) {
     const ln = raw.trim();
     if (!ln) {
       flushPara();
+      continue;
+    }
+
+    // Rubrique liturgique explicite ([Rubrique] / [Rubrica] / [Rubric] / [Rúbrica])
+    if (/^\[(?:Rubrique|Rubric|Rúbrica|Rubrica)\]/i.test(ln)) {
+      flushPara();
+      const rub = el('p', 'missal-rubric-line');
+      appendInlineLiturgicalText(rub, ln.replace(/^\[(?:Rubrique|Rubric|Rúbrica|Rubrica)\]\s*/i, ''));
+      parent.appendChild(rub);
       continue;
     }
 
@@ -852,16 +929,19 @@ function renderFormattedLiturgicalText(parent, rawText) {
     // Incipit d'Épître / Évangile
     if (/^(Lecture de |Suite du saint Évangile|Commencement du saint Évangile|Reading from |Continuation of the Holy Gospel|Beginning of the Holy Gospel|Lectura de |Continuación del santo Evangelio|Comienzo del santo Evangelio|L[eé]ctio |Sequ[eé]ntia |In[ií]tium )/i.test(ln)) {
       flushPara();
-      parent.appendChild(el('p', 'missal-incipit', ln));
+      const inc = el('p', 'missal-incipit');
+      appendInlineLiturgicalText(inc, ln);
+      parent.appendChild(inc);
       continue;
     }
 
-    // Verset / Répons (℣. / ℟.)
-    if (ln.startsWith('℣.') || ln.startsWith('℟.')) {
+    // Verset / Répons / Rôle (℣., ℟., S., M., O., P.)
+    const roleMatch = ln.match(/^([℣℟SMOP]\.)\s*(.*)$/);
+    if (roleMatch) {
       flushPara();
       const p = el('p', 'missal-versicle');
-      const sig = el('span', 'missal-rubric-sig', `${ln.slice(0, 2)} `);
-      p.append(sig, document.createTextNode(ln.slice(2).trim()));
+      p.appendChild(el('span', 'missal-rubric-sig', `${roleMatch[1]} `));
+      appendInlineLiturgicalText(p, roleMatch[2]);
       parent.appendChild(p);
       continue;
     }
@@ -871,7 +951,7 @@ function renderFormattedLiturgicalText(parent, rawText) {
     } else {
       curPara.appendChild(document.createTextNode(' '));
     }
-    curPara.appendChild(document.createTextNode(ln));
+    appendInlineLiturgicalText(curPara, ln);
   }
   flushPara();
 }
@@ -985,6 +1065,17 @@ async function renderMissalScreen() {
 
   const dateInput = $('missal-date-picker');
   if (dateInput) dateInput.value = currentDateIso;
+  const todayBtn = $('btn-missal-today');
+  if (todayBtn) {
+    todayBtn.classList.toggle('hidden', currentDateIso === toIsoDate(new Date()));
+  }
+
+  // Appliquer l'ambiance Vrai Missel Papier anti-lumière bleue
+  if (viewEl) {
+    applyPaperThemeToView(viewEl, getMissalPaperTheme());
+    setMissalNotesHidden(areMissalNotesHidden());
+    syncPaperMetaColor();
+  }
 
   try {
     const saved = localStorage.getItem(LANG_MODE_KEY);
@@ -1056,6 +1147,35 @@ async function renderMissalScreen() {
 
     const frag = document.createDocumentFragment();
     const vernTag = L('Français', 'English', 'Español', appLang);
+    const flowMode = getMissalFlowMode(); // 'continuous' | 'propers'
+
+    // Fusionner les Propres dans l'Ordinaire en mode Messe continue (type Barroux 1962 / Forme ordinaire 1970)
+    let displaySections = sections.map((s) => ({ ...s, kind: 'proper' }));
+    if (flowMode === 'continuous') {
+      if (isOrdinary) {
+        const [ordo70, contMod] = await Promise.all([loadOrdo1970Data(), loadContinuousMod()]);
+        if (seq !== missalRenderSeq) return;
+        displaySections = contMod.buildContinuousOrdinary1970Mass({
+          ordo1970: ordo70,
+          properSections: sections,
+          entry,
+          massObj: massesList[currentMassIndex] || null,
+          dateIso: currentDateIso,
+          lang: appLang
+        });
+      } else {
+        const [ordo62, contMod] = await Promise.all([loadOrdo1962Item(appLang), loadContinuousMod()]);
+        if (seq !== missalRenderSeq) return;
+        displaySections = contMod.buildContinuous1962Mass({
+          ordoItem: ordo62,
+          properSections: sections,
+          entry,
+          dateIso: currentDateIso,
+          massIndex: currentMassIndex,
+          lang: appLang
+        });
+      }
+    }
 
     // En-tête liturgique de la fête / saint du jour
     const headCard = el('article', 'prayer-sheet missal-header-sheet');
@@ -1145,11 +1265,69 @@ async function renderMissalScreen() {
       headCard.appendChild(mTabs);
     }
 
+    // Barre de lecture Missel Barroux : Flux (Messe continue / Propres seuls) + Langue (FR / Bi / LA) + Confort Papier
+    const readerTools = el('div', 'missal-reader-tools');
+
+    const flowSwitch = el('div', 'segmented-control missal-flow-switch');
+    flowSwitch.setAttribute('role', 'group');
+    flowSwitch.setAttribute('aria-label', L('Affichage de la Messe', 'Mass layout', 'Formato de la Misa', appLang));
+    const flowOpts = [
+      { id: 'continuous', label: L('Messe complète', 'Full Mass', 'Misa completa', appLang) },
+      { id: 'propers', label: L('Propres seuls', 'Propers only', 'Solo Propios', appLang) }
+    ];
+    for (const fo of flowOpts) {
+      const fb = el('button', `segment-btn${flowMode === fo.id ? ' active' : ''}`, fo.label);
+      fb.type = 'button';
+      fb.dataset.missalFlow = fo.id;
+      fb.setAttribute('aria-pressed', String(flowMode === fo.id));
+      fb.addEventListener('click', () => {
+        if (getMissalFlowMode() === fo.id) return;
+        setMissalFlowMode(fo.id);
+        renderMissalScreen();
+      });
+      flowSwitch.appendChild(fb);
+    }
+    readerTools.appendChild(flowSwitch);
+
+    const langSwitch = el('div', 'segmented-control missal-inline-lang-switch');
+    langSwitch.setAttribute('role', 'group');
+    langSwitch.setAttribute('aria-label', L('Langue du Missel', 'Missal language', 'Idioma del Misal', appLang));
+    const langOpts = [
+      { id: 'fr', label: L('FR', 'EN', 'ES', appLang) },
+      { id: 'bi', label: L('Bilingue', 'Bilingual', 'Bilingüe', appLang) },
+      { id: 'la', label: L('Latin', 'Latin', 'Latín', appLang) }
+    ];
+    for (const lo of langOpts) {
+      const lb = el('button', `segment-btn${langMode === lo.id ? ' active' : ''}`, lo.label);
+      lb.type = 'button';
+      lb.dataset.missalLang = lo.id;
+      lb.setAttribute('aria-pressed', String(langMode === lo.id));
+      lb.addEventListener('click', () => {
+        if (langMode === lo.id) return;
+        langMode = lo.id;
+        try { localStorage.setItem(LANG_MODE_KEY, lo.id); } catch { /* ignoré */ }
+        // Un seul dispatch : le listener mpq:missal-lang-changed rerend la vue et app.js synchronise + met à jour Paramètres
+        window.dispatchEvent(new CustomEvent('mpq:missal-lang-changed', { detail: lo.id }));
+      });
+      langSwitch.appendChild(lb);
+    }
+    readerTools.appendChild(langSwitch);
+
+    readerTools.appendChild(createPaperComfortBar({
+      includeNotesToggle: true,
+      includeImmersiveToggle: true,
+      lang: appLang
+    }));
+    headCard.appendChild(readerTools);
+
     // Sommaire rétractable fermé par défaut (3.3)
-    if (sections.length > 0) {
+    if (displaySections.length > 0) {
       const toc = createCollapsibleToc({
         label: L('Sommaire de la Messe', 'Order of the Mass', 'Índice de la Misa', appLang),
-        items: sections.map((sec) => ({ id: sec.id, label: sec.label })),
+        items: displaySections.map((sec) => ({
+          id: sec.id,
+          label: sec.kind === 'proper' && flowMode === 'continuous' ? `✦ ${sec.label}` : sec.label
+        })),
         onSelect: (item) => {
           document.getElementById(`missal-sec-${item.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
@@ -1158,36 +1336,55 @@ async function renderMissalScreen() {
     }
     frag.appendChild(headCard);
 
-    // Corps liturgique complet
+    // Corps liturgique complet (édition physique papier)
     const bodySheet = el('article', 'prayer-sheet missal-body-sheet');
-    for (const sec of sections) {
-      const secBox = el('section', 'missal-section');
+    const properBadgeLabel = L('Propre du jour', 'Proper of the Day', 'Propio del día', appLang);
+    for (const sec of displaySections) {
+      const isProperInContinuous = flowMode === 'continuous' && sec.kind === 'proper';
+      const secBox = el('section', `missal-section${isProperInContinuous ? ' is-proper-section' : (flowMode === 'continuous' ? ' is-ordinary-section' : '')}`);
       secBox.id = `missal-sec-${sec.id}`;
 
-      const h2 = el('h2', 'missal-section-title');
-      h2.appendChild(el('span', '', sec.label));
-      secBox.appendChild(h2);
+      const renderInnerBody = (target) => {
+        if (langMode === 'bi' && sec.fr && sec.la && sec.fr !== sec.la) {
+          const grid = el('div', 'missal-bilingual-grid');
+          const colFr = el('div', 'missal-lang-col');
+          colFr.appendChild(el('span', 'missal-col-tag', vernTag));
+          renderFormattedLiturgicalText(colFr, sec.fr, { allowDropCap: isProperInContinuous });
 
-      if (langMode === 'bi' && sec.fr && sec.la && sec.fr !== sec.la) {
-        const grid = el('div', 'missal-bilingual-grid');
-        const colFr = el('div', 'missal-lang-col');
-        colFr.appendChild(el('span', 'missal-col-tag', vernTag));
-        renderFormattedLiturgicalText(colFr, sec.fr);
+          const colLa = el('div', 'missal-lang-col missal-col-latin');
+          colLa.appendChild(el('span', 'missal-col-tag', L('Latin', 'Latin', 'Latín', appLang)));
+          renderFormattedLiturgicalText(colLa, sec.la, { allowDropCap: isProperInContinuous });
 
-        const colLa = el('div', 'missal-lang-col missal-col-latin');
-        colLa.appendChild(el('span', 'missal-col-tag', L('Latin', 'Latin', 'Latín', appLang)));
-        renderFormattedLiturgicalText(colLa, sec.la);
+          grid.append(colFr, colLa);
+          target.appendChild(grid);
+        } else if (langMode === 'la') {
+          const col = el('div', 'missal-body-text missal-col-latin');
+          renderFormattedLiturgicalText(col, sec.la || sec.fr, { allowDropCap: true });
+          target.appendChild(col);
+        } else {
+          const col = el('div', 'missal-body-text');
+          renderFormattedLiturgicalText(col, sec.fr || sec.la, { allowDropCap: true });
+          target.appendChild(col);
+        }
+      };
 
-        grid.append(colFr, colLa);
-        secBox.appendChild(grid);
-      } else if (langMode === 'la') {
-        const col = el('div', 'missal-body-text missal-col-latin');
-        renderFormattedLiturgicalText(col, sec.la || sec.fr);
-        secBox.appendChild(col);
+      if (sec.collapsible) {
+        const det = el('details', 'missal-collapsible-sec');
+        const sum = el('summary', 'missal-section-title missal-collapsible-summary');
+        sum.appendChild(el('span', '', sec.label));
+        det.appendChild(sum);
+        renderInnerBody(det);
+        secBox.appendChild(det);
       } else {
-        const col = el('div', 'missal-body-text');
-        renderFormattedLiturgicalText(col, sec.fr || sec.la);
-        secBox.appendChild(col);
+        const h2 = el('h2', 'missal-section-title');
+        h2.appendChild(el('span', '', sec.label));
+        if (isProperInContinuous) {
+          h2.appendChild(el('span', 'missal-proper-ribbon-tag', properBadgeLabel));
+        } else if (sec.rubricCue) {
+          h2.appendChild(el('span', `missal-rubric-cue-pill${sec.cueActive ? ' is-active' : ''}`, sec.rubricCue));
+        }
+        secBox.appendChild(h2);
+        renderInnerBody(secBox);
       }
 
       bodySheet.appendChild(secBox);
@@ -1213,23 +1410,64 @@ async function renderMissalScreen() {
     bodySheet.appendChild(credit);
 
     const offlineBar = el('div', 'missal-offline-bar');
-    try {
-      const modsRaw = JSON.parse(localStorage.getItem('mpq_enabled_modules') || '{}');
-      if (modsRaw && modsRaw.chants === true) {
-        const chantsBtn = el(
-          'button',
-          'btn-secondary-ios missal-offline-btn',
-          `♪ ${L('Partitions grégoriennes de cette messe', 'Gregorian chants for this Mass', 'Cantos gregorianos de esta misa', appLang)}`
-        );
-        chantsBtn.id = 'btn-missal-open-chants';
-        chantsBtn.type = 'button';
-        chantsBtn.addEventListener('click', () => {
-          window.dispatchEvent(new CustomEvent('mpq:open-chants-date', { detail: { dateIso: currentDateIso } }));
-        });
-        offlineBar.appendChild(chantsBtn);
-      }
-    } catch {
-      // Ignoré
+    if (typeof hostCallbacks.onSaveToCarnet === 'function') {
+      const saveBtn = el(
+        'button',
+        'btn-outline-ios missal-offline-btn',
+        L('+ Ajouter les Propres au Carnet', '+ Save Propers to Notebook', '+ Guardar Propios en Cuaderno', appLang)
+      );
+      saveBtn.type = 'button';
+      saveBtn.addEventListener('click', async () => {
+        saveBtn.disabled = true;
+        try {
+          const content = sections.map((s) => `# ${s.label}\n${langMode === 'la' ? (s.la || s.fr) : (s.fr || s.la)}`).join('\n\n');
+          await hostCallbacks.onSaveToCarnet({
+            title: `${displayMainTitle} (${currentDateIso})`,
+            content,
+            folder: L('Missel', 'Missal', 'Misal', appLang)
+          });
+        } finally {
+          saveBtn.disabled = false;
+        }
+      });
+      offlineBar.appendChild(saveBtn);
+    }
+    if (isModuleEnabled('breviary')) {
+      const brevBridgeBtn = el(
+        'button',
+        'btn-outline-ios missal-offline-btn',
+        L('Bréviaire de ce jour ›', 'Breviary for this day ›', 'Breviario de este día ›', appLang)
+      );
+      brevBridgeBtn.type = 'button';
+      brevBridgeBtn.addEventListener('click', () => {
+        window.dispatchEvent(new CustomEvent('mpq:open-breviary-date', { detail: { dateIso: currentDateIso } }));
+      });
+      offlineBar.appendChild(brevBridgeBtn);
+    }
+
+    const intentBridgeBtn = el(
+      'button',
+      'btn-outline-ios missal-offline-btn',
+      L('Mes intentions de Messe', 'My Mass Intentions', 'Mis intenciones de Misa', appLang)
+    );
+    intentBridgeBtn.type = 'button';
+    intentBridgeBtn.addEventListener('click', () => {
+      window.dispatchEvent(new CustomEvent('mpq:open-quick-intentions'));
+    });
+    offlineBar.appendChild(intentBridgeBtn);
+
+    if (isModuleEnabled('chants')) {
+      const chantsBtn = el(
+        'button',
+        'btn-secondary-ios missal-offline-btn',
+        `♪ ${L('Partitions grégoriennes de cette messe', 'Gregorian chants for this Mass', 'Cantos gregorianos de esta misa', appLang)}`
+      );
+      chantsBtn.id = 'btn-missal-open-chants';
+      chantsBtn.type = 'button';
+      chantsBtn.addEventListener('click', () => {
+        window.dispatchEvent(new CustomEvent('mpq:open-chants-date', { detail: { dateIso: currentDateIso } }));
+      });
+      offlineBar.appendChild(chantsBtn);
     }
     const dlMonthBtn = el(
       'button',
@@ -1318,7 +1556,7 @@ async function renderMissalScreen() {
         appLang
       ))
     );
-    const retry = el('button', 'btn-outline-ios', t('common.retry') || L('Réessayer', 'Retry', 'Reintentar', appLang));
+    const retry = el('button', 'btn-outline-ios', t('common.retry'));
     retry.type = 'button';
     retry.addEventListener('click', () => renderMissalScreen());
     box.appendChild(retry);
@@ -1358,6 +1596,17 @@ function bindEventsOnce() {
     hostCallbacks.onReplaceHistory?.();
     renderMissalScreen();
   });
+  $('btn-missal-today')?.addEventListener('click', () => {
+    currentDateIso = toIsoDate(new Date());
+    currentMassIndex = 0;
+    hostCallbacks.onReplaceHistory?.();
+    renderMissalScreen();
+  });
+  $('btn-exit-missal-immersive')?.addEventListener('click', () => {
+    $('view-missal')?.classList.remove('is-missal-immersive');
+    document.body.classList.remove('is-missal-immersive');
+    window.dispatchEvent(new CustomEvent('mpq:missal-immersive-changed', { detail: { active: false } }));
+  });
   $('missal-date-picker')?.addEventListener('change', (e) => {
     const val = e.currentTarget.value;
     if (/^\d{4}-\d{2}-\d{2}$/.test(val)) {
@@ -1375,7 +1624,7 @@ function bindEventsOnce() {
     const m = ev?.detail;
     if (m === 'fr' || m === 'bi' || m === 'la') {
       langMode = m;
-      if (!$('view-missal')?.classList.contains('hidden')) {
+      if (!$('view-missal')?.classList.contains('hidden') && activeMissalTab === 'daily') {
         renderMissalScreen();
       }
     }
@@ -1385,12 +1634,24 @@ function bindEventsOnce() {
       renderMissalScreen();
     }
   });
+  window.addEventListener('mpq:rite-changed', () => {
+    if (!$('view-missal')?.classList.contains('hidden') && activeMissalTab === 'daily') {
+      currentMassIndex = 0;
+      renderMissalScreen();
+    }
+  });
 }
 
 let pendingRestoreScrollY = null;
 
 export function getMissalHistoryState() {
-  return { dateIso: currentDateIso, massIdx: currentMassIndex, tab: activeMissalTab };
+  const libState = activeMissalTab === 'library' ? lastMissalLibMod?.getMissalLibraryState?.() : null;
+  return {
+    dateIso: currentDateIso,
+    massIdx: currentMassIndex,
+    tab: activeMissalTab,
+    ...(libState ? { libraryScreen: libState.screen, libraryCatId: libState.catId, libraryItemId: libState.itemId } : {})
+  };
 }
 
 export async function openMissalView(callbacks = {}) {
@@ -1565,9 +1826,13 @@ export function createInlineMissalPanel({ dateIso = '', startOpen = false, hideT
       topBar.appendChild(feastMeta);
       frag.appendChild(topBar);
 
-      frag.appendChild(el('h3', 'inline-missal-feast-title', isOrd ? getOrdinaryDisplayTitle(loadedEntry, appLang) : localizeMissalTitle(loadedEntry.t || loadedEntry.d || 'Messe du jour', '1962', appLang)));
-      if (isOrd && loadedEntry.d && loadedEntry.d !== loadedEntry.t) {
-        frag.appendChild(el('p', 'missal-latin-title', localizeMissalTitle(loadedEntry.d, 'ordinary', appLang)));
+      const inlineMainTitle = isOrd ? getOrdinaryDisplayTitle(loadedEntry, appLang) : localizeMissalTitle(loadedEntry.t || loadedEntry.d || 'Messe du jour', '1962', appLang);
+      frag.appendChild(el('h3', 'inline-missal-feast-title', inlineMainTitle));
+      if (isOrd && loadedEntry.d) {
+        const subD = localizeMissalTitle(loadedEntry.d, 'ordinary', appLang);
+        if (subD && subD.toLowerCase() !== inlineMainTitle.toLowerCase()) {
+          frag.appendChild(el('p', 'missal-latin-title', subD));
+        }
       } else if (!isOrd && loadedEntry.tl && loadedEntry.tl !== loadedEntry.t) {
         frag.appendChild(el('p', 'missal-latin-title', loadedEntry.tl));
       }
@@ -1579,12 +1844,22 @@ export function createInlineMissalPanel({ dateIso = '', startOpen = false, hideT
           L('Aurore', 'Dawn', 'Aurora', appLang),
           L('Jour', 'Day', 'Día', appLang)
         ];
-        const isChristmas = !isOrd && targetIso.endsWith('-12-25') && loadedEntry.m.length === 3;
+        // Ordre réel dans data/ordinaire/cal/*.json (2025..2035) : [0: Nuit, 1: Aurore, 2: Jour, 3: Veille au soir]
+        const ordChristmasLabels = [
+          L('Nuit', 'Night', 'Noche', appLang),
+          L('Aurore', 'Dawn', 'Aurora', appLang),
+          L('Jour', 'Day', 'Día', appLang),
+          L('Veille', 'Vigil', 'Vigilia', appLang)
+        ];
+        const isChristmas1962 = !isOrd && targetIso.endsWith('-12-25') && loadedEntry.m.length === 3;
+        const isChristmasOrd = isOrd && targetIso.endsWith('-12-25') && loadedEntry.m.length === 4;
         loadedEntry.m.forEach((mObj, idx) => {
           const label = localizeMissalTitle(mObj.n || mObj.t || `${L('Messe', 'Mass', 'Misa', appLang)} ${idx + 1}`, isOrd ? 'ordinary' : '1962', appLang);
-          const shortLabel = isChristmas
+          const shortLabel = isChristmas1962
             ? christmasLabels[idx]
-            : (label.length > 20 ? `${label.slice(0, 18)}…` : label);
+            : isChristmasOrd
+              ? ordChristmasLabels[idx]
+              : (label.length > 20 ? `${label.slice(0, 18)}…` : label);
           const mb = el('button', `segment-btn${idx === localMassIdx ? ' active' : ''}`, shortLabel);
           mb.type = 'button';
           mb.addEventListener('click', () => {

@@ -205,6 +205,10 @@ export async function uploadPrayerMediaToDrive(prayer) {
     body: form
   });
   if (!resp.ok) {
+    if (resp.status === 401) {
+      memoryAccessToken = '';
+      memoryTokenExpiresAt = 0;
+    }
     throw new Error(L(`Échec envoi Google Drive (HTTP ${resp.status})`, `Google Drive upload failed (HTTP ${resp.status})`, `Error al subir a Google Drive (HTTP ${resp.status})`));
   }
   const data = await resp.json();
@@ -237,6 +241,10 @@ export async function downloadPrayerMediaFromDrive(prayer) {
       { headers: { Authorization: `Bearer ${token}` } }
     );
     if (!resp.ok) {
+      if (resp.status === 401) {
+        memoryAccessToken = '';
+        memoryTokenExpiresAt = 0;
+      }
       throw new Error(L(`Téléchargement Google Drive impossible (HTTP ${resp.status})`, `Google Drive download failed (HTTP ${resp.status})`, `Error al descargar de Google Drive (HTTP ${resp.status})`));
     }
     blob = await resp.blob();
