@@ -21,10 +21,15 @@
       var isMissalLaunch = /[?&]open=missal(?:&|$)/i.test(qs);
       var isNonHomeLaunch = /[?&](open|chant)=/i.test(qs) && !/[?&]open=home(?:&|$)/i.test(qs);
       if (isMissalLaunch) {
+        root.classList.remove('home-hero-top');
         var pt = localStorage.getItem('mpq_paper_theme_v1') || (isDark ? 'night' : 'day');
         meta.setAttribute('content', pt === 'candle' ? '#EFE0C2' : (pt === 'night' ? '#16120E' : '#F4EBDC'));
+      } else if (isNonHomeLaunch) {
+        root.classList.remove('home-hero-top');
+        meta.setAttribute('content', isDark ? '#07090D' : '#F3EDE1');
       } else {
-        meta.setAttribute('content', isNonHomeLaunch ? (isDark ? '#07090D' : '#F3EDE1') : '#060709');
+        root.classList.add('home-hero-top');
+        meta.setAttribute('content', '#060709');
       }
     }
   } catch (e) {

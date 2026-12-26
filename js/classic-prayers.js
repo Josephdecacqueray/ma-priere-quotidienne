@@ -1094,6 +1094,8 @@ export function openClassicPrayersLibrary({
   onStartNovenaWithPrayer,
   initialSection = 'all',
   initialKey = '',
+  directReturn = false,
+  returnLabel = '',
   onOpen,
   onClose
 } = {}) {
@@ -1198,9 +1200,17 @@ export function openClassicPrayersLibrary({
 
     const head = el('div', 'tour-top-bar');
     if (previewItem) {
-      const backBtn = el('button', 'tour-skip-btn', L('← Recueil', '← Treasury', '← Devocionario', lang));
+      const openedDirectly = Boolean(initialKey && (directReturn || previewItem.key === initialKey));
+      const backText = openedDirectly
+        ? `← ${returnLabel || L('Retour', 'Back', 'Volver', lang)}`
+        : L('← Recueil', '← Treasury', '← Devocionario', lang);
+      const backBtn = el('button', 'tour-skip-btn', backText);
       backBtn.type = 'button';
       backBtn.addEventListener('click', () => {
+        if (openedDirectly) {
+          closeOverlay();
+          return;
+        }
         previewItem = null;
         pendingKey = '';
         renderModal();

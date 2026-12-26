@@ -1,5 +1,14 @@
 # Changelog — Ma prière quotidienne
 
+## V22.1 (22.1.0) — 2026-12-26
+- **Correctif définitif barre floue haute iOS 26 / iPhone SE 2020** : passage dynamique de `html`/`body` et du fond fixe en noir profond `#060709` sur le haut de l’Accueil (`html.home-hero-top` + `theme-color`), supprimant tout voile flou crème/gris sur *La Vierge en prière* ; calibrage harmonieux sur écrans compacts (`375×667`).
+- **Clarification totale Accueil / Carnet / Bibliothèque & égalité de tous les boutons** :
+  - Suppression des gros boutons carrés dans **Carnet** et **Bibliothèque** : toutes les entrées sont désormais strictement à égalité en listes uniformes Liquid Glass.
+  - Séparation limpide et sans doublon : **Carnet** = espace personnel (*Mes prières*, *Mes intentions*, *Mes neuvaines*, *Recueil des 239 prières*, *Mes marque-pages*) ; **Bibliothèque** = textes, offices, chants et guides de l’Église (*Liturgie & Chant* + *Écriture, Doctrine & Guides* dont *La prière & Méthode ARDOR*).
+- **Retour direct depuis tout raccourci texte ou prière** : ouvrir directement un texte, un guide (ex. ARDOR), une prière du Recueil, un passage de la Bible/CEC/Somme/Imitation, un texte de *Tout le Missel* ou un chant depuis l’Accueil, la Recherche globale, les Marque-pages ou *Reprendre ma lecture*, puis cliquer **Retour** ramène désormais **directement à la page d’origine et à sa position de défilement**, sans repasser par les dossiers intermédiaires.
+- **Chapelet épuré** : retrait du comptage des grains tout en conservant les mystères du jour (cycles 15 et 20), fruits, méditations, liens bibliques, prières FR/Bilingue/Latin et accès directs *Litanies de Lorette* & *Mes intentions*.
+- Service Worker `ma-priere-v22-1` et Worker API `22.1.0`.
+
 ## V22 (22.0.0) — 2026-12-26
 - **Architecture d’information universelle & Personnalisation poussée (`js/personalization.js`)** :
   - **6 profils de départ intelligents** dès la visite guidée ou dans *Personnaliser mon espace* (*Essentiel & Clarté*, *Messe & Chapelet*, *Vie liturgique & Prêtre*, *Étude & Bibliothèque*, *Chorale & Chant sacré*, *Tout afficher*) + mode **Confort & Clarté cognitive** (cibles tactiles `>= 44 px`, espacements apaisés).

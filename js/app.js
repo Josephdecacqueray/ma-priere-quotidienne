@@ -618,22 +618,34 @@ function showToast(msg) {
 function syncMetaThemeColor() {
   const resolved = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
   const metaTheme = $('meta-theme-color');
-  if (!metaTheme) return;
   const activePaperView = ['view-missal', 'view-breviary', 'view-bible', 'view-imitation']
     .map((id) => $(id))
     .find((v) => v && !v.classList.contains('hidden'));
   const onHomeHero = !$('view-list')?.classList.contains('hidden') && state.activeTab === 'home';
+  const isAtHomeTop = onHomeHero && (window.scrollY || 0) < 165;
+  document.documentElement.classList.toggle('home-hero-top', isAtHomeTop);
+  if (!metaTheme) return;
   if (activePaperView && (activePaperView.id === 'view-missal' || activePaperView.classList.contains('paper-missal-surface'))) {
     const savedPaper = safeLsGet('mpq_paper_theme_v1', '');
     const pt = activePaperView.dataset.paperTheme
       || (['day', 'candle', 'night'].includes(savedPaper) ? savedPaper : (resolved === 'dark' ? 'night' : 'day'));
     metaTheme.setAttribute('content', pt === 'candle' ? '#EFE0C2' : (pt === 'night' ? '#16120E' : '#F4EBDC'));
-  } else if (onHomeHero) {
+  } else if (isAtHomeTop) {
     metaTheme.setAttribute('content', '#060709');
   } else {
     metaTheme.setAttribute('content', resolved === 'dark' ? '#07090D' : '#F3EDE1');
   }
 }
+
+let lastHomeTopScrollFlag = null;
+window.addEventListener('scroll', () => {
+  if (currentViewName !== 'list' || state.activeTab !== 'home') return;
+  const atTop = (window.scrollY || 0) < 165;
+  if (atTop !== lastHomeTopScrollFlag) {
+    lastHomeTopScrollFlag = atTop;
+    syncMetaThemeColor();
+  }
+}, { passive: true });
 
 function applyTheme() {
   const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -1474,18 +1486,59 @@ function ensureLaPriereSearchIndex() {
   return laPriereSearchPromise;
 }
 
-let pendingGuideReturn = null; // { view: 'la-priere' | 'rosary', scrollY: number, label: string }
+let pendingGuideReturn = null; // { view, tab, mpTab, scrollY, label }
 
 function setNavBackLabel(btnId, text) {
   const sp = $(btnId)?.querySelector('span');
   if (sp && text) sp.textContent = text;
 }
 
+function getOriginReturnLabel(viewName = currentViewName, tab = state.activeTab) {
+  if (viewName === 'list') {
+    if (tab === 'carnet') return L('Carnet', 'Notebook', 'Cuaderno');
+    if (tab === 'novenas') return t('nav.novenas');
+    return t('nav.home');
+  }
+  if (viewName === 'library') return t('nav.library');
+  if (viewName === 'rosary') return t('nav.rosary');
+  if (viewName === 'missal') return t('nav.missal');
+  if (viewName === 'breviary') return t('nav.breviary');
+  if (viewName === 'intentions') return L('Intentions', 'Intentions', 'Intenciones');
+  if (viewName === 'la-priere') return L('La prière', 'Prayer', 'La oración');
+  if (viewName === 'chants') return L('Chants', 'Chants', 'Cantos');
+  return t('nav.home');
+}
+
+function captureDirectReturnContext(explicitLabel = '') {
+  const origin = {
+    view: currentViewName || 'list',
+    tab: state.activeTab || 'home',
+    mpTab: mpHubTab || 'overview',
+    scrollY: window.scrollY || 0,
+    label: explicitLabel || getOriginReturnLabel(currentViewName, state.activeTab)
+  };
+  pendingGuideReturn = origin;
+  return {
+    directReturn: true,
+    returnLabel: origin.label,
+    onReturn: () => consumePendingReturn()
+  };
+}
+
 function consumePendingReturn() {
   const ctx = pendingGuideReturn;
   if (!ctx) return false;
   pendingGuideReturn = null;
-  showView(ctx.view, { skipHistory: true });
+  if (ctx.view === 'list') {
+    state.activeTab = ctx.tab || 'home';
+    mpHubTab = ctx.mpTab || 'overview';
+    showView('list', { skipHistory: true, restoreScrollY: ctx.scrollY || 0 });
+    renderList();
+  } else if (ctx.view === 'library') {
+    openLibraryHubView({ skipHistory: true, restoreScrollY: ctx.scrollY || 0 });
+  } else {
+    showView(ctx.view, { skipHistory: true, restoreScrollY: ctx.scrollY || 0 });
+  }
   if (ctx.view === 'la-priere' || isAutoWakeLockEnabled()) {
     enableWakeLockQuietly();
   }
@@ -1497,17 +1550,19 @@ function consumePendingReturn() {
 async function openGuidedResource(res = {}, returnCtx = { view: 'la-priere', label: L('Guide', 'Guide', 'Guía') }) {
   const type = String(res?.type || '').trim().toLowerCase();
   if (!type) return;
+  const returnLabel = returnCtx?.label || L('Guide', 'Guide', 'Guía');
   if (type === 'recueil' || type === 'prayer') {
-    await openClassicLibraryModal(res.key || '');
+    await openClassicLibraryModal(res.key || '', { directReturn: true, returnLabel });
     return;
   }
-  const returnLabel = returnCtx?.label || L('Guide', 'Guide', 'Guía');
   pendingGuideReturn = {
     view: returnCtx?.view || 'la-priere',
+    tab: state.activeTab || 'home',
+    mpTab: mpHubTab || 'overview',
     scrollY: window.scrollY || 0,
     label: returnLabel
   };
-  const navOpts = { returnLabel, onReturn: consumePendingReturn };
+  const navOpts = { directReturn: true, returnLabel, onReturn: consumePendingReturn };
   if (type === 'missal') {
     await openMissalPage(res.dateIso || '', navOpts);
   } else if (type === 'imitation') {
@@ -1534,7 +1589,10 @@ async function openGuidedResource(res = {}, returnCtx = { view: 'la-priere', lab
 async function openLaPriereView(opts = '') {
   const initialTextId = typeof opts === 'string' ? opts : (opts?.initialTextId || '');
   const initialGuideId = typeof opts === 'object' && opts ? (opts.initialGuideId || '') : '';
-  pendingGuideReturn = null;
+  const hasReturn = typeof opts === 'object' && opts && typeof opts.onReturn === 'function';
+  const directReturn = Boolean(typeof opts === 'object' && opts && (opts.directReturn || hasReturn) && (initialTextId || initialGuideId));
+  const returnLabel = (typeof opts === 'object' && opts?.returnLabel) || '';
+  if (!hasReturn) pendingGuideReturn = null;
   showView('la-priere', { skipHistory: true });
   try {
     if (!laPriereModulePromise) {
@@ -1542,12 +1600,14 @@ async function openLaPriereView(opts = '') {
     }
     const mod = await laPriereModulePromise;
     laPriereModuleRef = mod;
-    const fromHub = getActiveLibraryModules().length > 1;
+    const fromHub = currentViewName === 'library' || getActiveLibraryModules().length > 1;
     await mod.openLaPriere({
       initialTextId,
       initialGuideId,
-      rootBackLabel: fromHub ? L('Bibliothèque', 'Library', 'Biblioteca') : t('nav.home'),
+      directReturn,
+      rootBackLabel: returnLabel || (fromHub ? L('Bibliothèque', 'Library', 'Biblioteca') : t('nav.home')),
       onExit: () => {
+        if (hasReturn && opts.onReturn()) return;
         releaseWakeLock();
         popAppHistoryOrFallback(() => {
           if (getActiveLibraryModules().length > 1) {
@@ -1743,24 +1803,26 @@ function renderNavigationAndHomeGrid() {
 
 async function openToolById(toolId) {
   if (!toolId) return;
-  if (toolId === 'missal') { await openMissalPage(''); return; }
-  if (toolId === 'missal-complete') { await openMissalPage('', { initialTab: 'library' }); return; }
-  if (toolId === 'breviary') { await openBreviaryView({ initialHour: getCurrentCanonicalHourInfo().key }); return; }
-  if (toolId === 'ardor') { await openLaPriereView({ initialGuideId: 'guide-ardor' }); return; }
-  if (toolId === 'laPriere') { await openLaPriereView(); return; }
-  if (toolId === 'chants') { await openChantsView(); return; }
-  if (toolId === 'rosary') { await openRosaryView(state.rosaryFilter || 'all'); return; }
-  if (toolId === 'intentions') { openIntentionsView(); return; }
   if (toolId === 'novenas') { await switchMainTab('novenas'); return; }
   if (toolId === 'carnet') { await switchMainTab('carnet'); return; }
-  if (toolId === 'recueil') { await openClassicLibraryModal(); return; }
-  if (toolId === 'bible') { await openBibleView(); return; }
-  if (toolId === 'catechism') { await openCatechismView(); return; }
-  if (toolId === 'summa') { await openSummaView(); return; }
-  if (toolId === 'imitation') { await openImitationView(); return; }
   if (toolId === 'library') { openLibraryHubView(); return; }
   if (toolId === 'timer') { openPrayerTimer(); return; }
   if (toolId === 'bookmarks') { openBookmarksSheet(); return; }
+  const ret = captureDirectReturnContext();
+  if (toolId === 'missal') { await openMissalPage('', ret); return; }
+  if (toolId === 'missal-complete') { await openMissalPage('', { initialTab: 'library', ...ret }); return; }
+  if (toolId === 'breviary') { await openBreviaryView({ initialHour: getCurrentCanonicalHourInfo().key, ...ret }); return; }
+  if (toolId === 'ardor') { await openLaPriereView({ initialGuideId: 'guide-ardor', ...ret }); return; }
+  if (toolId === 'laPriere') { await openLaPriereView(ret); return; }
+  if (toolId === 'chants') { await openChantsView(ret); return; }
+  if (toolId === 'rosary') { await openRosaryView(state.rosaryFilter || 'all', ret); return; }
+  if (toolId === 'intentions') { openIntentionsView(ret); return; }
+  if (toolId === 'recueil') { await openClassicLibraryModal('', ret); return; }
+  if (toolId === 'bible') { await openBibleView(ret); return; }
+  if (toolId === 'catechism') { await openCatechismView(ret); return; }
+  if (toolId === 'summa') { await openSummaView(ret); return; }
+  if (toolId === 'imitation') { await openImitationView(ret); return; }
+  pendingGuideReturn = null;
   await openSectionById(toolId);
 }
 
@@ -2149,30 +2211,31 @@ function initBookmarkRibbonObservers() {
 async function jumpToBookmark(bm) {
   if (!bm || !bm.view) return;
   closeAllSheets();
+  const ret = captureDirectReturnContext();
   const t = bm.target || {};
   if (bm.view === 'bible' && t.bookId) {
-    await openBibleView({ initialBookId: t.bookId, initialChapter: t.chapter || 1, initialVerse: t.verse || 0 });
+    await openBibleView({ ...ret, initialBookId: t.bookId, initialChapter: t.chapter || 1, initialVerse: t.verse || 0 });
   } else if (bm.view === 'imitation' && t.bookNum) {
-    await openImitationView({ initialBook: t.bookNum, initialChapter: t.chapterNum || 1 });
+    await openImitationView({ ...ret, initialBook: t.bookNum, initialChapter: t.chapterNum || 1 });
   } else if (bm.view === 'summa' && t.questionId) {
-    await openSummaView({ initialQuestionId: t.questionId, initialArticleIndex: Number.isInteger(t.articleIdx) ? t.articleIdx : -1 });
+    await openSummaView({ ...ret, initialQuestionId: t.questionId, initialArticleIndex: Number.isInteger(t.articleIdx) ? t.articleIdx : -1 });
   } else if (bm.view === 'catechism' && (t.paraNum || t.sectionId)) {
-    if (t.paraNum) await openCatechismView({ initialPara: t.paraNum });
-    else await openCatechismView({ historySubState: { screen: 'reader', sectionId: t.sectionId } });
+    if (t.paraNum) await openCatechismView({ ...ret, initialPara: t.paraNum });
+    else await openCatechismView({ ...ret, historySubState: { screen: 'reader', sectionId: t.sectionId } });
   } else if (bm.view === 'missal') {
     if (t.tab === 'library' && t.libraryItemId) {
-      await openMissalPage('', { initialTab: 'library', initialLibraryItemId: t.libraryItemId, initialLibraryCatId: t.libraryCatId || '' });
+      await openMissalPage('', { ...ret, initialTab: 'library', initialLibraryItemId: t.libraryItemId, initialLibraryCatId: t.libraryCatId || '' });
     } else {
-      await openMissalPage(t.dateIso || '');
+      await openMissalPage(t.dateIso || '', ret);
     }
   } else if (bm.view === 'breviary') {
-    await openBreviaryView({ initialDateIso: t.dateIso || '', initialHour: t.hour || '' });
+    await openBreviaryView({ ...ret, initialDateIso: t.dateIso || '', initialHour: t.hour || '' });
   } else if (bm.view === 'prayer' && t.prayerId) {
-    await openPrayer(t.prayerId, 'list', false);
+    await openPrayer(t.prayerId, 'list', false, ret);
   } else if (bm.view === 'la-priere') {
-    if (t.guideId) await openLaPriereView({ initialGuideId: t.guideId });
-    else if (t.textId) await openLaPriereView({ initialTextId: t.textId });
-    else await openLaPriereView();
+    if (t.guideId) await openLaPriereView({ ...ret, initialGuideId: t.guideId });
+    else if (t.textId) await openLaPriereView({ ...ret, initialTextId: t.textId });
+    else await openLaPriereView(ret);
   }
   setTimeout(() => {
     const ctx = getCurrentReadingBookmarkContext();
@@ -2219,96 +2282,70 @@ function renderMesPrieresBento() {
   if (!area) return;
   const frag = document.createDocumentFragment();
 
-  // 2 grandes cartes vedettes (2C Bento) : Neuvaine en cours + Prière ARDOR
-  const bento = document.createElement('div');
-  bento.className = 'mp-bento-grid';
+  const subtitle = document.createElement('p');
+  subtitle.className = 'mp-hub-subtitle';
+  subtitle.textContent = L(
+    'Votre espace personnel : notes, intentions, neuvaines et recueil.',
+    'Your personal space: notes, intentions, novenas, and treasury.',
+    'Tu espacio personal: notas, intenciones, novenas y devocionario.'
+  );
+  frag.appendChild(subtitle);
 
   const activeNov = state.novenas.find((n) => !getNovenaScheduleState(n).allDone) || state.novenas[0] || null;
-  const novCard = document.createElement('button');
-  novCard.type = 'button';
-  novCard.className = 'mp-bento-hero mp-bento-navy';
-  const novK = document.createElement('span');
-  novK.className = 'mp-bento-kicker';
-  const novTitle = document.createElement('strong');
-  novTitle.className = 'mp-bento-title';
-  const novFoot = document.createElement('span');
-  novFoot.className = 'mp-bento-foot';
+  let novSub = L('Suivi quotidien et rappels', 'Daily tracking & reminders', 'Seguimiento diario y recordatorios');
   if (activeNov) {
     const sched = getNovenaScheduleState(activeNov);
-    novK.textContent = L(`JOUR ${sched.curDay}/${activeNov.totalDays || 9}`, `DAY ${sched.curDay}/${activeNov.totalDays || 9}`, `DÍA ${sched.curDay}/${activeNov.totalDays || 9}`);
-    novTitle.textContent = activeNov.title || L('Neuvaine', 'Novena', 'Novena');
-    novFoot.textContent = L('Continuer ›', 'Continue ›', 'Continuar ›');
-    novCard.addEventListener('click', () => openNovena(activeNov.id));
-  } else {
-    novK.textContent = L('NEUVAINES', 'NOVENAS', 'NOVENAS');
-    novTitle.textContent = L('Commencer une neuvaine', 'Start a novena', 'Empezar una novena');
-    novFoot.textContent = L('+ Créer ›', '+ Create ›', '+ Crear ›');
-    novCard.addEventListener('click', () => openNovenaSheet());
+    novSub = `${activeNov.title || L('Neuvaine', 'Novena', 'Novena')} · ${L(`Jour ${sched.curDay}/${activeNov.totalDays || 9}`, `Day ${sched.curDay}/${activeNov.totalDays || 9}`, `Día ${sched.curDay}/${activeNov.totalDays || 9}`)}`;
   }
-  novCard.append(novK, novTitle, novFoot);
 
-  const laPriereOn = isModuleEnabled('laPriere');
-  if (laPriereOn) {
-    const ardorCard = document.createElement('button');
-    ardorCard.type = 'button';
-    ardorCard.className = 'mp-bento-hero mp-bento-burgundy';
-    const arK = document.createElement('span');
-    arK.className = 'mp-bento-kicker';
-    arK.textContent = L('MÉTHODE', 'METHOD', 'M\u00c9TODO');
-    const arTitle = document.createElement('strong');
-    arTitle.className = 'mp-bento-title';
-    arTitle.textContent = L('Prière ARDOR', 'ARDOR Prayer', 'Oración ARDOR');
-    const arFoot = document.createElement('span');
-    arFoot.className = 'mp-bento-foot';
-    arFoot.textContent = L('8 étapes guidées ›', '8 guided steps ›', '8 pasos guiados ›');
-    ardorCard.append(arK, arTitle, arFoot);
-    ardorCard.addEventListener('click', () => openLaPriereView({ initialGuideId: 'guide-ardor' }));
-    bento.append(novCard, ardorCard);
-  } else {
-    bento.append(novCard);
-  }
-  frag.appendChild(bento);
+  let bmCount = 0;
+  try { bmCount = getBookmarks().length; } catch { bmCount = 0; }
 
-  // Liste groupée iOS 27 (Tout le reste)
-  const lbl = document.createElement('p');
-  lbl.className = 'mp-section-label';
-  lbl.textContent = L('Tout le reste', 'Everything else', 'Todo lo demás');
-  frag.appendChild(lbl);
-
+  // Liste uniforme à égalité (zéro gros bouton carré, zéro doublon avec Bibliothèque)
   const group = document.createElement('div');
   group.className = 'mp-list-card';
   const items = [
     {
-      icon: 'intentions',
-      accent: 'gold',
-      title: L(`Intentions (${state.intentions.length})`, `Intentions (${state.intentions.length})`, `Intenciones (${state.intentions.length})`),
-      sub: L('Famille, amis, malades et actions de grâce', 'Family, friends, the sick & thanksgiving', 'Familia, amigos, enfermos y acción de gracias'),
-      onClick: () => openIntentionsView()
-    },
-    {
       icon: 'carnet',
       accent: 'navy',
-      title: L('Recueil des 239 prières', 'Treasury of 239 prayers', 'Tesoro de 239 oraciones'),
-      sub: L('200 prières de saints + 39 classiques', '200 saints prayers + 39 classics', '200 oraciones de santos + 39 clásicas'),
-      onClick: () => openClassicLibraryModal()
-    },
-    {
-      icon: 'novenas',
-      accent: 'green',
-      title: L(`Mon Carnet personnel (${state.prayers.length})`, `My Personal Journal (${state.prayers.length})`, `Mi Cuaderno personal (${state.prayers.length})`),
+      title: L(`Mes prières (${state.prayers.length})`, `My Prayers (${state.prayers.length})`, `Mis oraciones (${state.prayers.length})`),
       sub: L('Notes, PDF, photos, export & partage', 'Notes, PDF, photos, export & share', 'Notas, PDF, fotos, exportar y compartir'),
       onClick: () => {
         mpHubTab = 'carnet';
         renderList();
       }
     },
-    ...(laPriereOn ? [{
-      icon: 'ardor',
+    {
+      icon: 'intentions',
+      accent: 'gold',
+      title: L(`Mes intentions (${state.intentions.length})`, `My Intentions (${state.intentions.length})`, `Mis intenciones (${state.intentions.length})`),
+      sub: L('Famille, amis, malades et actions de grâce', 'Family, friends, the sick & thanksgiving', 'Familia, amigos, enfermos y acción de gracias'),
+      onClick: () => openIntentionsView(captureDirectReturnContext())
+    },
+    {
+      icon: 'novenas',
+      accent: 'green',
+      title: L(`Mes neuvaines (${state.novenas.length})`, `My Novenas (${state.novenas.length})`, `Mis novenas (${state.novenas.length})`),
+      sub: novSub,
+      onClick: () => {
+        mpHubTab = 'novenas';
+        renderList();
+      }
+    },
+    {
+      icon: 'recueil',
       accent: 'red',
-      title: L('Guides de méditation', 'Meditation Guides', 'Guías de meditación'),
-      sub: L('11 méthodes complètes (10 min à 1 h)', '11 complete methods (10 min to 1 hr)', '11 métodos completos (10 min a 1 h)'),
-      onClick: () => openLaPriereView({ initialGuideId: 'guide-10-min' })
-    }] : [])
+      title: L('Recueil des 239 prières', 'Treasury of 239 prayers', 'Tesoro de 239 oraciones'),
+      sub: L('200 prières de saints + 39 classiques', '200 saints prayers + 39 classics', '200 oraciones de santos + 39 clásicas'),
+      onClick: () => openClassicLibraryModal('', captureDirectReturnContext())
+    },
+    {
+      icon: 'bookmarks',
+      accent: 'navy',
+      title: L(`Mes marque-pages (${bmCount})`, `My Bookmarks (${bmCount})`, `Mis marcadores (${bmCount})`),
+      sub: L('Passages enregistrés dans vos lectures', 'Saved passages across your readings', 'Pasajes guardados en tus lecturas'),
+      onClick: () => openBookmarksSheet()
+    }
   ];
   for (const it of items) {
     const row = document.createElement('button');
@@ -2343,69 +2380,21 @@ function renderLibraryHubView() {
   const activeLib = getActiveLibraryModules();
   const frag = document.createDocumentFragment();
 
-  // En-tête épuré façon Apple Music (3B)
+  // En-tête sobre & clair : distingue nettement Bibliothèque (textes de l'Église) de Carnet (espace personnel)
   const head = document.createElement('div');
   head.className = 'lib-3b-header';
   const h1 = document.createElement('h1');
   h1.className = 'lib-3b-title';
   h1.textContent = t('nav.library');
-  head.appendChild(h1);
+  const sub = document.createElement('p');
+  sub.className = 'lib-3b-subtitle';
+  sub.textContent = L(
+    'Liturgie, chants, Écriture et guides de l’Église.',
+    'Liturgy, sacred chants, Scripture, and Church guides.',
+    'Liturgia, cantos, Escritura y guías de la Iglesia.'
+  );
+  head.append(h1, sub);
   frag.appendChild(head);
-
-  // 2 grandes couvertures éditoriales (respecte strictement les modules activés : jamais Chants si désactivé !)
-  const covers = document.createElement('div');
-  covers.className = 'lib-3b-covers';
-
-  const missalCov = document.createElement('button');
-  missalCov.type = 'button';
-  missalCov.className = 'lib-3b-cover lib-3b-cover-navy';
-  const mIc = document.createElement('span');
-  mIc.className = 'lib-3b-cover-ic';
-  mIc.setAttribute('aria-hidden', 'true');
-  mIc.appendChild(createAppIconSvg('missal', 26, { strokeWidth: 1.7 }));
-  const mTitle = document.createElement('strong');
-  mTitle.textContent = t('missal.tabComplete');
-  const mSub = document.createElement('span');
-  mSub.textContent = L('71 textes · 1962', '71 texts · 1962', '71 textos · 1962');
-  missalCov.append(mIc, mTitle, mSub);
-  missalCov.addEventListener('click', () => openMissalPage('', { initialTab: 'library' }));
-  covers.appendChild(missalCov);
-
-  if (isModuleEnabled('chants')) {
-    const chantsCov = document.createElement('button');
-    chantsCov.type = 'button';
-    chantsCov.className = 'lib-3b-cover lib-3b-cover-gold';
-    const cIc = document.createElement('span');
-    cIc.className = 'lib-3b-cover-ic';
-    cIc.setAttribute('aria-hidden', 'true');
-    cIc.appendChild(createAppIconSvg('chants', 28, { strokeWidth: 1.65 }));
-    const cTitle = document.createElement('strong');
-    cTitle.textContent = L('Chants sacrés', 'Sacred Chants', 'Cantos sagrados');
-    const cSub = document.createElement('span');
-    cSub.textContent = L('5 653 œuvres', '5,653 works', '5 653 obras');
-    chantsCov.append(cIc, cTitle, cSub);
-    chantsCov.addEventListener('click', () => openChantsView());
-    covers.appendChild(chantsCov);
-  } else if (isModuleEnabled('bible')) {
-    const bibleCov = document.createElement('button');
-    bibleCov.type = 'button';
-    bibleCov.className = 'lib-3b-cover lib-3b-cover-gold';
-    const bIc = document.createElement('span');
-    bIc.className = 'lib-3b-cover-ic';
-    bIc.setAttribute('aria-hidden', 'true');
-    bIc.appendChild(createAppIconSvg('bible', 26, { strokeWidth: 1.7 }));
-    const bTitle = document.createElement('strong');
-    bTitle.textContent = t('library.bibleTitle');
-    const bSub = document.createElement('span');
-    bSub.textContent = L('73 livres · AT & NT', '73 books · OT & NT', '73 libros · AT y NT');
-    bibleCov.append(bIc, bTitle, bSub);
-    bibleCov.addEventListener('click', () => openBibleView());
-    covers.appendChild(bibleCov);
-  } else {
-    covers.classList.add('is-single-cover');
-  }
-
-  frag.appendChild(covers);
 
   // Lecture de reprise en mémoire
   let lastReading = null;
@@ -2415,9 +2404,77 @@ function renderLibraryHubView() {
     lastReading = null;
   }
 
-  // Liste fine façon Apple Music (3B) avec les logos exacts choisis par l'utilisateur
-  const listCard = document.createElement('div');
-  listCard.className = 'lib-3b-list';
+  const buildUniformRow = ({ icon, accent, title, subtitle, datasetModId = '', onClick }) => {
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'lib-3b-row';
+    if (datasetModId) row.dataset.openLibraryModule = datasetModId;
+
+    const ic = document.createElement('span');
+    ic.className = `lib-3b-ic shortcut-icon-${accent || 'navy'}`;
+    ic.setAttribute('aria-hidden', 'true');
+    ic.appendChild(createAppIconSvg(icon, 19, { strokeWidth: 1.8 }));
+
+    const txt = document.createElement('span');
+    txt.className = 'lib-3b-txt';
+    const st = document.createElement('strong');
+    st.textContent = title;
+    const sp = document.createElement('span');
+    sp.textContent = subtitle;
+    txt.append(st, sp);
+
+    const chev = document.createElement('span');
+    chev.className = 'mp-list-chev';
+    chev.setAttribute('aria-hidden', 'true');
+    chev.textContent = '›';
+    row.append(ic, txt, chev);
+    row.addEventListener('click', onClick);
+    return row;
+  };
+
+  // Rubrique 1 — Liturgie & Chant (tous les boutons strictement à égalité, zéro gros carré)
+  const litLbl = document.createElement('p');
+  litLbl.className = 'mp-section-label';
+  litLbl.textContent = L('Liturgie & Chant', 'Liturgy & Sacred Music', 'Liturgia y Canto');
+  frag.appendChild(litLbl);
+
+  const litList = document.createElement('div');
+  litList.className = 'lib-3b-list';
+  litList.appendChild(buildUniformRow({
+    icon: 'missal',
+    accent: 'navy',
+    title: t('missal.tabComplete'),
+    subtitle: L('71 textes · Ordinaire, sacrements, litanies', '71 texts · Ordinary, sacraments, litanies', '71 textos · Ordinario, sacramentos, letanías'),
+    onClick: () => openMissalPage('', { initialTab: 'library', ...captureDirectReturnContext(t('nav.library')) })
+  }));
+  if (isModuleEnabled('breviary')) {
+    litList.appendChild(buildUniformRow({
+      icon: 'breviary',
+      accent: 'navy',
+      title: t('nav.breviary'),
+      subtitle: L(`Office divin · ${getCurrentCanonicalHourInfo().shortLabel}`, `Divine Office · ${getCurrentCanonicalHourInfo().shortLabel}`, `Oficio Divino · ${getCurrentCanonicalHourInfo().shortLabel}`),
+      onClick: () => openBreviaryView({ initialHour: getCurrentCanonicalHourInfo().key, ...captureDirectReturnContext(t('nav.library')) })
+    }));
+  }
+  if (isModuleEnabled('chants')) {
+    litList.appendChild(buildUniformRow({
+      icon: 'chants',
+      accent: 'green',
+      title: L('Chants sacrés', 'Sacred Chants', 'Cantos sagrados'),
+      subtitle: L('Grégorien 1962 & 5 653 polyphonies', '1962 Gregorian & 5,653 polyphonies', 'Gregoriano 1962 y 5 653 polifonías'),
+      onClick: () => openChantsView(captureDirectReturnContext(t('nav.library')))
+    }));
+  }
+  litList.appendChild(buildUniformRow({
+    icon: 'rosary',
+    accent: 'gold',
+    title: t('nav.rosary'),
+    subtitle: L('Mystères du jour, méditations & prières', 'Daily mysteries, meditations & prayers', 'Misterios del día, meditaciones y oraciones'),
+    onClick: () => openRosaryView(state.rosaryFilter || 'all', captureDirectReturnContext(t('nav.library')))
+  }));
+  frag.appendChild(litList);
+
+  // Rubrique 2 — Livres, Doctrine & Guides (tous à égalité, filtrés par modules activés)
   const orderedIds = ['bible', 'catechism', 'summa', 'imitation', 'laPriere'];
   const sortedMods = activeLib
     .slice()
@@ -2427,20 +2484,27 @@ function renderLibraryHubView() {
       return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
     });
 
+  const booksLbl = document.createElement('p');
+  booksLbl.className = 'mp-section-label lib-section-gap';
+  booksLbl.textContent = L('Écriture, Doctrine & Guides', 'Scripture, Doctrine & Guides', 'Escritura, Doctrina y Guías');
+  frag.appendChild(booksLbl);
+
   if (sortedMods.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'ios-card lp-loading-card';
     const p = document.createElement('p');
     p.className = 'empty-sub';
-    p.textContent = L('Aucun module de bibliothèque n’est actuellement activé.', 'No library module is currently enabled.', 'Ningún módulo de biblioteca está activado.');
+    p.textContent = L('Aucun livre ou guide n’est actuellement affiché.', 'No book or guide is currently shown.', 'Ningún libro o guía está activado.');
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'btn-primary-ios';
-    btn.textContent = L('Activer des modules', 'Enable modules', 'Activar módulos');
+    btn.textContent = L('Choisir les livres affichés', 'Choose displayed books', 'Elegir libros mostrados');
     btn.addEventListener('click', openModulesSettings);
     empty.append(p, btn);
     frag.appendChild(empty);
   } else {
+    const listCard = document.createElement('div');
+    listCard.className = 'lib-3b-list';
     const accentByMod = {
       bible: 'green',
       catechism: 'red',
@@ -2449,135 +2513,62 @@ function renderLibraryHubView() {
       laPriere: 'red'
     };
     for (const mod of sortedMods) {
-      const row = document.createElement('button');
-      row.type = 'button';
-      row.className = 'lib-3b-row';
-      row.dataset.openLibraryModule = mod.id;
-
-      const ic = document.createElement('span');
-      ic.className = `lib-3b-ic shortcut-icon-${accentByMod[mod.id] || 'navy'}`;
-      ic.setAttribute('aria-hidden', 'true');
-      ic.appendChild(createAppIconSvg(mod.id, 19, { strokeWidth: 1.8 }));
-
-      const txt = document.createElement('span');
-      txt.className = 'lib-3b-txt';
-      const st = document.createElement('strong');
-      st.textContent = mod.title;
-      const sp = document.createElement('span');
       const isLast = lastReading && lastReading.type === mod.id && lastReading.title;
-      sp.textContent = isLast
+      const titleText = mod.id === 'laPriere'
+        ? L('La prière & Méthode ARDOR', 'Prayer & ARDOR Method', 'La oración y Método ARDOR')
+        : mod.title;
+      const subText = isLast
         ? `${L('Reprendre', 'Resume', 'Retomar')} ${lastReading.title}`
-        : mod.subtitle;
-      txt.append(st, sp);
-
-      const chev = document.createElement('span');
-      chev.className = 'mp-list-chev';
-      chev.setAttribute('aria-hidden', 'true');
-      chev.textContent = '›';
-      row.append(ic, txt, chev);
-      row.addEventListener('click', () => {
-        if (mod.id === 'bible') openBibleView();
-        else if (mod.id === 'laPriere') openLaPriereView();
-        else if (mod.id === 'imitation') openImitationView();
-        else if (mod.id === 'summa') openSummaView();
-        else if (mod.id === 'catechism') openCatechismView();
-      });
-      listCard.appendChild(row);
+        : (mod.id === 'laPriere'
+          ? L('Traités sur la prière & 11 guides de méditation', 'Treatises on prayer & 11 meditation guides', 'Tratados sobre la oración y 11 guías')
+          : mod.subtitle);
+      listCard.appendChild(buildUniformRow({
+        icon: mod.id,
+        accent: accentByMod[mod.id] || 'navy',
+        title: titleText,
+        subtitle: subText,
+        datasetModId: mod.id,
+        onClick: () => {
+          const ret = { returnLabel: t('nav.library') };
+          if (mod.id === 'bible') openBibleView(ret);
+          else if (mod.id === 'laPriere') openLaPriereView({ returnLabel: t('nav.library') });
+          else if (mod.id === 'imitation') openImitationView(ret);
+          else if (mod.id === 'summa') openSummaView(ret);
+          else if (mod.id === 'catechism') openCatechismView(ret);
+        }
+      }));
     }
     frag.appendChild(listCard);
   }
 
-  // Carte « Reprendre ma lecture » compacte si une lecture récente existe
+  // Ligne uniforme « Reprendre ma lecture » (retour direct vers Bibliothèque au clic Retour !)
   if (lastReading && lastReading.id && lastReading.title) {
-    const resumeCard = document.createElement('button');
-    resumeCard.id = 'btn-resume-last-reading';
-    resumeCard.type = 'button';
-    resumeCard.className = 'library-resume-card lib-3b-resume';
-    const metaCol = document.createElement('div');
-    metaCol.className = 'library-resume-meta';
-    const kicker = document.createElement('span');
-    kicker.className = 'library-resume-kicker';
-    kicker.textContent = L('Reprendre ma lecture', 'Resume Reading', 'Retomar lectura');
-    const rTitle = document.createElement('strong');
-    rTitle.className = 'library-resume-title';
-    rTitle.textContent = lastReading.title;
-    metaCol.append(kicker, rTitle);
-    const chev = document.createElement('span');
-    chev.className = 'chevron';
-    chev.setAttribute('aria-hidden', 'true');
-    chev.textContent = '›';
-    resumeCard.append(metaCol, chev);
-    resumeCard.addEventListener('click', () => {
-      if (lastReading.type === 'bible') openBibleView({ initialBookId: lastReading.id, initialChapter: lastReading.chapter || 1 });
-      else if (lastReading.type === 'imitation') openImitationView({ initialBook: lastReading.book || 1, initialChapter: lastReading.chapter || 1 });
-      else if (lastReading.type === 'summa') openSummaView({ initialQuestionId: lastReading.id });
-      else if (lastReading.type === 'catechism') openCatechismView({ initialPara: lastReading.id });
-      else if (lastReading.type === 'guide') openLaPriereView({ initialGuideId: lastReading.id });
-      else openLaPriereView({ initialTextId: lastReading.id });
-    });
-    frag.appendChild(resumeCard);
-  }
-
-  // Marque-pages (conservés intacts)
-  try {
-    const bms = getBookmarks();
-    if (bms.length > 0) {
-      const bmCard = document.createElement('section');
-      bmCard.id = 'library-bookmarks-card';
-      bmCard.className = 'library-bookmarks-card';
-      bmCard.setAttribute('aria-label', L('Mes marque-pages', 'My Bookmarks', 'Mis marcadores'));
-      const bmHead = document.createElement('div');
-      bmHead.className = 'library-bookmarks-head';
-      const bmTitle = document.createElement('span');
-      bmTitle.className = 'library-bookmarks-title';
-      bmTitle.textContent = L(`Mes marque-pages (${bms.length})`, `My Bookmarks (${bms.length})`, `Mis marcadores (${bms.length})`);
-      const allBtn = document.createElement('button');
-      allBtn.type = 'button';
-      allBtn.className = 'pill-btn';
-      allBtn.textContent = L('Tout voir', 'See all', 'Ver todo');
-      allBtn.addEventListener('click', () => openBookmarksSheet());
-      bmHead.append(bmTitle, allBtn);
-      bmCard.appendChild(bmHead);
-      const bmList = document.createElement('div');
-      bmList.className = 'library-bookmarks-list';
-      for (const bm of bms.slice(0, 3)) {
-        const qBtn = document.createElement('button');
-        qBtn.type = 'button';
-        qBtn.className = 'library-bookmark-quick-btn';
-        qBtn.dataset.libraryBookmarkId = bm.id;
-        const meta = document.createElement('div');
-        meta.className = 'library-bookmark-quick-meta';
-        const st = document.createElement('strong');
-        st.textContent = `${bm.title}${bm.positionLabel ? ` · ${bm.positionLabel}` : ''}`;
-        const sp = document.createElement('span');
-        sp.textContent = bm.note || bm.excerpt || bm.moduleLabel || L('Lecture', 'Reading', 'Lectura');
-        meta.append(st, sp);
-        const chev = document.createElement('span');
-        chev.className = 'chevron';
-        chev.setAttribute('aria-hidden', 'true');
-        chev.textContent = '›';
-        qBtn.append(meta, chev);
-        qBtn.addEventListener('click', () => jumpToBookmark(bm));
-        bmList.appendChild(qBtn);
+    const resList = document.createElement('div');
+    resList.className = 'lib-3b-list lib-section-gap';
+    const resRow = buildUniformRow({
+      icon: lastReading.type === 'guide' || lastReading.type === 'text' ? 'ardor' : (lastReading.type || 'bible'),
+      accent: 'gold',
+      title: L('Reprendre ma lecture', 'Resume Reading', 'Retomar lectura'),
+      subtitle: lastReading.title,
+      onClick: () => {
+        const ret = captureDirectReturnContext(t('nav.library'));
+        if (lastReading.type === 'bible') openBibleView({ ...ret, initialBookId: lastReading.id, initialChapter: lastReading.chapter || 1 });
+        else if (lastReading.type === 'imitation') openImitationView({ ...ret, initialBook: lastReading.book || 1, initialChapter: lastReading.chapter || 1 });
+        else if (lastReading.type === 'summa') openSummaView({ ...ret, initialQuestionId: lastReading.id });
+        else if (lastReading.type === 'catechism') openCatechismView({ ...ret, initialPara: lastReading.id });
+        else if (lastReading.type === 'guide') openLaPriereView({ ...ret, initialGuideId: lastReading.id });
+        else openLaPriereView({ ...ret, initialTextId: lastReading.id });
       }
-      bmCard.appendChild(bmList);
-      frag.appendChild(bmCard);
-    }
-  } catch { /* ignoré */ }
+    });
+    resRow.id = 'btn-resume-last-reading';
+    resList.appendChild(resRow);
+    frag.appendChild(resList);
+  }
 
   container.replaceChildren(frag);
 }
 
 function openLibraryHubView({ skipHistory = false, restoreScrollY = null } = {}) {
-  const activeLib = getActiveLibraryModules();
-  if (activeLib.length === 1 && !skipHistory) {
-    const only = activeLib[0].id;
-    if (only === 'bible') { openBibleView(); return; }
-    if (only === 'laPriere') { openLaPriereView(); return; }
-    if (only === 'imitation') { openImitationView(); return; }
-    if (only === 'summa') { openSummaView(); return; }
-    if (only === 'catechism') { openCatechismView(); return; }
-  }
   showView('library', { skipHistory, restoreScrollY });
   renderLibraryHubView();
   if (restoreScrollY !== null) restoreScrollPosition(restoreScrollY);
@@ -2847,6 +2838,8 @@ async function openImitationView(opts = {}) {
 }
 
 async function openChantsView(opts = {}) {
+  const hasReturn = typeof opts?.onReturn === 'function';
+  if (!hasReturn) pendingGuideReturn = null;
   const restoreY = Number.isFinite(opts.restoreScrollY) ? opts.restoreScrollY : null;
   showView('chants', { skipHistory: Boolean(opts.skipHistory), restoreScrollY: restoreY });
   try {
@@ -2864,6 +2857,7 @@ async function openChantsView(opts = {}) {
       },
       onBack: () => popAppHistoryOrFallback(null),
       onExit: () => {
+        if (hasReturn && opts.onReturn()) return;
         releaseWakeLock();
         popAppHistoryOrFallback(() => {
           const y = getSavedScrollForRoute('list', state.activeTab || 'home');
@@ -2897,6 +2891,8 @@ async function openMissalPage(initialDateIso = '', opts = {}) {
       initialTab: opts?.initialTab || '',
       initialLibraryItemId: opts?.initialLibraryItemId || '',
       initialLibraryCatId: opts?.initialLibraryCatId || '',
+      directReturn: Boolean(opts?.directReturn || hasReturn),
+      returnLabel: opts?.returnLabel || '',
       historySubState: opts?.historySubState || null,
       restoreScrollY: restoreY,
       onSaveToCarnet: saveTextNoteToCarnet,
@@ -2927,7 +2923,7 @@ async function openMissalPage(initialDateIso = '', opts = {}) {
 }
 
 let classicPrayersModulePromise = null;
-async function openClassicLibraryModal(initialKey = '') {
+async function openClassicLibraryModal(initialKey = '', opts = {}) {
   closeAllSheets({ keepModalHistory: true });
   try {
     if (!classicPrayersModulePromise) {
@@ -2935,9 +2931,12 @@ async function openClassicLibraryModal(initialKey = '') {
     }
     const mod = await classicPrayersModulePromise;
     const existingTitles = new Set(state.prayers.map((p) => String(p.title || '').trim().toLowerCase()));
+    const cleanKey = typeof initialKey === 'string' ? initialKey : '';
     mod.openClassicPrayersLibrary({
       existingTitles,
-      initialKey: typeof initialKey === 'string' ? initialKey : '',
+      initialKey: cleanKey,
+      directReturn: Boolean(opts?.directReturn || cleanKey),
+      returnLabel: opts?.returnLabel || getOriginReturnLabel(),
       onToggleWakeLock: toggleWakeLock,
       onSyncWakeLockUi: updateWakeLockButtons,
       onAdjustFontSize: adjustPrayerFontSize,
@@ -3356,12 +3355,13 @@ function showView(name, { skipHistory = false, restoreScrollY = null } = {}) {
   syncBottomTabBar(activeNav, isRootView);
   document.body.classList.toggle('is-home-screen', name === 'list' && state.activeTab === 'home');
   syncDocumentTitle(name, state.activeTab);
-  syncMetaThemeColor();
   if (restoreScrollY !== null && Number.isFinite(restoreScrollY)) {
     restoreScrollPosition(restoreScrollY);
   } else {
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
+  lastHomeTopScrollFlag = null;
+  syncMetaThemeColor();
   if (!skipHistory) {
     pushAppHistory();
   }
@@ -4029,23 +4029,24 @@ async function applyHomeSearchCategoryFilter() {
 function dispatchSearchAction(action, sourceQuery = '') {
   if (!action) return;
   if (sourceQuery) saveRecentSearch(sourceQuery);
+  const ret = captureDirectReturnContext();
   switch (action.type) {
-    case 'prayer': openPrayer(action.id, 'list'); break;
-    case 'novena': openNovena(action.id); break;
-    case 'intentions': openIntentionsView(); break;
-    case 'classic': openClassicLibraryModal(action.key); break;
-    case 'rosary': openRosaryView(action.groupKey || 'all'); break;
-    case 'missal': openMissalPage(action.iso || ''); break;
-    case 'missal-lib': openMissalPage('', { initialTab: 'library', initialLibraryItemId: action.id || '' }); break;
-    case 'breviary': openBreviaryView({ initialHour: action.hour || '' }); break;
-    case 'lp-guide': openLaPriereView({ initialGuideId: action.id }); break;
-    case 'lp-text': openLaPriereView({ initialTextId: action.id }); break;
-    case 'imitation': openImitationView({ initialBook: action.book || 1, initialChapter: action.chapter || 1 }); break;
-    case 'cec': openCatechismView({ initialPara: action.para }); break;
-    case 'summa': openSummaView({ initialQuestionId: action.qid, initialArticleIndex: action.artIdx }); break;
-    case 'bible': openBibleView({ initialBookId: action.bookId, initialChapter: action.chapter || 1, initialVerse: action.verse || 0 }); break;
-    case 'chant-poly': openChantsView({ initialTab: 'polyphony', initialPolyWorkId: action.id }); break;
-    case 'chant-greg': openChantsView({ initialTab: 'gregorian', initialGregChantId: action.id }); break;
+    case 'prayer': openPrayer(action.id, 'list', false, ret); break;
+    case 'novena': openNovena(action.id, ret); break;
+    case 'intentions': openIntentionsView(ret); break;
+    case 'classic': openClassicLibraryModal(action.key, ret); break;
+    case 'rosary': openRosaryView(action.groupKey || 'all', ret); break;
+    case 'missal': openMissalPage(action.iso || '', ret); break;
+    case 'missal-lib': openMissalPage('', { ...ret, initialTab: 'library', initialLibraryItemId: action.id || '' }); break;
+    case 'breviary': openBreviaryView({ ...ret, initialHour: action.hour || '' }); break;
+    case 'lp-guide': openLaPriereView({ ...ret, initialGuideId: action.id }); break;
+    case 'lp-text': openLaPriereView({ ...ret, initialTextId: action.id }); break;
+    case 'imitation': openImitationView({ ...ret, initialBook: action.book || 1, initialChapter: action.chapter || 1 }); break;
+    case 'cec': openCatechismView({ ...ret, initialPara: action.para }); break;
+    case 'summa': openSummaView({ ...ret, initialQuestionId: action.qid, initialArticleIndex: action.artIdx }); break;
+    case 'bible': openBibleView({ ...ret, initialBookId: action.bookId, initialChapter: action.chapter || 1, initialVerse: action.verse || 0 }); break;
+    case 'chant-poly': openChantsView({ ...ret, initialTab: 'polyphony', initialPolyWorkId: action.id }); break;
+    case 'chant-greg': openChantsView({ ...ret, initialTab: 'gregorian', initialGregChantId: action.id }); break;
     default: break;
   }
 }
@@ -4762,12 +4763,14 @@ function channelLabel(ch) {
 /* =========================================================
    VUE PRIÈRE (LECTURE / ÉDITION / PDF / PHOTO)
    ========================================================= */
-async function openPrayer(id, returnView = 'list', startEditing = false) {
+async function openPrayer(id, returnView = 'list', startEditing = false, opts = {}) {
   const prayer = await getPrayer(id);
   if (!prayer) {
     showToast(L('Prière introuvable.', 'Prayer not found.', 'Oración no encontrada.'));
     return;
   }
+  const hasReturn = typeof opts?.onReturn === 'function';
+  if (!hasReturn) pendingGuideReturn = null;
   const pType = prayer.type || 'text';
   state.currentPrayerId = id;
   state.returnView = returnView;
@@ -4775,9 +4778,9 @@ async function openPrayer(id, returnView = 'list', startEditing = false) {
   state.pdfScale = 1;
   state.imageScale = 1;
 
-  $('prayer-back-label').textContent = returnView === 'novena'
+  $('prayer-back-label').textContent = opts?.returnLabel || (returnView === 'novena'
     ? L('Neuvaine', 'Novena', 'Novena')
-    : L('Prières', 'Prayers', 'Oraciones');
+    : L('Carnet', 'Notebook', 'Cuaderno'));
   showView('prayer');
   await renderCurrentPrayer();
 }
@@ -5598,12 +5601,15 @@ async function handleSaveNovena() {
   }
 }
 
-async function openNovena(id) {
+async function openNovena(id, opts = {}) {
   const novena = await getNovena(id);
   if (!novena) {
     showToast(L('Neuvaine introuvable.', 'Novena not found.', 'Novena no encontrada.'));
     return;
   }
+  const hasReturn = typeof opts?.onReturn === 'function';
+  if (!hasReturn) pendingGuideReturn = null;
+  if (opts?.returnLabel) setNavBackLabel('btn-novena-back', opts.returnLabel);
   state.currentNovenaId = id;
   showView('novena');
   await renderCurrentNovena();
@@ -6222,44 +6228,7 @@ async function openRosaryView(filterKey = 'all', { skipHistory = false, returnLa
   await renderRosaryView();
 }
 
-const ROSARY_COUNTER_KEY = 'mpq_rosary_counter_v1';
 const ROSARY_PRAYERS_LANG_KEY = 'mpq_rosary_prayers_lang_v1';
-
-function rosaryTodayIso() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
-function loadRosaryCounterState(groupKey = '') {
-  const todayIso = rosaryTodayIso();
-  try {
-    const raw = JSON.parse(localStorage.getItem(ROSARY_COUNTER_KEY) || '{}');
-    if (raw && typeof raw === 'object') {
-      if ((raw.dateIso && raw.dateIso !== todayIso) || (groupKey && raw.groupKey && raw.groupKey !== groupKey)) {
-        return { decade: 0, bead: 0, groupKey, dateIso: todayIso };
-      }
-      const d = Math.trunc(Number(raw.decade));
-      const b = Math.trunc(Number(raw.bead));
-      return {
-        decade: Number.isFinite(d) ? Math.max(0, Math.min(4, d)) : 0,
-        bead: Number.isFinite(b) ? Math.max(0, Math.min(11, b)) : 0,
-        groupKey: groupKey || String(raw.groupKey || ''),
-        dateIso: todayIso
-      };
-    }
-  } catch { /* ignoré */ }
-  return { decade: 0, bead: 0, groupKey, dateIso: todayIso };
-}
-
-function saveRosaryCounterState(st) {
-  const clean = {
-    decade: Math.max(0, Math.min(4, Math.trunc(Number(st?.decade) || 0))),
-    bead: Math.max(0, Math.min(11, Math.trunc(Number(st?.bead) || 0))),
-    groupKey: String(st?.groupKey || ''),
-    dateIso: rosaryTodayIso()
-  };
-  try { localStorage.setItem(ROSARY_COUNTER_KEY, JSON.stringify(clean)); } catch { /* ignoré */ }
-}
 
 function getRosaryPrayersLangMode() {
   try {
@@ -6269,152 +6238,27 @@ function getRosaryPrayersLangMode() {
   return 'fr';
 }
 
-function renderInteractiveRosaryCounter(hostEl, activeGroup, lang) {
-  if (!hostEl || !activeGroup) return;
-  const counter = loadRosaryCounterState(activeGroup.key || '');
-  const mystery = activeGroup.mysteries?.[counter.decade] || activeGroup.mysteries?.[0];
-  const card = document.createElement('section');
-  card.className = 'prayer-sheet rosary-counter-card';
-  card.setAttribute('aria-label', L('Compteur interactif du chapelet', 'Interactive rosary bead counter', 'Contador interactivo del rosario', lang));
-
-  const topRow = document.createElement('div');
-  topRow.className = 'rosary-counter-head';
-  const titleBox = document.createElement('div');
-  const kicker = document.createElement('span');
-  kicker.className = 'module-kicker';
-  kicker.textContent = `${activeGroup.title} · ${L(`Dizaine ${counter.decade + 1}/5`, `Decade ${counter.decade + 1}/5`, `Decena ${counter.decade + 1}/5`, lang)}`;
-  const h2 = document.createElement('h2');
-  h2.className = 'rosary-counter-mystery';
-  h2.textContent = mystery ? `${mystery.number}. ${mystery.title}` : activeGroup.title;
-  titleBox.append(kicker, h2);
-  topRow.appendChild(titleBox);
-  card.appendChild(topRow);
-
-  if (mystery?.fruit) {
-    const fruitP = document.createElement('p');
-    fruitP.className = 'rosary-fruit';
-    fruitP.textContent = L(`Fruit : ${mystery.fruit}`, `Fruit: ${mystery.fruit}`, `Fruto: ${mystery.fruit}`, lang);
-    card.appendChild(fruitP);
-  }
-
-  // Sélecteur des 5 dizaines
-  const decRow = document.createElement('div');
-  decRow.className = 'rosary-decade-pills';
-  for (let d = 0; d < 5; d += 1) {
-    const db = document.createElement('button');
-    db.type = 'button';
-    db.className = `pill-btn rosary-dec-btn${counter.decade === d ? ' active' : ''}`;
-    db.dataset.rosaryDecade = String(d);
-    db.textContent = `${d + 1}e`;
-    if (lang === 'en') db.textContent = ['1st', '2nd', '3rd', '4th', '5th'][d];
-    if (lang === 'es') db.textContent = `${d + 1}.ª`;
-    db.addEventListener('click', () => {
-      saveRosaryCounterState({ decade: d, bead: 0, groupKey: activeGroup.key || '' });
-      renderInteractiveRosaryCounter(hostEl, activeGroup, lang);
-    });
-    decRow.appendChild(db);
-  }
-  card.appendChild(decRow);
-
-  // Chapelet visuel : 1 gros grain (Notre Père) + 10 grains (Je vous salue Marie) + Gloire au Père
-  const beadsRow = document.createElement('div');
-  beadsRow.className = 'rosary-beads-visual';
-  beadsRow.setAttribute('aria-hidden', 'true');
-  for (let b = 0; b <= 11; b += 1) {
-    const dot = document.createElement('span');
-    const isPater = b === 0;
-    const isGloria = b === 11;
-    const done = b < counter.bead;
-    const current = b === counter.bead;
-    dot.className = `rosary-bead-dot${isPater ? ' is-pater' : ''}${isGloria ? ' is-gloria' : ''}${done ? ' is-done' : ''}${current ? ' is-current' : ''}`;
-    beadsRow.appendChild(dot);
-  }
-  card.appendChild(beadsRow);
-
-  const cueText = counter.bead === 0
-    ? L('Notre Père (1 gros grain)', 'Our Father (large bead)', 'Padre Nuestro (cuenta grande)', lang)
-    : counter.bead <= 10
-      ? L(`Je vous salue Marie — grain ${counter.bead} / 10`, `Hail Mary — bead ${counter.bead} / 10`, `Dios te salve María — cuenta ${counter.bead} / 10`, lang)
-      : L('Gloire au Père & Prière de Fatima', 'Glory Be & Fatima Prayer', 'Gloria al Padre y Oración de Fátima', lang);
-  const cueEl = document.createElement('p');
-  cueEl.className = 'rosary-bead-cue';
-  cueEl.dataset.rosaryCue = '1';
-  cueEl.textContent = cueText;
-  card.appendChild(cueEl);
-
-  const ctrlRow = document.createElement('div');
-  ctrlRow.className = 'rosary-counter-controls';
-  const prevBtn = document.createElement('button');
-  prevBtn.type = 'button';
-  prevBtn.className = 'btn-outline-ios';
-  prevBtn.textContent = '‹';
-  prevBtn.setAttribute('aria-label', L('Grain précédent', 'Previous bead', 'Cuenta anterior', lang));
-  prevBtn.addEventListener('click', () => {
-    let { decade, bead } = loadRosaryCounterState(activeGroup.key || '');
-    if (bead > 0) bead -= 1;
-    else if (decade > 0) { decade -= 1; bead = 11; }
-    saveRosaryCounterState({ decade, bead, groupKey: activeGroup.key || '' });
-    renderInteractiveRosaryCounter(hostEl, activeGroup, lang);
-  });
-
-  const nextBtn = document.createElement('button');
-  nextBtn.type = 'button';
-  nextBtn.className = 'btn-primary-ios rosary-next-bead-btn';
-  nextBtn.dataset.rosaryNextBead = '1';
-  nextBtn.textContent = counter.decade === 4 && counter.bead === 11
-    ? L('Chapelet achevé ✓ (Salve Regina)', 'Rosary completed ✓ (Salve Regina)', 'Rosario completado ✓ (Salve Regina)', lang)
-    : L('Grain suivant →', 'Next bead →', 'Cuenta siguiente →', lang);
-  nextBtn.addEventListener('click', () => {
-    try { navigator.vibrate?.(12); } catch { /* ignoré */ }
-    let { decade, bead } = loadRosaryCounterState(activeGroup.key || '');
-    if (bead < 11) {
-      bead += 1;
-    } else if (decade < 4) {
-      decade += 1;
-      bead = 0;
-      const nextM = activeGroup.mysteries?.[decade];
-      if (nextM) showToast(`${decade + 1}. ${nextM.title}`);
-    } else {
-      showToast(L('Chapelet terminé — Salve Regina & Oraison finale !', 'Rosary complete — Salve Regina & Closing Collect!', '¡Rosario completado — Salve Regina y Oración final!', lang));
-      decade = 0;
-      bead = 0;
-    }
-    saveRosaryCounterState({ decade, bead, groupKey: activeGroup.key || '' });
-    renderInteractiveRosaryCounter(hostEl, activeGroup, lang);
-  });
-
-  const resetBtn = document.createElement('button');
-  resetBtn.type = 'button';
-  resetBtn.className = 'btn-outline-ios';
-  resetBtn.textContent = '↺';
-  resetBtn.title = L('Recommencer le chapelet', 'Reset rosary', 'Reiniciar el rosario', lang);
-  resetBtn.setAttribute('aria-label', resetBtn.title);
-  resetBtn.addEventListener('click', () => {
-    saveRosaryCounterState({ decade: 0, bead: 0, groupKey: activeGroup.key || '' });
-    renderInteractiveRosaryCounter(hostEl, activeGroup, lang);
-  });
-  ctrlRow.append(prevBtn, nextBtn, resetBtn);
-  card.appendChild(ctrlRow);
-
-  // Liens directs : Litanies de Lorette & Mes intentions
-  const quickLinks = document.createElement('div');
-  quickLinks.className = 'missal-jump-strip';
+function renderRosaryQuickLinks(hostEl, lang) {
+  if (!hostEl) return;
+  const frag = document.createDocumentFragment();
   const loretteBtn = document.createElement('button');
   loretteBtn.type = 'button';
   loretteBtn.className = 'missal-jump-chip';
   loretteBtn.textContent = L('Litanies de Lorette ›', 'Litany of Loreto ›', 'Letanías Lauretanas ›', lang);
   loretteBtn.addEventListener('click', () => {
-    openMissalPage('', { initialTab: 'library', initialLibraryItemId: 'lit-lorette', returnLabel: t('nav.rosary', null, lang) });
+    openMissalPage('', {
+      initialTab: 'library',
+      initialLibraryItemId: 'lit-lorette',
+      ...captureDirectReturnContext(t('nav.rosary', null, lang))
+    });
   });
   const intentBtn = document.createElement('button');
   intentBtn.type = 'button';
   intentBtn.className = 'missal-jump-chip';
   intentBtn.textContent = L('Mes intentions ›', 'My intentions ›', 'Mis intenciones ›', lang);
   intentBtn.addEventListener('click', () => openQuickIntentionsSheet());
-  quickLinks.append(loretteBtn, intentBtn);
-  card.appendChild(quickLinks);
-
-  hostEl.replaceChildren(card);
+  frag.append(loretteBtn, intentBtn);
+  hostEl.replaceChildren(frag);
 }
 
 async function renderRosaryView() {
@@ -6437,10 +6281,7 @@ async function renderRosaryView() {
     lang
   );
 
-  const counterGroup = state.rosaryFilter === 'all'
-    ? todayGroup
-    : (activeGroups.find((g) => g.key === state.rosaryFilter) || todayGroup);
-  renderInteractiveRosaryCounter($('rosary-interactive-host'), counterGroup, lang);
+  renderRosaryQuickLinks($('rosary-quick-links'), lang);
 
   document.querySelectorAll('[data-rosary-cycle]').forEach((btn) => {
     const isAct = btn.dataset.rosaryCycle === cycleMode;
@@ -7285,12 +7126,12 @@ function bindEvents() {
     });
   });
 
-  // Onglets pilules du hub Mes prières (2C Bento)
+  // Onglets pilules du Carnet
   document.querySelectorAll('#mp-hub-chips .mp-chip').forEach((chip) => {
     chip.addEventListener('click', () => {
       const target = chip.dataset.mpTab;
       if (target === 'intentions') {
-        openIntentionsView();
+        openIntentionsView(captureDirectReturnContext());
         return;
       }
       mpHubTab = target || 'overview';
@@ -7331,7 +7172,7 @@ function bindEvents() {
     }
   });
   gmpOpenBtn?.addEventListener('click', () => {
-    openChantsView();
+    openChantsView(captureDirectReturnContext());
   });
   $('act-cancel-add').addEventListener('click', closeAllSheets);
   $('act-new-text-prayer').addEventListener('click', () => {
@@ -7380,6 +7221,7 @@ function bindEvents() {
       await saveEditedPrayer({ exitEdit: false, silent: true });
       state.editingPrayer = false;
     }
+    if (consumePendingReturn()) return;
     popAppHistoryOrFallback(async () => {
       if (state.returnView === 'novena' && state.currentNovenaId) {
         const y = getSavedScrollForRoute('novena', state.activeTab, { novenaId: state.currentNovenaId });
@@ -7499,6 +7341,7 @@ function bindEvents() {
 
   // Navigation Vue Neuvaine
   $('btn-novena-back').addEventListener('click', () => {
+    if (consumePendingReturn()) return;
     popAppHistoryOrFallback(() => {
       const y = getSavedScrollForRoute('list', state.activeTab || 'novenas');
       showView('list', { skipHistory: true, restoreScrollY: y });

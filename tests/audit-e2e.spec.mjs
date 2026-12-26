@@ -818,6 +818,10 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
       }
     ]) {
       // Switch live via Settings -> Language (NO reload!)
+      if (await page.locator('#sheet-announcements:not(.hidden)').isVisible().catch(() => false)) {
+        await page.keyboard.press('Escape');
+        await expect(page.locator('#sheet-announcements')).toHaveClass(/hidden/);
+      }
       await page.locator('#btn-open-info').click();
       await expect(page.locator('#sheet-info')).toBeVisible();
       await page.locator('#sheet-info [data-open-settings-page="language"]').click();

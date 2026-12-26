@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Ma prière quotidienne",
   "short_name": "Ma prière",
-  "description": "Application catholique hors connexion (V22) : Missel papier 1962 & Ordinaire, Bréviaire, 239 prières de saints, Chapelet interactif, Bible, CEC, Somme, Grégorien & 5 653 polyphonies sacrées.",
+  "description": "Application catholique hors connexion (V22) : Missel papier 1962 & Ordinaire, Bréviaire, 239 prières de saints, Chapelet, Bible, CEC, Somme, Grégorien & 5 653 polyphonies sacrées.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

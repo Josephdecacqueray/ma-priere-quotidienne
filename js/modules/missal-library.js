@@ -287,9 +287,20 @@ export async function renderLibrary() {
     }
 
     const backBar = el('div', 'mlib-back-row');
-    const backBtn = el('button', 'btn-outline-ios mlib-back-btn', `‹ ${catMeta?.label || L('Tout le Missel', 'Full Missal', 'Misal completo', lang)}`);
+    const isDirect = Boolean(hostCallbacks.directReturn);
+    const backBtn = el(
+      'button',
+      'btn-outline-ios mlib-back-btn',
+      isDirect
+        ? `‹ ${hostCallbacks.returnLabel || L('Retour', 'Back', 'Volver', lang)}`
+        : `‹ ${catMeta?.label || L('Tout le Missel', 'Full Missal', 'Misal completo', lang)}`
+    );
     backBtn.type = 'button';
     backBtn.addEventListener('click', () => {
+      if (isDirect && typeof hostCallbacks.onExit === 'function') {
+        hostCallbacks.onExit();
+        return;
+      }
       state.screen = state.catId ? 'cat' : 'home';
       state.itemId = '';
       hostCallbacks.onReplaceHistory?.();
@@ -652,7 +663,12 @@ export function getMissalLibraryState() {
 }
 
 export async function openMissalLibrary(opts = {}) {
-  hostCallbacks = { ...hostCallbacks, ...opts };
+  hostCallbacks = {
+    ...hostCallbacks,
+    ...opts,
+    directReturn: Boolean(opts.directReturn && opts.initialItemId),
+    returnLabel: opts.returnLabel || ''
+  };
   if (!initialized) {
     initialized = true;
     window.addEventListener('mpq:lang-changed', () => {

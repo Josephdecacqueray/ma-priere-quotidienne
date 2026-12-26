@@ -281,7 +281,7 @@ function renderBreadcrumbs(entry, idxData, extraTitle) {
   const bar = $('lp-breadcrumbs');
   bar.replaceChildren();
 
-  if (entry.screen === 'home') {
+  if (entry.screen === 'home' || (hostCallbacks.directReturn && navStack.length <= 1)) {
     bar.classList.add('hidden');
     return;
   }
@@ -1060,13 +1060,18 @@ function bindEventsOnce() {
 }
 
 export async function openLaPriere(callbacks = {}) {
-  const { initialTextId, initialGuideId, ...rest } = callbacks;
-  hostCallbacks = { ...hostCallbacks, ...rest };
+  const { initialTextId, initialGuideId, directReturn, ...rest } = callbacks;
+  const isDirect = Boolean(directReturn && (initialTextId || initialGuideId));
+  hostCallbacks = { ...hostCallbacks, ...rest, directReturn: isDirect };
   bindEventsOnce();
   if (initialTextId) {
-    navStack = [{ screen: 'home' }, { screen: 'text', textId: initialTextId }];
+    navStack = isDirect
+      ? [{ screen: 'text', textId: initialTextId }]
+      : [{ screen: 'home' }, { screen: 'text', textId: initialTextId }];
   } else if (initialGuideId) {
-    navStack = [{ screen: 'home' }, { screen: 'guides' }, { screen: 'guide', guideId: initialGuideId }];
+    navStack = isDirect
+      ? [{ screen: 'guide', guideId: initialGuideId }]
+      : [{ screen: 'home' }, { screen: 'guides' }, { screen: 'guide', guideId: initialGuideId }];
   } else {
     navStack = [{ screen: 'home' }];
   }

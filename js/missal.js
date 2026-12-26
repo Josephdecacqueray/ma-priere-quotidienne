@@ -234,6 +234,9 @@ async function setMissalTab(tab, opts = {}) {
       showToast: hostCallbacks.showToast,
       onSaveToCarnet: hostCallbacks.onSaveToCarnet,
       onReplaceHistory: hostCallbacks.onReplaceHistory,
+      onExit: hostCallbacks.onExit,
+      directReturn: Boolean(hostCallbacks.directReturn && opts.initialItemId),
+      returnLabel: hostCallbacks.returnLabel || '',
       onOpenDailyDate: async (dateIso) => {
         currentDateIso = dateIso;
         currentMassIndex = 0;
@@ -1655,8 +1658,13 @@ export function getMissalHistoryState() {
 }
 
 export async function openMissalView(callbacks = {}) {
-  const { initialDateIso, initialTab, initialLibraryItemId, initialLibraryCatId, historySubState, restoreScrollY, ...rest } = callbacks;
-  hostCallbacks = { ...hostCallbacks, ...rest };
+  const { initialDateIso, initialTab, initialLibraryItemId, initialLibraryCatId, historySubState, restoreScrollY, directReturn, returnLabel, ...rest } = callbacks;
+  hostCallbacks = {
+    ...hostCallbacks,
+    ...rest,
+    directReturn: Boolean(directReturn),
+    returnLabel: returnLabel || ''
+  };
   bindEventsOnce();
   pendingRestoreScrollY = Number.isFinite(restoreScrollY) ? restoreScrollY : null;
   try {

@@ -13057,3 +13057,91 @@ html[data-theme="dark"] .paper-missal-surface .mlib-item-sub {
   font-size: 12px;
   font-weight: 700;
 }
+
+/* =========================================================
+   V22.1 — CORRECTIF DEFINITIF BARRE FLOUE iOS 26 / iPhone SE 2020
+   + CARNET & BIBLIOTHEQUE EGALITAIRES (ZERO GROS CARRE)
+   ========================================================= */
+
+/* Sur iOS 15–26 (notamment iPhone SE 2020 en Safari et PWA standalone),
+   le fondu natif de bord supérieur (Liquid Glass Scroll Edge Effect)
+   échantillonne la couleur de fond de html/body. En passant html/body
+   en noir profond #060709 sur le haut de l'Accueil, la barre d'état
+   passe en icônes blanches et le fondu devient 100 % invisible sur le
+   fond noir de La Vierge en prière ! */
+html.home-hero-top,
+html.home-hero-top body {
+  background-color: #060709 !important;
+}
+
+html.home-hero-top body::before {
+  background:
+    linear-gradient(
+      180deg,
+      #060709 0px,
+      #060709 200px,
+      var(--bg-grad-top) 290px,
+      var(--bg-grad-bottom) 100%
+    ) !important;
+}
+
+/* Continuité ivoire/sombre irréprochable sous le portrait sur l'Accueil */
+body.is-home-screen #view-list > .list-content {
+  background: var(--bg-app);
+  position: relative;
+  z-index: 2;
+}
+
+/* Zéro bande floue ou bordure sombre ajoutée par le haut du hero */
+.sanctuary-hero-frame::after {
+  display: none;
+}
+
+.ios-header-large.is-home-hero {
+  border-bottom: none !important;
+}
+
+/* Calibrage harmonieux iPhone SE 2020 (375x667) : La Vierge complète jusqu'aux doigts
+   + raccourcis bien dégagés au-dessus de la barre flottante */
+@media (max-height: 700px) and (min-height: 481px) {
+  .sanctuary-hero-img {
+    height: clamp(206px, 31svh, 250px);
+    object-position: center 22%;
+  }
+
+  #panel-home {
+    padding-bottom: calc(122px + var(--safe-bottom));
+  }
+}
+
+/* Sous-titres sobres & espacements uniformes dans Carnet et Bibliothèque */
+.mp-hub-subtitle,
+.lib-3b-subtitle {
+  margin: 0 4px 12px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.lib-3b-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 10px;
+}
+
+.lib-3b-header .lib-3b-subtitle {
+  margin: 0;
+}
+
+.lib-section-gap {
+  margin-top: 16px;
+}
+
+.rosary-quick-links {
+  margin: 6px 0 12px;
+}
+
+#library-hub-content {
+  padding-bottom: calc(120px + var(--safe-bottom));
+}

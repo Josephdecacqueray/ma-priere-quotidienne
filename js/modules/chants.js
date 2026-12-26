@@ -1059,9 +1059,13 @@ async function loadPolyWork(workId) {
 function updateChantsBackLabel() {
   const lbl = $('chants-back-label');
   if (!lbl) return;
+  if (hostCallbacks.directReturn && (state.activeGregChant || state.activePolyWork)) {
+    lbl.textContent = hostCallbacks.returnLabel || t('nav.home') || L('Accueil', 'Home', 'Inicio');
+    return;
+  }
   if (state.activeGregChant) lbl.textContent = L('Grégorien', 'Gregorian', 'Gregoriano');
   else if (state.activePolyWork) lbl.textContent = L('Polyphonie', 'Polyphony', 'Polifonía');
-  else lbl.textContent = t('nav.home') || L('Accueil', 'Home', 'Inicio');
+  else lbl.textContent = hostCallbacks.returnLabel || t('nav.home') || L('Accueil', 'Home', 'Inicio');
 }
 
 function makePinButton({ pinKey, title, compact = true, onToggled = null }) {
@@ -3178,6 +3182,12 @@ function bindOnce() {
   $('btn-chants-back')?.addEventListener('click', () => {
     cleanupScoreBindings();
     audioEngine.stop();
+    if (hostCallbacks.directReturn && (state.activeGregChant || state.activePolyWork)) {
+      state.activeGregChant = null;
+      state.activePolyWork = null;
+      hostCallbacks.onExit?.();
+      return;
+    }
     if (state.activeGregChant || state.activePolyWork) {
       if (typeof hostCallbacks.onBack === 'function' && hostCallbacks.onBack()) {
         return;
@@ -3214,7 +3224,9 @@ export async function openChants(opts = {}) {
     onPushHistory: opts.onPushHistory || hostCallbacks.onPushHistory,
     onReplaceHistory: opts.onReplaceHistory || hostCallbacks.onReplaceHistory,
     onPinnedChanged: opts.onPinnedChanged || hostCallbacks.onPinnedChanged,
-    showToast: opts.showToast || hostCallbacks.showToast
+    showToast: opts.showToast || hostCallbacks.showToast,
+    directReturn: Boolean(opts.directReturn && (opts.initialPolyWorkId || opts.initialGregChantId)),
+    returnLabel: opts.returnLabel || ''
   };
   bindOnce();
   pendingRestoreScrollY = Number.isFinite(opts.restoreScrollY) ? opts.restoreScrollY : null;
