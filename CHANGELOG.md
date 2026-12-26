@@ -1,5 +1,10 @@
 # Changelog — Ma prière quotidienne
 
+## V22.4 (22.4.0) — 2026-12-26
+- **Portrait de La Vierge en prière** : hauteur ajustée (`282–300 px` sur iPhone SE 2020, `292–360 px` sur grands écrans, `object-position: center 22%`, fondu `88 % → 100 %`) afin d’afficher **à la fois** une marge noire confortable au-dessus de la tête **et** les mains/doigts joints en prière parfaitement visibles.
+- **Heuristique WebKit iOS 26 maximale en mode PWA** : `#ios-status-shield` étendu à `calc(env(safe-area-inset-top, 0px) + 14px)` (pénétrant de `14 px` dans le viewport sous la barre d’état) avec `z-index: 2147483647`, et retrait de `overflow-x: clip` sur `html`/`body` (déplacé sur `.app-shell`) pour préserver le scroller racine natif.
+- Service Worker `ma-priere-v22-4` et Worker API `22.4.0`.
+
 ## V22.3 (22.3.0) — 2026-12-26
 - **Correctif exact WebKit iOS 26 (iPhone SE 2020 inclus)** : en mode PWA (`display-mode: standalone`), `#ios-status-shield` a désormais une hauteur minimale `max(env(safe-area-inset-top, 0px), 12px)` (> 10 px même quand `safe-area-inset-top = 0px` sur iPhone SE 2020), `z-index: 99999` et reste hit-testable (sans `pointer-events: none`), satisfaisant exactement la règle WebKit qui supprime le flou de bord supérieur sur toutes les pages.
 - **Cadrage de La Vierge en prière** : `object-position: center 17%` avec hauteur équilibrée et fondu à `86 % → 100 %`, garantissant à la fois une marge noire intacte au-dessus de la tête (jamais coupée en haut) et le début des doigts joints nettement visible en bas.

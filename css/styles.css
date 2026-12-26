@@ -160,7 +160,7 @@ html, body {
 }
 
 @supports (overflow: clip) {
-  html, body {
+  .app-shell {
     overflow-x: clip;
   }
 }
@@ -13147,21 +13147,20 @@ body.is-home-screen #view-list > .list-content {
 }
 
 /* =========================================================
-   V22.3 — CADRAGE PARFAIT VIERGE (TETE INTACTE + DEBUT DES DOIGTS)
-   + CORRECTIF EXACT WEBKIT iOS 26 (BOUCLIER FIXE OPAQUE > 10px HIT-TESTABLE)
+   V22.4 — TETE INTACTE + MAINS EN PRIERE PLEINEMENT VISIBLES
+   + HEURISTIQUE WEBKIT iOS 26 RENFORCEE (BOUCLIER +14px DANS LE VIEWPORT)
    ========================================================= */
 
-/* 1) Bouclier fixe 100 % opaque pleine largeur, > 10px et hit-testable
-      (PAS de pointer-events: none !) en mode PWA standalone :
-      satisfait exactement la règle WebKit iOS 26 (UIScrollEdgeEffect) qui remplace
-      le flou/dégradé sale en haut de chaque page par une couleur unie nette,
-      y compris sur iPhone SE 2020 où env(safe-area-inset-top) vaut 0px ! */
+/* 1) Bouclier fixe 100 % opaque pleine largeur s'étendant 14 px DANS le viewport
+      sous safe-area-inset-top (calc(env(safe-area-inset-top) + 14px)) :
+      requis par WebKit iOS 26 (UIScrollEdgeEffect) pour déclencher l'extension
+      de couleur unie au lieu du voile flou progressif. */
 .ios-status-shield {
   display: none;
 }
 
 html.ios-standalone {
-  --standalone-top: max(env(safe-area-inset-top, 0px), 12px);
+  --standalone-top: calc(env(safe-area-inset-top, 0px) + 14px);
 }
 
 html.ios-standalone .ios-status-shield {
@@ -13171,7 +13170,7 @@ html.ios-standalone .ios-status-shield {
   left: 0;
   right: 0;
   height: var(--standalone-top);
-  z-index: 99999;
+  z-index: 2147483647;
   background-color: var(--status-shield-bg, var(--bg-app));
 }
 
@@ -13181,21 +13180,21 @@ html.ios-standalone[data-theme="dark"] .sanctuary-hero-frame {
 }
 
 html.ios-standalone .ios-header-large.is-home-hero {
-  padding-top: calc(var(--standalone-top) + 6px);
+  padding-top: calc(var(--standalone-top) + 4px);
 }
 
 html.ios-standalone .ios-nav-bar,
 html.ios-standalone .view-navbar {
-  padding-top: calc(var(--standalone-top) + 8px);
+  padding-top: calc(var(--standalone-top) + 6px);
 }
 
 html.ios-standalone .ios-header.is-mp-hub-hidden ~ .list-content {
-  padding-top: calc(var(--standalone-top) + 12px);
+  padding-top: calc(var(--standalone-top) + 10px);
 }
 
 @media (display-mode: standalone), (display-mode: fullscreen) {
   :root {
-    --standalone-top: max(env(safe-area-inset-top, 0px), 12px);
+    --standalone-top: calc(env(safe-area-inset-top, 0px) + 14px);
   }
 
   .ios-status-shield {
@@ -13205,7 +13204,7 @@ html.ios-standalone .ios-header.is-mp-hub-hidden ~ .list-content {
     left: 0;
     right: 0;
     height: var(--standalone-top);
-    z-index: 99999;
+    z-index: 2147483647;
     background-color: var(--status-shield-bg, var(--bg-app));
   }
 
@@ -13215,16 +13214,16 @@ html.ios-standalone .ios-header.is-mp-hub-hidden ~ .list-content {
   }
 
   .ios-header-large.is-home-hero {
-    padding-top: calc(var(--standalone-top) + 6px);
+    padding-top: calc(var(--standalone-top) + 4px);
   }
 
   .ios-nav-bar,
   .view-navbar {
-    padding-top: calc(var(--standalone-top) + 8px);
+    padding-top: calc(var(--standalone-top) + 6px);
   }
 
   .ios-header.is-mp-hub-hidden ~ .list-content {
-    padding-top: calc(var(--standalone-top) + 12px);
+    padding-top: calc(var(--standalone-top) + 10px);
   }
 }
 
@@ -13259,18 +13258,18 @@ html[data-theme="dark"] .paper-missal-surface .missal-controls-bar {
 }
 
 /* 3) Portrait de La Vierge en prière :
-      - Marge noire confortable au-dessus du voile (tête JAMAIS coupée en haut !)
-      - Début des doigts joints nettement visible
-      - Dégradé doux démarrant juste en dessous du début des doigts (86 % -> 100 %) */
+      - Marge noire confortable au-dessus du voile (tête JAMAIS coupée en haut)
+      - Mains et doigts joints en prière pleinement visibles (~59 px sur 375x667)
+      - Dégradé doux démarrant juste sous les doigts (88 % -> 95 % -> 100 %) */
 .sanctuary-hero-img {
-  height: clamp(264px, 36svh, 330px);
-  object-position: center 17%;
+  height: clamp(292px, 39svh, 360px);
+  object-position: center 22%;
 }
 
 @media (max-height: 700px) and (min-height: 481px) {
   .sanctuary-hero-img {
-    height: clamp(244px, 36.5svh, 260px);
-    object-position: center 17%;
+    height: clamp(282px, 42.5svh, 300px);
+    object-position: center 22%;
   }
 
   .home-title-below {
@@ -13287,7 +13286,7 @@ html[data-theme="dark"] .paper-missal-surface .missal-controls-bar {
   background: linear-gradient(
     180deg,
     rgba(6, 7, 9, 0) 0%,
-    rgba(6, 7, 9, 0) 86%,
+    rgba(6, 7, 9, 0) 88%,
     rgba(243, 237, 225, 0.56) 95%,
     var(--bg-app) 100%
   ) !important;
@@ -13297,7 +13296,7 @@ html[data-theme="dark"] .sanctuary-hero-veil {
   background: linear-gradient(
     180deg,
     rgba(6, 7, 9, 0) 0%,
-    rgba(6, 7, 9, 0) 86%,
+    rgba(6, 7, 9, 0) 88%,
     rgba(7, 9, 13, 0.62) 95%,
     var(--bg-app) 100%
   ) !important;
