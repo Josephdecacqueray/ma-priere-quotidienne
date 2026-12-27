@@ -24,7 +24,12 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT = path.resolve(__dirname, '..');
 
-// Minimal localStorage & fetch shims for pure Node unit execution (zero network, 100% local files)
+// Minimal localStorage, navigator & fetch shims for pure Node unit execution (100% OS-locale independent)
+Object.defineProperty(globalThis, 'navigator', {
+  value: { language: 'fr-FR', languages: ['fr-FR', 'fr'] },
+  configurable: true,
+  writable: true
+});
 const memStore = new Map();
 globalThis.localStorage = {
   getItem: (k) => (memStore.has(k) ? memStore.get(k) : null),
@@ -394,6 +399,7 @@ test('Formatter & ICS: zero XSS and exact local dates', () => {
   assert.equal(nodes[1].children[0]?.tag, 'span');
   assert.equal(nodes[1].children[0]?.textContent, 'I. <script>alert(2)</script>');
 
+  setLanguage('fr', { notify: false });
   const ics = generateNovenaIcs({ title: 'Neuvaine test', startDate: '2026-12-15', totalDays: 9, reminder: { time: '08:30' } });
   assert.match(ics, /DTSTART:20261215T083000/);
   assert.match(ics, /COUNT=9/);
