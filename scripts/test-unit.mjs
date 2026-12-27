@@ -684,7 +684,7 @@ test('Prompt 2 — Missal Barroux Data Integrity & Continuous Mass Merger (1962 
   const canonMerged = merged.find((s) => s.id === 'ordo-canon');
   assert.ok(ids.includes('Introitus') && ids.includes('Evangelium') && Boolean(canonMerged), 'Continuous 1962 Mass merges Propers & Ordinary');
   assert.ok(canonMerged?.hasProperCanon && /Communicántes/i.test(canonMerged.la || ''), 'Christmas proper Communicantes embedded inside Canon');
-  assert.ok(ids.indexOf('Introitus') < ids.indexOf('ordo-kyrie-gloria'), 'Introit comes before Kyrie');
+  assert.ok(ids.indexOf('Introitus') < ids.indexOf('ordo-kyrie'), 'Introit comes before Kyrie');
   assert.ok(ids.indexOf('Oratio') < ids.indexOf('Evangelium'), 'Collect comes before Gospel');
 
   // 4. Flux continu Ordinaire 1970
@@ -932,4 +932,92 @@ test('V22.5/V22.6 — Bravura SMuFL (44 glyphs), Exsurge Solesmes (33 glyphs) & 
   assert.equal(bassSegs[0].notes[1].dur, 0.5);
   assert.equal(bassSegs[0].notes[1].tieFromPrev, true);
   assert.equal(bassSegs[0].notes[1].syl, '');
+});
+
+test('V23.0 — Véritas Audit Regressions (Lots 1–4: Liturgy, Breviary, Backend Crypto/DR, Frontend/SW)', async () => {
+  // 1. Lot 1: Omitted Gloria/Credo in 1962 & 1970 NEVER display full text
+  const { buildContinuous1962Mass, buildContinuousOrdinary1970Mass } = await import('../js/modules/missal-continuous.js');
+  const ordoFr = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/missel-complet/items/ordo.json'), 'utf8'));
+  const ordoMissae = ordoFr.items.find((x) => x.id === 'ordo-missae');
+  const gaudeteFlow = buildContinuous1962Mass({
+    ordoItem: ordoMissae,
+    properSections: [{ id: 'Introitus', label: 'Introït', fr: 'Gaudete', la: 'Gaudéte' }],
+    entry: { c: 'p', r: 1, t: '3e dimanche de l’Avent (Gaudete)' },
+    dateIso: '2026-12-13',
+    massIndex: 0,
+    lang: 'fr'
+  });
+  const gloriaGaudete = gaudeteFlow.find((s) => s.id === 'ordo-gloria');
+  assert.equal(gloriaGaudete?.omitted, true, 'Gaudete Gloria marked omitted');
+  assert.doesNotMatch(gloriaGaudete?.la || '', /Laudámus te/, 'Omitted 1962 Gloria must NOT display full text');
+
+  const ordo1970 = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/ordinaire/ordo-1970.json'), 'utf8'));
+  const lentFeria70 = buildContinuousOrdinary1970Mass({
+    ordo1970,
+    properSections: [{ id: 'evangile', label: 'Évangile', fr: 'Mt 5', la: 'Mt 5' }],
+    entry: { t: 'Mercredi des Cendres', d: 'Mercredi des Cendres', s: 'careme', c: 'v' },
+    dateIso: '2026-02-18',
+    lang: 'fr'
+  });
+  const gloria70 = lentFeria70.find((s) => s.id === 'ordo70-gloria');
+  assert.equal(gloria70?.omitted, true, '1970 Lenten feria Gloria marked omitted');
+  assert.doesNotMatch(gloria70?.fr || '', /Nous te louons/, 'Omitted 1970 Gloria must NOT display full text');
+
+  // 2. Lot 1: Zero fabricated ORD_SEASON_PRAYERS in missal.js & authentic 1970 seasons
+  const missalSrc = fs.readFileSync(path.join(ROOT, 'js/missal.js'), 'utf8');
+  assert.doesNotMatch(missalSrc, /ORD_SEASON_PRAYERS/, 'Fabricated ORD_SEASON_PRAYERS permanently removed');
+  const ord2026 = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/ordinaire/cal/2026.json'), 'utf8'));
+  assert.equal(ord2026['2026-12-26']?.s, 'noel', '1970 Dec 26 season is noel');
+  assert.equal(ord2026['2026-04-06']?.s, 'pascal', '1970 Easter Monday season is pascal');
+
+  // 3. Lot 1: Summa FR exact article counts & scholastic order + zero JesusMarie.com
+  const q1 = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/summa/q/ia-q1.json'), 'utf8'));
+  const q12 = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/summa/q/ia-q12.json'), 'utf8'));
+  const q29 = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/summa/q/ia-q29.json'), 'utf8'));
+  const q83 = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/summa/q/iia-iiae-q83.json'), 'utf8'));
+  assert.equal(q1.articles.length, 10, 'Summa Ia q.1 has 10 articles');
+  assert.equal(q12.articles.length, 13, 'Summa Ia q.12 has 13 articles');
+  assert.equal(q29.articles.length, 4, 'Summa Ia q.29 has 4 articles');
+  assert.equal(q83.articles.length, 17, 'Summa IIa-IIae q.83 has 17 articles');
+
+  // 4. Lot 2: Breviary 1962 Compline authentic opening + 0 tutoiement errors across all 343 propers
+  const brevOrd = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/breviary/ordinarium.json'), 'utf8'));
+  assert.ok(brevOrd.prayers?.jubeDomne?.la?.includes('Jube, domne, benedícere'), 'Authentic 1962 Compline opening present');
+  assert.match(brevOrd.prayers?.lectioBrevisCompline?.la || '', /Sóbrii estóte/i, '1 Pet 5:8-9 short lesson present');
+
+  // 5. Lot 3: Crypto v2 password hash + pepper + legacy compatibility + JWT iss/aud + 32-char secret guard
+  const { hashPassword, verifyPassword, signJwt, verifyJwt } = await import('../worker/src/crypto.js');
+  const pepperStr = 'server-pepper-xyz-123456';
+  const hashed = await hashPassword('SuperSecretPass2026!', null, { pepper: pepperStr });
+  assert.ok(hashed.hash.startsWith('v2:100000:p:'), 'New password hashes use versioned v2 format with pepper marker');
+  assert.equal(await verifyPassword('SuperSecretPass2026!', hashed.salt, hashed.hash, { pepper: pepperStr }), true);
+  assert.equal(await verifyPassword('SuperSecretPass2026!', hashed.salt, hashed.hash, { pepper: 'wrong-pepper-123456' }), false);
+  assert.equal(await verifyPassword('WrongPass', hashed.salt, hashed.hash, { pepper: pepperStr }), false);
+  await assert.rejects(() => signJwt({ sub: 'u1' }, 'short-secret'), /JWT_SECRET/, 'Weak JWT secret < 32 chars rejected');
+  const strongSecret = 'A'.repeat(40);
+  const tok = await signJwt({ sub: 'u1', sid: 's1', role: 'user' }, strongSecret, 60);
+  const verified = await verifyJwt(tok, strongSecret);
+  assert.equal(verified?.sub, 'u1');
+  assert.equal(verified?.sid, 's1');
+  assert.equal(verified?.iss, 'ma-priere-api');
+  assert.equal(verified?.aud, 'ma-priere-app');
+  const tokNoSid = await signJwt({ sub: 'u1' }, strongSecret, 60);
+  assert.equal(await verifyJwt(tokNoSid, strongSecret), null, 'JWT missing sid is rejected');
+
+  // 6. Lot 3: DR lib scrypt N=65536 + zip-bomb / header & schema validation
+  const { encryptBackupPayload, decryptBackupArchive } = await import('../scripts/dr-lib.mjs');
+  const { archiveBuf } = encryptBackupPayload({ schemaVersion: 8, createdAtUtc: '2026-12-27T00:00:00Z', tables: { users: [] } }, 'TestDrMasterPassphrase2026!!');
+  const dec = decryptBackupArchive(archiveBuf, 'TestDrMasterPassphrase2026!!');
+  assert.equal(dec.header.kdf, 'scrypt-65536-8-1', 'DR KDF upgraded to scrypt N=65536');
+  assert.ok(Array.isArray(dec.payload.tables.users));
+  assert.throws(() => decryptBackupArchive(Buffer.from('BADMAGIC0000000000000000000000000000000000000000000000000000'), 'TestDrMasterPassphrase2026!!'));
+
+  // 7. Lot 4: localTodayIso, i18n cache/browser detection, lean sw.js precache & scoped cache delete
+  const { localTodayIso } = await import('../js/liturgy.js');
+  assert.equal(localTodayIso(new Date(2026, 11, 27, 0, 5, 0)), '2026-12-27', 'localTodayIso uses local calendar day, not UTC');
+  const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+  const precacheBlock = swSrc.match(/const PRECACHE_URLS = \[([\s\S]*?)\];/)?.[1] || '';
+  assert.doesNotMatch(precacheBlock, /chant-audio-svg\.js|summa\.js|pdf\.min\.js/, 'Heavy lazy modules excluded from initial SW PRECACHE_URLS');
+  assert.match(swSrc, /k\.startsWith\('ma-priere-'\)/, 'SW activate only deletes caches prefixed with ma-priere-');
+  assert.match(swSrc, /Promise\.allSettled/, 'SW install uses fault-tolerant Promise.allSettled');
 });

@@ -83,8 +83,7 @@ async function main() {
       passphrase
     );
     const pruned = pruneOldBackups(opts.outDir, {
-      retainDays: opts.retainDays,
-      minKeep: 5,
+      retainDays: Math.min(30, opts.retainDays),
       prefix: `${opts.prefix}-`
     });
 

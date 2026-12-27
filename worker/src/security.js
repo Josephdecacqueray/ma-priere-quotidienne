@@ -11,7 +11,9 @@ const COMMON_WEAK_PASSWORDS = new Set([
   '1234567890', '0123456789', '12345678901', 'password123', 'password1234',
   'motdepasse', 'motdepasse1', 'motdepasse123', 'azerty1234', 'azertyuiop',
   'qwerty1234', 'qwertyuiop', 'admin12345', 'welcome123', 'bonjour123',
-  'mapriere123', 'jesuschrist', 'saintjoseph', 'alleluia123', 'priere1234'
+  'mapriere123', 'jesuschrist', 'saintjoseph', 'alleluia123', 'priere1234',
+  '123456789012', 'abcdefghij', 'qwerty12345', 'azerty12345', 'letmein123',
+  'iloveyou123', 'catholique1', 'avemaria123', 'notredame12', 'sanctus123'
 ]);
 
 export function normalizeEmail(raw) {
@@ -44,12 +46,30 @@ export function validatePasswordStrength(password, emailNormalized = '') {
   return null;
 }
 
+/**
+ * Contrôle fail-closed de la configuration de production (B35).
+ */
+export function checkProdConfig(env) {
+  if (env?.ENVIRONMENT === 'development') return { ok: true, missing: [] };
+  const missing = [];
+  const jwtKey = String(env?.JWT_SIGNING_KEY || '').trim();
+  if (jwtKey.length < 32 || /^(change_me|changeme|local-dev|test|default)/i.test(jwtKey)) {
+    missing.push('JWT_SIGNING_KEY (>=32 chars)');
+  }
+  const ipPepper = String(env?.IP_HASH_PEPPER || jwtKey).trim();
+  if (ipPepper.length < 32) {
+    missing.push('IP_HASH_PEPPER');
+  }
+  return { ok: missing.length === 0, missing };
+}
+
 export function getAllowedOrigin(request, env) {
   const origin = request.headers.get('Origin');
   if (!origin) return null;
 
+  // Origine canonique unique par défaut (Cloudflare Pages avec CSP/HSTS complets — B31/B33)
   const allowedList = String(
-    env.APP_ORIGIN || 'https://ma-priere-quotidienne.pages.dev,https://josephdecacqueray.github.io'
+    env.APP_ORIGIN || 'https://ma-priere-quotidienne.pages.dev'
   )
     .split(',')
     .map((s) => s.trim().replace(/\/$/, ''))
@@ -79,18 +99,26 @@ export function buildSecurityHeaders(allowedOrigin) {
   });
   if (allowedOrigin) {
     headers.set('Access-Control-Allow-Origin', allowedOrigin);
+    headers.set('Access-Control-Allow-Credentials', 'true');
     headers.set('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
-    headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Idempotency-Key');
     headers.set('Access-Control-Max-Age', '600');
   }
   return headers;
 }
 
-export function jsonResponse(data, status, allowedOrigin, extraHeaders = {}) {
+export function jsonResponse(data, status, allowedOrigin, extraHeaders = {}, setCookies = []) {
   const headers = buildSecurityHeaders(allowedOrigin);
   headers.set('Content-Type', 'application/json; charset=utf-8');
   for (const [k, v] of Object.entries(extraHeaders)) {
     headers.set(k, String(v));
+  }
+  if (Array.isArray(setCookies)) {
+    for (const c of setCookies) {
+      if (c) headers.append('Set-Cookie', String(c));
+    }
+  } else if (typeof setCookies === 'string' && setCookies) {
+    headers.append('Set-Cookie', setCookies);
   }
   return new Response(JSON.stringify(data), { status, headers });
 }
@@ -146,17 +174,20 @@ export async function readJsonBounded(request, maxBytes) {
   }
 }
 
-export function getClientIp(request) {
-  return (
-    request.headers.get('CF-Connecting-IP') ||
-    request.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() ||
-    '127.0.0.1'
-  );
+export function getClientIp(request, env = {}) {
+  const cfIp = request.headers.get('CF-Connecting-IP');
+  if (cfIp) return cfIp.trim();
+  // En production Cloudflare, ne jamais faire confiance à un en-tête X-Forwarded-For forgeable (B12)
+  if (env?.ENVIRONMENT === 'development') {
+    const xff = request.headers.get('X-Forwarded-For')?.split(',')[0]?.trim();
+    if (xff) return xff;
+  }
+  return '0.0.0.0';
 }
 
 export async function hashClientIp(request, env) {
-  const ip = getClientIp(request);
-  const pepper = env.IP_HASH_PEPPER || env.JWT_SIGNING_KEY || (env.ENVIRONMENT === 'development' ? 'local-dev-pepper' : '');
+  const ip = getClientIp(request, env);
+  const pepper = env.IP_HASH_PEPPER || env.JWT_SIGNING_KEY || (env.ENVIRONMENT === 'development' ? 'local-dev-pepper-32-chars-minimum' : '');
   if (!pepper) throw new Error('IP_HASH_PEPPER_MISSING');
   const digest = await sha256Hex(`${ip}|mpq-ip-v11|${pepper}`);
   return digest.slice(0, 32);
@@ -195,6 +226,20 @@ export async function checkRateLimit(db, bucketKey, maxCount, windowSec) {
   };
 }
 
+/**
+ * Purge opportuniste indépendante du cron Push (B12) : évite l'accumulation
+ * de compteurs rate_limits / codes expirés si le cron VAPID ne tourne pas.
+ */
+export async function maybePruneExpiredRateLimits(db) {
+  if (Math.random() > 0.02) return; // ~2 % des requêtes auth
+  const nowSec = Math.floor(Date.now() / 1000);
+  try {
+    await db.prepare('DELETE FROM rate_limits WHERE expires_at <= ?').bind(nowSec).run();
+  } catch {
+    // Meilleur effort sans bloquer la requête
+  }
+}
+
 export async function verifyTurnstile(token, ip, env, fetchImpl = fetch) {
   const secret = String(env.TURNSTILE_SECRET_KEY || '').trim();
   if (!secret) {
@@ -212,7 +257,7 @@ export async function verifyTurnstile(token, ip, env, fetchImpl = fetch) {
     const form = new URLSearchParams();
     form.set('secret', secret);
     form.set('response', token);
-    if (ip) form.set('remoteip', ip);
+    if (ip && ip !== '0.0.0.0') form.set('remoteip', ip);
 
     const resp = await fetchImpl('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
       method: 'POST',
@@ -224,7 +269,7 @@ export async function verifyTurnstile(token, ip, env, fetchImpl = fetch) {
     if (!data?.success) return false;
     if (env.ENVIRONMENT !== 'development' && data.hostname) {
       const host = String(data.hostname).toLowerCase();
-      const allowedHosts = new Set(['ma-priere-quotidienne.pages.dev', 'josephdecacqueray.github.io']);
+      const allowedHosts = new Set(['ma-priere-quotidienne.pages.dev']);
       for (const raw of String(env.APP_ORIGIN || '').split(',')) {
         try { allowedHosts.add(new URL(raw.trim()).hostname.toLowerCase()); } catch {}
       }

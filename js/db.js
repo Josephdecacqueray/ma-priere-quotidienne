@@ -1,4 +1,5 @@
 import { L } from './i18n.js';
+import { localTodayIso } from './liturgy.js';
 
 const DB_NAME = 'ma_priere_quotidienne_db';
 const DB_VERSION = 3;
@@ -248,7 +249,11 @@ export async function requestPersistentStorage() {
 }
 
 export async function getLocalStorageStats() {
-  const prayers = await getAllPrayers();
+  const [prayers, novenas, intentions] = await Promise.all([
+    getAllPrayers(),
+    getAllNovenas(),
+    getAllIntentions()
+  ]);
   let mediaBytes = 0;
   let mediaCount = 0;
   let driveSyncedCount = 0;
@@ -281,6 +286,9 @@ export async function getLocalStorageStats() {
     mediaBytes,
     mediaCount,
     driveSyncedCount,
+    prayersCount: prayers.length,
+    novenasCount: novenas.length,
+    intentionsCount: intentions.length,
     quotaBytes,
     usageBytes,
     persisted
@@ -321,18 +329,19 @@ export async function savePrayer(prayer) {
   await markSyncDirty(true);
 }
 
-export async function updatePrayerDriveMeta(id, { driveFileId, fileSha256, pdfSynced } = {}) {
+export async function updatePrayerDriveMeta(id, { driveFileId, fileSha256, driveUploadedSha256, pdfSynced } = {}) {
   const prayer = await getPrayer(id);
   if (!prayer) return;
   if (driveFileId !== undefined) prayer.driveFileId = driveFileId;
   if (fileSha256 !== undefined) prayer.fileSha256 = fileSha256;
+  if (driveUploadedSha256 !== undefined) prayer.driveUploadedSha256 = driveUploadedSha256;
   if (pdfSynced !== undefined) prayer.pdfSynced = Boolean(pdfSynced);
   prayer.updatedAt = Date.now();
   await txPromise('prayers', 'readwrite', (s) => s.put(prayer));
   await markSyncDirty(true);
 }
 
-export async function attachMediaBlob(id, blob, { driveFileId } = {}) {
+export async function attachMediaBlob(id, blob, { driveFileId, driveUploadedSha256 } = {}) {
   const prayer = await getPrayer(id);
   if (!prayer) return;
   if (prayer.type === 'image') {
@@ -345,6 +354,7 @@ export async function attachMediaBlob(id, blob, { driveFileId } = {}) {
     prayer.fileSha256 = await computeBlobSha256(blob);
   }
   if (driveFileId) prayer.driveFileId = driveFileId;
+  if (driveUploadedSha256) prayer.driveUploadedSha256 = driveUploadedSha256;
   prayer.pdfSynced = Boolean(prayer.driveFileId);
   await txPromise('prayers', 'readwrite', (s) => s.put(prayer));
 }
@@ -983,7 +993,7 @@ export async function importBackupData(backup) {
       prayerId: n.prayerId ? sanitizeBackupId(n.prayerId, 'prayer') : '',
       intention: String(n.intention || '').slice(0, 1500),
       totalDays,
-      startDate: /^\d{4}-\d{2}-\d{2}$/.test(String(n.startDate || '')) ? String(n.startDate) : new Date().toISOString().slice(0, 10),
+      startDate: /^\d{4}-\d{2}-\d{2}$/.test(String(n.startDate || '')) ? String(n.startDate) : localTodayIso(),
       completedDays,
       reminder: {
         enabled: Boolean(rem.enabled),

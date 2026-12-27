@@ -1,7 +1,10 @@
 /* =========================================================
-   AUTHENTIFICATION & SESSION PERSISTANTE (180 JOURS, iOS PWA)
-   - Session persistée en IndexedDB + miroir localStorage
-   - Rotation silencieuse du refresh token avec verrou anti-concurrence
+   AUTHENTIFICATION DURCIE & SESSIONS COOKIE HttpOnly (V23 — B03 / F-01)
+   - ZERO refreshToken et ZERO accessToken stockés dans localStorage ou IndexedDB !
+   - Le refresh token vit exclusivement dans le cookie HttpOnly (mpq_rt) géré par le Worker
+   - Le jeton d'accès court (30 min) vit exclusivement en mémoire vive (RAM)
+   - Seules les métadonnées non sensibles (user, sessionId, refreshExpiresAt) sont
+     persistées localement pour l'affichage instantané hors-ligne PWA
    - RÈGLE D'OR HORS-LIGNE : ne déconnecte JAMAIS en mode avion,
      sur erreur réseau, 429 ou 5xx. Seule une déconnexion explicite
      ou une révocation serveur explicite (401 TOKEN_REVOKED) ferme la session.
@@ -14,9 +17,11 @@ import { L, translateApiError } from './i18n.js';
 const AUTH_META_KEY = 'auth_session_v8';
 const AUTH_LS_MIRROR_KEY = 'mpq_auth_session_v8';
 const LAST_OWNER_KEY = 'last_owner_user_id';
-const ACCESS_REFRESH_MARGIN_MS = 3 * 60 * 1000; // Rafraîchit 3 min avant expiration
+const ACCESS_REFRESH_MARGIN_MS = 3 * 60 * 1000;
 
-let currentSession = null;
+let currentSession = null; // Métadonnées non sensibles uniquement
+let memoryAccessToken = '';
+let memoryAccessExpiresAt = 0;
 let activeRefreshPromise = null;
 let storageListenerBound = false;
 const listeners = new Set();
@@ -57,13 +62,40 @@ export function detectDeviceLabel() {
   return device;
 }
 
-async function persistSession(session) {
+function toSafeMetadataRecord(raw) {
+  if (!raw || typeof raw !== 'object' || !raw.user?.id) return null;
+  return {
+    user: {
+      id: String(raw.user.id),
+      email: String(raw.user.email || ''),
+      role: String(raw.user.role || 'user'),
+      emailVerified: raw.user.emailVerified !== false
+    },
+    sessionId: String(raw.sessionId || ''),
+    refreshExpiresAt: Number(raw.refreshExpiresAt) || 0,
+    deviceLabel: String(raw.deviceLabel || detectDeviceLabel()),
+    cookieBacked: true
+  };
+}
+
+async function persistSession(metaRecord, { accessToken = '', accessExpiresAt = 0 } = {}) {
   const prevUid = currentSession?.user?.id || '';
-  const nextUid = session?.user?.id || '';
-  if (prevUid !== nextUid || Boolean(currentSession) !== Boolean(session)) {
+  const nextUid = metaRecord?.user?.id || '';
+  if (prevUid !== nextUid || Boolean(currentSession) !== Boolean(metaRecord)) {
     bumpAccountEpoch();
   }
-  currentSession = session || null;
+  currentSession = metaRecord ? toSafeMetadataRecord(metaRecord) : null;
+  if (currentSession) {
+    if (accessToken) {
+      memoryAccessToken = String(accessToken);
+      memoryAccessExpiresAt = Number(accessExpiresAt) || (Date.now() + 25 * 60 * 1000);
+    }
+  } else {
+    memoryAccessToken = '';
+    memoryAccessExpiresAt = 0;
+  }
+
+  // Persiste STRICTEMENT les métadonnées sans aucun jeton secret (B03 / F-01)
   try {
     await setMeta(AUTH_META_KEY, currentSession);
   } catch {
@@ -81,47 +113,38 @@ async function persistSession(session) {
   notifyListeners();
 }
 
-function normalizeStoredSession(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  if (!raw.user?.id || !raw.refreshToken) return null;
-  return {
-    user: {
-      id: String(raw.user.id),
-      email: String(raw.user.email || ''),
-      role: String(raw.user.role || 'user'),
-      emailVerified: raw.user.emailVerified !== false
-    },
-    sessionId: String(raw.sessionId || ''),
-    accessToken: String(raw.accessToken || ''),
-    accessExpiresAt: Number(raw.accessExpiresAt) || 0,
-    refreshToken: String(raw.refreshToken),
-    refreshExpiresAt: Number(raw.refreshExpiresAt) || 0,
-    deviceLabel: String(raw.deviceLabel || detectDeviceLabel())
-  };
-}
-
 export async function initAuth() {
-  let stored = null;
+  let rawStored = null;
+  let legacyRefreshToken = '';
   try {
-    stored = normalizeStoredSession(await getMeta(AUTH_META_KEY));
+    rawStored = await getMeta(AUTH_META_KEY);
   } catch {
-    stored = null;
+    rawStored = null;
   }
 
-  if (!stored) {
+  if (!rawStored) {
     try {
-      const mirror = JSON.parse(localStorage.getItem(AUTH_LS_MIRROR_KEY) || 'null');
-      stored = normalizeStoredSession(mirror);
-      if (stored) {
-        // Ré-hydrate IndexedDB silencieusement
-        await setMeta(AUTH_META_KEY, stored).catch(() => {});
-      }
+      rawStored = JSON.parse(localStorage.getItem(AUTH_LS_MIRROR_KEY) || 'null');
     } catch {
-      stored = null;
+      rawStored = null;
     }
   }
 
-  currentSession = stored;
+  // Migration douce V22 -> V23 : si un ancien refreshToken existait en localStorage/IDB,
+  // on le purge immédiatement du stockage persistant après l'avoir échangé contre le cookie HttpOnly !
+  if (rawStored && typeof rawStored === 'object' && (rawStored.refreshToken || rawStored.accessToken)) {
+    legacyRefreshToken = String(rawStored.refreshToken || '');
+    const cleaned = toSafeMetadataRecord(rawStored);
+    currentSession = cleaned;
+    try { await setMeta(AUTH_META_KEY, cleaned); } catch { /* ignoré */ }
+    try {
+      if (cleaned) localStorage.setItem(AUTH_LS_MIRROR_KEY, JSON.stringify(cleaned));
+      else localStorage.removeItem(AUTH_LS_MIRROR_KEY);
+    } catch { /* ignoré */ }
+  } else {
+    currentSession = toSafeMetadataRecord(rawStored);
+  }
+
   bumpAccountEpoch();
   if (!storageListenerBound && typeof window !== 'undefined') {
     storageListenerBound = true;
@@ -129,7 +152,7 @@ export async function initAuth() {
       if (ev.key !== AUTH_LS_MIRROR_KEY) return;
       let next = null;
       try {
-        next = ev.newValue ? normalizeStoredSession(JSON.parse(ev.newValue)) : null;
+        next = ev.newValue ? toSafeMetadataRecord(JSON.parse(ev.newValue)) : null;
       } catch {
         next = null;
       }
@@ -138,18 +161,20 @@ export async function initAuth() {
       if (prevUid !== nextUid || Boolean(currentSession) !== Boolean(next)) {
         bumpAccountEpoch();
         currentSession = next;
+        if (!next) {
+          memoryAccessToken = '';
+          memoryAccessExpiresAt = 0;
+        }
         notifyListeners();
-      } else if (next && currentSession && next.accessToken !== currentSession.accessToken) {
-        currentSession = next;
       }
     });
   }
   notifyListeners();
 
-  // Si en ligne et jeton d'accès expiré, rafraîchissement discret en arrière-plan
+  // Si en ligne, obtient/renouvelle un jeton d'accès en mémoire via le cookie HttpOnly (ou migre l'ancien jeton une fois)
   if (currentSession && navigator.onLine && getApiBaseUrl()) {
-    if (!currentSession.accessToken || currentSession.accessExpiresAt - Date.now() < ACCESS_REFRESH_MARGIN_MS) {
-      refreshAccessToken().catch(() => {});
+    if (!memoryAccessToken || memoryAccessExpiresAt - Date.now() < ACCESS_REFRESH_MARGIN_MS) {
+      refreshAccessToken({ legacyMigrationToken: legacyRefreshToken }).catch(() => {});
     }
   }
   return getAuthState();
@@ -157,7 +182,7 @@ export async function initAuth() {
 
 export function getAuthState() {
   return {
-    signedIn: Boolean(currentSession?.user?.id && currentSession?.refreshToken),
+    signedIn: Boolean(currentSession?.user?.id),
     user: currentSession?.user ? { ...currentSession.user } : null,
     sessionId: currentSession?.sessionId || '',
     refreshExpiresAt: currentSession?.refreshExpiresAt || 0,
@@ -166,7 +191,7 @@ export function getAuthState() {
 }
 
 export function isSignedIn() {
-  return Boolean(currentSession?.user?.id && currentSession?.refreshToken);
+  return Boolean(currentSession?.user?.id);
 }
 
 export async function updateSessionUserMeta(patch = {}) {
@@ -186,18 +211,19 @@ export async function updateSessionUserMeta(patch = {}) {
   }
 }
 
-function buildSessionFromAuthPayload(data, fallbackUser = null) {
+function extractSessionFromAuthPayload(data, fallbackUser = null) {
   const user = data.user || fallbackUser;
   const now = Date.now();
-  return normalizeStoredSession({
-    user,
-    sessionId: data.sessionId || currentSession?.sessionId || '',
-    accessToken: data.accessToken,
-    accessExpiresAt: now + (Number(data.expiresIn) || 1800) * 1000,
-    refreshToken: data.refreshToken,
-    refreshExpiresAt: Number(data.refreshExpiresAt) || now + 180 * 86400000,
-    deviceLabel: detectDeviceLabel()
-  });
+  return {
+    meta: toSafeMetadataRecord({
+      user,
+      sessionId: data.sessionId || currentSession?.sessionId || '',
+      refreshExpiresAt: Number(data.refreshExpiresAt) || now + 30 * 86400000,
+      deviceLabel: detectDeviceLabel()
+    }),
+    accessToken: String(data.accessToken || ''),
+    accessExpiresAt: now + (Number(data.expiresIn) || 1800) * 1000
+  };
 }
 
 async function parseErrorResponse(resp) {
@@ -217,12 +243,11 @@ async function parseErrorResponse(resp) {
   return err;
 }
 
-export async function refreshAccessToken() {
-  if (!currentSession?.refreshToken) return { ok: false, reason: 'NO_SESSION' };
+export async function refreshAccessToken({ legacyMigrationToken = '' } = {}) {
+  if (!currentSession?.user?.id) return { ok: false, reason: 'NO_SESSION' };
   const base = getApiBaseUrl();
   if (!base) return { ok: false, reason: 'NO_API' };
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    // Règle d'or hors-ligne : on conserve la session intacte
     return { ok: false, offline: true };
   }
 
@@ -230,13 +255,14 @@ export async function refreshAccessToken() {
 
   const runRefreshCore = async () => {
     const startUserId = currentSession?.user?.id || '';
-    // Re-lire la session au cas où un autre onglet s'est déconnecté, a changé de compte ou vient de la rafraîchir via Web Locks
     try {
-      const latest = normalizeStoredSession(await getMeta(AUTH_META_KEY));
+      const latest = toSafeMetadataRecord(await getMeta(AUTH_META_KEY));
       if (!latest) {
         if (currentSession) {
           bumpAccountEpoch();
           currentSession = null;
+          memoryAccessToken = '';
+          memoryAccessExpiresAt = 0;
           notifyListeners();
         }
         return { ok: false, reason: 'NO_SESSION' };
@@ -244,47 +270,44 @@ export async function refreshAccessToken() {
       if (startUserId && latest.user.id !== startUserId) {
         bumpAccountEpoch();
         currentSession = latest;
+        memoryAccessToken = '';
+        memoryAccessExpiresAt = 0;
         notifyListeners();
         return { ok: false, accountChanged: true };
       }
-      if (latest.accessToken && latest.accessExpiresAt - Date.now() >= ACCESS_REFRESH_MARGIN_MS) {
-        currentSession = latest;
-        notifyListeners();
+      if (memoryAccessToken && memoryAccessExpiresAt - Date.now() >= ACCESS_REFRESH_MARGIN_MS) {
         return { ok: true };
-      }
-      if (latest.refreshToken) {
-        currentSession = latest;
       }
     } catch {
       // Ignoré
     }
 
-    const usedRefreshToken = currentSession?.refreshToken || '';
-    if (!usedRefreshToken) return { ok: false, reason: 'NO_SESSION' };
-
     try {
+      const reqBody = { deviceLabel: detectDeviceLabel() };
+      if (legacyMigrationToken) reqBody.refreshToken = legacyMigrationToken;
+
       const resp = await fetch(`${base}/api/auth/refresh`, {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          refreshToken: usedRefreshToken,
-          deviceLabel: detectDeviceLabel()
-        })
+        body: JSON.stringify(reqBody)
       });
 
-      // Garde contre une déconnexion ou un changement de compte concurrent pendant le vol réseau
-      if (!currentSession || currentSession.refreshToken !== usedRefreshToken) {
+      if (!currentSession || currentSession.user?.id !== startUserId) {
         return { ok: false, stale: true };
       }
 
       if (resp.ok) {
         const data = await resp.json();
-        if (!currentSession || currentSession.refreshToken !== usedRefreshToken) {
+        if (!currentSession || currentSession.user?.id !== startUserId) {
           return { ok: false, stale: true };
         }
-        const next = buildSessionFromAuthPayload(data, currentSession.user);
-        if (next) {
-          await persistSession(next);
+        const extracted = extractSessionFromAuthPayload(data, currentSession.user);
+        if (extracted.meta && extracted.accessToken) {
+          await persistSession(extracted.meta, {
+            accessToken: extracted.accessToken,
+            accessExpiresAt: extracted.accessExpiresAt
+          });
           return { ok: true };
         }
         return { ok: false };
@@ -293,10 +316,9 @@ export async function refreshAccessToken() {
       if (resp.status === 401) {
         let data = null;
         try { data = await resp.json(); } catch { data = null; }
-        if (!currentSession || currentSession.refreshToken !== usedRefreshToken) {
+        if (!currentSession || currentSession.user?.id !== startUserId) {
           return { ok: false, stale: true };
         }
-        // Déconnexion UNIQUEMENT sur révocation explicite du serveur
         if (data?.code === 'TOKEN_REVOKED') {
           await persistSession(null);
           return {
@@ -307,17 +329,15 @@ export async function refreshAccessToken() {
         }
       }
 
-      // 409 (fenêtre de grâce multi-onglets), 429, 5xx ou autre : on ne déconnecte JAMAIS l'utilisateur
       return { ok: false, transient: true, status: resp.status };
     } catch {
-      // Coupure réseau / avion : on conserve la session
       return { ok: false, offline: true };
     }
   };
 
   activeRefreshPromise = (
     typeof navigator !== 'undefined' && navigator.locks?.request
-      ? navigator.locks.request('mpq_auth_refresh_v11', runRefreshCore)
+      ? navigator.locks.request('mpq_auth_refresh_v23', runRefreshCore)
       : runRefreshCore()
   ).finally(() => {
     activeRefreshPromise = null;
@@ -333,14 +353,13 @@ export async function authFetch(path, options = {}) {
     err.code = 'API_NOT_CONFIGURED';
     throw err;
   }
-  if (!currentSession?.refreshToken) {
+  if (!currentSession?.user?.id) {
     const err = new Error(L('Connectez-vous pour accéder à la synchronisation.', 'Sign in to access cloud sync.', 'Inicia sesión para acceder a la sincronización.'));
     err.code = 'AUTH_REQUIRED';
     throw err;
   }
 
-  // Si le jeton d'accès arrive à expiration, on le renouvelle avant l'appel
-  if (!currentSession.accessToken || currentSession.accessExpiresAt - Date.now() < ACCESS_REFRESH_MARGIN_MS) {
+  if (!memoryAccessToken || memoryAccessExpiresAt - Date.now() < ACCESS_REFRESH_MARGIN_MS) {
     if (navigator.onLine) {
       const ref = await refreshAccessToken();
       if (ref.revoked) {
@@ -355,15 +374,15 @@ export async function authFetch(path, options = {}) {
   const doRequest = (token) => {
     const headers = new Headers(options.headers || {});
     if (token) headers.set('Authorization', `Bearer ${token}`);
-    return fetch(`${base}${path}`, { ...options, headers });
+    return fetch(`${base}${path}`, { credentials: 'include', ...options, headers });
   };
 
-  let resp = await doRequest(currentSession?.accessToken);
+  let resp = await doRequest(memoryAccessToken);
 
-  if (resp.status === 401 && currentSession?.refreshToken && navigator.onLine) {
+  if (resp.status === 401 && currentSession?.user?.id && navigator.onLine) {
     const ref = await refreshAccessToken();
-    if (ref.ok && currentSession?.accessToken) {
-      resp = await doRequest(currentSession.accessToken);
+    if (ref.ok && memoryAccessToken) {
+      resp = await doRequest(memoryAccessToken);
     } else if (ref.revoked) {
       const err = new Error(translateApiError(ref.error) || L('Session révoquée.', 'Session revoked.', 'Sesión revocada.'));
       err.code = 'TOKEN_REVOKED';
@@ -385,35 +404,48 @@ async function isolateIfDifferentAccount(nextUserId) {
     } catch {
       // Ignoré si le module Drive n'est pas chargé
     }
-    // Ne JAMAIS avaler une erreur d'effacement lors d'un changement de compte : évite toute fuite de données A -> B
     await clearUserStoresLocal();
   }
   await setMeta(LAST_OWNER_KEY, nextUserId);
 }
 
-export async function registerAccount({ email, password, turnstileToken = '', ownerCode = '' }) {
+export async function registerAccount({ email, password, turnstileToken = '', ownerCode = '', marketingOptIn = false }) {
   const base = getApiBaseUrl();
   if (!base) throw new Error(L('Serveur Cloudflare non encore configuré.', 'Cloudflare server is not configured yet.', 'El servidor Cloudflare aún no está configurado.'));
 
   const resp = await fetch(`${base}/api/auth/register`, {
     method: 'POST',
+    credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       email,
       password,
       deviceLabel: detectDeviceLabel(),
       turnstileToken,
+      marketingOptIn: Boolean(marketingOptIn),
       ...(ownerCode ? { ownerCode } : {})
     })
   });
   if (!resp.ok) throw await parseErrorResponse(resp);
 
   const data = await resp.json();
-  const next = buildSessionFromAuthPayload(data);
-  await isolateIfDifferentAccount(next?.user?.id);
-  await persistSession(next);
+  if (data && data.ok === false) {
+    const err = new Error(
+      translateApiError(data.error) ||
+      L('Vérifiez votre boîte e-mail ou connectez-vous si vous possédez déjà un compte.', 'Check your inbox or sign in if you already have an account.', 'Comprueba tu correo o inicia sesión si ya tienes una cuenta.')
+    );
+    err.code = data.code || 'CHECK_EMAIL_OR_LOGIN';
+    throw err;
+  }
+
+  const extracted = extractSessionFromAuthPayload(data);
+  await isolateIfDifferentAccount(extracted.meta?.user?.id);
+  await persistSession(extracted.meta, {
+    accessToken: extracted.accessToken,
+    accessExpiresAt: extracted.accessExpiresAt
+  });
   return {
-    user: next.user,
+    user: extracted.meta.user,
     recoveryKey: data.recoveryKey,
     emailVerified: data.user?.emailVerified !== false,
     verificationSent: Boolean(data.verificationSent),
@@ -449,23 +481,28 @@ export async function resendVerificationCode() {
   return resp.json();
 }
 
-export async function loginWithGoogleIdToken({ idToken }) {
+export async function loginWithGoogleIdToken({ idToken, nonce = '' }) {
   const base = getApiBaseUrl();
   if (!base) throw new Error(L('Serveur non configuré.', 'Server is not configured.', 'Servidor no configurado.'));
   const resp = await fetch(`${base}/api/auth/google`, {
     method: 'POST',
+    credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       idToken: String(idToken || '').trim(),
+      ...(nonce ? { nonce: String(nonce) } : {}),
       deviceLabel: detectDeviceLabel()
     })
   });
   if (!resp.ok) throw await parseErrorResponse(resp);
   const data = await resp.json();
-  const next = buildSessionFromAuthPayload(data);
-  await isolateIfDifferentAccount(next?.user?.id);
-  await persistSession(next);
-  return { user: next.user, isNew: Boolean(data.isNew), recoveryKey: data.recoveryKey || '' };
+  const extracted = extractSessionFromAuthPayload(data);
+  await isolateIfDifferentAccount(extracted.meta?.user?.id);
+  await persistSession(extracted.meta, {
+    accessToken: extracted.accessToken,
+    accessExpiresAt: extracted.accessExpiresAt
+  });
+  return { user: extracted.meta.user, isNew: Boolean(data.isNew), recoveryKey: data.recoveryKey || '' };
 }
 
 export async function loginAccount({ email, password, turnstileToken = '' }) {
@@ -474,6 +511,7 @@ export async function loginAccount({ email, password, turnstileToken = '' }) {
 
   const resp = await fetch(`${base}/api/auth/login`, {
     method: 'POST',
+    credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       email,
@@ -485,10 +523,13 @@ export async function loginAccount({ email, password, turnstileToken = '' }) {
   if (!resp.ok) throw await parseErrorResponse(resp);
 
   const data = await resp.json();
-  const next = buildSessionFromAuthPayload(data);
-  await isolateIfDifferentAccount(next?.user?.id);
-  await persistSession(next);
-  return { user: next.user };
+  const extracted = extractSessionFromAuthPayload(data);
+  await isolateIfDifferentAccount(extracted.meta?.user?.id);
+  await persistSession(extracted.meta, {
+    accessToken: extracted.accessToken,
+    accessExpiresAt: extracted.accessExpiresAt
+  });
+  return { user: extracted.meta.user };
 }
 
 export async function recoverAccount({ email, recoveryKey, newPassword, turnstileToken = '' }) {
@@ -497,6 +538,7 @@ export async function recoverAccount({ email, recoveryKey, newPassword, turnstil
 
   const resp = await fetch(`${base}/api/auth/recover`, {
     method: 'POST',
+    credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       email,
@@ -509,10 +551,13 @@ export async function recoverAccount({ email, recoveryKey, newPassword, turnstil
   if (!resp.ok) throw await parseErrorResponse(resp);
 
   const data = await resp.json();
-  const next = buildSessionFromAuthPayload(data);
-  await isolateIfDifferentAccount(next?.user?.id);
-  await persistSession(next);
-  return { user: next.user, recoveryKey: data.recoveryKey };
+  const extracted = extractSessionFromAuthPayload(data);
+  await isolateIfDifferentAccount(extracted.meta?.user?.id);
+  await persistSession(extracted.meta, {
+    accessToken: extracted.accessToken,
+    accessExpiresAt: extracted.accessExpiresAt
+  });
+  return { user: extracted.meta.user, recoveryKey: data.recoveryKey };
 }
 
 export async function changePassword({ currentPassword, newPassword }) {
@@ -528,9 +573,12 @@ export async function changePassword({ currentPassword, newPassword }) {
   if (!resp.ok) throw await parseErrorResponse(resp);
 
   const data = await resp.json();
-  const next = buildSessionFromAuthPayload(data, currentSession?.user);
-  await persistSession(next);
-  return { ok: true };
+  const extracted = extractSessionFromAuthPayload(data, currentSession?.user);
+  await persistSession(extracted.meta, {
+    accessToken: extracted.accessToken,
+    accessExpiresAt: extracted.accessExpiresAt
+  });
+  return { ok: true, recoveryKey: data.recoveryKey || '' };
 }
 
 export async function deleteAccount({ password = '', recoveryKey = '' } = {}) {
@@ -564,15 +612,19 @@ export async function confirmEmailResetCode({ email, code, newPassword }) {
   if (!base) throw new Error(L('Serveur Cloudflare indisponible.', 'Cloudflare server unavailable.', 'Servidor Cloudflare no disponible.'));
   const resp = await fetch(`${base}/api/auth/reset-email`, {
     method: 'POST',
+    credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, code, newPassword, deviceLabel: detectDeviceLabel() })
   });
   if (!resp.ok) throw await parseErrorResponse(resp);
   const data = await resp.json();
-  const next = buildSessionFromAuthPayload(data);
-  await isolateIfDifferentAccount(next?.user?.id);
-  await persistSession(next);
-  return { user: next.user, recoveryKey: data.recoveryKey };
+  const extracted = extractSessionFromAuthPayload(data);
+  await isolateIfDifferentAccount(extracted.meta?.user?.id);
+  await persistSession(extracted.meta, {
+    accessToken: extracted.accessToken,
+    accessExpiresAt: extracted.accessExpiresAt
+  });
+  return { user: extracted.meta.user, recoveryKey: data.recoveryKey };
 }
 
 export async function listSessions() {
@@ -594,10 +646,8 @@ export async function revokeSession(sessionId) {
 
 export async function logoutAccount({ clearLocal = false, pushEndpoint = '' } = {}) {
   const base = getApiBaseUrl();
-  const token = currentSession?.accessToken;
-  const refreshToken = currentSession?.refreshToken;
+  const token = memoryAccessToken;
 
-  // On efface immédiatement la session locale, et on révoque côté serveur + abonnement Push si en ligne
   await persistSession(null);
 
   if (clearLocal) {
@@ -609,16 +659,16 @@ export async function logoutAccount({ clearLocal = false, pushEndpoint = '' } = 
     }
   }
 
-  if (base && navigator.onLine && (token || refreshToken)) {
+  if (base && navigator.onLine) {
     try {
       await fetch(`${base}/api/auth/logout`, {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {})
         },
         body: JSON.stringify({
-          refreshToken,
           ...(pushEndpoint ? { pushEndpoint } : {})
         })
       });

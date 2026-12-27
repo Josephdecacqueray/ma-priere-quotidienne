@@ -28,6 +28,34 @@ export function getMissalPaperTheme() {
   return isGlobalDark ? 'night' : 'day';
 }
 
+export function syncAutoPaperThemeWithApp() {
+  let hasManualOverride = false;
+  try {
+    const saved = localStorage.getItem(PAPER_THEME_KEY);
+    hasManualOverride = Boolean(saved && VALID_PAPER_THEMES.has(saved));
+  } catch { /* ignoré */ }
+  if (hasManualOverride) return;
+  const isGlobalDark = typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark';
+  const next = isGlobalDark ? 'night' : 'day';
+  const missalView = document.getElementById('view-missal');
+  if (missalView && missalView.classList.contains('paper-missal-surface')) {
+    applyPaperThemeToView(missalView, next);
+  }
+  if (isLongReaderPaperEnabled()) {
+    for (const id of ['view-breviary', 'view-bible', 'view-imitation']) {
+      const el = document.getElementById(id);
+      if (el && el.classList.contains('paper-missal-surface')) applyPaperThemeToView(el, next);
+    }
+  }
+  syncPaperMetaColor(next);
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('mpq:theme-changed', () => {
+    syncAutoPaperThemeWithApp();
+  });
+}
+
 function notifyPaperSettingChanged() {
   try {
     localStorage.setItem('mpq_settings_updated_at', String(Date.now()));
@@ -97,18 +125,29 @@ export function setMissalNotesHidden(hidden, { silentSync = false } = {}) {
   return val;
 }
 
-export function getMissalFlowMode() {
+export function getMissalFlowMode(rite = '') {
   try {
+    if (rite === 'ordinary' || rite === '1962') {
+      const perRite = localStorage.getItem(`${MISSAL_FLOW_MODE_KEY}_${rite}`);
+      if (perRite === 'propers' || perRite === 'continuous') return perRite;
+      // En Forme ordinaire, ne pas hériter d'un mode "propers" choisi en 1962
+      if (rite === 'ordinary') return 'continuous';
+    }
     const v = localStorage.getItem(MISSAL_FLOW_MODE_KEY);
     if (v === 'propers' || v === 'continuous') return v;
   } catch { /* ignoré */ }
   return 'continuous';
 }
 
-export function setMissalFlowMode(mode, { silentSync = false } = {}) {
+export function setMissalFlowMode(mode, { silentSync = false, rite = '' } = {}) {
   const next = mode === 'propers' ? 'propers' : 'continuous';
   try {
-    localStorage.setItem(MISSAL_FLOW_MODE_KEY, next);
+    if (rite === 'ordinary' || rite === '1962') {
+      localStorage.setItem(`${MISSAL_FLOW_MODE_KEY}_${rite}`, next);
+    }
+    if (!rite || rite === '1962') {
+      localStorage.setItem(MISSAL_FLOW_MODE_KEY, next);
+    }
   } catch { /* ignoré */ }
   if (!silentSync) notifyPaperSettingChanged();
   return next;

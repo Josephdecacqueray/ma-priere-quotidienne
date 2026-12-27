@@ -298,7 +298,11 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
   });
 
   test('4. Authentification multi-compte, accès refusé 401 sans session & étanchéité absolue', async ({ page, request }, testInfo) => {
-    const sentinel = attachStrictSentinel(page);
+    let expectingUnverified403 = false;
+    const sentinel = attachStrictSentinel(page, {
+      allowHttpError: (url, status) => expectingUnverified403 && url.includes('/api/sync') && status === 403,
+      allowConsoleError: (txt) => expectingUnverified403 && /Failed to load resource:.*403/i.test(txt)
+    });
     await premarkTourAndEnableAllModules(page);
 
     // Sans session, /api/sync et /api/admin/me doivent impérativement renvoyer 401
@@ -322,6 +326,32 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
     await page.locator('#acc-password-input').fill(pass);
     await page.locator('#btn-account-submit').click();
     await expect(page.locator('#btn-account-sync-now')).toBeVisible();
+
+    // F-01 / B03 : Aucun refreshToken ni accessToken ne doit exister dans localStorage / sessionStorage !
+    const leakedTokens = await page.evaluate(() => {
+      const dump = [
+        ...Object.entries(localStorage),
+        ...Object.entries(sessionStorage)
+      ].map(([k, v]) => `${k}=${v}`).join('\n');
+      return /refreshToken|accessToken|mpq_refresh_token/i.test(dump);
+    });
+    expect(leakedTokens, 'Zéro jeton de session toléré dans localStorage/sessionStorage').toBe(false);
+
+    // B07 : Avant confirmation d'e-mail, la synchro doit être refusée (403 EMAIL_NOT_VERIFIED)
+    expectingUnverified403 = true;
+    await page.locator('#btn-account-sync-now').click();
+    await expect(page.locator('#toast')).toContainText(/confirm|vérifi|verify/i);
+    expectingUnverified403 = false;
+
+    // Confirmer l'adresse e-mail avec le code local de la sandbox
+    const verifyBanner = page.locator('#account-verify-banner');
+    await expect(verifyBanner).toContainText(/Code de test local\s*:\s*\d{6}/i);
+    const codeBanner = await verifyBanner.innerText();
+    const codeMatch = codeBanner.match(/Code de test local\s*:\s*(\d{6})/i);
+    expect(codeMatch, 'Code de vérification local attendu sur la sandbox').toBeTruthy();
+    await page.locator('#acc-verify-code-input').fill(codeMatch[1]);
+    await page.locator('#btn-acc-verify-submit').click();
+    await expect(page.locator('#acc-verify-code-input')).toHaveCount(0);
     await page.keyboard.press('Escape');
 
     // Créer une prière secrète dans Compte 1 puis synchroniser
@@ -950,6 +980,69 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
 
     // Restore FR cleanly
     await page.evaluate(() => localStorage.setItem('mpq_lang', 'fr'));
+    sentinel.assertZeroErrors();
+  });
+
+  test('11. V23 Véritas : Symétrie A+/A-, Annuler bug -> Paramètres, Intentions vide, ?open=xyzzy, Missel contraste & cibles >= 40px', async ({ page }) => {
+    const sentinel = attachStrictSentinel(page);
+    await premarkTourAndEnableAllModules(page);
+
+    // 1. Deep-link inconnu ?open=xyzzy -> retour Accueil + toast explicite
+    await page.goto('/?open=xyzzy', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#toast')).toContainText(/introuvable|not found/i, { timeout: 6000 });
+    await expect(page.locator('#panel-home')).toBeVisible();
+
+    // 2. Symétrie stricte A+ / A- dans Paramètres > Affichage
+    await page.locator('#btn-open-info').click();
+    await expect(page.locator('#sheet-info')).toBeVisible();
+    await page.locator('#sheet-info [data-open-settings-page="appearance"]').click();
+    const lbl = page.locator('#settings-font-size-label');
+    const before = (await lbl.textContent())?.trim();
+    await page.locator('#btn-settings-font-larger').click();
+    const afterPlus = (await lbl.textContent())?.trim();
+    expect(afterPlus).not.toBe(before);
+    await page.locator('#btn-settings-font-smaller').click();
+    const afterMinus = (await lbl.textContent())?.trim();
+    expect(afterMinus, 'A+ puis A- doit revenir exactement au palier initial').toBe(before);
+
+    // 3. Ouvrir Signaler un bug depuis Paramètres -> Annuler revient dans Paramètres
+    await page.locator('#btn-settings-sub-back').click();
+    await page.locator('#btn-toggle-advanced-settings').click();
+    await page.locator('#btn-ios-open-feedback').click();
+    await expect(page.locator('#sheet-feedback')).toBeVisible();
+    await page.locator('#sheet-feedback [data-close-sheet]').click();
+    await expect(page.locator('#sheet-info')).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    // 4. Copier Intentions vide -> avertissement (jamais succès « copiée »)
+    await page.goto('/?open=intentions', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#view-intentions')).toBeVisible();
+    await page.locator('#btn-intentions-export').click();
+    await expect(page.locator('#toast')).toContainText(/Aucune intention/i);
+
+    // 5. Missel papier : contraste onglet actif « Messe du jour » + 0 cible tactile < 40px
+    await page.goto('/?open=missal', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#missal-content .missal-feast-title')).toBeVisible();
+    const tabStyle = await page.locator('#btn-missal-mode-daily').evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return { bg: cs.backgroundColor, color: cs.color, h: el.getBoundingClientRect().height };
+    });
+    expect(tabStyle.bg, 'Onglet actif Missel doit avoir un fond carmin opaque').not.toBe('rgba(0, 0, 0, 0)');
+    expect(tabStyle.bg).not.toBe('rgb(255, 250, 240)');
+    expect(tabStyle.h).toBeGreaterThanOrEqual(40);
+
+    const smallButtons = await page.evaluate(() => {
+      return Array.from(document.querySelectorAll('#view-missal button, #view-missal input[type="date"]'))
+        .filter((el) => {
+          const r = el.getBoundingClientRect();
+          const cs = getComputedStyle(el);
+          return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none';
+        })
+        .filter((el) => el.getBoundingClientRect().height < 40)
+        .map((el) => `${el.id || el.className}:${Math.round(el.getBoundingClientRect().height)}`);
+    });
+    expect(smallButtons, 'Aucune cible tactile < 40px tolérée sur le Missel').toEqual([]);
+
     sentinel.assertZeroErrors();
   });
 });

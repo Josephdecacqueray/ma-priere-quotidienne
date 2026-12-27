@@ -8,16 +8,17 @@ on:
 
 permissions:
   contents: read
+  issues: write
 
 jobs:
   backup-d1-encrypted:
     runs-on: ubuntu-latest
     steps:
       - name: Récupérer le dépôt (scripts de sauvegarde uniquement)
-        uses: actions/checkout@v4
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
 
       - name: Configurer Node.js 24
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
         with:
           node-version: '24'
 
@@ -32,7 +33,7 @@ jobs:
             exit 1
           fi
 
-      - name: Exporter et chiffrer 100 % des comptes (AES-256-GCM, lecture seule)
+      - name: Exporter et chiffrer 100 % des comptes (AES-256-GCM, scrypt N=65536, lecture seule)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -40,8 +41,23 @@ jobs:
           BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
         run: npm run backup:accounts -- --remote-d1 --out-dir ./backups
 
-      - name: Conserver l'archive chiffrée en artefact privé (rétention 30 jours)
-        uses: actions/upload-artifact@v4
+      - name: Vérifier l'intégrité cryptographique de l'archive générée (test de déchiffrement à blanc)
+        env:
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+        run: |
+          node -e '
+            import("./scripts/dr-lib.mjs").then(({ decryptBackupArchive }) => {
+              import("node:fs").then((fs) => {
+                const f = fs.readdirSync("./backups").find((x) => x.endsWith(".mpqbak.enc"));
+                if (!f) throw new Error("Archive manquante");
+                const { payload } = decryptBackupArchive(fs.readFileSync("./backups/" + f), process.env.BACKUP_ENCRYPTION_KEY);
+                console.log("Archive vérifiée : comptes=" + payload.accountCount + " schéma=v" + payload.schemaVersion);
+              });
+            });
+          '
+
+      - name: Conserver l'archive chiffrée en artefact privé (rétention stricte 30 jours)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: mpq-accounts-encrypted-${{ github.run_id }}
           path: |
@@ -49,3 +65,13 @@ jobs:
             backups/*.manifest.json
           retention-days: 30
           if-no-files-found: error
+
+      - name: Signaler immédiatement tout échec de sauvegarde (Issue GitHub automatique)
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "::error::Échec de la sauvegarde quotidienne chiffrée D1 (run ${{ github.run_id }})."
+          gh issue create \
+            --title "[ALERTE DR] Échec de la sauvegarde quotidienne D1 (${{ github.run_id }})" \
+            --body "La sauvegarde quotidienne chiffrée des comptes D1 a échoué. Consultez immédiatement le journal du workflow : ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" || true

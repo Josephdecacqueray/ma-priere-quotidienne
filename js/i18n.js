@@ -299,12 +299,57 @@ const API_ERROR_MAP = {
   'Le relais e-mail a refusé la totalité des envois. Vérifiez EMAIL_RELAY_KEY et EMAIL_FROM.': {
     en: 'The email relay rejected all deliveries. Check EMAIL_RELAY_KEY and EMAIL_FROM.',
     es: 'El servicio de correo rechazó todos los envíos. Verifica EMAIL_RELAY_KEY y EMAIL_FROM.'
+  },
+  'Veuillez confirmer votre adresse e-mail avant de synchroniser vos données.': {
+    en: 'Please verify your email address before syncing your data.',
+    es: 'Confirma tu dirección de correo antes de sincronizar tus datos.'
+  },
+  'Veuillez confirmer votre adresse e-mail avant d’activer les notifications Push.': {
+    en: 'Please verify your email address before enabling Push notifications.',
+    es: 'Confirma tu dirección de correo antes de activar las notificaciones Push.'
+  },
+  'Certaines données locales ont un format invalide et n’ont pas pu être synchronisées.': {
+    en: 'Some local data has an invalid format and could not be synced.',
+    es: 'Algunos datos locales tienen un formato no válido y no pudieron sincronizarse.'
+  },
+  'Confirmation du mot de passe administrateur requise pour cette action sensible.': {
+    en: 'Administrator password confirmation is required for this sensitive action.',
+    es: 'Se requiere confirmar la contraseña de administrador para esta acción sensible.'
+  },
+  'Cet appareil est déjà associé à un autre compte.': {
+    en: 'This device is already associated with another account.',
+    es: 'Este dispositivo ya está asociado a otra cuenta.'
+  },
+  'Votre message dépasse la limite de 3 000 caractères.': {
+    en: 'Your message exceeds the 3,000-character limit.',
+    es: 'Tu mensaje supera el límite de 3.000 caracteres.'
+  },
+  'Adresse e-mail de réponse invalide.': {
+    en: 'Invalid reply email address.',
+    es: 'Dirección de correo de respuesta no válida.'
   }
 };
 
 let currentLang = 'fr';
+let langLoaded = false;
+
+export function detectBrowserLanguage() {
+  try {
+    if (typeof navigator === 'undefined') return 'fr';
+    const langs = Array.isArray(navigator.languages) && navigator.languages.length
+      ? navigator.languages
+      : [navigator.language || ''];
+    for (const raw of langs) {
+      const code = String(raw || '').trim().toLowerCase().slice(0, 2);
+      if (code === 'fr' || code === 'en' || code === 'es') return code;
+    }
+  } catch { /* ignoré */ }
+  return 'fr';
+}
 
 export function getLanguage() {
+  if (langLoaded) return currentLang;
+  langLoaded = true;
   try {
     const saved = localStorage.getItem(LANG_STORAGE_KEY);
     if (saved === 'fr' || saved === 'en' || saved === 'es') {
@@ -312,7 +357,18 @@ export function getLanguage() {
       return currentLang;
     }
   } catch { /* ignoré */ }
+  currentLang = detectBrowserLanguage();
   return currentLang;
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (ev) => {
+    if (ev && ev.key === LANG_STORAGE_KEY) {
+      const v = ev.newValue;
+      currentLang = (v === 'en' || v === 'es') ? v : (v === 'fr' ? 'fr' : detectBrowserLanguage());
+      langLoaded = true;
+    }
+  });
 }
 
 export function getLocaleCode(lang = getLanguage()) {
@@ -377,6 +433,7 @@ export function setLanguage(lang, { notify = true } = {}) {
   const clean = (lang === 'en' || lang === 'es') ? lang : 'fr';
   const prev = currentLang;
   currentLang = clean;
+  langLoaded = true;
   try {
     localStorage.setItem(LANG_STORAGE_KEY, clean);
     if (prev !== clean) {

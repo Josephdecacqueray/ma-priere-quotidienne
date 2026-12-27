@@ -361,11 +361,17 @@ function cleanupScoreBindings() {
 
 function setScoreChromeMode(isOpen) {
   if (typeof document === 'undefined') return;
-  document.body.classList.toggle('is-chant-score-open', Boolean(isOpen));
+  const active = Boolean(isOpen);
+  document.body.classList.toggle('is-chant-score-open', active);
   const bottomBar = document.getElementById('bottom-tab-bar');
   if (bottomBar) {
-    if (isOpen) bottomBar.setAttribute('aria-hidden', 'true');
-    else bottomBar.removeAttribute('aria-hidden');
+    if (active) {
+      bottomBar.setAttribute('aria-hidden', 'true');
+      bottomBar.inert = true;
+    } else {
+      bottomBar.removeAttribute('aria-hidden');
+      bottomBar.inert = false;
+    }
   }
 }
 
@@ -1413,6 +1419,15 @@ function renderGregorianDetail(container, chant) {
   sheet.appendChild(topMetaRow);
   sheet.appendChild(el('h1', 'prayer-cover-title chant-compact-title music-title-apple', displayTitle));
 
+  if (/O\.?\s*P\.?|Dominic|Suarez/i.test(String(chant.source || ''))) {
+    const domNote = el('p', 'field-help chant-provenance-note', L(
+      `Note liturgique : partition issue du ${chant.source} (variante du rite dominicain sur GregoBase, et non du Graduale Romanum de Solesmes).`,
+      `Liturgical note: score sourced from ${chant.source} (Dominican rite variant on GregoBase rather than the Roman Graduale).`,
+      `Nota litúrgica: partitura procedente de ${chant.source} (variante del rito dominico en GregoBase y no del Graduale Romanum).`
+    ));
+    sheet.appendChild(domNote);
+  }
+
   const followPill = el('button', 'pill-btn chant-follow-pill hidden', `↺ ${t('chants.followPlayback') || 'Suivre la lecture'}`);
   followPill.type = 'button';
 
@@ -2353,6 +2368,12 @@ async function renderGregorianTab(wrap, onRepertoireDirty) {
 
   if (state.gregSub === 'kyriale' && !q) {
     const kyr = await ensureGregKyriale();
+    const kyrNote = el('p', 'field-help', L(
+      'Sélection des 12 messes les plus usuelles du Kyriale Romanum (I, II, IV, VIII–XII, XV–XVIII), Credo I–IV et Messe des Défunts (hors Ite missa est).',
+      'Selection of the 12 most common Kyriale Romanum Masses (I, II, IV, VIII–XII, XV–XVIII), Credo I–IV, and Requiem Mass (Ite missa est not included).',
+      'Selección de las 12 misas más usuales del Kyriale Romanum (I, II, IV, VIII–XII, XV–XVIII), Credo I–IV y Misa de Difuntos (sin Ite missa est).'
+    ));
+    wrap.appendChild(kyrNote);
     for (const grp of kyr.groups || []) {
       const h2 = el('h2', 'missal-section-title');
       h2.style.marginTop = '14px';
@@ -3042,6 +3063,12 @@ async function renderChants() {
   if (!container) return;
   const rSeq = ++renderChantsSeq;
 
+  if (!container.childElementCount) {
+    const loadingBox = el('div', 'ios-card lp-loading-card');
+    loadingBox.appendChild(el('p', 'empty-sub', L('Chargement des chants sacrés…', 'Loading sacred chants…', 'Cargando los cantos sagrados…')));
+    container.replaceChildren(loadingBox);
+  }
+
   await ensureChantsMeta();
   if (rSeq !== renderChantsSeq || $('view-chants')?.classList.contains('hidden')) return;
 
@@ -3122,6 +3149,11 @@ async function renderChants() {
 
   const refreshBodyOnly = async () => {
     const seq = ++listRenderSeq;
+    if (!bodyWrap.childElementCount) {
+      const waitBox = el('div', 'ios-card lp-loading-card');
+      waitBox.appendChild(el('p', 'empty-sub', L('Chargement du répertoire…', 'Loading repertoire…', 'Cargando el repertorio…')));
+      bodyWrap.replaceChildren(waitBox);
+    }
     const temp = document.createDocumentFragment();
     const holder = el('div', '');
     polyController = null;
@@ -3221,6 +3253,12 @@ export async function openChants(opts = {}) {
   const myOpenSeq = ++openChantsSeq;
   // Couper l'audio IMMÉDIATEMENT avant tout await réseau (y compris saut chant → chant via recherche globale)
   audioEngine.stop();
+  const initialHost = $('chants-content');
+  if (initialHost && !initialHost.childElementCount) {
+    const waitCard = el('div', 'ios-card lp-loading-card');
+    waitCard.appendChild(el('p', 'empty-sub', L('Ouverture des chants sacrés…', 'Opening sacred chants…', 'Abriendo los cantos sagrados…')));
+    initialHost.replaceChildren(waitCard);
+  }
   hostCallbacks = {
     onExit: opts.onExit || hostCallbacks.onExit,
     onBack: opts.onBack !== undefined ? opts.onBack : hostCallbacks.onBack,

@@ -263,6 +263,40 @@ export function getGloriaCredoRubricCues1970(entry, dateIso, lang = getLanguage(
   };
 }
 
+function splitKyrieAndGloria(kyrieGloriaSec, lang = getLanguage()) {
+  if (!kyrieGloriaSec) return { kyrie: null, gloria: null };
+  const splitPair = (txt, rx) => {
+    const s = String(txt || '');
+    const idx = s.search(rx);
+    if (idx < 0) return [s.trim(), ''];
+    return [s.slice(0, idx).trim(), s.slice(idx).trim()];
+  };
+  const [kyT, glT] = splitPair(
+    kyrieGloriaSec.t,
+    /\n\n(?:\[(?:Rubrique|Rubric|Rúbrica)\][^\n]*Gl[oó]ria|℣\.\s*(?:Gloire à Dieu|Glory to God|Gloria a Dios))/i
+  );
+  const [kyLa, glLa] = splitPair(
+    kyrieGloriaSec.la,
+    /\n\n(?:\[Rubrica\][^\n]*Gl[oó]ria|℣\.\s*Gl[oó]ria in exc[eé]lsis)/i
+  );
+  return {
+    kyrie: {
+      id: 'ordo-kyrie',
+      kind: 'ordinary',
+      label: 'Kyrie eleison',
+      fr: kyT,
+      la: kyLa
+    },
+    gloria: {
+      id: 'ordo-gloria',
+      kind: 'ordinary',
+      label: 'Gloria in excelsis',
+      fr: glT,
+      la: glLa
+    }
+  };
+}
+
 function getOrdoSec(ordoItem, id) {
   return (ordoItem?.sections || []).find((s) => s.id === id) || null;
 }
@@ -445,8 +479,30 @@ export function buildContinuous1962Mass({ ordoItem, properSections = [], entry =
   // 2. Introït du jour (Propre!)
   flow.push(...take('Introitus'));
 
-  // 3. Kyrie & Gloria
-  pushOrdo('kyrie-gloria', null, { rubricCue: cues.gloriaCue, cueActive: cues.gloriaSaid });
+  // 3. Kyrie (toujours dit) & Gloria (affiché uniquement s'il est prescrit par les rubriques 1962)
+  const kgSplit = splitKyrieAndGloria(getOrdoSec(ordoItem, 'kyrie-gloria'), lang);
+  if (kgSplit.kyrie) flow.push(kgSplit.kyrie);
+  if (kgSplit.gloria) {
+    if (cues.gloriaSaid) {
+      flow.push({ ...kgSplit.gloria, rubricCue: cues.gloriaCue, cueActive: true });
+    } else {
+      flow.push({
+        id: 'ordo-gloria',
+        kind: 'ordinary',
+        label: 'Gloria in excelsis',
+        omitted: true,
+        rubricCue: cues.gloriaCue,
+        cueActive: false,
+        fr: L(
+          '[Rubrique] Le Gloria in excelsis n’est pas dit aujourd’hui selon les rubriques du Missel romain 1962.',
+          '[Rubric] The Gloria in excelsis is omitted today according to the 1962 Roman Missal rubrics.',
+          '[Rúbrica] El Gloria in excelsis se omite hoy según las rúbricas del Misal romano de 1962.',
+          lang
+        ),
+        la: '[Rubrica] Gloria in excelsis Deo hodie non dicitur.'
+      });
+    }
+  }
 
   // 4. Dialogue Collecte + Collecte(s) du jour
   pushOrdo('collecte');
@@ -468,8 +524,26 @@ export function buildContinuous1962Mass({ ordoItem, properSections = [], entry =
   }
   flow.push(...take('Evangelium'));
 
-  // 7. Credo
-  pushOrdo('credo', null, { rubricCue: cues.credoCue, cueActive: cues.credoSaid });
+  // 7. Credo (affiché uniquement s'il est prescrit par les rubriques 1962)
+  if (cues.credoSaid) {
+    pushOrdo('credo', null, { rubricCue: cues.credoCue, cueActive: true });
+  } else {
+    flow.push({
+      id: 'ordo-credo',
+      kind: 'ordinary',
+      label: L('Credo (Profession de foi)', 'Credo (Profession of Faith)', 'Credo (Profesión de fe)', lang),
+      omitted: true,
+      rubricCue: cues.credoCue,
+      cueActive: false,
+      fr: L(
+        '[Rubrique] Le Credo n’est pas dit aujourd’hui selon les rubriques du Missel romain 1962.',
+        '[Rubric] The Credo is omitted today according to the 1962 Roman Missal rubrics.',
+        '[Rúbrica] El Credo se omite hoy según las rúbricas del Misal romano de 1962.',
+        lang
+      ),
+      la: '[Rubrica] Credo hodie non dicitur.'
+    });
+  }
 
   // 8. Offertoire du jour + Prières de l'Offertoire & Lavabo
   flow.push(...take('Offertorium'));
@@ -581,7 +655,8 @@ export function buildContinuousOrdinary1970Mass({ ordo1970, properSections = [],
 
   const collecte = properSections.find((s) => s.id === 'collecte');
   const postcomm = properSections.find((s) => s.id === 'postcommunion');
-  const readings = properSections.filter((s) => s.id !== 'collecte' && s.id !== 'postcommunion');
+  const aelfNotice = properSections.find((s) => s.id === 'ord-orations-notice');
+  const readings = properSections.filter((s) => s.id !== 'collecte' && s.id !== 'postcommunion' && s.id !== 'ord-orations-notice');
 
   const flow = [];
   const opening = getSec('opening');
@@ -594,10 +669,51 @@ export function buildContinuousOrdinary1970Mass({ ordo1970, properSections = [],
   const concl = getSec('concluding');
 
   if (opening) flow.push(toEntry(opening));
-  if (gloria) flow.push(toEntry(gloria, { rubricCue: cues.gloriaCue, cueActive: cues.gloriaSaid }));
+  if (gloria) {
+    if (cues.gloriaSaid) {
+      flow.push(toEntry(gloria, { rubricCue: cues.gloriaCue, cueActive: true }));
+    } else {
+      flow.push({
+        id: 'ordo70-gloria',
+        kind: 'ordinary',
+        label: gloria.label?.[lang] || gloria.label?.fr || 'Gloria',
+        omitted: true,
+        rubricCue: cues.gloriaCue,
+        cueActive: false,
+        fr: L(
+          '[Rubrique] Le Gloire à Dieu (Gloria) est omis aujourd’hui.',
+          '[Rubric] The Gloria is omitted today.',
+          '[Rúbrica] El Gloria se omite hoy.',
+          lang
+        ),
+        la: '[Rubrica] Gloria in excelsis Deo hodie non dicitur.'
+      });
+    }
+  }
   if (collecte) flow.push({ ...collecte, kind: 'proper' });
+  else if (aelfNotice) flow.push({ ...aelfNotice, kind: 'ordinary', isNotice: true });
   for (const r of readings) flow.push({ ...r, kind: 'proper' });
-  if (credo) flow.push(toEntry(credo, { rubricCue: cues.credoCue, cueActive: cues.credoSaid }));
+  if (credo) {
+    if (cues.credoSaid) {
+      flow.push(toEntry(credo, { rubricCue: cues.credoCue, cueActive: true }));
+    } else {
+      flow.push({
+        id: 'ordo70-credo',
+        kind: 'ordinary',
+        label: credo.label?.[lang] || credo.label?.fr || 'Credo',
+        omitted: true,
+        rubricCue: cues.credoCue,
+        cueActive: false,
+        fr: L(
+          '[Rubrique] La Profession de foi (Credo) est omise en semaine ordinaire.',
+          '[Rubric] The Creed is omitted on ordinary weekdays.',
+          '[Rúbrica] El Credo se omite en ferias ordinarias.',
+          lang
+        ),
+        la: '[Rubrica] Credo hodie non dicitur.'
+      });
+    }
+  }
   if (offertory) flow.push(toEntry(offertory));
   if (prefSanctus) flow.push(toEntry(prefSanctus));
   if (ep) flow.push(toEntry(ep));

@@ -3,9 +3,32 @@
 # Ne commitez JAMAIS de valeur réelle dans Git.
 
 ENVIRONMENT=development
+
+# Obligatoires en production (32 caractères aléatoires minimum chacun)
 JWT_SIGNING_KEY=
-VAPID_PRIVATE_KEY=
-CONTACT_TARGET_EMAIL=
-EMAIL_RELAY_KEY=
+IP_HASH_PEPPER=
+# Optionnel recommandé : poivre serveur HMAC pour durcir le hachage PBKDF2 des mots de passe
+PASSWORD_PEPPER=
+
+# Protection anti-robot Cloudflare Turnstile (obligatoires en production pour register/recover/feedback)
+TURNSTILE_SITE_KEY=
 TURNSTILE_SECRET_KEY=
+
+# Authentification Google OAuth (ID client public requis en production pour /api/auth/google)
+GOOGLE_CLIENT_ID=
+
+# Relais e-mail transactionnel (Brevo ou Resend) & contact admin privé
+EMAIL_RELAY_PROVIDER=brevo
+EMAIL_RELAY_KEY=
+EMAIL_FROM=
+CONTACT_TARGET_EMAIL=
+
+# Notifications Web Push VAPID (paire ECDSA P-256)
+VAPID_PUBLIC_KEY=
+VAPID_PRIVATE_KEY=
+VAPID_SUBJECT=mailto:noreply@ma-priere-quotidienne.app
+
+# Administration : adresse e-mail propriétaire (requiert email_verified=1)
+ADMIN_EMAIL=
+# Code ponctuel de bootstrap premier owner uniquement (à supprimer dès que le compte owner existe)
 OWNER_MIGRATION_CODE=

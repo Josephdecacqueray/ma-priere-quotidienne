@@ -1,9 +1,9 @@
 /* =========================================================
-   SYNCHRONISATION MULTI-UTILISATEURS v8 (CLOUDFLARE D1)
+   SYNCHRONISATION MULTI-UTILISATEURS v23 (CLOUDFLARE D1)
    - Uniquement texte & métadonnées (ZÉRO binaire PDF envoyé au serveur)
    - Détection d'empreinte (contentHash) : 0 requête si rien n'a changé
-   - Backoff exponentiel doux sur 429 / 5xx / perte réseau
-   - Vidage automatique de la file hors-ligne de contact (feedbackQueue)
+   - Respect du verrou e-mail vérifié (B07) & rejet 422 sans écrasement local (B13)
+   - File hors-ligne de feedback conservée avec statut d'échec visible (B21)
    ========================================================= */
 
 import {
@@ -16,6 +16,7 @@ import {
   getMeta,
   setMeta,
   getFeedbackQueue,
+  enqueueFeedback,
   removeFeedbackQueueItem
 } from './db.js';
 import { getApiBaseUrl } from './config.js';
@@ -27,7 +28,6 @@ let backoffUntil = 0;
 let consecutiveFailures = 0;
 let lastKnownSyncUid = '';
 
-// Annule immédiatement toute synchro en vol lors d'une déconnexion ou d'un changement de compte
 onAuthChange((snap) => {
   const uid = snap?.user?.id || '';
   if (uid !== lastKnownSyncUid) {
@@ -57,13 +57,19 @@ function resetBackoff() {
 export async function flushFeedbackQueue() {
   const base = getApiBaseUrl();
   if (!base || (typeof navigator !== 'undefined' && !navigator.onLine)) {
-    return { flushed: 0 };
+    return { flushed: 0, failed: 0 };
   }
   const queued = await getFeedbackQueue();
-  if (!queued.length) return { flushed: 0 };
+  if (!queued.length) return { flushed: 0, failed: 0 };
 
   let flushed = 0;
+  let failed = 0;
   for (const item of queued) {
+    // Ne pas rejouer indéfiniment un message marqué définitivement en échec (conservé pour l'utilisateur — B21)
+    if (item.failedPermanently) {
+      failed += 1;
+      continue;
+    }
     try {
       const reqOpts = {
         method: 'POST',
@@ -73,10 +79,20 @@ export async function flushFeedbackQueue() {
       const resp = isSignedIn()
         ? await authFetch('/api/feedback', reqOpts)
         : await fetch(`${base}/api/feedback`, reqOpts);
-      // Supprime l'élément s'il est accepté (2xx) ou définitivement non rejouable (400 / 403 anonyme sans jeton Turnstile)
-      if (resp.ok || resp.status === 400 || resp.status === 403) {
+      if (resp.ok) {
         await removeFeedbackQueueItem(item.id);
-        if (resp.ok) flushed += 1;
+        flushed += 1;
+      } else if (resp.status === 400 || resp.status === 403) {
+        // B21 : NE JAMAIS supprimer silencieusement un message non transmis ; conserver avec statut d'échec visible
+        const errData = await resp.json().catch(() => ({}));
+        await enqueueFeedback({
+          ...item,
+          failedPermanently: true,
+          failedStatus: resp.status,
+          failedReason: String(errData?.error || `HTTP ${resp.status}`),
+          failedAt: Date.now()
+        });
+        failed += 1;
       } else if (resp.status === 429) {
         break;
       }
@@ -84,7 +100,7 @@ export async function flushFeedbackQueue() {
       break;
     }
   }
-  return { flushed };
+  return { flushed, failed };
 }
 
 async function runSync({ keepalive = false, force = false, pullOnly = false, onStatus } = {}) {
@@ -95,7 +111,6 @@ async function runSync({ keepalive = false, force = false, pullOnly = false, onS
     return { ok: false, offline: true };
   }
 
-  // Vider les messages de contact en attente dès le retour en ligne
   if (!keepalive && base) {
     flushFeedbackQueue().catch(() => {});
   }
@@ -105,8 +120,15 @@ async function runSync({ keepalive = false, force = false, pullOnly = false, onS
     return { ok: false, localOnly: true };
   }
 
+  const authSnap = getAuthState();
+  // Gate B07 : ne pas spammer /api/sync tant que l'adresse e-mail n'est pas confirmée
+  if (authSnap.user && authSnap.user.emailVerified === false) {
+    onStatus?.('local');
+    return { ok: false, emailNotVerified: true };
+  }
+
   const startGen = getAuthGeneration();
-  const startUserId = getAuthState().user?.id || '';
+  const startUserId = authSnap.user?.id || '';
   const isStaleAccount = () => getAuthGeneration() !== startGen || (getAuthState().user?.id || '') !== startUserId;
 
   if (!force && Date.now() < backoffUntil) {
@@ -123,7 +145,6 @@ async function runSync({ keepalive = false, force = false, pullOnly = false, onS
   const dirty = await isSyncDirty();
   if (isStaleAccount()) return { ok: false, aborted: true };
 
-  // Économie maximale de requêtes gratuites : si rien n'a changé et qu'on ne force pas un pull
   if (!force && !dirty && !pullOnly && lastFp && localFp === lastFp) {
     onStatus?.('synced');
     return { ok: true, skipped: true };
@@ -202,6 +223,20 @@ async function runSync({ keepalive = false, force = false, pullOnly = false, onS
       return { ok: false, quotaExceeded: true };
     }
 
+    if (resp.status === 403) {
+      const errBody = await resp.json().catch(() => ({}));
+      if (errBody?.code === 'EMAIL_NOT_VERIFIED') {
+        onStatus?.('local');
+        return { ok: false, emailNotVerified: true, error: errBody.error };
+      }
+    }
+
+    if (resp.status === 422) {
+      const errBody = await resp.json().catch(() => ({}));
+      onStatus?.('error');
+      return { ok: false, validationFailed: true, rejected: errBody?.rejected || [], error: errBody?.error };
+    }
+
     if (!resp.ok) {
       recordFailure();
       onStatus?.(navigator.onLine ? 'error' : 'offline');
@@ -265,7 +300,6 @@ export function syncWithServer(options = {}) {
     return runSync(options);
   }
   if (activeSyncPromise) {
-    // Ne jamais coalescer un push forcé (ex. avant déconnexion) sur un pullOnly en cours !
     if (options.force && !options.pullOnly) {
       return activeSyncPromise.finally(() => {}).then(() => {
         activeSyncPromise = runSync(options).finally(() => {

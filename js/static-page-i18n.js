@@ -36,51 +36,70 @@
         title: 'Privacy Policy — My Daily Prayer',
         back: '← Back to My Daily Prayer',
         h1: 'Privacy Policy',
-        meta: 'Application My Daily Prayer — Last updated: December 2026',
+        meta: 'Application My Daily Prayer (v23) — Last updated: December 2026',
         sections: [
           {
-            h2: '1. Core Principle',
-            p: ['My Daily Prayer is a free personal prayer application designed to work offline-first on your device. It contains no advertising, no advertising cookies, and never sells or commercially shares your data.']
+            h2: '1. Core Principle and Special-Category Data (GDPR Art. 9)',
+            p: [
+              'My Daily Prayer is a free personal prayer application designed to work offline-first on your device. It contains no advertising, no advertising trackers, and never sells or commercially shares your data.',
+              'Because the app accompanies your spiritual life and may store personal intentions (religious beliefs or health/family intentions), this data falls under GDPR Article 9. By default without an account, 100% stays strictly on your device. Creating a sync account relies on your explicit consent (GDPR Art. 6.1.a and Art. 9.2.a), revocable at any time by deleting your account.'
+            ]
           },
           {
-            h2: '2. Data Processed and Purposes',
+            h2: '2. Data Processed, Purposes, and Legal Bases',
             li: [
               'Local storage (default, without an account): your prayers, intentions, novenas, bookmarks, pinned scores, PDF files, photos, and settings are stored locally on your device (IndexedDB / localStorage).',
-              'Optional sync account (email or Google Sign-In): if you create an account, we store your email address, PBKDF2-SHA256 password hash, hashed recovery key, active sessions (valid 180 days), and synced data (text notebook, intentions, novenas, rosary state, preferences). Legal basis: performance of the requested service (GDPR Art. 6.1.b).',
-              'Service and update emails: delivery of email verification codes, password resets, and occasional important announcements (with one-click unsubscribe in every email via /api/unsubscribe).',
-              'Web Push notifications (optional): if you enable novena reminders, your browser Push endpoint, Web Push encryption keys (RFC 8291), and time zone are stored solely to deliver reminders at your chosen time.',
-              'Anonymous visit metrics: upon opening, a POST /api/analytics/visit request counts daily visits without advertising cookies using a non-reversible daily SHA-256 hash (date, hashed IP, User-Agent), automatically purged after 7 days. Legal basis: legitimate technical interest (GDPR Art. 6.1.f).',
-              '“Report a bug or suggest an improvement” form: your message, optional contact, and—only if you opt in—basic technical device context are archived for follow-up and sent to the administrator. If you delete your account, past feedback is anonymized.'
+              'Optional sync account (verified email or Google Sign-In): email address, Google sub identifier (if used), PBKDF2-SHA256 password hash (with optional HMAC server pepper), hashed recovery key, active sessions (HttpOnly secure cookie + device label, 30-day inactivity / 60-day hard limit), and synced text data. Cloud sync and Push require a verified email address. Legal basis: service performance (Art. 6.1.b) and explicit consent (Art. 9.2.a).',
+              'Transactional emails and optional updates (explicit opt-in): verification codes (valid 1 hour) and password reset codes (valid 15 min) secure your account. News/update emails are sent ONLY if you explicitly check the optional opt-in box at sign-up (timestamped consent, 1-click unsubscribe via /api/unsubscribe with token rotation).',
+              'Web Push notifications (optional): browser Push endpoint, RFC 8291 encryption keys, and time zone. To protect your privacy, lock-screen notifications use strictly generic text (“Day X/Y — Your prayer time awaits”) and never send personal intention details through Apple, Google, or Mozilla.',
+              'Cookieless technical visit metrics: POST /api/analytics/visit counts daily visits via an ephemeral daily HMAC hash purged at UTC midnight (no multi-day tracking or cookies). Only anonymous daily aggregate counters are retained (Art. 6.1.f).',
+              'Anti-abuse rate limiting: a salted SHA-256 hash of your IP address is temporarily stored (15 min to 24 h) to prevent brute-force attacks and spam (Art. 6.1.f).',
+              '“Report a bug or suggest an improvement” form: message, optional contact (email/phone), and opt-in device context. Upon account deletion, your account link and reply contact are erased.'
             ]
           },
           {
-            h2: '3. Google Sign-In and Google Drive (Optional)',
-            p: ['If you choose to sign in with Google, only your verified identity token (verified email address) is used to authenticate your account. If you voluntarily enable PDF and photo backup to Google Drive, the app requests exclusively the restricted scope https://www.googleapis.com/auth/drive.appdata.'],
+            h2: '3. Retention Periods by Category',
             li: [
-              'The app accesses only its own hidden, isolated folder in your Google Drive; it cannot read, edit, or delete any other file in your Drive.',
-              'Google Drive access tokens remain strictly on your device, directly between your browser and Google servers.',
-              'You can disconnect Google Drive at any time from Settings → My Account or from your Google account permissions.',
-              'Use of data received from Google APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements.'
+              'Account and synced data: kept while active; erased immediately on account deletion (unverified accounts are automatically purged after 7 days).',
+              'Deleted notebook items: personal fields (title, text, intention, file name) are erased immediately; only the content-free ID is kept to prevent resurrection from older devices.',
+              'Active sessions: 30 days inactivity / 60 days hard maximum; rotated token hashes kept 7 days for replay-attack detection.',
+              'Feedback / bug reports: automatically purged after 12 months.',
+              'Daily visitor hashes: purged every night at UTC midnight; anonymous daily counters kept for service statistics.',
+              'Rate-limit hashed IPs: expired and purged automatically between 15 minutes and 24 hours.',
+              'Encrypted backups (Disaster Recovery): retained at most 30 days and deleted automatically; a minimal tombstone registry of deleted account IDs ensures deleted accounts are never resurrected during a restore.'
             ]
           },
           {
-            h2: '4. Technical Subprocessors and Backups',
+            h2: '4. Google Sign-In and Google Drive (Optional)',
+            p: ['If you sign in with Google, only your Google sub identifier and verified email are used. If you enable PDF/photo backup to Google Drive, the app requests exclusively https://www.googleapis.com/auth/drive.appdata.'],
             li: [
-              'Cloudflare (Pages, Workers, D1 database, Turnstile anti-spam): hosts the app, API, and synced account data, and protects sensitive forms against automated abuse.',
-              'Brevo / Resend (transactional email relay): delivers verification, password reset, and announcement emails.',
-              'Encrypted backups (Disaster Recovery): an encrypted (AES-256-GCM) account backup may be created to prevent accidental loss; archives are retained for at most 30 days and then automatically deleted.'
+              'The app accesses only its own hidden, isolated folder in your Google Drive.',
+              'Google Drive access tokens remain strictly in memory on your device.',
+              'Deleting your My Daily Prayer account does not automatically delete files already copied to your personal Google Drive; you can manage or revoke access anytime in your Google account settings.',
+              'Use of data received from Google APIs adheres to the Google API Services User Data Policy, including Limited Use requirements.'
             ]
           },
           {
-            h2: '5. Your Rights (GDPR), Export, and Deletion',
+            h2: '5. Subprocessors and Non-EU Transfers',
+            li: [
+              'Cloudflare (Pages, Workers, D1 database, Turnstile): hosts the app, API, synced accounts, and bot protection.',
+              'Brevo / Resend: transactional and opt-in email delivery.',
+              'GitHub (Actions & encrypted artifacts): public source hosting and automated daily AES-256-GCM backups (max 30-day retention).',
+              'Google LLC (optional): Google Sign-In and Drive appDataFolder.',
+              'Apple (APNs), Google (FCM), Mozilla (Autopush) (optional): end-to-end encrypted (RFC 8291) generic Web Push delivery.'
+            ],
+            p: ['Some providers operate global infrastructure that may involve transfers outside the EU, safeguarded by the EU–US Data Privacy Framework and/or European Commission Standard Contractual Clauses (SCCs).']
+          },
+          {
+            h2: '6. Your Rights (GDPR), Export, and Deletion',
             p: [
-              'Under the General Data Protection Regulation (GDPR), you have the right to access, rectify, port, object to, and erase your personal data, as well as the right to lodge a complaint with your data protection authority.',
-              'At any time, you can export your entire notebook as a .json file from Settings → Backup & Export, or permanently delete your account and all synced data from Settings → My Account (using your password or recovery key).'
+              'Under the GDPR, you have the right to access, rectify, port, withdraw consent, object, and erase your personal data, and to file a complaint with your supervisory authority (CNIL in France).',
+              'You can export your notebook as .json from Settings → Backup & Export or permanently delete your account from Settings → My Account at any time.'
             ]
           },
           {
-            h2: '6. Contact and Data Controller',
-            p: ['For any privacy question or to exercise your rights, write directly from the app via Settings → Suggestions & Bug Report (“Report a bug or suggest an improvement”).']
+            h2: '7. Data Controller and Direct Contact',
+            p: ['Data Controller: Publisher of My Daily Prayer (non-profit personal project, France). Contact us directly via Settings → Suggestions & Bug Report or via the publisher email shown on official service communications (noreply@ma-priere-quotidienne.app).']
           }
         ],
         footerBrand: 'My Daily Prayer',
@@ -91,51 +110,70 @@
         title: 'Política de privacidad — Mi Oración Diaria',
         back: '← Volver a Mi Oración Diaria',
         h1: 'Política de privacidad',
-        meta: 'Aplicación Mi Oración Diaria — Última actualización: diciembre de 2026',
+        meta: 'Aplicación Mi Oración Diaria (v23) — Última actualización: diciembre de 2026',
         sections: [
           {
-            h2: '1. Principio fundamental',
-            p: ['Mi Oración Diaria es una aplicación gratuita de oración personal, diseñada para funcionar primero sin conexión en tu dispositivo. No contiene publicidad ni cookies publicitarias, y nunca vende ni comparte comercialmente tus datos.']
-          },
-          {
-            h2: '2. Datos tratados y finalidades',
-            li: [
-              'Almacenamiento local (por defecto, sin cuenta): tus oraciones, intenciones, novenas, marcadores, partituras fijadas, archivos PDF, fotos y ajustes se guardan localmente en tu dispositivo (IndexedDB / localStorage).',
-              'Cuenta opcional de sincronización (correo electrónico o Google Sign-In): si creas una cuenta, guardamos tu correo electrónico, el hash PBKDF2-SHA256 de tu contraseña, tu clave de recuperación cifrada, tus sesiones activas (válidas 180 días) y tus datos sincronizados (cuaderno de texto, intenciones, novenas, estado del rosario, preferencias). Base legal: ejecución del servicio solicitado (art. 6.1.b RGPD).',
-              'Correos de servicio y novedades: envío de códigos de verificación, restablecimiento de contraseña y anuncios importantes de la aplicación (con enlace para darse de baja en un clic mediante /api/unsubscribe).',
-              'Notificaciones Web Push (opcionales): si activas los recordatorios de novena, el punto de acceso Push del navegador, las claves de cifrado Web Push (RFC 8291) y tu zona horaria se conservan únicamente para enviarte tus recordatorios a la hora elegida.',
-              'Medición de audiencia anonimizada: al abrir la aplicación, una solicitud POST /api/analytics/visit contabiliza las visitas diarias sin cookies publicitarias mediante una huella diaria SHA-256 irreversible (fecha, IP cifrada y User-Agent), eliminada automáticamente a los 7 días. Base legal: interés legítimo técnico (art. 6.1.f RGPD).',
-              'Formulario «Informar de un error o sugerir una mejora»: el mensaje, el contacto opcional y, solo si marcas la opción, el contexto técnico del dispositivo se archivan para su seguimiento y se transmiten al administrador. Si eliminas tu cuenta, los mensajes anteriores se anonimizan.'
-            ]
-          },
-          {
-            h2: '3. Uso de Google Sign-In y Google Drive (opcionales)',
-            p: ['Si eliges iniciar sesión con Google, solo se utiliza tu token de identidad verificado (correo electrónico verificado) para autenticar tu cuenta. Si activas voluntariamente la copia de seguridad de tus PDF y fotos en Google Drive, la aplicación solicita exclusivamente el permiso limitado https://www.googleapis.com/auth/drive.appdata.'],
-            li: [
-              'La aplicación accede únicamente a su propia carpeta oculta y aislada en tu Google Drive; no puede leer, modificar ni eliminar ningún otro archivo de tu Drive.',
-              'Los tokens de acceso de Google Drive permanecen estrictamente en tu dispositivo, directamente entre tu navegador y los servidores de Google.',
-              'Puedes desconectar Google Drive en cualquier momento desde Ajustes → Mi cuenta o desde los permisos de tu cuenta de Google.',
-              'El uso de los datos recibidos de las API de Google cumple con la Política de Datos de Usuario de los Servicios de API de Google, incluidos los requisitos de Uso Limitado.'
-            ]
-          },
-          {
-            h2: '4. Subencargados técnicos y copias de seguridad',
-            li: [
-              'Cloudflare (Pages, Workers, base de datos D1, anti-spam Turnstile): alojamiento de la aplicación, de la API y de los datos de cuentas sincronizadas, y protección contra bots en los formularios sensibles.',
-              'Brevo / Resend (envío de correo transaccional): entrega de correos de verificación, restablecimiento y anuncios.',
-              'Copias de seguridad cifradas (Recuperación ante desastres): se puede realizar una copia de seguridad cifrada (AES-256-GCM) de las cuentas para evitar pérdidas accidentales; los archivos se conservan como máximo 30 días y luego se eliminan automáticamente.'
-            ]
-          },
-          {
-            h2: '5. Tus derechos (RGPD), exportación y eliminación',
+            h2: '1. Principio fundamental y datos sensibles (art. 9 RGPD)',
             p: [
-              'De conformidad con el Reglamento General de Protección de Datos (RGPD), dispones de los derechos de acceso, rectificación, portabilidad, oposición y supresión de tus datos, así como del derecho a presentar una reclamación ante la autoridad de control competente.',
-              'En cualquier momento puedes exportar todo tu cuaderno en formato .json desde Ajustes → Copia de seguridad y Exportación, o eliminar definitivamente tu cuenta y todos tus datos sincronizados desde Ajustes → Mi cuenta (con tu contraseña o clave de recuperación).'
+              'Mi Oración Diaria es una aplicación gratuita de oración personal diseñada para funcionar primero sin conexión en tu dispositivo. No contiene publicidad ni rastreadores publicitarios y nunca vende ni comparte comercialmente tus datos.',
+              'Dado que la aplicación acompaña tu vida espiritual y puede contener intenciones personales (convicciones religiosas o intenciones de salud/familia), estos datos entran en el artículo 9 del RGPD. Sin cuenta, el 100 % permanece en tu dispositivo. Crear una cuenta de sincronización se basa en tu consentimiento explícito (art. 6.1.a y art. 9.2.a RGPD), revocable en cualquier momento eliminando tu cuenta.'
             ]
           },
           {
-            h2: '6. Contacto y responsable del tratamiento',
-            p: ['Para cualquier consulta o ejercicio de tus derechos sobre privacidad, escribe directamente desde la aplicación en Ajustes → Sugerencias e Informar de un error.']
+            h2: '2. Datos tratados, finalidades y bases legales',
+            li: [
+              'Almacenamiento local (sin cuenta): tus oraciones, intenciones, novenas, marcadores, partituras, PDF, fotos y ajustes se guardan localmente en tu dispositivo (IndexedDB / localStorage).',
+              'Cuenta opcional de sincronización (correo verificado o Google Sign-In): correo electrónico, identificador Google sub, hash PBKDF2-SHA256 de contraseña, clave de recuperación cifrada, sesiones activas (cookie HttpOnly segura + etiqueta del dispositivo, 30 días de inactividad / 60 días máximo absoluto) y datos de texto sincronizados. Base legal: art. 6.1.b y consentimiento explícito art. 9.2.a.',
+              'Correos transaccionales y novedades (opt-in explícito): códigos de verificación (1 h) y restablecimiento (15 min). Los correos de novedades solo se envían si marcas voluntariamente la casilla opcional al registrarte (baja en 1 clic mediante /api/unsubscribe con rotación de token).',
+              'Notificaciones Web Push (opcionales): endpoint Push, claves RFC 8291 y zona horaria. El texto en pantalla bloqueada es estrictamente genérico («Día X/Y — Tu momento de oración te espera») y nunca transmite tus intenciones personales a Apple, Google o Mozilla.',
+              'Métricas técnicas sin cookies: POST /api/analytics/visit contabiliza visitas diarias mediante un HMAC diario efímero eliminado a medianoche UTC (sin seguimiento multidia ni cookies). Base legal: interés legítimo técnico (art. 6.1.f).',
+              'Seguridad anti-abuso: una huella SHA-256 con sal de tu IP se guarda temporalmente (15 min a 24 h) contra fuerza bruta y spam.',
+              'Formulario «Informar de un error o sugerir una mejora»: mensaje, contacto opcional y contexto técnico opcional. Al eliminar tu cuenta se borran el vínculo y el contacto.'
+            ]
+          },
+          {
+            h2: '3. Plazos de conservación por categoría',
+            li: [
+              'Datos de cuenta y texto sincronizado: mientras la cuenta esté activa; borrado inmediato al eliminar la cuenta (las cuentas no verificadas se purgan a los 7 días).',
+              'Elementos eliminados: contenido personal borrado de inmediato; solo se conserva el ID técnico sin contenido para evitar resurrecciones.',
+              'Sesiones activas: 30 días de inactividad / 60 días máximo absoluto; huellas rotadas conservadas 7 días contra robo de sesión.',
+              'Mensajes de contacto/errores: purgados automáticamente a los 12 meses.',
+              'Huellas de visitas diarias: purgadas cada noche a medianoche UTC.',
+              'Contadores anti-abuso (IP cifrada): purgados automáticamente entre 15 minutos y 24 horas.',
+              'Copias de seguridad cifradas: máximo 30 días; un registro mínimo de IDs de cuentas eliminadas impide resucitar una cuenta borrada.'
+            ]
+          },
+          {
+            h2: '4. Google Sign-In y Google Drive (opcionales)',
+            p: ['Si usas Google Sign-In, solo se usan tu identificador sub y correo verificado. Para respaldar PDF y fotos en Google Drive solo se solicita https://www.googleapis.com/auth/drive.appdata.'],
+            li: [
+              'La aplicación accede únicamente a su propia carpeta oculta y aislada en Google Drive.',
+              'Los tokens de Google Drive permanecen en memoria en tu dispositivo.',
+              'Eliminar tu cuenta no borra automáticamente los archivos ya guardados en tu Google Drive personal; puedes revocarlos desde tu cuenta Google.',
+              'El uso de datos de las API de Google cumple con la Política de Datos de Usuario de Google, incluidos los requisitos de Uso Limitado.'
+            ]
+          },
+          {
+            h2: '5. Subencargados técnicos y transferencias fuera de la UE',
+            li: [
+              'Cloudflare (Pages, Workers, D1, Turnstile): alojamiento, API y protección antispam.',
+              'Brevo / Resend: envío de correos transaccionales y novedades (opt-in).',
+              'GitHub (Actions y artefactos cifrados): código fuente y copias diarias cifradas AES-256-GCM (máx. 30 días).',
+              'Google LLC (opcional): Google Sign-In y Drive appDataFolder.',
+              'Apple (APNs), Google (FCM), Mozilla (Autopush) (opcional): envío cifrado (RFC 8291) de notificaciones Push genéricas.'
+            ],
+            p: ['Algunos proveedores operan infraestructura global que puede implicar transferencias fuera de la UE, amparadas por el Marco de Privacidad de Datos UE-EE. UU. y/o las Cláusulas Contractuales Tipo de la Comisión Europea.']
+          },
+          {
+            h2: '6. Tus derechos (RGPD), exportación y eliminación',
+            p: [
+              'Según el RGPD dispones de derechos de acceso, rectificación, portabilidad, retirada del consentimiento, oposición y supresión, así como reclamación ante la autoridad de control.',
+              'Puedes exportar tu cuaderno (.json) en Ajustes → Copia de seguridad o eliminar tu cuenta en Ajustes → Mi cuenta.'
+            ]
+          },
+          {
+            h2: '7. Responsable del tratamiento y contacto directo',
+            p: ['Responsable: Editor de Mi Oración Diaria (proyecto personal sin ánimo de lucro, Francia). Contacto directo en Ajustes → Sugerencias e Informar de un error o en el correo oficial del servicio (noreply@ma-priere-quotidienne.app).']
           }
         ],
         footerBrand: 'Mi Oración Diaria',

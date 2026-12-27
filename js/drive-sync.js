@@ -1,9 +1,9 @@
 /* =========================================================
-   SYNCHRONISATION 5 Go PDF & PHOTOS VIA GOOGLE DRIVE PERSONNEL
+   SYNCHRONISATION 5 Go PDF & PHOTOS VIA GOOGLE DRIVE PERSONNEL (V23)
    - Scope STRICTEMENT non sensible : https://www.googleapis.com/auth/drive.appdata
-   - Aucun accès aux autres fichiers du Drive de l'utilisateur
-   - Transfert direct Navigateur <-> Google Drive (0 octet binaire sur notre serveur)
-   - Chargé dynamiquement à la demande (zéro impact sur le boot accueil)
+   - Mock Drive verrouillé strictement à localhost / 127.0.0.1 (B04)
+   - Réconciliation appDataFolder par prayerId (zéro doublon), ré-upload si SHA modifié,
+     et borne stricte 25 Mo sur téléchargement avant resp.blob() (B27)
    ========================================================= */
 
 import {
@@ -15,12 +15,13 @@ import {
   setMeta,
   getAccountEpoch
 } from './db.js';
-import { getGoogleClientId } from './config.js';
+import { getGoogleClientId, isLocalDevHost } from './config.js';
 import { L } from './i18n.js';
 
 const DRIVE_APPDATA_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 const DRIVE_SYNC_FLAG_KEY = 'mpq_drive_sync_enabled';
 const SETTINGS_UPDATED_KEY = 'mpq_settings_updated_at';
+const MAX_DRIVE_DOWNLOAD_BYTES = 25 * 1024 * 1024; // 25 Mo max (anti-OOM mobile — B27)
 
 let gisLoadPromise = null;
 let memoryAccessToken = '';
@@ -28,6 +29,7 @@ let memoryTokenExpiresAt = 0;
 let activeDriveSyncPromise = null;
 
 function getMock() {
+  if (!isLocalDevHost()) return null; // Sécurité B04 : jamais actif en production
   return typeof window !== 'undefined' && window.__MPQ_DRIVE_MOCK__ ? window.__MPQ_DRIVE_MOCK__ : null;
 }
 
@@ -168,39 +170,71 @@ async function ensureDriveToken() {
   return connectGoogleDrive({ prompt: '' });
 }
 
-export async function uploadPrayerMediaToDrive(prayer) {
+/**
+ * Liste les fichiers du dossier isolé appDataFolder pour réconcilier les driveFileId perdus (anti-doublons — B27).
+ */
+async function listAppDataByPrayerId(token) {
+  const map = new Map();
+  try {
+    const resp = await fetch(
+      'https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&fields=files(id,name,appProperties,size)&pageSize=200',
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    if (!resp.ok) return map;
+    const data = await resp.json().catch(() => ({}));
+    for (const f of data.files || []) {
+      const pid = f?.appProperties?.prayerId;
+      if (pid && f.id) {
+        map.set(pid, { id: f.id, sha256: f.appProperties?.sha256 || '' });
+      }
+    }
+  } catch {
+    // Repli silencieux si listing indisponible
+  }
+  return map;
+}
+
+export async function uploadPrayerMediaToDrive(prayer, { existingDriveId = '' } = {}) {
   const bin = getPrayerBinary(prayer);
   if (!bin) return null;
 
-  const sha256 = prayer.fileSha256 || (await computeBlobSha256(bin));
+  const sha256 = await computeBlobSha256(bin);
   const mimeType = bin.type || prayer.mimeType || (prayer.type === 'pdf' ? 'application/pdf' : 'image/jpeg');
   const fileName = prayer.fileName || `${prayer.id}.${prayer.type === 'pdf' ? 'pdf' : 'jpg'}`;
+  const targetId = existingDriveId || prayer.driveFileId || '';
 
   const mock = getMock();
   if (mock) {
-    const fileId = await mock.upload({ prayerId: prayer.id, fileName, mimeType, sha256, blob: bin });
-    await updatePrayerDriveMeta(prayer.id, { driveFileId: fileId, fileSha256: sha256, pdfSynced: true });
+    const fileId = await mock.upload({ prayerId: prayer.id, fileName, mimeType, sha256, blob: bin, driveFileId: targetId });
+    await updatePrayerDriveMeta(prayer.id, { driveFileId: fileId, fileSha256: sha256, driveUploadedSha256: sha256, pdfSynced: true });
     await setMeta('lastDriveSyncAt', Date.now());
     return fileId;
   }
 
   const token = await ensureDriveToken();
-  const metadata = {
-    name: fileName,
-    mimeType,
-    parents: ['appDataFolder'],
-    appProperties: {
-      prayerId: prayer.id,
-      sha256
-    }
-  };
+  const metadata = targetId
+    ? {
+        name: fileName,
+        mimeType,
+        appProperties: { prayerId: prayer.id, sha256 }
+      }
+    : {
+        name: fileName,
+        mimeType,
+        parents: ['appDataFolder'],
+        appProperties: { prayerId: prayer.id, sha256 }
+      };
 
   const form = new FormData();
   form.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
   form.append('file', bin, fileName);
 
-  const resp = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', {
-    method: 'POST',
+  const uploadUrl = targetId
+    ? `https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(targetId)}?uploadType=multipart&fields=id`
+    : 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id';
+
+  const resp = await fetch(uploadUrl, {
+    method: targetId ? 'PATCH' : 'POST',
     headers: { Authorization: `Bearer ${token}` },
     body: form
   });
@@ -212,15 +246,17 @@ export async function uploadPrayerMediaToDrive(prayer) {
     throw new Error(L(`Échec envoi Google Drive (HTTP ${resp.status})`, `Google Drive upload failed (HTTP ${resp.status})`, `Error al subir a Google Drive (HTTP ${resp.status})`));
   }
   const data = await resp.json();
-  if (!data?.id) throw new Error(L('Réponse Google Drive incomplète.', 'Incomplete Google Drive response.', 'Respuesta incompleta de Google Drive.'));
+  const finalId = data?.id || targetId;
+  if (!finalId) throw new Error(L('Réponse Google Drive incomplète.', 'Incomplete Google Drive response.', 'Respuesta incompleta de Google Drive.'));
 
   await updatePrayerDriveMeta(prayer.id, {
-    driveFileId: data.id,
+    driveFileId: finalId,
     fileSha256: sha256,
+    driveUploadedSha256: sha256,
     pdfSynced: true
   });
   await setMeta('lastDriveSyncAt', Date.now());
-  return data.id;
+  return finalId;
 }
 
 export async function downloadPrayerMediaFromDrive(prayer) {
@@ -247,21 +283,27 @@ export async function downloadPrayerMediaFromDrive(prayer) {
       }
       throw new Error(L(`Téléchargement Google Drive impossible (HTTP ${resp.status})`, `Google Drive download failed (HTTP ${resp.status})`, `Error al descargar de Google Drive (HTTP ${resp.status})`));
     }
+    // Borne mémoire mobile avant lecture complète en Blob (B27)
+    const contentLength = Number(resp.headers.get('Content-Length') || 0);
+    if (contentLength > MAX_DRIVE_DOWNLOAD_BYTES) {
+      throw new Error(L('Fichier Google Drive trop volumineux (> 25 Mo).', 'Google Drive file is too large (> 25 MB).', 'El archivo de Google Drive es demasiado grande (> 25 MB).'));
+    }
     blob = await resp.blob();
   }
 
   if (!blob || blob.size === 0) {
     throw new Error(L('Fichier vide reçu depuis Google Drive.', 'Empty file received from Google Drive.', 'Archivo vacío recibido desde Google Drive.'));
   }
-
-  if (prayer.fileSha256) {
-    const actualSha = await computeBlobSha256(blob);
-    if (actualSha && actualSha !== prayer.fileSha256) {
-      throw new Error(L('Intégrité du fichier non vérifiée (SHA-256 différent).', 'File integrity check failed (SHA-256 mismatch).', 'Error de integridad del archivo (SHA-256 diferente).'));
-    }
+  if (blob.size > MAX_DRIVE_DOWNLOAD_BYTES) {
+    throw new Error(L('Fichier Google Drive trop volumineux (> 25 Mo).', 'Google Drive file is too large (> 25 MB).', 'El archivo de Google Drive es demasiado grande (> 25 MB).'));
   }
 
-  await attachMediaBlob(prayer.id, blob, { driveFileId: prayer.driveFileId });
+  const actualSha = await computeBlobSha256(blob);
+  if (prayer.fileSha256 && actualSha && actualSha !== prayer.fileSha256) {
+    throw new Error(L('Intégrité du fichier non vérifiée (SHA-256 différent).', 'File integrity check failed (SHA-256 mismatch).', 'Error de integridad del archivo (SHA-256 diferente).'));
+  }
+
+  await attachMediaBlob(prayer.id, blob, { driveFileId: prayer.driveFileId, driveUploadedSha256: actualSha || prayer.fileSha256 || '' });
   return blob;
 }
 
@@ -292,10 +334,11 @@ export async function syncAllMediaWithDrive({ onProgress } = {}) {
   }
   const startAuthGen = getAccountEpoch();
   const run = (async () => {
-    await ensureDriveToken();
+    const token = await ensureDriveToken();
     if (getAccountEpoch() !== startAuthGen) {
       return { ok: false, aborted: true, uploaded: 0, downloaded: 0, skipped: 0, failed: 0 };
     }
+    const remoteByPrayerId = getMock() ? new Map() : await listAppDataByPrayerId(token);
     const prayers = await getAllPrayers();
     const toUpload = [];
     const toDownload = [];
@@ -303,11 +346,25 @@ export async function syncAllMediaWithDrive({ onProgress } = {}) {
 
     for (const p of prayers) {
       if (p.type !== 'pdf' && p.type !== 'image') continue;
-      const hasLocalBin = Boolean(getPrayerBinary(p));
-      if (hasLocalBin && !p.driveFileId) {
-        toUpload.push(p);
-      } else if (!hasLocalBin && p.driveFileId) {
-        toDownload.push(p);
+      const bin = getPrayerBinary(p);
+      const hasLocalBin = Boolean(bin);
+      const remoteMatch = remoteByPrayerId.get(p.id);
+      const effectiveDriveId = p.driveFileId || remoteMatch?.id || '';
+
+      if (hasLocalBin) {
+        const localSha = p.fileSha256 || (await computeBlobSha256(bin));
+        const remoteSha = p.driveUploadedSha256 || remoteMatch?.sha256 || '';
+        // Ré-uploade si pas encore sur Drive OU si le fichier local a été modifié (SHA différent — B27)
+        if (!effectiveDriveId || (localSha && remoteSha && localSha !== remoteSha)) {
+          toUpload.push({ prayer: p, existingDriveId: effectiveDriveId });
+        } else {
+          if (!p.driveFileId && effectiveDriveId) {
+            await updatePrayerDriveMeta(p.id, { driveFileId: effectiveDriveId, driveUploadedSha256: remoteSha || localSha, pdfSynced: true });
+          }
+          skipped += 1;
+        }
+      } else if (effectiveDriveId) {
+        toDownload.push(effectiveDriveId === p.driveFileId ? p : { ...p, driveFileId: effectiveDriveId });
       } else {
         skipped += 1;
       }
@@ -319,14 +376,14 @@ export async function syncAllMediaWithDrive({ onProgress } = {}) {
     let downloaded = 0;
     let failed = 0;
 
-    for (const p of toUpload) {
+    for (const item of toUpload) {
       if (getAccountEpoch() !== startAuthGen) {
         return { ok: false, aborted: true, uploaded, downloaded, skipped, failed };
       }
       step += 1;
-      onProgress?.(step, totalOps, p.title || p.fileName || L('Envoi fichier', 'Uploading file', 'Subiendo archivo'));
+      onProgress?.(step, totalOps, item.prayer.title || item.prayer.fileName || L('Envoi fichier', 'Uploading file', 'Subiendo archivo'));
       try {
-        await uploadPrayerMediaToDrive(p);
+        await uploadPrayerMediaToDrive(item.prayer, { existingDriveId: item.existingDriveId });
         uploaded += 1;
       } catch {
         failed += 1;

@@ -6,7 +6,7 @@
    - 100 % DOM pur (zéro innerHTML)
    ========================================================= */
 
-import { getLiturgicalRite } from './liturgy.js';
+import { getLiturgicalRite, getEasterDate, formatLiturgicalLabel, vulgateToHebrewPsalm } from './liturgy.js';
 import { isModuleEnabled } from './modules.js';
 import { createCollapsibleToc } from './collapsible-ui.js';
 import { getActiveServiceWorkerRegistration } from './push.js';
@@ -25,7 +25,12 @@ import {
 
 let continuousModPromise = null;
 function loadContinuousMod() {
-  if (!continuousModPromise) continuousModPromise = import('./modules/missal-continuous.js');
+  if (!continuousModPromise) {
+    continuousModPromise = import('./modules/missal-continuous.js').catch((err) => {
+      continuousModPromise = null;
+      throw err;
+    });
+  }
   return continuousModPromise;
 }
 
@@ -94,67 +99,13 @@ function getOrdReadingLabel(lt, lang = getLanguage()) {
   }
 }
 
-const ORD_SEASON_PRAYERS = {
-  avent: {
-    collectFr: 'Seigneur notre Dieu, éveillez en nos cœurs le désir d’aller à la rencontre de votre Fils qui vient, afin que, purifiés par sa grâce, nous méritions d’être reçus dans votre Royaume. Par Jésus-Christ notre Seigneur. Amen.',
-    collectEn: 'Lord our God, awaken in our hearts the desire to go forth to meet your coming Son, so that, purified by his grace, we may merit to be received into your Kingdom. Through Jesus Christ our Lord. Amen.',
-    collectEs: 'Señor, Dios nuestro, despierta en nuestros corazones el deseo de salir al encuentro de tu Hijo que viene, para que, purificados por su gracia, merezcamos ser recibidos en tu Reino. Por Jesucristo nuestro Señor. Amén.',
-    collectLa: 'Excita, quaesumus, Domine, corda nostra ad praeparandas Unigeniti tui vias, ut per eius adventum purificatis tibi mentibus servire mereamur. Per Dominum nostrum Jesum Christum. Amen.',
-    postCommFr: 'Nourris de votre Parole et de vos saints mystères, nous vous en prions, Seigneur : faites que nous marchions avec vigilance dans la lumière de votre Fils qui vient. Par Jésus-Christ notre Seigneur. Amen.',
-    postCommEn: 'Nourished by your Word and your sacred mysteries, we pray, O Lord: grant that we may walk watchfully in the light of your coming Son. Through Jesus Christ our Lord. Amen.',
-    postCommEs: 'Alimentados con tu Palabra y tus santos misterios, te rogamos, Señor: concédenos caminar con vigilancia en la luz de tu Hijo que viene. Por Jesucristo nuestro Señor. Amén.',
-    postCommLa: 'Satiati, Domine, muneribus sacris, quaesumus, ut, vigilantes in lumine Filii tui venientis, in tua gratia semper permaneamus. Per Christum Dominum nostrum. Amen.'
-  },
-  noel: {
-    collectFr: 'Dieu éternel et tout-puissant, vous qui avez illuminé la nuit du monde par la naissance de votre Fils unique, accordez-nous de garder en nos cœurs la lumière de sa grâce. Par Jésus-Christ notre Seigneur. Amen.',
-    collectEn: 'Almighty and eternal God, who illumined the night of the world by the birth of your only-begotten Son, grant us to keep the light of his grace in our hearts. Through Jesus Christ our Lord. Amen.',
-    collectEs: 'Dios todopoderoso y eterno, que iluminaste la noche del mundo con el nacimiento de tu Hijo único, concédenos guardar en nuestros corazones la luz de su gracia. Por Jesucristo nuestro Señor. Amén.',
-    collectLa: 'Deus, qui hanc sacratissimam lucem veri luminis illustratione fecisti clarescere, da, quaesumus, ut cuius lucis mysteria in terra cognovimus, eius quoque gaudiis in caelo perfruamur. Per Christum Dominum nostrum. Amen.',
-    postCommFr: 'Accordez-nous, Seigneur notre Dieu, de correspondre par toute notre vie au mystère de l’Incarnation de votre Fils bien-aimé, qui vit et règne pour les siècles des siècles. Amen.',
-    postCommEn: 'Grant us, Lord our God, to respond with our whole life to the mystery of the Incarnation of your beloved Son, who lives and reigns for ever and ever. Amen.',
-    postCommEs: 'Concédenos, Señor Dios nuestro, corresponder con toda nuestra vida al misterio de la Encarnación de tu Hijo amado, que vive y reina por los siglos de los siglos. Amén.',
-    postCommLa: 'Praesta, quaesumus, omnipotens Deus, ut, quod in Incarnationis Filii tui mysterio celebramus, digna semper conversatione sectemur. Per Christum Dominum nostrum. Amen.'
-  },
-  careme: {
-    collectFr: 'Seigneur, regardez avec bonté votre peuple qui cherche à revenir à vous de tout son cœur : accordez-nous l’esprit de pénitence, la force dans la prière et la persévérance dans la charité. Par Jésus-Christ notre Seigneur. Amen.',
-    collectEn: 'O Lord, look kindly upon your people who seek to return to you with all their heart: grant us the spirit of penance, strength in prayer, and perseverance in charity. Through Jesus Christ our Lord. Amen.',
-    collectEs: 'Señor, mira con bondad a tu pueblo que busca volver a ti de todo corazón: concédenos espíritu de penitencia, fortaleza en la oración y perseverancia en la caridad. Por Jesucristo nuestro Señor. Amén.',
-    collectLa: 'Respice, Domine, familiam tuam, et praesta, ut apud te mens nostra tuo desiderio fulgeat, quae se carnis maceratione castigat. Per Dominum nostrum Jesum Christum. Amen.',
-    postCommFr: 'Que votre grâce, Seigneur, nous soutienne en ce temps de conversion et nous conduise avec un cœur pur jusqu’aux fêtes pascales. Par Jésus-Christ notre Seigneur. Amen.',
-    postCommEn: 'May your grace, O Lord, sustain us in this season of conversion and lead us with pure hearts to the celebration of Easter. Through Jesus Christ our Lord. Amen.',
-    postCommEs: 'Que tu gracia, Señor, nos sostenga en este tiempo de conversión y nos conduzca con corazón puro hasta las fiestas pascuales. Por Jesucristo nuestro Señor. Amén.',
-    postCommLa: 'Tua nos, Domine, gratia et in hoc paenitentiae tempore sustentet, et ad paschalia festa purificatis cordibus perducat. Per Christum Dominum nostrum. Amen.'
-  },
-  pascal: {
-    collectFr: 'Dieu qui nous renouvelez par la Résurrection de votre Fils, gardez en nous la joie de Pâques et faites que nos œuvres témoignent chaque jour de sa vie nouvelle. Par Jésus-Christ notre Seigneur. Amen.',
-    collectEn: 'O God, who renew us through the Resurrection of your Son, keep within us the joy of Easter and make our deeds bear witness each day to his new life. Through Jesus Christ our Lord. Amen.',
-    collectEs: 'Dios nuestro, que nos renuevas por la Resurrección de tu Hijo, conserva en nosotros la alegría de Pascua y haz que nuestras obras den testimonio cada día de su vida nueva. Por Jesucristo nuestro Señor. Amén.',
-    collectLa: 'Deus, qui nos resurrectionis Dominicae annua sollemnitate laetificas, concede propitius, ut per temporalia festa, quae agimus, pervenire ad gaudia aeterna mereamur. Per Christum Dominum nostrum. Amen.',
-    postCommFr: 'Seigneur ressuscité, demeurez avec nous et affermissez notre foi, afin que nous demeurions fidèles à votre grâce jusqu’à la vie éternelle. Amen.',
-    postCommEn: 'Risen Lord, abide with us and strengthen our faith, that we may remain faithful to your grace unto eternal life. Amen.',
-    postCommEs: 'Señor resucitado, quédate con nosotros y fortalece nuestra fe, para que permanezcamos fieles a tu gracia hasta la vida eterna. Amén.',
-    postCommLa: 'Mane nobiscum, Domine resurrexisse creditus, et fidem nostram confirma, ut in tua gratia usque ad vitam aeternam permaneamus. Amen.'
-  },
-  triduum: {
-    collectFr: 'Seigneur Jésus-Christ, vous qui par votre Passion et votre Résurrection avez racheté le monde, gravez en nos âmes la mémoire de votre amour et accordez-nous d’entrer dans votre mystère pascal. Vous qui vivez et régnez pour les siècles des siècles. Amen.',
-    collectEn: 'Lord Jesus Christ, who by your Passion and Resurrection redeemed the world, imprint upon our souls the memory of your love and grant us to enter into your paschal mystery. Who live and reign for ever and ever. Amen.',
-    collectEs: 'Señor Jesucristo, que por tu Pasión y Resurrección redimiste al mundo, graba en nuestras almas la memoria de tu amor y concédenos entrar en tu misterio pascual. Tú que vives y reinas por los siglos de los siglos. Amén.',
-    collectLa: 'Domine Jesu Christe, qui per Passionem et Resurrectionem tuam mundum redemisti, imprime in cordibus nostris memoriam caritatis tuae. Qui vivis et regnas in saecula saeculorum. Amen.',
-    postCommFr: 'Nous vous rendons grâces, Seigneur, pour le salut accompli sur la Croix ; gardez-nous unis à votre sacrifice et à la gloire de votre Résurrection. Amen.',
-    postCommEn: 'We give you thanks, O Lord, for the salvation accomplished upon the Cross; keep us united to your sacrifice and to the glory of your Resurrection. Amen.',
-    postCommEs: 'Te damos gracias, Señor, por la salvación cumplida en la Cruz; mantennos unidos a tu sacrificio y a la gloria de tu Resurrección. Amén.',
-    postCommLa: 'Gratias tibi agimus, Domine, pro salute in Cruce peracta ; conserva nos in tuo sacrificio et in gloria Resurrectionis tuae. Amen.'
-  },
-  ordinaire: {
-    collectFr: 'Dieu éternel et tout-puissant, augmentez en nous la foi, l’espérance et la charité ; et pour que nous méritions d’obtenir ce que vous promettez, faites-nous aimer ce que vous commandez. Par Jésus-Christ notre Seigneur. Amen.',
-    collectEn: 'Almighty ever-living God, increase our faith, hope, and charity, and make us love what you command, so that we may merit what you promise. Through Jesus Christ our Lord. Amen.',
-    collectEs: 'Dios todopoderoso y eterno, aumenta nuestra fe, esperanza y caridad, y para que merezcamos alcanzar lo que nos prometes, haznos amar lo que nos mandas. Por Jesucristo nuestro Señor. Amén.',
-    collectLa: 'Omnipotens sempiterne Deus, da nobis fidei, spei et caritatis augmentum, et, ut mereamur assequi quod promittis, fac nos amare quod praecipis. Per Dominum nostrum Jesum Christum. Amen.',
-    postCommFr: 'Que votre Parole reçue aujourd’hui, Seigneur, porte en nous des fruits de sainteté et nous garde toujours fidèles à votre sainte volonté. Par Jésus-Christ notre Seigneur. Amen.',
-    postCommEn: 'May your Word received today, O Lord, bear fruit of holiness in us and keep us ever faithful to your holy will. Through Jesus Christ our Lord. Amen.',
-    postCommEs: 'Que tu Palabra recibida hoy, Señor, dé en nosotros frutos de santidad y nos mantenga siempre fieles a tu santa voluntad. Por Jesucristo nuestro Señor. Amén.',
-    postCommLa: 'Verbum tuum, Domine, hodie susceptum, sanctitatis fructus in nobis afferat, et nos in tua sancta voluntate semper custodiat. Per Christum Dominum nostrum. Amen.'
-  }
+// Note liturgique honnête (zéro collecte inventée en Forme ordinaire 1970 : les oraisons propres AELF sont sous droits d'auteur).
+const EASTER_SEQUENCE_1970 = {
+  id: 'sequence-easter',
+  fr: 'À la Victime pascale, chrétiens, offrez le sacrifice de louange.\nL’Agneau a racheté les brebis : le Christ innocent a réconcilié les pécheurs avec le Père.\nLa mort et la vie se sont affrontées en un duel prodigieux : le Chef de la vie, mort, règne vivant.\nDis-nous, Marie, qu’as-tu vu sur le chemin ?\nLe tombeau du Christ vivant, et la gloire du Ressuscité ;\nLes anges témoins, le suaire et les linges.\nLe Christ, mon espérance, est ressuscité : il vous précède en Galilée.\nNous le savons : le Christ est vraiment ressuscité des morts. Ô Roi vainqueur, ayez pitié de nous. Amen. Alléluia.',
+  en: 'Christians, to the Paschal Victim offer your thankful praises!\nA Lamb the sheep redeems; Christ, who only is sinless, reconciles sinners to the Father.\nDeath and life have contended in that combat stupendous: the Prince of life, who died, reigns immortal.\nSpeak, Mary, declaring what you saw, wayfaring.\n“The tomb of Christ, who is living, the glory of Jesus’ resurrection;\nbright angels attesting, the shroud and napkin resting.\nYes, Christ my hope is arisen; to Galilee he goes before you.”\nChrist indeed from death is risen, our new life obtaining. Have mercy, victor King, ever reigning! Amen. Alleluia.',
+  es: 'Ofrezcan los cristianos ofrendas de alabanza a gloria de la Víctima propicia de la Pascua.\nCordero sin pecado que a las ovejas salva, a Dios y a los culpables unió con nueva alianza.\nLucharon vida y muerte en singular batalla, y, muerto el que es la Vida, triunfante se levanta.\n«¿Qué has visto de camino, María, en la mañana?»\n«A mi Señor glorioso, la tumba abandonada,\nlos ángeles testigos, sudarios y mortaja.\n¡Resucitó de veras mi amor y mi esperanza! Venid a Galilea, allí el Señor aguarda.»\nPrimicia de los muertos, sabemos por tu gracia que estás resucitado; la muerte en ti no manda.\nRey vencedor, apiádate de la miseria humana y da a tus fieles parte en tu victoria santa. Amén. Aleluya.',
+  la: 'Víctimæ pascháli laudes ímmolent Christiáni.\nAgnus rédemit oves: Christus ínnocens Patri reconciliávit peccatóres.\nMors et vita duéllo conflixére mirándo: dux vitæ mórtuus regnat vivus.\nDic nobis, María, quid vidísti in via?\nSepúlcrum Christi vivéntis, et glóriam vidi resurgéntis:\nAngélicos testes, sudárium, et vestes.\nSurréxit Christus spes mea: præcédet suos in Galilǽam.\nScimus Christum surrexísse a mórtuis vere: tu nobis, victor Rex, miserére. Amen. Allelúja.'
 };
 
 function getColorMeta(code, lang = getLanguage()) {
@@ -226,7 +177,12 @@ async function setMissalTab(tab, opts = {}) {
   }
 
   if (next === 'library' && libContent) {
-    if (!missalLibModPromise) missalLibModPromise = import('./modules/missal-library.js');
+    if (!missalLibModPromise) {
+      missalLibModPromise = import('./modules/missal-library.js').catch((err) => {
+        missalLibModPromise = null;
+        throw err;
+      });
+    }
     const mod = await missalLibModPromise;
     lastMissalLibMod = mod;
     await mod.openMissalLibrary({
@@ -253,12 +209,7 @@ async function setMissalTab(tab, opts = {}) {
 }
 
 function formatLiturgicalTitle(s) {
-  return String(s || '')
-    .replace(/\bEvêque/g, 'Évêque')
-    .replace(/\b([Ll])[’']Eglise\b/g, '$1’Église')
-    .replace(/\b1ère\b/g, '1re')
-    .replace(/\b(\d+)ème\b/g, '$1e')
-    .replace(/Guadaloupé/g, 'Guadalupe');
+  return formatLiturgicalLabel(s);
 }
 
 export async function ensureMissalTitlesLoaded(lang = getLanguage()) {
@@ -454,17 +405,7 @@ async function loadI18nMissalChunk(lang, chunkId) {
   }
 }
 
-function vulgateToHebrewPsalm(n) {
-  const v = Number(n);
-  if (!Number.isFinite(v)) return 1;
-  if (v <= 8 || v >= 148) return v;
-  if (v === 9) return 9;
-  if (v >= 10 && v <= 112) return v + 1;
-  if (v === 113) return 114;
-  if (v === 114 || v === 115) return 116;
-  if (v >= 116 && v <= 145) return v + 1;
-  return 147;
-}
+// vulgateToHebrewPsalm importé de ./liturgy.js (source unique partagée)
 
 function parseVerseTokenList(specStr) {
   const ranges = [];
@@ -1002,23 +943,121 @@ function prefetchUpcomingWeek(baseIso) {
   }, 1500);
 }
 
+function isPaschaltide1962(dateIso) {
+  const d = parseIsoDate(dateIso);
+  const easter = getEasterDate(d.getFullYear());
+  const diff = Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(easter.getFullYear(), easter.getMonth(), easter.getDate())) / 86400000);
+  // Du Samedi Saint (Veillée pascale) au Samedi dans l'Octave de la Pentecôte inclus
+  return diff >= -1 && diff <= 55;
+}
+
+function stripNonPaschalParentheticalAlleluia(text, dateIso) {
+  if (!text || isPaschaltide1962(dateIso)) return text;
+  return String(text)
+    .replace(/\s*\((?:T\.?\s*P\.?\s*)?Allel[uú][ij]a(?:,\s*allel[uú][ij]a)?\.?\)/gi, '')
+    .replace(/[ \t]{2,}/g, ' ');
+}
+
+async function resolveDynamicAdventCommemoration(entry, existingSections, lang = getLanguage()) {
+  if (existingSections.some((s) => s.id === 'Commemoratio Oratio')) return existingSections;
+  const cmList = Array.isArray(entry?.cm) ? entry.cm : [];
+  if (!cmList.length) return existingSections;
+  const advCm = cmList.find((c) => /semaine de l[’']Avent/i.test(c));
+  if (!advCm) return existingSections;
+  let advSlug = '';
+  let advLa = 'De Feria Adventus';
+  if (/premi[èe]re|1re/i.test(advCm)) { advSlug = 'adv1-0-6f26c1'; advLa = 'De Feria infra Hebdomadam I Adventus'; }
+  else if (/deuxi[èe]me|2e/i.test(advCm)) { advSlug = 'adv2-0-b61977'; advLa = 'De Feria infra Hebdomadam II Adventus'; }
+  else if (/troisi[èe]me|3e/i.test(advCm)) { advSlug = 'adv3-0-e01efb'; advLa = 'De Feria infra Hebdomadam III Adventus'; }
+  else if (/quatri[èe]me|4e/i.test(advCm)) { advSlug = 'adv4-0-b3cc5e'; advLa = 'De Feria infra Hebdomadam IV Adventus'; }
+  if (!advSlug) return existingSections;
+  const advProper = await loadProper(advSlug, lang).catch(() => null);
+  if (!advProper?.sections?.length) return existingSections;
+  const out = [...existingSections];
+  const locAdvLabel = localizeMissalTitle(advCm, '1962', lang);
+  const injectPairs = [
+    ['Oratio', 'Commemoratio Oratio', L('Collecte (Commémoration)', 'Collect (Commemoration)', 'Colecta (Conmemoración)', lang)],
+    ['Secreta', 'Commemoratio Secreta', L('Secrète (Commémoration)', 'Secret (Commemoration)', 'Secreta (Conmemoración)', lang)],
+    ['Postcommunio', 'Commemoratio Postcommunio', L('Postcommunion (Commémoration)', 'Postcommunion (Commemoration)', 'Poscomunión (Conmemoración)', lang)]
+  ];
+  for (const [srcId, dstId, dstLbl] of injectPairs) {
+    const srcSec = advProper.sections.find((s) => s.id === srcId);
+    if (!srcSec) continue;
+    const anchor = out.findIndex((s) => s.id === srcId);
+    const added = {
+      id: dstId,
+      label: dstLbl,
+      fr: `[${locAdvLabel}]\n${srcSec.fr}`,
+      la: `[${advLa}]\n${srcSec.la}`
+    };
+    if (anchor >= 0) out.splice(anchor + 1, 0, added);
+    else out.push(added);
+  }
+  return out;
+}
+
 async function buildOrdinaryMassSections(entry, massObj, lang = getLanguage()) {
-  const seasonKey = ORD_SEASON_PRAYERS[entry.s] ? entry.s : 'ordinaire';
-  const prayers = ORD_SEASON_PRAYERS[seasonKey];
   const sections = [];
 
+  // Honnêteté liturgique (zéro collecte ou postcommunion générique/inventée) :
   sections.push({
-    id: 'collecte',
-    label: L('Prière d’ouverture', 'Opening Prayer', 'Oración colecta', lang),
-    fr: lang === 'en' ? prayers.collectEn : (lang === 'es' ? prayers.collectEs : prayers.collectFr),
-    la: prayers.collectLa
+    id: 'ord-orations-notice',
+    isNotice: true,
+    label: L('Oraisons propres (Forme ordinaire 1970)', 'Proper Orations (1970 Ordinary Form)', 'Oraciones propias (Forma ordinaria 1970)', lang),
+    fr: L(
+      '[Rubrique] Les oraisons propres du Missel romain 1970 (prière d’ouverture, sur les offrandes, après la communion) sont protégées par le droit d’auteur (AELF / ICEL) et ne sont ni copiées ni remplacées par des prières génériques. Retrouvez ci-dessous l’intégralité des lectures bibliques authentiques du jour et l’Ordinaire de la Messe.',
+      '[Rubric] The day-specific prayers of the 1970 Roman Missal (Collect, Prayer over the Offerings, Prayer after Communion) are copyrighted and are neither copied nor replaced by generic prayers. Below are the full authentic Scripture readings of the day and the Order of Mass.',
+      '[Rúbrica] Las oraciones propias del Misal romano de 1970 (colecta, sobre las ofrendas, después de la comunión) están protegidas por derechos de autor y no se sustituyen por textos genéricos. A continuación figuran las lecturas bíblicas auténticas del día y el Ordinario de la Misa.',
+      lang
+    ),
+    la: '[Rubrica] Orationes propriae Missalis Romani 1970 hic non supponuntur; infra habentur lectiones biblicae diei et Ordo Missae.'
   });
 
+  const isEasterVigil = /veill[ée]e\s+pascale|easter\s+vigil|vigilia\s+pascual/i.test(massObj?.n || '');
+  const isEasterDay = /r[ée]surrection\s+du\s+seigneur/i.test(entry?.d || '') && !isEasterVigil;
+
+  if (isEasterVigil) {
+    sections.push({
+      id: 'ord-vigil-rubric',
+      isNotice: true,
+      label: L('Liturgie de la Lumière (Exsultet)', 'Service of Light (Exsultet)', 'Lucernario (Pregón pascual)', lang),
+      fr: L(
+        '[Rubrique] La Veillée pascale s’ouvre par la bénédiction du feu nouveau, la procession du cierge pascal et le chant solennel de l’Exsultet (Annonce de Pâques), suivis des lectures de l’Ancien Testament (7 au choix, au moins 3 dont Exode 14), du Gloria solennel avec cloches, de l’Épître (Rm 6), de l’Alléluia pascal et de l’Évangile.',
+        '[Rubric] The Easter Vigil begins with the Blessing of the Fire, the procession of the Paschal Candle, and the solemn Exsultet (Easter Proclamation), followed by Old Testament readings (up to 7, at least 3 including Exodus 14), the solemn Gloria with bells, the Epistle (Rom 6), the Easter Alleluia, and the Gospel.',
+        '[Rúbrica] La Vigilia Pascual comienza con la bendición del fuego nuevo, la procesión del cirio pascual y el Pregón pascual (Exsultet), seguidos de las lecturas del Antiguo Testamento (hasta 7, mínimo 3 incluyendo Éxodo 14), el Gloria solemne, la Epístola (Rm 6), el Aleluya pascual y el Evangelio.',
+        lang
+      ),
+      la: '[Rubrica] Vigilia Paschalis incipit a benedictione ignis novi et praeconio paschali (Exsultet), deinde sequuntur lectiones Veteris Testamenti, Gloria in excelsis, Epistola (Rom 6), Alleluia paschale et Evangelium.'
+    });
+  }
+
   const readings = Array.isArray(massObj?.l) ? massObj.l : [];
+  const orElsePrefix = L('Ou bien — ', 'Or — ', 'O bien — ', lang);
+  const choiceNote = L(' (au choix)', ' (optional)', ' (a elegir)', lang);
+
   for (let i = 0; i < readings.length; i++) {
     const [lt, ref] = readings[i];
+    // Détecte les lectures alternatives consécutives de même type (ex. Col 3 / 1 Co 5 ou forme longue / forme brève)
+    const isAltOfPrev = i > 0 && readings[i - 1][0] === lt;
+    const hasNextSame = i + 1 < readings.length && readings[i + 1][0] === lt;
+
+    // Séquence pascale Victimae paschali laudes avant l'Évangile du jour de Pâques (domaine public authentique)
+    if (isEasterDay && lt === 'evangile' && !isAltOfPrev) {
+      sections.push({
+        id: 'sequence-easter',
+        label: L('Séquence de Pâques (Victimae paschali laudes)', 'Easter Sequence (Victimae paschali laudes)', 'Secuencia de Pascua (Victimae paschali laudes)', lang),
+        fr: EASTER_SEQUENCE_1970[lang] || EASTER_SEQUENCE_1970.fr,
+        la: EASTER_SEQUENCE_1970.la
+      });
+    }
+
     const resolved = await resolveBibleReference(ref, lt);
-    const baseLbl = getOrdReadingLabel(lt, lang);
+    let baseLbl = getOrdReadingLabel(lt, lang);
+    if (isAltOfPrev) {
+      baseLbl = `${orElsePrefix}${baseLbl}${choiceNote}`;
+    } else if (hasNextSame) {
+      baseLbl = `${baseLbl}${choiceNote}`;
+    }
     const frText = resolved?.fr
       ? `[${resolved.bookName} — ${resolved.ref}]\n${resolved.fr}`
       : L(
@@ -1037,13 +1076,6 @@ async function buildOrdinaryMassSections(entry, massObj, lang = getLanguage()) {
       la: laText
     });
   }
-
-  sections.push({
-    id: 'postcommunion',
-    label: L('Prière après la communion', 'Prayer after Communion', 'Oración después de la comunión', lang),
-    fr: lang === 'en' ? prayers.postCommEn : (lang === 'es' ? prayers.postCommEs : prayers.postCommFr),
-    la: prayers.postCommLa
-  });
 
   return sections;
 }
@@ -1144,13 +1176,18 @@ async function renderMissalScreen() {
       massesList = entry.m;
       const activeMass = entry.m[currentMassIndex];
       const proper = await loadProper(activeMass.p, appLang);
-      sections = proper.sections || [];
+      const rawSections = (proper.sections || []).map((s) => ({
+        ...s,
+        fr: stripNonPaschalParentheticalAlleluia(s.fr, currentDateIso),
+        la: stripNonPaschalParentheticalAlleluia(s.la, currentDateIso)
+      }));
+      sections = await resolveDynamicAdventCommemoration(entry, rawSections, appLang);
     }
     if (seq !== missalRenderSeq) return;
 
     const frag = document.createDocumentFragment();
     const vernTag = L('Français', 'English', 'Español', appLang);
-    const flowMode = getMissalFlowMode(); // 'continuous' | 'propers'
+    const flowMode = getMissalFlowMode(rite); // 'continuous' | 'propers' (stocké par rite)
 
     // Fusionner les Propres dans l'Ordinaire en mode Messe continue (type Barroux 1962 / Forme ordinaire 1970)
     let displaySections = sections.map((s) => ({ ...s, kind: 'proper' }));
@@ -1223,8 +1260,12 @@ async function renderMissalScreen() {
 
     if (!isOrdinary && entry.cm && entry.cm.length > 0) {
       const commItems = entry.cm.map((x) => localizeMissalTitle(x, '1962', appLang));
+      const hasCommPrayers = sections.some((s) => s.id === 'Commemoratio Oratio');
+      const missingNote = hasCommPrayers
+        ? ''
+        : L(' (oraisons de la commémoration non incluses dans ce propre)', ' (commemoration prayers not embedded in this proper)', ' (oraciones de la conmemoración no incluidas en este propio)', appLang);
       headCard.appendChild(
-        el('p', 'missal-comm-line', `${L('Commémoration', 'Commemoration', 'Conmemoración', appLang)} : ${commItems.join(' · ')}`)
+        el('p', 'missal-comm-line', `${L('Commémoration', 'Commemoration', 'Conmemoración', appLang)} : ${commItems.join(' · ')}${missingNote}`)
       );
     }
 
@@ -1284,8 +1325,8 @@ async function renderMissalScreen() {
       fb.dataset.missalFlow = fo.id;
       fb.setAttribute('aria-pressed', String(flowMode === fo.id));
       fb.addEventListener('click', () => {
-        if (getMissalFlowMode() === fo.id) return;
-        setMissalFlowMode(fo.id);
+        if (getMissalFlowMode(rite) === fo.id) return;
+        setMissalFlowMode(fo.id, { rite });
         renderMissalScreen();
       });
       flowSwitch.appendChild(fb);
@@ -1344,7 +1385,10 @@ async function renderMissalScreen() {
     const properBadgeLabel = L('Propre du jour', 'Proper of the Day', 'Propio del día', appLang);
     for (const sec of displaySections) {
       const isProperInContinuous = flowMode === 'continuous' && sec.kind === 'proper';
-      const secBox = el('section', `missal-section${isProperInContinuous ? ' is-proper-section' : (flowMode === 'continuous' ? ' is-ordinary-section' : '')}`);
+      const secBox = el(
+        'section',
+        `missal-section${isProperInContinuous ? ' is-proper-section' : (flowMode === 'continuous' ? ' is-ordinary-section' : '')}${sec.omitted ? ' is-omitted-section' : ''}${sec.isNotice ? ' is-notice-section' : ''}`
+      );
       secBox.id = `missal-sec-${sec.id}`;
 
       const renderInnerBody = (target) => {
@@ -1398,9 +1442,9 @@ async function renderMissalScreen() {
       'missal-source-credit',
       isOrdinary
         ? L(
-            'Calendrier romain général (Forme ordinaire · Temps ordinaire) — Lectures bibliques résolues hors connexion sur la Sainte Bible (Chanoine Crampon 1923 & Vulgate). Changez de rite à tout moment dans Paramètres.',
-            'General Roman Calendar (Ordinary Form · Ordinary Time) — Scripture readings resolved offline from the Douay-Rheims Bible & Latin Vulgate. Switch rites anytime in Settings.',
-            'Calendario romano general (Forma ordinaria · Tiempo ordinario) — Lecturas bíblicas resueltas sin conexión con la Biblia Libre Latinoamericana y la Vulgata. Cambia de rito en cualquier momento en Ajustes.',
+            'Calendrier romain général (Forme ordinaire 1970) — Lectures bibliques résolues hors connexion sur la Sainte Bible (Chanoine Crampon 1923 & Vulgate). Changez de rite à tout moment dans Paramètres.',
+            'General Roman Calendar (1970 Ordinary Form) — Scripture readings resolved offline from the Douay-Rheims Bible & Latin Vulgate. Switch rites anytime in Settings.',
+            'Calendario romano general (Forma ordinaria 1970) — Lecturas bíblicas resueltas sin conexión con la Biblia Libre Latinoamericana y la Vulgata. Cambia de rito en cualquier momento en Ajustes.',
             appLang
           )
         : L(
@@ -1588,13 +1632,23 @@ function bindEventsOnce() {
     hostCallbacks.onReplaceHistory?.();
   });
   $('btn-missal-prev-day')?.addEventListener('click', () => {
-    currentDateIso = shiftIsoDate(currentDateIso, -1);
+    const nextIso = shiftIsoDate(currentDateIso, -1);
+    if (nextIso < '2025-01-01') {
+      hostCallbacks.showToast?.(L('Calendrier disponible de 2025 à 2035.', 'Calendar available from 2025 to 2035.', 'Calendario disponible de 2025 a 2035.'));
+      return;
+    }
+    currentDateIso = nextIso;
     currentMassIndex = 0;
     hostCallbacks.onReplaceHistory?.();
     renderMissalScreen();
   });
   $('btn-missal-next-day')?.addEventListener('click', () => {
-    currentDateIso = shiftIsoDate(currentDateIso, 1);
+    const nextIso = shiftIsoDate(currentDateIso, 1);
+    if (nextIso > '2035-12-31') {
+      hostCallbacks.showToast?.(L('Calendrier disponible de 2025 à 2035.', 'Calendar available from 2025 to 2035.', 'Calendario disponible de 2025 a 2035.'));
+      return;
+    }
+    currentDateIso = nextIso;
     currentMassIndex = 0;
     hostCallbacks.onReplaceHistory?.();
     renderMissalScreen();
@@ -1815,7 +1869,12 @@ export function createInlineMissalPanel({ dateIso = '', startOpen = false, hideT
         if (localMassIdx >= loadedEntry.m.length) localMassIdx = 0;
         const activeMass = loadedEntry.m[localMassIdx];
         const proper = await loadProper(activeMass.p, appLang);
-        sections = proper.sections || [];
+        const rawSec = (proper.sections || []).map((s) => ({
+          ...s,
+          fr: stripNonPaschalParentheticalAlleluia(s.fr, targetIso),
+          la: stripNonPaschalParentheticalAlleluia(s.la, targetIso)
+        }));
+        sections = await resolveDynamicAdventCommemoration(loadedEntry, rawSec, appLang);
       }
       if (seq !== inlineRenderSeq) return;
 

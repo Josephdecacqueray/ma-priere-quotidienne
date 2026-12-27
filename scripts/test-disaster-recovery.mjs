@@ -92,7 +92,7 @@ async function apiJson(route, { method = 'GET', token = '', body = null } = {}) 
     body: body !== null ? JSON.stringify(body) : undefined
   });
   const data = await resp.json().catch(() => ({}));
-  return { status: resp.status, ok: resp.ok, data };
+  return { status: resp.status, ok: resp.ok, data, setCookie: resp.headers.get('set-cookie') || '' };
 }
 
 function snapshotAllTables(dbPath) {
@@ -200,7 +200,7 @@ async function main() {
   let workerProc = null;
   try {
     // 1. Migrations locales sur la sandbox vierge
-    console.log('[1/8] Application des 7 migrations SQL dans la sandbox locale isolée...');
+    console.log('[1/8] Application des 8 migrations SQL dans la sandbox locale isolée...');
     await applyMigrationsLocally();
 
     // 2. Démarrage du vrai Worker sur la sandbox
@@ -223,12 +223,41 @@ async function main() {
     });
     assert.equal(regAlice.status, 201, `Register Alice failed: ${JSON.stringify(regAlice.data)}`);
     assert.equal(regAlice.data.user?.role, 'owner', 'Alice doit être owner dans la sandbox.');
+    assert.match(regAlice.setCookie, /mpq_rt=.*HttpOnly/i, 'Cookie HttpOnly mpq_rt attendu sur register.');
 
     const regBob = await apiJson('/api/auth/register', {
       method: 'POST',
       body: { email: '__audit_test_bob@example.test', password: bobPw, deviceLabel: 'DR Test Bob' }
     });
     assert.equal(regBob.status, 201, `Register Bob failed: ${JSON.stringify(regBob.data)}`);
+    assert.ok(regBob.data.devVerifyCode, 'devVerifyCode attendu en mode development.');
+
+    // B07 : un compte non vérifié DOIT être rejeté en 403 EMAIL_NOT_VERIFIED sur /api/sync !
+    const blockedBobSync = await apiJson('/api/sync', { token: regBob.data.accessToken });
+    assert.equal(blockedBobSync.status, 403, `Sync non vérifié doit renvoyer 403, reçu ${blockedBobSync.status}`);
+    assert.equal(blockedBobSync.data.code, 'EMAIL_NOT_VERIFIED');
+
+    // Validation de l'e-mail de Bob avec son code HMAC-SHA256
+    const verifyBob = await apiJson('/api/auth/verify-email', {
+      method: 'POST',
+      token: regBob.data.accessToken,
+      body: { code: regBob.data.devVerifyCode }
+    });
+    assert.equal(verifyBob.status, 200, `Verify Bob failed: ${JSON.stringify(verifyBob.data)}`);
+
+    // Compte Carol pour tester la protection RGPD anti-résurrection (B02)
+    const carolPw = 'AuditDR-Carol-2026!#77';
+    const regCarol = await apiJson('/api/auth/register', {
+      method: 'POST',
+      body: { email: '__audit_test_carol@example.test', password: carolPw, deviceLabel: 'DR Test Carol' }
+    });
+    assert.equal(regCarol.status, 201);
+    const verifyCarol = await apiJson('/api/auth/verify-email', {
+      method: 'POST',
+      token: regCarol.data.accessToken,
+      body: { code: regCarol.data.devVerifyCode }
+    });
+    assert.equal(verifyCarol.status, 200);
 
     const now = Date.now();
     const syncAlice = await apiJson('/api/sync', {
@@ -322,14 +351,14 @@ async function main() {
     const sqlitePath = findLatestLocalWranglerSqlite(D1_PERSIST_DIR);
     assert.ok(sqlitePath, 'Fichier SQLite de la sandbox D1 introuvable.');
     const beforeSnapshot = snapshotAllTables(sqlitePath);
-    assert.equal(beforeSnapshot.users.length, 2, '2 comptes attendus avant catastrophe.');
+    assert.equal(beforeSnapshot.users.length, 3, '3 comptes attendus avant catastrophe (Alice, Bob, Carol).');
     assert.equal(beforeSnapshot.prayers.length, 2, '2 prières attendues avant catastrophe.');
     assert.equal(beforeSnapshot.novenas.length, 1, '1 neuvaine attendue avant catastrophe.');
     assert.equal(beforeSnapshot.intentions.length, 2, '2 intentions attendues avant catastrophe.');
     assert.equal(beforeSnapshot.announcements.length, 1, '1 annonce attendue avant catastrophe.');
 
-    // 4. Sauvegarde chiffrée AES-256-GCM
-    console.log('[4/8] Exécution de scripts/backup-accounts.mjs (AES-256-GCM + SHA-256)...');
+    // 4. Sauvegarde chiffrée AES-256-GCM (contenant Alice, Bob et Carol)
+    console.log('[4/8] Exécution de scripts/backup-accounts.mjs (AES-256-GCM scrypt N=65536 + SHA-256)...');
     const bakRes = runNodeScript(
       'scripts/backup-accounts.mjs',
       ['--local-db', sqlitePath, '--out-dir', BACKUP_OUT_DIR],
@@ -342,6 +371,8 @@ async function main() {
     const encPath = path.join(BACKUP_OUT_DIR, encFiles[0]);
     const manifestPath = encPath.replace(/\.mpqbak\.enc$/, '.manifest.json');
     assert.ok(fs.existsSync(manifestPath), 'Manifeste JSON attendu.');
+    const manifestJson = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    assert.equal(manifestJson.kdf, 'scrypt-65536-8-1', 'KDF scrypt N=65536 attendu (B18).');
 
     // Vérifier absence totale de PII en clair dans l'archive chiffrée et le manifeste
     const encBytes = fs.readFileSync(encPath);
@@ -359,19 +390,32 @@ async function main() {
     tampered[tampered.length - 20] ^= 0xff;
     assert.throws(() => decryptBackupArchive(tampered, ENCRYPTION_KEY), /Déchiffrement refusé/);
 
-    // 5. CATASTROPHE SIMULÉE : effacement brutal de 100 % des comptes & données de la sandbox
+    // B02 : Carol exerce son droit à l'effacement RGPD APRÈS la sauvegarde, puis catastrophe simulée sur les autres comptes
+    workerProc = await startLocalWorker();
+    const delCarol = await apiJson('/api/auth/account', {
+      method: 'DELETE',
+      token: regCarol.data.accessToken,
+      body: { password: carolPw }
+    });
+    assert.equal(delCarol.status, 200, `Delete Carol failed: ${JSON.stringify(delCarol.data)}`);
+    killProcessTree(workerProc);
+    workerProc = null;
+    await new Promise((r) => setTimeout(r, 500));
+
+    // 5. CATASTROPHE SIMULÉE : effacement brutal de 100 % des comptes restants (en conservant deleted_accounts_tombstones !)
     console.log('[5/8] CATASTROPHE SIMULÉE : destruction volontaire de 100 % des comptes dans la sandbox...');
     {
       const db = new DatabaseSync(sqlitePath);
       try {
         db.exec('PRAGMA foreign_keys = ON;');
-        db.exec('DELETE FROM announcements; DELETE FROM feedback_messages; DELETE FROM email_broadcasts; DELETE FROM site_visits_daily; DELETE FROM users;');
+        db.exec('DELETE FROM announcements; DELETE FROM feedback_messages; DELETE FROM email_broadcasts; DELETE FROM site_visits_daily; DELETE FROM admin_audit_log; DELETE FROM users;');
       } finally {
         db.close();
       }
     }
     const afterDisaster = snapshotAllTables(sqlitePath);
     assert.equal(afterDisaster.users.length, 0, 'users doit être 0 après catastrophe.');
+    assert.equal(afterDisaster.deleted_accounts_tombstones.length, 1, 'Le tombstone RGPD de Carol doit être conservé.');
     assert.equal(afterDisaster.prayers.length, 0, 'prayers doit être 0 après catastrophe.');
     assert.equal(afterDisaster.novenas.length, 0, 'novenas doit être 0 après catastrophe.');
 
@@ -417,10 +461,17 @@ async function main() {
     assert.equal(rest2.status, 0, `restore #2 (idempotence) échoué:\n${rest2.stdout}\n${rest2.stderr}`);
     assert.match(rest2.stdout, /0 ligne\(s\) écrite\(s\)/, 'Le second passage doit détecter 0 modification (100 % idempotent).');
 
-    // 8. Vérification bit-à-bit de 100 % des tables + test réel Login & Sync sur les 2 comptes !
-    console.log('[8/8] Vérification bit-à-bit de 100 % des tables + reconnexion réelle Alice & Bob...');
+    // 8. Vérification bit-à-bit de Alice & Bob + preuve que Carol (supprimée RGPD) N'A PAS été ressuscitée (B02) !
+    console.log('[8/8] Vérification bit-à-bit Alice & Bob + non-résurrection RGPD Carol + reconnexion réelle...');
     const afterRestore = snapshotAllTables(sqlitePath);
-    assert.deepEqual(afterRestore, beforeSnapshot, 'Les données restaurées ne correspondent pas à 100 % à l’état avant catastrophe !');
+    assert.equal(afterRestore.users.length, 2, 'Exactement 2 comptes restaurés (Alice et Bob) ; Carol supprimée RGPD ne doit JAMAIS être ressuscitée !');
+    assert.equal(afterRestore.users.some((u) => u.email_normalized === '__audit_test_carol@example.test'), false, 'Carol RGPD ne doit pas exister après restauration !');
+    const expectedWithoutCarol = {
+      ...beforeSnapshot,
+      users: beforeSnapshot.users.filter((u) => u.email_normalized !== '__audit_test_carol@example.test'),
+      deleted_accounts_tombstones: afterRestore.deleted_accounts_tombstones
+    };
+    assert.deepEqual(afterRestore, expectedWithoutCarol, 'Les données restaurées d’Alice et Bob ne correspondent pas à 100 % à l’état avant catastrophe !');
 
     workerProc = await startLocalWorker();
 

@@ -32,16 +32,33 @@ function addWarning(category, id, message, detail = '') {
 
 function readJson(rel) {
   const full = path.join(ROOT, rel);
-  report.counts.filesChecked++;
   try {
-    return JSON.parse(fs.readFileSync(full, 'utf8'));
+    const raw = fs.readFileSync(full, 'utf8');
+    const parsed = JSON.parse(raw);
+    report.counts.filesChecked++;
+    return parsed;
   } catch (err) {
-    addError('json', rel, `JSON invalide : ${err.message}`);
+    addError('json', rel, `JSON invalide ou absent : ${err.message}`);
     return null;
   }
 }
 
-const RAW_RUBRIC_RE = /(\[(?:Confiteor|Misereatur|Feria|Officium|Hymnus|Ant|Versum|Capitulum|Oratio|Lectio|Rule|Rank|Responsory|Te Deum|Absolutio|Benedictio|Tractus|Graduale)[^\]]*\]|\(rubrica\s+[^)]+\)|\(feria\s+\d+\)|\/:\([^)]*\):\/|rubrica\s+(?:Monastica|cisterciensis|Ordo\s+Praedicatorum|innovata))/i;
+function safeListJson(relDir) {
+  const full = path.join(ROOT, relDir);
+  if (!fs.existsSync(full)) {
+    addError('missing-dir', relDir, 'Répertoire de données introuvable');
+    return [];
+  }
+  try {
+    return fs.readdirSync(full).filter((f) => f.endsWith('.json')).sort();
+  } catch (err) {
+    addError('fs', relDir, `Lecture répertoire impossible : ${err.message}`);
+    return [];
+  }
+}
+
+const RAW_RUBRIC_RE = /(\[(?:Confiteor|Misereatur|Feria|Officium|Hymnus|Ant|Versum|Capitulum|Oratio|Lectio|Rule|Rank|Responsory|Te Deum|Absolutio|Benedictio|Tractus|Graduale|Commemoratio)[^\]]*\]|\(rubrica\s+[^)]+\)|\(feria\s+\d+\)|\/:\([^)]*\):\/|rubrica\s+(?:Monastica|cisterciensis|Ordo\s+Praedicatorum|innovata))/i;
+const BREV_RAW_MARKER_RE = /(?:\$ant\b|\[Commemoratio|!!|\s@\s*:\s*|\s~\s)/i;
 const MOJIBAKE_RE = /(?:Ã©|Ã¨|Ãª|Ã |Ã¢|Ã´|Ã»|Ã¹|Ã§|Ã®|Ã¯|â€™|â€œ|â€\x9d|â€”|â€“|\uFFFD)/;
 const DOMINICAN_RE = /\b(?:beáto\s+Domínico|beátum\s+Domínicum|Ordo\s+Praedicatorum|Patri\s+nostro\s+Domínico)\b/i;
 const KNOWN_TYPO_RE = /\b(?:La Seigneur|me cupla|Guadaloupé|Ste Eusebe|Evêque et Martyre|saint(?:e)?\s+N\.|beátæ\s+N\.)\b/i;
@@ -164,9 +181,8 @@ if (ord && psalter) {
   }
 }
 
-// Check ALL 341 breviary propers
-const brevProperDir = path.join(DATA, 'breviary/propers');
-const brevProperFiles = fs.readdirSync(brevProperDir).filter(f => f.endsWith('.json'));
+// Check ALL breviary propers
+const brevProperFiles = safeListJson('data/breviary/propers');
 let brevPropersMissingOratio = 0;
 let brevPropersRawRubric = 0;
 for (const fname of brevProperFiles) {
@@ -174,23 +190,23 @@ for (const fname of brevProperFiles) {
   if (!p) continue;
   report.counts.entriesChecked++;
   const rawStr = JSON.stringify(p);
-  if (RAW_RUBRIC_RE.test(rawStr)) {
+  if (RAW_RUBRIC_RE.test(rawStr) || BREV_RAW_MARKER_RE.test(rawStr)) {
     brevPropersRawRubric++;
-    addError('breviary-proper', fname, 'Rubrique brute dans propre du Bréviaire', rawStr.match(RAW_RUBRIC_RE)?.[0] || '');
+    addError('breviary-proper', fname, 'Rubrique/marqueur brut dans propre du Bréviaire', (rawStr.match(RAW_RUBRIC_RE) || rawStr.match(BREV_RAW_MARKER_RE))?.[0] || '');
   }
   if (MOJIBAKE_RE.test(rawStr)) {
     addError('breviary-proper', fname, 'Mojibake dans propre du Bréviaire');
   }
   if (!(p.oratio?.fr?.trim() || p.oratio?.la?.trim())) {
     brevPropersMissingOratio++;
-    addWarning('breviary-proper', fname, 'Oraison propre absente (risque de repli incorrect)');
+    addError('breviary-proper', fname, 'Oraison propre absente (bloquant — risque de repli incorrect)');
   }
 }
 
 // ============================================================================
 // 2. MISSEL 1962 : calendriers 2025-2035 & 872 propres
 // ============================================================================
-const missalCalFiles = fs.readdirSync(path.join(DATA, 'missel-1962/cal')).filter(f => f.endsWith('.json'));
+const missalCalFiles = safeListJson('data/missel-1962/cal');
 const referencedMissalSlugs = new Set();
 const validColors = new Set(['w', 'r', 'g', 'v', 'b', 'p']);
 for (const fname of missalCalFiles) {
@@ -224,8 +240,7 @@ for (const fname of missalCalFiles) {
 }
 
 // Check ALL 872 missel-1962 propers
-const missalProperDir = path.join(DATA, 'missel-1962/propers');
-const existingMissalSlugs = new Set(fs.readdirSync(missalProperDir).filter(f => f.endsWith('.json')).map(f => f.replace('.json', '')));
+const existingMissalSlugs = new Set(safeListJson('data/missel-1962/propers').map(f => f.replace('.json', '')));
 for (const slug of referencedMissalSlugs) {
   if (!existingMissalSlugs.has(slug)) {
     addError('missal-proper', slug, 'Propre référencé dans calendrier mais fichier absent');
@@ -268,8 +283,7 @@ const BIBLE_ABBR_MAP = {
   jude: 'JUD', jd: 'JUD', ap: 'REV', apoc: 'REV'
 };
 const bibleBooks = new Map();
-const bibleDir = path.join(DATA, 'bible/books');
-const bibleFiles = fs.readdirSync(bibleDir).filter(f => f.endsWith('.json'));
+const bibleFiles = safeListJson('data/bible/books');
 if (bibleFiles.length !== 73) addError('bible', 'books', `Attendu 73 livres bibliques, trouvé ${bibleFiles.length}`);
 for (const bf of bibleFiles) {
   const b = readJson(`data/bible/books/${bf}`);
@@ -281,15 +295,21 @@ for (const bf of bibleFiles) {
   for (const ck of chKeys) {
     const arr = b.chapters[ck];
     if (!Array.isArray(arr) || arr.length === 0) addError('bible', `${bid}:${ck}`, 'Chapitre vide');
+    let prevV = 0;
     for (const v of arr) {
       report.counts.entriesChecked++;
+      const vn = Number(v.v);
+      if (!Number.isFinite(vn) || vn <= 0 || vn < prevV) {
+        addError('bible', `${bid}:${ck}:${v.v}`, 'Numéro de verset non croissant ou invalide');
+      }
+      prevV = vn;
       // Crampon 1923 regroupe certains versets de la Vulgate dans le verset précédent (57 cas où la Vulgate existe seule)
       if (!v.fr?.trim() && !v.la?.trim()) addError('bible', `${bid}:${ck}:${v.v}`, 'Verset FR et LA vides');
     }
   }
 }
 
-const ordCalFiles = fs.readdirSync(path.join(DATA, 'ordinaire/cal')).filter(f => f.endsWith('.json'));
+const ordCalFiles = safeListJson('data/ordinaire/cal');
 let ordUnresolvedRefs = 0;
 let ordSeasonErrors = 0;
 for (const fname of ordCalFiles) {
@@ -423,19 +443,61 @@ if (polyIdx && Array.isArray(polyIdx.works)) {
         if (!Array.isArray(notes) || notes.length === 0) {
           polyVoiceErrors++;
           addError('polyphony-pack', `${wid}:v${vi}`, 'Voix sans aucune note');
+          continue;
+        }
+        for (let ni = 0; ni < notes.length; ni++) {
+          const nt = notes[ni];
+          const dur = Number(nt?.[1]);
+          const midi = Number(nt?.[2]);
+          if (!Array.isArray(nt) || !Number.isFinite(dur) || dur <= 0 || !Number.isFinite(midi) || midi < 12 || midi > 120) {
+            polyVoiceErrors++;
+            addError('polyphony-note', `${wid}:v${vi}#${ni}`, `Note polyphonique invalide (dur=${dur}, midi=${midi})`);
+            break;
+          }
         }
       }
     }
   }
 }
 
+// 4b. Propres grégoriens (b0..b9) & Tons psalmodiques (10)
+const psalmTones = readJson('data/chants/gregorian/psalm-tones.json');
+if (psalmTones) {
+  if (!Array.isArray(psalmTones.items) || psalmTones.items.length < 10) {
+    addError('gregorian', 'psalm-tones', `Attendu 10 tons psalmodiques, trouvé ${psalmTones.items?.length || 0}`);
+  }
+  for (const pt of psalmTones.items || []) {
+    report.counts.entriesChecked++;
+    if (!pt.gabc || !/\((?:c[1-4]|f[34])\)/i.test(pt.gabc)) {
+      addError('gregorian', `psalm-tone:${pt.id}`, 'GABC de ton psalmodique sans clé valide');
+    }
+  }
+}
+for (const pf of safeListJson('data/chants/gregorian/propers')) {
+  const bucket = readJson(`data/chants/gregorian/propers/${pf}`);
+  if (!bucket || typeof bucket !== 'object') continue;
+  for (const [slug, piece] of Object.entries(bucket)) {
+    report.counts.entriesChecked++;
+    const gabc = typeof piece === 'string' ? piece : (piece?.gabc || '');
+    if (gabc) {
+      let depth = 0;
+      for (const ch of gabc) {
+        if (ch === '(') depth++;
+        else if (ch === ')') depth--;
+        if (depth < 0) break;
+      }
+      if (depth !== 0) addError('gregorian-gabc', `${pf}:${slug}`, 'Parenthèses GABC déséquilibrées');
+    }
+  }
+}
+
 // ============================================================================
-// 5. CEC (2 865 §§), SOMME (613 Q), IMITATION (114 ch), LA PRIÈRE (66+10), RECUEIL (200)
+// 5. CEC (2 865 §§), SOMME (613 Q), IMITATION (114 ch), LA PRIÈRE (66+11), MISSEL COMPLET (71), ORDO 1970, RECUEIL (200)
 // ============================================================================
 const cecIdx = readJson('data/cec/index.json');
 if (cecIdx) {
   const seenPara = new Set();
-  const secFiles = fs.readdirSync(path.join(DATA, 'cec/sections')).filter(f => f.endsWith('.json'));
+  const secFiles = safeListJson('data/cec/sections');
   for (const sf of secFiles) {
     const s = readJson(`data/cec/sections/${sf}`);
     if (!s) continue;
@@ -443,6 +505,7 @@ if (cecIdx) {
       report.counts.entriesChecked++;
       const num = Number(p.n ?? p.num ?? p.id);
       if (!Number.isFinite(num)) addError('cec', sf, 'Numéro de paragraphe invalide');
+      else if (seenPara.has(num)) addError('cec', `${sf}:${num}`, `Paragraphe CEC dupliqué : §${num}`);
       else seenPara.add(num);
       if (!String(p.t ?? p.text ?? '').trim()) addError('cec', `${sf}:${num}`, 'Texte CEC vide');
     }
@@ -456,7 +519,8 @@ if (cecIdx) {
 
 const summaIdx = readJson('data/summa/index.json');
 if (summaIdx) {
-  const qFiles = fs.readdirSync(path.join(DATA, 'summa/q')).filter(f => f.endsWith('.json'));
+  const qFiles = safeListJson('data/summa/q');
+  if (qFiles.length !== 613) addError('summa', 'count', `Attendu 613 questions FR, trouvé ${qFiles.length}`);
   for (const qf of qFiles) {
     const q = readJson(`data/summa/q/${qf}`);
     if (!q) continue;
@@ -464,6 +528,100 @@ if (summaIdx) {
     if (!q.title?.trim() && !q.t?.trim()) addError('summa', qf, 'Question sans titre');
     const arts = q.articles || q.a || [];
     if (!Array.isArray(arts) || arts.length === 0) addError('summa', qf, 'Question sans article');
+    const rawQ = JSON.stringify(q);
+    if (/JesusMarie\.com/i.test(rawQ)) addError('summa', qf, 'Pied de page brut JesusMarie.com détecté');
+    if (MOJIBAKE_RE.test(rawQ)) addError('summa', qf, 'Mojibake dans Somme');
+    for (const art of arts) {
+      const body = String(art.text || art.body || art.t || '');
+      const idxSol = body.search(/\nSolutions?\s+des\s+problèmes|\nSolution\s+des\s+objections/i);
+      const idxConc = body.search(/\nConclusion\s*:/i);
+      if (idxSol !== -1 && idxConc !== -1 && idxSol < idxConc) {
+        addError('summa-order', `${qf}:a${art.num || art.n || '?'}`, 'Ordre scolastique inversé (Solutions avant Conclusion)');
+      }
+    }
+  }
+}
+
+// 5b. Imitation de Jésus-Christ (4 livres, 114 chapitres)
+const imIdx = readJson('data/imitation/index.json');
+if (imIdx) {
+  let imChapters = 0;
+  for (const bk of imIdx.books || []) {
+    const bookNum = bk.book ?? bk.id;
+    const bData = readJson(`data/imitation/${bk.file || `book-${bookNum}.json`}`);
+    if (!bData) continue;
+    for (const ch of bData.chapters || []) {
+      report.counts.entriesChecked++;
+      imChapters++;
+      const txt = Array.isArray(ch.paragraphs) ? ch.paragraphs.join(' ') : String(ch.text || ch.body || '');
+      if (!txt.trim()) addError('imitation', `${bookNum}:${ch.n || ch.num || ch.c}`, 'Chapitre vide');
+      if (MOJIBAKE_RE.test(txt)) addError('imitation', `${bookNum}:${ch.n || ch.num || ch.c}`, 'Mojibake');
+    }
+  }
+  if (imChapters !== 114) addError('imitation', 'count', `Attendu 114 chapitres, trouvé ${imChapters}`);
+}
+
+// 5c. La Prière (66 textes + 11 guides)
+const lpIdx = readJson('data/la-priere/index.json');
+const lpGuides = readJson('data/la-priere/guides.json');
+if (lpIdx) {
+  const texts = lpIdx.texts || [];
+  if (texts.length !== 66) addError('la-priere', 'texts-count', `Attendu 66 textes, trouvé ${texts.length}`);
+  for (const t of texts) {
+    const td = readJson(`data/la-priere/texts/${t.id}.json`);
+    if (!td) continue;
+    report.counts.entriesChecked++;
+    if (!String(td.title || '').trim()) addError('la-priere', t.id, 'Texte sans titre');
+  }
+}
+if (lpGuides) {
+  const gArr = lpGuides.guides || [];
+  if (gArr.length !== 11) addError('la-priere', 'guides-count', `Attendu 11 guides, trouvé ${gArr.length}`);
+  for (const g of gArr) {
+    report.counts.entriesChecked++;
+    if (!g.title?.trim() || !Array.isArray(g.steps) || g.steps.length === 0) {
+      addError('la-priere-guide', g.id || '?', 'Guide incomplet ou sans étapes');
+    }
+  }
+}
+
+// 5d. Tout le Missel (71 items + ordo.json + litanies.json + messes-speciales.json) & Ordo 1970
+const mlIdx = readJson('data/missel-complet/index.json');
+if (mlIdx) {
+  if ((mlIdx.items || []).length !== 71) addError('missel-complet', 'count', `Attendu 71 entrées, trouvé ${mlIdx.items?.length || 0}`);
+  for (const fname of safeListJson('data/missel-complet/items')) {
+    const cat = readJson(`data/missel-complet/items/${fname}`);
+    if (!cat) continue;
+    const raw = JSON.stringify(cat);
+    if (/!!/.test(raw)) addError('missel-complet', fname, 'Marqueur brut !! détecté');
+    if (MOJIBAKE_RE.test(raw)) addError('missel-complet', fname, 'Mojibake détecté');
+    for (const it of cat.items || []) {
+      report.counts.entriesChecked++;
+      if (it.id === 'litanie-lorette') {
+        const s = it.sections?.[0];
+        const frLines = String(s?.fr || '').split('\n').filter((l) => l.trim());
+        const laLines = String(s?.la || '').split('\n').filter((l) => l.trim());
+        if (frLines.length !== laLines.length) {
+          addError('missel-complet', 'litanie-lorette', `Lignes FR (${frLines.length}) != LA (${laLines.length})`);
+        }
+        if (!/Causa nostr(?:æ|ae) l(?:æ|ae)t(?:í|i)ti(?:æ|ae)/i.test(s?.la || '')) {
+          addError('missel-complet', 'litanie-lorette', 'Causa nostræ lætítiæ absent');
+        }
+      }
+      if (it.id === 'mass-pro-sponsis') {
+        const laJoined = (it.sections || []).map((x) => x.la || '').join('\n');
+        if (/Per Dóminum\.\.\./.test(laJoined)) {
+          addError('missel-complet', 'mass-pro-sponsis', 'Conclusion latine tronquée (...) détectée');
+        }
+      }
+    }
+  }
+}
+const ordo1970 = readJson('data/ordinaire/ordo-1970.json');
+if (ordo1970) {
+  report.counts.entriesChecked++;
+  if (!Array.isArray(ordo1970.sections) || ordo1970.sections.length < 8) {
+    addError('ordinaire', 'ordo-1970', 'ordo-1970.json incomplet');
   }
 }
 

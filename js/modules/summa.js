@@ -374,9 +374,19 @@ function classifySummaParagraph(text, lang = getLanguage()) {
     return { tag: '', body: s };
   }
 
-  // Français (comportement original exact)
-  if (/^Objection\s*(?:N°|n°)?\s*\d+/i.test(s)) return { tag: s.match(/^Objection\s*(?:N°|n°)?\s*\d+[\.\:]?/i)[0], body: s.replace(/^Objection\s*(?:N°|n°)?\s*\d+[\.\:]?\s*/i, '') };
-  if (/^Réponse\s+à\s+l[’']objection\s*(?:N°|n°)?\s*\d+/i.test(s)) return { tag: s.match(/^Réponse\s+à\s+l[’']objection\s*(?:N°|n°)?\s*\d+[\.\:]?/i)[0], body: s.replace(/^Réponse\s+à\s+l[’']objection\s*(?:N°|n°)?\s*\d+[\.\:]?\s*/i, '') };
+  // Français (comportement original exact, espace insécable avant « : » inclus)
+  if (/^Objection\s*(?:N°|n°)?\s*\d+/i.test(s)) {
+    return {
+      tag: s.match(/^Objection\s*(?:N°|n°)?\s*\d+/i)[0].trim(),
+      body: s.replace(/^Objection\s*(?:N°|n°)?\s*\d+(?:\s*[\.\:]\s*|\s+)/i, '')
+    };
+  }
+  if (/^Réponse\s+à\s+l[’']objection\s*(?:N°|n°)?\s*\d+/i.test(s)) {
+    return {
+      tag: s.match(/^Réponse\s+à\s+l[’']objection\s*(?:N°|n°)?\s*\d+/i)[0].trim(),
+      body: s.replace(/^Réponse\s+à\s+l[’']objection\s*(?:N°|n°)?\s*\d+(?:\s*[\.\:]\s*|\s+)/i, '')
+    };
+  }
   if (/^Mais\s+c[’']est\s+le\s+contraire/i.test(s) || /^Sed\s+contra/i.test(s)) return { tag: 'En sens contraire (Sed contra)', body: s.replace(/^(?:Mais\s+c[’']est\s+le\s+contraire|Sed\s+contra)[\.\:\s]*/i, '') };
   if (/^Conclusion\b/i.test(s)) return { tag: 'Conclusion', body: s.replace(/^Conclusion[\.\:\s]*/i, '') };
   if (/^Il\s+faut\s+répondre\b/i.test(s) || /^Réponse\s*:/i.test(s)) return { tag: 'Réponse (Respondeo)', body: s };
@@ -459,7 +469,7 @@ function renderCatalog(container, idx) {
   hero.appendChild(el('p', 'lp-intro-subtitle', L(
     'Saint Thomas d’Aquin — Traduction française intégrale de l’abbé Claude-Joseph Drioux (domaine public).',
     'St. Thomas Aquinas — Complete English translation by the Fathers of the English Dominican Province (1920, public domain).',
-    'Santo Tomás de Aquino — Edición en español de las 4 Partes completas de Santo Tomás (Ia, Ia-IIae, IIa-IIae, IIIa · 512 cuestiones).',
+    'Santo Tomás de Aquino — Edición en español de las 4 Partes redactadas por Santo Tomás (Ia, Ia-IIae, IIa-IIae, IIIa · 512 cuestiones; el Suplemento póstumo está disponible en francés e inglés).',
     lang
   )));
   frag.appendChild(hero);
@@ -766,16 +776,20 @@ async function renderQuestionReader(container, idx, seq) {
     sheet.appendChild(introBox);
   }
 
-  // Sommaire rétractable des articles (fermé par défaut · 3.3)
+  // Sommaire rétractable des articles (numérotation réelle issue du titre de chaque article)
   const articles = Array.isArray(qData.articles) ? qData.articles : [];
   if (articles.length >= 2) {
     const toc = createCollapsibleToc({
-      label: L('Sommaire des articles', 'Articles overview', 'Índice de artículos', lang),
-      items: articles.map((art, i) => ({
-        idx: i,
-        label: `Art. ${i + 1}`,
-        subtitle: art.title ? String(art.title).replace(/^(?:Article|Art[íi]culo)\s+\d+\s*[:.-]?\s*/i, '').slice(0, 68) : ''
-      })),
+      label: L(`Sommaire des articles (${articles.length})`, `Articles overview (${articles.length})`, `Índice de artículos (${articles.length})`, lang),
+      items: articles.map((art, i) => {
+        const mNum = String(art.title || '').match(/^(?:Article|Art[íi]culo)\s+(\d+)/i);
+        const displayNum = mNum ? mNum[1] : String(i + 1);
+        return {
+          idx: i,
+          label: `Art. ${displayNum}`,
+          subtitle: art.title ? String(art.title).replace(/^(?:Article|Art[íi]culo)\s+\d+\s*[:.-]?\s*/i, '').slice(0, 68) : ''
+        };
+      }),
       onSelect: (item) => {
         const target = container.querySelector(`[data-summa-art="${item.idx}"]`);
         target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -833,6 +847,14 @@ async function renderQuestionReader(container, idx, seq) {
       if (body) {
         sec.appendChild(el('p', 'missal-body-text missal-para', body));
       }
+    }
+    if (classified.length <= 1 && !hasRespondeo && !hasReplies && lang === 'fr') {
+      sec.appendChild(el('p', 'field-help', L(
+        'Le corps complet de cet article est absent de la numérisation historique Drioux ; il est consultable intégralement en anglais ou en espagnol (Paramètres → Langue).',
+        'The full body of this article is missing from the historical Drioux French scan; switch language to English or Spanish to read it in full.',
+        'El cuerpo completo de este artículo falta en la digitalización histórica de Drioux; está disponible íntegramente en inglés o español.',
+        lang
+      )));
     }
     sheet.appendChild(sec);
   });

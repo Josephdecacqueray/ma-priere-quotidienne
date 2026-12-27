@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Politique de confidentialité — Ma prière quotidienne</title>
-  <meta name="description" content="Politique de confidentialité de l’application Ma prière quotidienne : respect de la vie privée, aucune publicité, transparence complète sur la synchronisation, les notifications et les sous-traitants.">
+  <meta name="description" content="Politique de confidentialité de l’application Ma prière quotidienne : respect de la vie privée, conformité RGPD art. 9, aucune publicité, transparence complète sur la synchronisation, les durées de conservation et les sous-traitants.">
   <meta name="theme-color" content="#0B1128">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'self'; form-action 'none'; object-src 'none'">
   <link rel="icon" type="image/png" sizes="64x64" href="./icons/favicon-64.png?v=3">
@@ -44,7 +44,7 @@
       min-height: 100vh;
     }
     main {
-      max-width: 760px;
+      max-width: 780px;
       margin: 0 auto;
       background: var(--card);
       border-radius: 22px;
@@ -109,52 +109,73 @@
   <main>
     <a class="back-link" href="./">← Retour à Ma prière quotidienne</a>
     <h1>Politique de confidentialité</h1>
-    <p class="meta">Application <strong>Ma prière quotidienne</strong> — Dernière mise à jour : décembre 2026</p>
+    <p class="meta">Application <strong>Ma prière quotidienne</strong> (v23) — Dernière mise à jour : décembre 2026</p>
 
-    <h2>1. Principe fondamental</h2>
+    <h2>1. Principe fondamental et données sensibles (art. 9 RGPD)</h2>
     <p>
-      <strong>Ma prière quotidienne</strong> est une application gratuite de prière personnelle, conçue pour fonctionner d’abord hors connexion sur votre appareil. Elle ne contient <strong>aucune publicité</strong>, <strong>aucun cookie publicitaire</strong> et ne procède à <strong>aucune vente ni partage commercial</strong> de vos données.
+      <strong>Ma prière quotidienne</strong> est une application gratuite de prière personnelle, conçue pour fonctionner d’abord hors connexion sur votre appareil. Elle ne contient <strong>aucune publicité</strong>, <strong>aucun traceur publicitaire</strong> et ne procède à <strong>aucune vente ni partage commercial</strong> de vos données.
+    </p>
+    <p>
+      Parce que l’application accompagne votre vie spirituelle et peut recueillir des intentions personnelles (convictions religieuses ou intentions de santé/familiales), ces données relèvent de la catégorie particulière de l’<strong>article 9 du RGPD</strong>. Par défaut, sans création de compte, <strong>100 % de ces données restent strictement sur votre appareil</strong>. La création d’un compte de synchronisation repose sur votre <strong>consentement explicite</strong> (art. 6.1.a et art. 9.2.a RGPD), révocable à tout moment par suppression de votre compte.
     </p>
 
-    <h2>2. Données traitées et finalités</h2>
+    <h2>2. Données traitées, finalités et bases légales</h2>
     <ul>
       <li><strong>Stockage local (par défaut, sans compte) :</strong> vos prières, intentions, neuvaines, marque-pages, partitions épinglées, fichiers PDF, photos et réglages sont enregistrés localement sur votre appareil (<code>IndexedDB</code> / <code>localStorage</code>).</li>
-      <li><strong>Compte facultatif de synchronisation (e-mail ou Google Sign-In) :</strong> si vous créez un compte, nous enregistrons votre adresse e-mail, le hachage PBKDF2-SHA256 de votre mot de passe, votre clé de secours hachée, vos sessions actives (valables 180 jours) et vos données synchronisées (carnet texte, intentions, neuvaines, état du chapelet, préférences). Base légale : exécution du service demandé (art. 6.1.b RGPD).</li>
-      <li><strong>E-mails de service et d’actualités :</strong> envoi des codes de confirmation d’adresse et de réinitialisation de mot de passe, ainsi que d’éventuelles annonces importantes de l’application (avec lien de désinscription en un clic dans chaque message via <code>/api/unsubscribe</code>).</li>
-      <li><strong>Notifications Web Push (facultatives) :</strong> si vous activez les rappels de neuvaine, l’endpoint Push du navigateur, les clés de chiffrement Web Push (RFC 8291) et votre fuseau horaire sont conservés uniquement pour délivrer vos rappels à l’heure choisie.</li>
-      <li><strong>Mesure d’audience anonymisée :</strong> à chaque ouverture, une requête <code>POST /api/analytics/visit</code> comptabilise les visites quotidiennes sans cookie publicitaire à l’aide d’une empreinte journalière hachée (SHA-256 non réversible combinant date du jour, IP hachée et User-Agent), purgée automatiquement après 7 jours. Base légale : intérêt légitime de mesure technique (art. 6.1.f RGPD).</li>
-      <li><strong>Formulaire « Signaler un bug ou suggérer une amélioration » :</strong> le message, le contact facultatif et, uniquement si vous cochez l’option, le contexte technique de l’appareil sont archivés pour le suivi et transmis à l’administrateur. En cas de suppression de votre compte, les anciens retours sont anonymisés.</li>
+      <li><strong>Compte facultatif de synchronisation (e-mail vérifié ou Google Sign-In) :</strong> adresse e-mail, identifiant Google (<code>sub</code> si utilisé), hachage PBKDF2-SHA256 du mot de passe (avec poivre serveur HMAC optionnel), clé de secours hachée, sessions actives (cookie <code>HttpOnly</code> sécurisé et libellé d’appareil, durée glissante 30 jours, plafond absolu 60 jours), et données texte synchronisées (carnet, intentions, neuvaines, état du chapelet, préférences). La synchronisation et les rappels Push ne sont actifs qu’après confirmation de l’adresse e-mail. Base légale : exécution du service (art. 6.1.b) et consentement explicite (art. 9.2.a).</li>
+      <li><strong>E-mails transactionnels et actualités (opt-in explicite) :</strong> les codes de confirmation (valables 1 h) et de réinitialisation (valables 15 min) sont envoyés pour la sécurité du compte. Les e-mails d’actualités/nouveautés ne sont envoyés <strong>qu’aux utilisateurs ayant explicitement coché la case facultative d’abonnement</strong> à l’inscription (opt-in horodaté, désinscription en un clic via <code>/api/unsubscribe</code> avec rotation du jeton).</li>
+      <li><strong>Notifications Web Push (facultatives) :</strong> endpoint Push du navigateur, clés de chiffrement RFC 8291 et fuseau horaire. Par respect pour votre vie privée, le corps des notifications affichées sur écran verrouillé est <strong>strictement générique</strong> (« Jour X/Y — Votre moment de prière vous attend ») et ne transmet jamais le texte de vos intentions personnelles aux passerelles Apple, Google ou Mozilla.</li>
+      <li><strong>Mesure d’audience technique sans cookie :</strong> une requête <code>POST /api/analytics/visit</code> agrège le nombre de visites quotidiennes via une empreinte HMAC journalière éphémère (purgée automatiquement dès le changement de jour UTC) sans suivi multi-jours ni cookie. Seuls les compteurs agrégés anonymes par date sont conservés. Base légale : intérêt légitime technique (art. 6.1.f RGPD).</li>
+      <li><strong>Sécurité anti-abus (rate-limiting) :</strong> une empreinte hachée de votre adresse IP (SHA-256 salée) est temporairement stockée en table de limitation de débit (15 min à 24 h selon la route) pour prévenir les attaques par force brute et le spam. Base légale : intérêt légitime de sécurité (art. 6.1.f).</li>
+      <li><strong>Formulaire « Signaler un bug ou suggérer une amélioration » :</strong> message, contact facultatif (e-mail ou téléphone) et, uniquement sur opt-in, contexte technique de l’appareil. En cas de suppression de compte, le lien vers votre compte et votre contact de réponse sont effacés.</li>
     </ul>
 
-    <h2>3. Utilisation de Google Sign-In et Google Drive (facultatives)</h2>
+    <h2>3. Durées de conservation par catégorie</h2>
+    <ul>
+      <li><strong>Données du compte et contenu synchronisé :</strong> conservés tant que le compte est actif ; effacement immédiat lors de la suppression du compte (et purge automatique après 7 jours pour les comptes créés dont l’adresse e-mail n’a jamais été vérifiée).</li>
+      <li><strong>Éléments supprimés du carnet :</strong> le contenu personnel (titre, texte, intention, nom de fichier) est effacé immédiatement ; seul l’identifiant technique sans contenu personnel est conservé pour empêcher la résurrection depuis un ancien appareil.</li>
+      <li><strong>Sessions actives :</strong> 30 jours d’inactivité maximum, 60 jours maximum en durée absolue ; empreintes de jetons tournés conservées 7 jours pour la détection de vol de session.</li>
+      <li><strong>Messages de contact / bugs :</strong> purgés automatiquement après 12 mois maximum.</li>
+      <li><strong>Empreintes d’audience journalières :</strong> purgées chaque nuit à minuit UTC ; compteurs agrégés anonymes conservés pour le suivi statistique du service.</li>
+      <li><strong>Compteurs anti-force-brute (IP hachée) :</strong> expirés et purgés automatiquement entre 15 minutes et 24 heures.</li>
+      <li><strong>Sauvegardes chiffrées (Disaster Recovery) :</strong> conservées <strong>au maximum 30 jours</strong> puis supprimées automatiquement ; un registre minimal d’identifiants de comptes supprimés (<code>deleted_accounts_tombstones</code>, sans contenu ni e-mail en clair) garantit qu’un compte effacé ne peut jamais être ressuscité lors d’une restauration.</li>
+    </ul>
+
+    <h2>4. Google Sign-In et Google Drive (facultatifs)</h2>
     <p>
-      Si vous choisissez de vous connecter avec Google, seul votre jeton d’identité vérifié (adresse e-mail vérifiée) est utilisé pour authentifier votre compte. Si vous activez volontairement la sauvegarde de vos PDF et photos sur Google Drive, l’application demande exclusivement l’autorisation limitée <code>https://www.googleapis.com/auth/drive.appdata</code>.
+      Si vous choisissez de vous connecter avec Google, seuls votre identifiant Google (<code>sub</code>) et votre adresse e-mail vérifiée sont utilisés pour authentifier votre compte. Si vous activez volontairement la sauvegarde de vos PDF et photos sur Google Drive, l’application demande exclusivement l’autorisation limitée <code>https://www.googleapis.com/auth/drive.appdata</code>.
     </p>
     <ul>
       <li>L’application accède <strong>uniquement</strong> à son propre dossier caché et isolé dans votre Google Drive ; elle ne peut lire, modifier ni supprimer aucun autre fichier de votre Drive.</li>
-      <li>Les jetons d’accès Google Drive restent strictement sur votre appareil, directement entre votre navigateur et les serveurs de Google.</li>
-      <li>Vous pouvez déconnecter Google Drive à tout moment depuis <strong>Paramètres → Mon compte</strong> ou depuis les autorisations de votre compte Google.</li>
+      <li>Les jetons d’accès Google Drive restent strictement en mémoire sur votre appareil, directement entre votre navigateur et Google.</li>
+      <li>La suppression de votre compte « Ma prière quotidienne » n’efface pas automatiquement les fichiers déjà copiés dans votre Google Drive personnel : vous pouvez les gérer ou révoquer l’accès à tout moment depuis les paramètres de votre compte Google.</li>
       <li>L’utilisation des données reçues des API Google respecte les <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener noreferrer" target="_blank">règles relatives aux données utilisateur des services d’API Google</a>, y compris les exigences d’utilisation limitée.</li>
     </ul>
 
-    <h2>4. Sous-traitants techniques et sauvegardes</h2>
+    <h2>5. Sous-traitants techniques et transferts hors UE</h2>
     <ul>
-      <li><strong>Cloudflare (Pages, Workers, base D1, anti-spam Turnstile) :</strong> hébergement de l’application, de l’API et des données de comptes synchronisés, et protection anti-robot sur les formulaires sensibles.</li>
-      <li><strong>Brevo / Resend (relais e-mail transactionnel) :</strong> acheminement des e-mails de vérification, réinitialisation et annonces.</li>
-      <li><strong>Sauvegardes chiffrées (Disaster Recovery) :</strong> une sauvegarde chiffrée (AES-256-GCM) des comptes peut être réalisée afin de prévenir toute perte accidentelle ; les archives sont conservées au maximum 30 jours puis supprimées automatiquement.</li>
+      <li><strong>Cloudflare (Pages, Workers, base D1, anti-spam Turnstile) :</strong> hébergement de l’application, de l’API, des comptes synchronisés et protection anti-robot.</li>
+      <li><strong>Brevo / Resend (relais e-mail transactionnel) :</strong> acheminement des codes de vérification, réinitialisation et actualités (opt-in).</li>
+      <li><strong>GitHub (Actions &amp; artefacts chiffrés) :</strong> hébergement du code source public et exécution automatisée des sauvegardes quotidiennes chiffrées AES-256-GCM (rétention 30 jours maximum).</li>
+      <li><strong>Google LLC (optionnel) :</strong> authentification Google Sign-In et stockage Drive <code>appDataFolder</code> si vous les activez.</li>
+      <li><strong>Apple (APNs), Google (FCM), Mozilla (Autopush) (optionnel) :</strong> acheminement chiffré de bout en bout (RFC 8291) des rappels Web Push génériques si vous activez les notifications.</li>
     </ul>
-
-    <h2>5. Vos droits (RGPD), export et suppression</h2>
     <p>
-      Conformément au Règlement Général sur la Protection des Données (RGPD), vous disposez des droits d’accès, de rectification, de portabilité, d’opposition et d’effacement de vos données, ainsi que du droit d’introduire une réclamation auprès de la CNIL (<a href="https://www.cnil.fr" rel="noopener noreferrer" target="_blank">cnil.fr</a>).
+      Certains de ces prestataires (Cloudflare, GitHub, Google, Apple, Mozilla) opèrent sur une infrastructure mondiale pouvant impliquer des transferts de données hors de l’Union européenne, encadrés par le cadre UE–États-Unis (EU–US Data Privacy Framework) et/ou les Clauses Contractuelles Types (CCT) approuvées par la Commission européenne.
+    </p>
+
+    <h2>6. Vos droits (RGPD), export et suppression</h2>
+    <p>
+      Conformément au RGPD, vous disposez des droits d’accès, de rectification, de portabilité, de retrait du consentement, d’opposition et d’effacement de vos données, ainsi que du droit d’introduire une réclamation auprès de la CNIL (<a href="https://www.cnil.fr" rel="noopener noreferrer" target="_blank">cnil.fr</a>).
     </p>
     <p>
       Vous pouvez à tout moment exporter l’intégralité de votre carnet au format <code>.json</code> depuis <strong>Paramètres → Sauvegarde &amp; Export</strong>, ou supprimer définitivement votre compte et toutes vos données synchronisées depuis <strong>Paramètres → Mon compte</strong> (par mot de passe ou clé de secours).
     </p>
 
-    <h2>6. Contact et responsable de traitement</h2>
+    <h2>7. Responsable de traitement et contact direct</h2>
     <p>
-      Pour toute question ou demande d’exercice de vos droits relative à vos données personnelles, écrivez directement depuis l’application via <strong>Paramètres → Suggestions &amp; Contact</strong> (« Signaler un bug ou suggérer une amélioration »).
+      Responsable de traitement : <strong>Éditeur de l’application Ma prière quotidienne</strong> (projet personnel à but non lucratif, France).<br>
+      Pour toute question ou demande d’exercice de vos droits (accès, rectification, effacement, retrait du consentement), vous pouvez nous contacter directement depuis l’application via <strong>Paramètres → Suggestions &amp; Contact</strong> (« Signaler un bug ou suggérer une amélioration »), ou par e-mail via l’adresse indiquée sur les communications officielles du service (<code>noreply@ma-priere-quotidienne.app</code> / contact éditeur).
     </p>
 
     <footer>

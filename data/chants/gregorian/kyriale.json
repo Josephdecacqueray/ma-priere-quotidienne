@@ -92,7 +92,7 @@
     },
     {
       "id": "missa-viii",
-      "title": "Messe VIII — De Angelis (Fêtes doubles)",
+      "title": "Messe VIII — De Angelis (Fêtes de 2e classe)",
       "items": [
         {
           "chantId": "kyr-viii-kyrie",
@@ -212,7 +212,7 @@
     },
     {
       "id": "missa-xii",
-      "title": "Messe XII — Pater cuncta (Fêtes semi-doubles)",
+      "title": "Messe XII — Pater cuncta (Fêtes de 3e classe)",
       "items": [
         {
           "chantId": "kyr-xii-kyrie",
@@ -242,7 +242,7 @@
     },
     {
       "id": "missa-xv",
-      "title": "Messe XV — Dominator Deus (Fêtes simples)",
+      "title": "Messe XV — Dominator Deus (Commémorations & Féries)",
       "items": [
         {
           "chantId": "kyr-xv-kyrie",

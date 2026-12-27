@@ -1,23 +1,30 @@
 /* =========================================================
-   AUTHENTIFICATION DURCIE & SESSIONS PERSISTANTES (180 JOURS)
-   - PBKDF2-SHA256 100 000 itérations
-   - Anti-énumération (erreurs & temps homogénéisés)
-   - Verrouillage progressif anti-brute-force + Turnstile
-   - Refresh Token Reuse Detection (révocation totale de famille)
-   - Gestion multi-appareils & clé de récupération 160 bits
+   AUTHENTIFICATION DURCIE & SESSIONS BORNÉES (V23 — OWASP)
+   - PBKDF2-SHA256 100 000 itérations (plafond workerd) + format versionné v2 + pepper HMAC optionnel
+   - Refresh token en cookie HttpOnly; Secure; SameSite=None; Partitioned (zéro stockage client JS)
+   - Durée glissante 30 j / plafond absolu de famille 60 j / max 10 familles actives par compte
+   - Anti-Pre-ATO complet (purge 100 % des données non vérifiées sur prise de contrôle Google/reset)
+   - Verrouillage par couple (compte, IP) + limite globale anti-DoS (jamais de verrouillage victime)
+   - Codes 6 chiffres HMAC-SHA256 salés + TTL 1 h + compteur atomique 5 essais
+   - Liaison Google sub + nonce, MAX_USERS atomique, régénération clé secours au changement MDP
+   - Tombstones RGPD comptes supprimés (deleted_accounts_tombstones)
+   - Opt-in marketing explicite (default 0) + réauthentification admin step-up
    ========================================================= */
 
 import {
   hashPassword,
   verifyPassword,
+  needsPasswordRehash,
   dummyPasswordWork,
   generateRecoveryKey,
   normalizeRecoveryKey,
   sha256Hex,
+  hmacSha256Hex,
   randomToken,
   signJwt,
   verifyJwt,
-  timingSafeEqual
+  timingSafeEqual,
+  parseCookie
 } from './crypto.js';
 import {
   normalizeEmail,
@@ -27,42 +34,121 @@ import {
   hashClientIp,
   getClientIp,
   checkRateLimit,
+  maybePruneExpiredRateLimits,
   verifyTurnstile,
   sanitizeString
 } from './security.js';
 
 const ACCESS_TTL_SEC = 30 * 60; // 30 minutes
-const REFRESH_TTL_MS = 180 * 24 * 60 * 60 * 1000; // 180 jours (connexion persistante PWA)
+const SESSION_REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 jours d'inactivité max
+const SESSION_FAMILY_MAX_MS = 60 * 24 * 60 * 60 * 1000; // 60 jours durée absolue max (non glissante — B03/B29)
+const MAX_ACTIVE_FAMILIES = 10; // Plafond de familles actives par compte (B29)
+const LAST_SEEN_SAMPLE_MS = 5 * 60 * 1000; // Mise à jour échantillonnée de last_seen_at (B29)
+const VERIFY_CODE_TTL_MS = 60 * 60 * 1000; // 1 heure (B11)
+export const REFRESH_COOKIE_NAME = 'mpq_rt';
 
 function makeId(prefix) {
   return `${prefix}_${randomToken(12)}`;
 }
 
-function getJwtSecret(env) {
-  if (env.JWT_SIGNING_KEY && env.JWT_SIGNING_KEY.length >= 16) {
+export function getJwtSecret(env) {
+  if (env.JWT_SIGNING_KEY && env.JWT_SIGNING_KEY.length >= 32) {
     return env.JWT_SIGNING_KEY;
   }
   if (env.ENVIRONMENT === 'development') {
-    return 'local-dev-only-jwt-signing-key-never-use-in-prod-v8';
+    return 'local-dev-only-jwt-signing-key-never-use-in-prod-v23-32chars';
   }
   throw new Error('JWT_SECRET_MISSING');
 }
 
-async function createSessionPair(db, env, userId, deviceLabel, existingFamilyId = null) {
+function getPasswordPepper(env) {
+  return String(env.PASSWORD_PEPPER || '').trim();
+}
+
+export function buildRefreshCookie(token, request, env, maxAgeSec = Math.floor(SESSION_REFRESH_TTL_MS / 1000)) {
+  const isHttps = (() => {
+    try { return new URL(request.url).protocol === 'https:'; } catch { return env?.ENVIRONMENT !== 'development'; }
+  })();
+  const cleanTok = String(token || '').replace(/[^A-Za-z0-9_-]/g, '');
+  const age = Math.max(0, Math.floor(Number(maxAgeSec) || 0));
+  if (isHttps && env?.ENVIRONMENT !== 'development') {
+    return `${REFRESH_COOKIE_NAME}=${cleanTok}; HttpOnly; Secure; SameSite=None; Partitioned; Path=/api/auth; Max-Age=${age}`;
+  }
+  return `${REFRESH_COOKIE_NAME}=${cleanTok}; HttpOnly; SameSite=Lax; Path=/api/auth; Max-Age=${age}`;
+}
+
+export function clearRefreshCookie(request, env) {
+  return buildRefreshCookie('', request, env, 0);
+}
+
+/**
+ * Génère un jeton de désinscription signé HMAC-SHA256 sans jamais stocker le jeton porteur en clair en D1 (B36).
+ */
+export async function makeSignedUnsubToken(userId, unsubNonce, env) {
+  const secret = getJwtSecret(env);
+  const sig = (await hmacSha256Hex(secret, `unsub:${userId}:${unsubNonce}`)).slice(0, 32);
+  return `v2.${userId}.${unsubNonce}.${sig}`;
+}
+
+export async function verifySignedUnsubToken(rawToken, env) {
+  const raw = String(rawToken || '').trim();
+  if (!raw.startsWith('v2.')) return null;
+  const parts = raw.split('.');
+  if (parts.length !== 4) return null;
+  const [, userId, nonce, sig] = parts;
+  if (!userId || !nonce || !sig || sig.length !== 32) return null;
+  try {
+    const expected = (await hmacSha256Hex(getJwtSecret(env), `unsub:${userId}:${nonce}`)).slice(0, 32);
+    if (!timingSafeEqual(sig, expected)) return null;
+    return { userId, nonce };
+  } catch {
+    return null;
+  }
+}
+
+async function createSessionPair(db, env, userId, deviceLabel, existingFamilyId = null, existingFamilyCreatedAt = 0) {
   const now = Date.now();
   const sessionId = makeId('ses');
   const familyId = existingFamilyId || makeId('fam');
+  const familyCreatedAt = existingFamilyId && existingFamilyCreatedAt > 0 ? existingFamilyCreatedAt : now;
+  const hardCeiling = familyCreatedAt + SESSION_FAMILY_MAX_MS;
+  const expiresAt = Math.min(now + SESSION_REFRESH_TTL_MS, hardCeiling);
+  if (expiresAt <= now) {
+    return null;
+  }
+
   const refreshToken = randomToken(32);
   const refreshHash = await sha256Hex(refreshToken);
-  const expiresAt = now + REFRESH_TTL_MS;
   const cleanDevice = sanitizeString(deviceLabel || 'Appareil', 80).trim() || 'Appareil';
+
+  // Plafond strict de 10 familles actives par compte (B29) : révoque les plus anciennes lors d'une nouvelle connexion
+  if (!existingFamilyId) {
+    const activeRows = await db
+      .prepare(
+        'SELECT family_id, MAX(last_seen_at) AS seen FROM sessions ' +
+        'WHERE user_id = ? AND revoked_at IS NULL AND rotated_at IS NULL AND expires_at > ? ' +
+        'GROUP BY family_id ORDER BY seen DESC'
+      )
+      .bind(userId, now)
+      .all();
+    const families = activeRows.results || [];
+    if (families.length >= MAX_ACTIVE_FAMILIES) {
+      const toRevoke = families.slice(MAX_ACTIVE_FAMILIES - 1);
+      const revokes = toRevoke.map((f) =>
+        db
+          .prepare('UPDATE sessions SET revoked_at = ? WHERE family_id = ? AND user_id = ? AND revoked_at IS NULL')
+          .bind(now, f.family_id, userId)
+      );
+      if (revokes.length) await db.batch(revokes);
+    }
+  }
 
   await db
     .prepare(
-      'INSERT INTO sessions (id, user_id, family_id, refresh_token_hash, device_label, created_at, last_seen_at, expires_at) ' +
-      'VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+      'INSERT INTO sessions (id, user_id, family_id, refresh_token_hash, device_label, created_at, last_seen_at, expires_at, family_created_at) ' +
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
     )
-    .bind(sessionId, userId, familyId, refreshHash, cleanDevice, now, now, expiresAt)
+    .bind(sessionId, userId, familyId, refreshHash, cleanDevice, now, now, expiresAt, familyCreatedAt)
     .run();
 
   const accessToken = await signJwt(
@@ -77,8 +163,27 @@ async function createSessionPair(db, env, userId, deviceLabel, existingFamilyId 
     accessToken,
     refreshToken,
     expiresIn: ACCESS_TTL_SEC,
-    refreshExpiresAt: expiresAt
+    refreshExpiresAt: expiresAt,
+    maxAgeSec: Math.max(60, Math.floor((expiresAt - now) / 1000))
   };
+}
+
+/**
+ * Purge complète de toutes les données potentiellement plantées avant la première vérification d'e-mail (B01).
+ */
+async function purgeUnverifiedAccountData(db, userId, now) {
+  await db.batch([
+    db.prepare('DELETE FROM prayers WHERE user_id = ?').bind(userId),
+    db.prepare('DELETE FROM novenas WHERE user_id = ?').bind(userId),
+    db.prepare('DELETE FROM intentions WHERE user_id = ?').bind(userId),
+    db.prepare('DELETE FROM rosary_state WHERE user_id = ?').bind(userId),
+    db.prepare('DELETE FROM settings WHERE user_id = ?').bind(userId),
+    db.prepare('DELETE FROM sync_deleted_registry WHERE user_id = ?').bind(userId),
+    db.prepare('DELETE FROM push_subscriptions WHERE user_id = ?').bind(userId),
+    db.prepare('DELETE FROM password_reset_codes WHERE user_id = ?').bind(userId),
+    db.prepare('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL').bind(now, userId),
+    db.prepare('UPDATE users SET text_bytes_used = 0 WHERE id = ?').bind(userId)
+  ]);
 }
 
 export async function requireAuth(request, env) {
@@ -100,21 +205,34 @@ export async function requireAuth(request, env) {
   const now = Date.now();
   const session = await env.DB
     .prepare(
-      'SELECT id, user_id, family_id FROM sessions ' +
-      'WHERE id = ? AND user_id = ? AND revoked_at IS NULL AND rotated_at IS NULL AND expires_at > ?'
+      'SELECT s.id, s.user_id, s.family_id, s.last_seen_at, u.email_verified ' +
+      'FROM sessions s INNER JOIN users u ON u.id = s.user_id ' +
+      'WHERE s.id = ? AND s.user_id = ? AND s.revoked_at IS NULL AND s.rotated_at IS NULL AND s.expires_at > ?'
     )
     .bind(payload.sid, payload.sub, now)
     .first();
 
   if (!session) return null;
+
+  // Mise à jour échantillonnée de last_seen_at (max 1 écriture / 5 min — B29)
+  if (now - (Number(session.last_seen_at) || 0) >= LAST_SEEN_SAMPLE_MS) {
+    env.DB
+      .prepare('UPDATE sessions SET last_seen_at = ? WHERE id = ?')
+      .bind(now, session.id)
+      .run()
+      .catch(() => {});
+  }
+
   return {
     userId: session.user_id,
     sessionId: session.id,
-    familyId: session.family_id
+    familyId: session.family_id,
+    emailVerified: session.email_verified !== 0
   };
 }
 
 export async function handleRegister(request, env, origin) {
+  await maybePruneExpiredRateLimits(env.DB);
   const ipHash = await hashClientIp(request, env);
   const rl = await checkRateLimit(env.DB, `reg:${ipHash}`, 8, 3600);
   if (!rl.allowed) {
@@ -125,11 +243,22 @@ export async function handleRegister(request, env, origin) {
       { 'Retry-After': rl.retryAfterSec }
     );
   }
+  // Limite globale anti-création de masse (B12)
+  const rlGlobal = await checkRateLimit(env.DB, 'reg:global', 120, 3600);
+  if (!rlGlobal.allowed) {
+    return jsonResponse(
+      { error: 'Service d’inscription temporairement très sollicité. Réessayez plus tard.' },
+      429,
+      origin,
+      { 'Retry-After': rlGlobal.retryAfterSec }
+    );
+  }
 
   const body = await readJsonBounded(request, 8192);
   const email = normalizeEmail(body.email);
   const password = String(body.password || '');
   const deviceLabel = sanitizeString(body.deviceLabel || 'Appareil', 80);
+  const marketingOptIn = body.marketingOptIn === true ? 1 : 0; // Opt-in explicite uniquement (B06)
 
   if (!email) {
     return jsonResponse({ error: 'Veuillez indiquer une adresse e-mail valide.' }, 400, origin);
@@ -140,80 +269,118 @@ export async function handleRegister(request, env, origin) {
     return jsonResponse({ error: pwError }, 400, origin);
   }
 
-  const tsOk = await verifyTurnstile(body.turnstileToken, getClientIp(request), env);
+  const tsOk = await verifyTurnstile(body.turnstileToken, getClientIp(request, env), env);
   if (!tsOk) {
     return jsonResponse({ error: 'Vérification anti-robot échouée. Réessayez.' }, 403, origin);
   }
 
-  // Plafond strict anti-crash (1 000 comptes par défaut)
-  const maxUsers = Math.max(1, Number(env.MAX_USERS) || 1000);
-  const countRow = await env.DB.prepare('SELECT COUNT(*) AS total FROM users').first();
-  if ((countRow?.total || 0) >= maxUsers) {
+  // Anti-flood par adresse e-mail cible (B12)
+  const emailHash = (await sha256Hex(email)).slice(0, 24);
+  const rlEmail = await checkRateLimit(env.DB, `rege:${emailHash}`, 4, 3600);
+  if (!rlEmail.allowed) {
     return jsonResponse(
-      {
-        code: 'MAX_USERS_REACHED',
-        error: 'Le nombre maximal de comptes gratuits (1 000) est actuellement atteint. L’application reste entièrement utilisable hors connexion en mode local.'
-      },
-      403,
-      origin
+      { error: 'Trop de tentatives pour cette adresse. Patientez avant de réessayer.' },
+      429,
+      origin,
+      { 'Retry-After': rlEmail.retryAfterSec }
     );
   }
 
-  // Anti-énumération douce : message neutre si le compte existe déjà
+  const maxUsers = Math.max(1, Number(env.MAX_USERS) || 1000);
   const existing = await env.DB
     .prepare('SELECT id FROM users WHERE email_normalized = ?')
     .bind(email)
     .first();
   if (existing) {
     await dummyPasswordWork();
+    // Anti-énumération (B10) : pas de 409 distinguant l'existence du compte ; notice discrète envoyée au propriétaire
+    await sendTransactionalEmail(env, {
+      toEmail: email,
+      subject: 'Tentative d’inscription — Ma prière quotidienne',
+      textBody: [
+        'Bonjour,',
+        '',
+        'Une tentative de création de compte a été effectuée avec cette adresse e-mail, qui possède déjà un compte sur Ma prière quotidienne.',
+        'Si c’était vous, connectez-vous simplement ou utilisez « Mot de passe oublié ».',
+        'Sinon, vous pouvez ignorer cet e-mail : votre compte n’a pas été modifié.'
+      ].join('\n')
+    }).catch(() => false);
     return jsonResponse(
       {
-        code: 'REGISTRATION_UNAVAILABLE',
-        error: 'Impossible de créer ce compte avec ces informations. Si vous possédez déjà un compte, connectez-vous.'
+        ok: false,
+        code: 'CHECK_EMAIL_OR_LOGIN',
+        error: 'Si cette adresse possède déjà un compte, connectez-vous ou utilisez « Mot de passe oublié ».'
       },
-      409,
+      200,
       origin
     );
   }
 
-  const { salt, hash } = await hashPassword(password);
+  const { salt, hash } = await hashPassword(password, null, { pepper: getPasswordPepper(env) });
   const recoveryKey = generateRecoveryKey();
   const recoveryHash = await sha256Hex(normalizeRecoveryKey(recoveryKey));
   const userId = makeId('usr');
   const now = Date.now();
   const verifyCode = generateSixDigitCode();
-  const verifyHash = await sha256Hex(`verify:${userId}:${verifyCode}`);
-  const verifyExpires = now + 24 * 60 * 60 * 1000;
-  const unsubToken = randomToken(24);
-  // Sécurité stricte : jamais d'élévation automatique sur ADMIN_EMAIL sans preuve e-mail !
-  // OWNER_MIGRATION_CODE n'est accepté que s'il n'existe encore aucun compte owner en base.
+  const verifyHash = await hmacSha256Hex(getJwtSecret(env), `verify:${userId}:${verifyCode}`);
+  const verifyExpires = now + VERIFY_CODE_TTL_MS; // 1 heure (B11)
+  const unsubNonce = randomToken(12);
+
+  // OWNER_MIGRATION_CODE strictement lié à ADMIN_EMAIL si défini, et utilisable UNIQUEMENT s'il n'existe aucun owner (B25)
   let isOwner = false;
   if (env.OWNER_MIGRATION_CODE && body.ownerCode && timingSafeEqual(String(body.ownerCode), String(env.OWNER_MIGRATION_CODE))) {
-    const ownerCountRow = await env.DB.prepare("SELECT COUNT(*) AS cnt FROM users WHERE role = 'owner'").first();
-    isOwner = Number(ownerCountRow?.cnt || 0) === 0;
+    const envAdmin = env.ADMIN_EMAIL ? normalizeEmail(env.ADMIN_EMAIL) : null;
+    const emailMatchesAdmin = !envAdmin || email === envAdmin;
+    if (emailMatchesAdmin) {
+      const ownerCountRow = await env.DB.prepare("SELECT COUNT(*) AS cnt FROM users WHERE role = 'owner'").first();
+      isOwner = Number(ownerCountRow?.cnt || 0) === 0;
+    }
   }
 
+  // Insertion atomique respectant MAX_USERS sans race condition (B30)
   try {
-    await env.DB
+    const ins = await env.DB
       .prepare(
-        'INSERT INTO users (id, email_normalized, password_hash, password_salt, recovery_key_hash, role, email_verified, email_verify_code_hash, email_verify_expires_at, marketing_opt_out, unsubscribe_token, created_at, updated_at) ' +
-        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)'
+        'INSERT INTO users (id, email_normalized, password_hash, password_salt, recovery_key_hash, role, email_verified, email_verify_code_hash, email_verify_expires_at, email_verify_attempts, marketing_opt_in, marketing_consent_at, marketing_opt_out, unsubscribe_token, unsubscribe_token_hash, last_reauth_at, created_at, updated_at) ' +
+        'SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, \'\', ?, ?, ?, ? ' +
+        'WHERE (SELECT COUNT(*) FROM users) < ?'
       )
       .bind(
         userId, email, hash, salt, recoveryHash,
         isOwner ? 'owner' : 'user',
         isOwner ? 1 : 0,
-        verifyHash, verifyExpires, unsubToken, now, now
+        isOwner ? '' : verifyHash,
+        isOwner ? 0 : verifyExpires,
+        marketingOptIn,
+        marketingOptIn ? now : 0,
+        marketingOptIn ? 0 : 1,
+        unsubNonce,
+        now,
+        now,
+        now,
+        maxUsers
       )
       .run();
+
+    if (!ins?.meta?.changes) {
+      return jsonResponse(
+        {
+          code: 'MAX_USERS_REACHED',
+          error: 'Le nombre maximal de comptes gratuits (1 000) est actuellement atteint. L’application reste entièrement utilisable hors connexion en mode local.'
+        },
+        403,
+        origin
+      );
+    }
   } catch (err) {
     if (String(err?.message || '').toLowerCase().includes('unique')) {
       return jsonResponse(
         {
-          code: 'REGISTRATION_UNAVAILABLE',
-          error: 'Impossible de créer ce compte avec ces informations. Si vous possédez déjà un compte, connectez-vous.'
+          ok: false,
+          code: 'CHECK_EMAIL_OR_LOGIN',
+          error: 'Si cette adresse possède déjà un compte, connectez-vous ou utilisez « Mot de passe oublié ».'
         },
-        409,
+        200,
         origin
       );
     }
@@ -229,33 +396,47 @@ export async function handleRegister(request, env, origin) {
         'Bonjour,',
         '',
         'Bienvenue sur Ma prière quotidienne !',
-        'Voici votre code de confirmation à 6 chiffres pour sécuriser votre compte :',
+        'Voici votre code de confirmation à 6 chiffres pour activer la synchronisation de votre compte :',
         '',
         `    ${verifyCode}`,
         '',
-        'Ce code est valable 24 heures.',
+        'Ce code est valable 1 heure (5 essais maximum).',
         'Si vous n’êtes pas à l’origine de cette inscription, vous pouvez ignorer cet e-mail.'
       ].join('\n')
     }).catch(() => false);
   }
 
   const tokens = await createSessionPair(env.DB, env, userId, deviceLabel);
+  const cookie = buildRefreshCookie(tokens.refreshToken, request, env, tokens.maxAgeSec);
 
   return jsonResponse(
     {
       ok: true,
-      user: { id: userId, email, role: isOwner ? 'owner' : 'user', emailVerified: isOwner },
+      user: {
+        id: userId,
+        email,
+        role: isOwner ? 'owner' : 'user',
+        emailVerified: isOwner,
+        marketingOptIn: Boolean(marketingOptIn)
+      },
       recoveryKey,
       verificationSent,
       ...(env.ENVIRONMENT === 'development' && !isOwner ? { devVerifyCode: verifyCode } : {}),
-      ...tokens
+      sessionId: tokens.sessionId,
+      familyId: tokens.familyId,
+      accessToken: tokens.accessToken,
+      expiresIn: tokens.expiresIn,
+      refreshExpiresAt: tokens.refreshExpiresAt
     },
     201,
-    origin
+    origin,
+    {},
+    [cookie]
   );
 }
 
 export async function handleLogin(request, env, origin) {
+  await maybePruneExpiredRateLimits(env.DB);
   const ipHash = await hashClientIp(request, env);
   const rl = await checkRateLimit(env.DB, `login:${ipHash}`, 20, 900);
   if (!rl.allowed) {
@@ -278,21 +459,28 @@ export async function handleLogin(request, env, origin) {
 
   const user = await env.DB
     .prepare(
-      'SELECT id, email_normalized, password_hash, password_salt, role, email_verified, failed_login_count, locked_until, updated_at ' +
+      'SELECT id, email_normalized, password_hash, password_salt, role, email_verified, failed_login_count, locked_until, last_failed_login_at ' +
       'FROM users WHERE email_normalized = ?'
     )
     .bind(email)
     .first();
 
   const now = Date.now();
+  const nowSec = Math.floor(now / 1000);
 
-  // Anti-énumération : exige Turnstile sur un compteur d'échecs lié à l'IP (et non à l'existence du compte)
+  // Turnstile déclenché sur échecs IP OU attaque distribuée sur un compte (B09/B12)
   const ipFailKey = `lfail:${ipHash}`;
+  const acctAllFailKey = user ? `luall:${user.id}` : '';
   if (env.TURNSTILE_SECRET_KEY) {
     const ipFailsRow = await env.DB.prepare('SELECT count, expires_at FROM rate_limits WHERE bucket_key = ?').bind(ipFailKey).first();
-    const ipFailCount = (ipFailsRow && ipFailsRow.expires_at > Math.floor(now / 1000)) ? ipFailsRow.count : 0;
-    if (ipFailCount >= 3) {
-      const tsOk = await verifyTurnstile(body.turnstileToken, getClientIp(request), env);
+    const ipFailCount = (ipFailsRow && ipFailsRow.expires_at > nowSec) ? ipFailsRow.count : 0;
+    let acctFailCount = 0;
+    if (acctAllFailKey) {
+      const afRow = await env.DB.prepare('SELECT count, expires_at FROM rate_limits WHERE bucket_key = ?').bind(acctAllFailKey).first();
+      acctFailCount = (afRow && afRow.expires_at > nowSec) ? afRow.count : 0;
+    }
+    if (ipFailCount >= 3 || acctFailCount >= 8) {
+      const tsOk = await verifyTurnstile(body.turnstileToken, getClientIp(request, env), env);
       if (!tsOk) {
         return jsonResponse(
           {
@@ -307,51 +495,70 @@ export async function handleLogin(request, env, origin) {
   }
 
   if (!user) {
-    // Coût cryptographique homogénéisé anti-énumération
     await dummyPasswordWork();
     await checkRateLimit(env.DB, ipFailKey, 100, 900);
     return jsonResponse({ error: 'Identifiants invalides.' }, 401, origin);
   }
 
-  if (user.locked_until && user.locked_until > now) {
-    // Anti-énumération : délai homogénéisé + même réponse 401 que mauvais mot de passe
+  // Verrouillage par couple (compte, IP) — empêche un attaquant distant de bloquer la vraie victime (B09)
+  const pairFailKey = `lufail:${user.id}:${ipHash}`;
+  const pairLockKey = `lulock:${user.id}:${ipHash}`;
+  const lockRow = await env.DB.prepare('SELECT expires_at FROM rate_limits WHERE bucket_key = ?').bind(pairLockKey).first();
+  if (lockRow && Number(lockRow.expires_at) > nowSec) {
     await dummyPasswordWork();
     await checkRateLimit(env.DB, ipFailKey, 100, 900);
     return jsonResponse({ error: 'Identifiants invalides.' }, 401, origin);
   }
 
-  // Conserver l'escalade progressive 5 → 7 → 10 échecs sur 24 h (réinitialisé uniquement après 24 h sans échec ou connexion réussie)
-  const staleWindowMs = 24 * 60 * 60 * 1000;
-  const baseFails = (user.updated_at && now - user.updated_at > staleWindowMs) ? 0 : (user.failed_login_count || 0);
-
-  const valid = await verifyPassword(password, user.password_salt, user.password_hash);
+  const pepper = getPasswordPepper(env);
+  const valid = await verifyPassword(password, user.password_salt, user.password_hash, { pepper });
   if (!valid) {
-    const nextFails = baseFails + 1;
-    let lockDurationMs = 0;
-    if (nextFails >= 10) lockDurationMs = 60 * 60 * 1000;
-    else if (nextFails >= 7) lockDurationMs = 15 * 60 * 1000;
-    else if (nextFails >= 5) lockDurationMs = 2 * 60 * 1000;
+    const pairRow = await env.DB.prepare('SELECT count, expires_at FROM rate_limits WHERE bucket_key = ?').bind(pairFailKey).first();
+    const prevPairFails = (pairRow && Number(pairRow.expires_at) > nowSec) ? Number(pairRow.count) : 0;
+    const nextPairFails = prevPairFails + 1;
+    let lockDurationSec = 0;
+    if (nextPairFails >= 10) lockDurationSec = 3600;
+    else if (nextPairFails >= 7) lockDurationSec = 900;
+    else if (nextPairFails >= 5) lockDurationSec = 120;
 
+    const ops = [
+      // Ne touche PAS users.updated_at (découplé via last_failed_login_at — B30)
+      env.DB.prepare('UPDATE users SET last_failed_login_at = ? WHERE id = ?').bind(now, user.id)
+    ];
+    if (lockDurationSec > 0) {
+      ops.push(
+        env.DB
+          .prepare('INSERT INTO rate_limits (bucket_key, count, window_start, expires_at) VALUES (?, 1, ?, ?) ON CONFLICT(bucket_key) DO UPDATE SET expires_at = excluded.expires_at, window_start = excluded.window_start')
+          .bind(pairLockKey, nowSec, nowSec + lockDurationSec)
+      );
+    }
     await Promise.all([
-      env.DB
-        .prepare('UPDATE users SET failed_login_count = ?, locked_until = ?, updated_at = ? WHERE id = ?')
-        .bind(nextFails, lockDurationMs > 0 ? now + lockDurationMs : 0, now, user.id)
-        .run(),
-      checkRateLimit(env.DB, ipFailKey, 100, 900)
+      env.DB.batch(ops),
+      checkRateLimit(env.DB, pairFailKey, 1000, 86400),
+      checkRateLimit(env.DB, ipFailKey, 100, 900),
+      checkRateLimit(env.DB, acctAllFailKey, 1000, 3600)
     ]);
 
     return jsonResponse({ error: 'Identifiants invalides.' }, 401, origin);
   }
 
-  if (user.failed_login_count > 0 || user.locked_until > 0) {
-    await env.DB
-      .prepare('UPDATE users SET failed_login_count = 0, locked_until = 0, updated_at = ? WHERE id = ?')
-      .bind(now, user.id)
-      .run();
+  // Connexion réussie : nettoie le verrou de cette IP, enregistre last_reauth_at et re-hache progressivement si format v1 (B08)
+  const postLoginOps = [
+    env.DB.prepare('DELETE FROM rate_limits WHERE bucket_key IN (?, ?)').bind(pairFailKey, pairLockKey),
+    env.DB.prepare('UPDATE users SET failed_login_count = 0, locked_until = 0, last_reauth_at = ? WHERE id = ?').bind(now, user.id)
+  ];
+  if (needsPasswordRehash(user.password_hash, { pepper })) {
+    const upgraded = await hashPassword(password, null, { pepper });
+    postLoginOps.push(
+      env.DB.prepare('UPDATE users SET password_hash = ?, password_salt = ? WHERE id = ?').bind(upgraded.hash, upgraded.salt, user.id)
+    );
   }
+  await env.DB.batch(postLoginOps);
 
   const effectiveRole = resolveEffectiveRole(user, env);
   const tokens = await createSessionPair(env.DB, env, user.id, deviceLabel);
+  const cookie = buildRefreshCookie(tokens.refreshToken, request, env, tokens.maxAgeSec);
+
   return jsonResponse(
     {
       ok: true,
@@ -361,10 +568,16 @@ export async function handleLogin(request, env, origin) {
         role: effectiveRole,
         emailVerified: user.email_verified !== 0
       },
-      ...tokens
+      sessionId: tokens.sessionId,
+      familyId: tokens.familyId,
+      accessToken: tokens.accessToken,
+      expiresIn: tokens.expiresIn,
+      refreshExpiresAt: tokens.refreshExpiresAt
     },
     200,
-    origin
+    origin,
+    {},
+    [cookie]
   );
 }
 
@@ -376,29 +589,32 @@ export async function handleRefresh(request, env, origin) {
   }
 
   const body = await readJsonBounded(request, 4096);
-  const refreshToken = String(body.refreshToken || '').trim();
+  // Priorité au cookie HttpOnly mpq_rt (B03/F-01) ; fallback corps JSON uniquement pour API/CLI
+  const cookieToken = parseCookie(request.headers.get('Cookie'), REFRESH_COOKIE_NAME);
+  const refreshToken = String(cookieToken || body.refreshToken || '').trim();
   const deviceLabel = sanitizeString(body.deviceLabel || '', 80);
 
   if (!refreshToken || refreshToken.length < 20) {
-    return jsonResponse({ code: 'TOKEN_REVOKED', error: 'Jeton de session invalide.' }, 401, origin);
+    return jsonResponse({ code: 'TOKEN_REVOKED', error: 'Jeton de session invalide.' }, 401, origin, {}, [clearRefreshCookie(request, env)]);
   }
 
   const tokenHash = await sha256Hex(refreshToken);
   const session = await env.DB
     .prepare(
-      'SELECT id, user_id, family_id, device_label, expires_at, rotated_at, revoked_at ' +
+      'SELECT id, user_id, family_id, device_label, created_at, family_created_at, expires_at, rotated_at, revoked_at ' +
       'FROM sessions WHERE refresh_token_hash = ?'
     )
     .bind(tokenHash)
     .first();
 
   if (!session) {
-    return jsonResponse({ code: 'TOKEN_REVOKED', error: 'Session expirée ou invalide.' }, 401, origin);
+    return jsonResponse({ code: 'TOKEN_REVOKED', error: 'Session expirée ou invalide.' }, 401, origin, {}, [clearRefreshCookie(request, env)]);
   }
 
   const now = Date.now();
+  const familyCreatedAt = Number(session.family_created_at) || Number(session.created_at) || now;
 
-  // DÉTECTION DE REJEU / VOL DE REFRESH TOKEN (avec fenêtre de grâce réseau/multi-onglets de 15 s) :
+  // DÉTECTION DE REJEU / VOL DE REFRESH TOKEN (avec fenêtre de grâce réseau/multi-onglets de 15 s)
   if (session.rotated_at || session.revoked_at) {
     if (session.rotated_at && !session.revoked_at && now - session.rotated_at <= 15000) {
       return jsonResponse(
@@ -417,19 +633,22 @@ export async function handleRefresh(request, env, origin) {
         error: 'Activité suspecte détectée (jeton déjà utilisé). La session a été fermée par sécurité.'
       },
       401,
-      origin
+      origin,
+      {},
+      [clearRefreshCookie(request, env)]
     );
   }
 
-  if (session.expires_at <= now) {
+  // Plafond absolu de 60 jours sur la famille de session (B03/B29 — jamais infini)
+  if (session.expires_at <= now || now >= familyCreatedAt + SESSION_FAMILY_MAX_MS) {
     await env.DB
-      .prepare('UPDATE sessions SET revoked_at = ? WHERE id = ?')
-      .bind(now, session.id)
+      .prepare('UPDATE sessions SET revoked_at = ? WHERE family_id = ? AND revoked_at IS NULL')
+      .bind(now, session.family_id)
       .run();
-    return jsonResponse({ code: 'TOKEN_REVOKED', error: 'Session expirée.' }, 401, origin);
+    return jsonResponse({ code: 'TOKEN_REVOKED', error: 'Session expirée. Veuillez vous reconnecter.' }, 401, origin, {}, [clearRefreshCookie(request, env)]);
   }
 
-  // Rotation strictement atomique (CAS) : garantit qu'un jeton ne peut jamais être tourné deux fois en parallèle
+  // Rotation strictement atomique (CAS)
   const rotRes = await env.DB
     .prepare(
       'UPDATE sessions SET rotated_at = ?, last_seen_at = ? ' +
@@ -456,7 +675,9 @@ export async function handleRefresh(request, env, origin) {
         error: 'Activité suspecte détectée (jeton déjà utilisé). La session a été fermée par sécurité.'
       },
       401,
-      origin
+      origin,
+      {},
+      [clearRefreshCookie(request, env)]
     );
   }
 
@@ -465,13 +686,19 @@ export async function handleRefresh(request, env, origin) {
     env,
     session.user_id,
     deviceLabel || session.device_label,
-    session.family_id
+    session.family_id,
+    familyCreatedAt
   );
+  if (!tokens) {
+    return jsonResponse({ code: 'TOKEN_REVOKED', error: 'Session expirée.' }, 401, origin, {}, [clearRefreshCookie(request, env)]);
+  }
 
   const user = await env.DB
     .prepare('SELECT id, email_normalized, role, email_verified FROM users WHERE id = ?')
     .bind(session.user_id)
     .first();
+
+  const cookie = buildRefreshCookie(tokens.refreshToken, request, env, tokens.maxAgeSec);
 
   return jsonResponse(
     {
@@ -479,10 +706,16 @@ export async function handleRefresh(request, env, origin) {
       user: user
         ? { id: user.id, email: user.email_normalized, role: resolveEffectiveRole(user, env), emailVerified: user.email_verified !== 0 }
         : null,
-      ...tokens
+      sessionId: tokens.sessionId,
+      familyId: tokens.familyId,
+      accessToken: tokens.accessToken,
+      expiresIn: tokens.expiresIn,
+      refreshExpiresAt: tokens.refreshExpiresAt
     },
     200,
-    origin
+    origin,
+    {},
+    [cookie]
   );
 }
 
@@ -499,7 +732,7 @@ export async function handleRecover(request, env, origin) {
   const newPassword = String(body.newPassword || '');
   const deviceLabel = sanitizeString(body.deviceLabel || 'Appareil', 80);
 
-  const tsOk = await verifyTurnstile(body.turnstileToken, getClientIp(request), env);
+  const tsOk = await verifyTurnstile(body.turnstileToken, getClientIp(request, env), env);
   if (!tsOk) {
     return jsonResponse({ error: 'Vérification anti-robot échouée.' }, 403, origin);
   }
@@ -525,19 +758,18 @@ export async function handleRecover(request, env, origin) {
     return jsonResponse({ error: 'Impossible de réinitialiser le mot de passe avec ces informations.' }, 400, origin);
   }
 
-  const { salt, hash } = await hashPassword(newPassword);
+  const { salt, hash } = await hashPassword(newPassword, null, { pepper: getPasswordPepper(env) });
   const nextRecoveryKey = generateRecoveryKey();
   const nextRecoveryHash = await sha256Hex(normalizeRecoveryKey(nextRecoveryKey));
   const now = Date.now();
 
-  // Changement de mot de passe + révocation immédiate de TOUTES les sessions et codes de reset existants
   await env.DB.batch([
     env.DB
       .prepare(
         'UPDATE users SET password_hash = ?, password_salt = ?, recovery_key_hash = ?, ' +
-        'failed_login_count = 0, locked_until = 0, updated_at = ? WHERE id = ?'
+        'failed_login_count = 0, locked_until = 0, last_reauth_at = ?, updated_at = ? WHERE id = ?'
       )
-      .bind(hash, salt, nextRecoveryHash, now, user.id),
+      .bind(hash, salt, nextRecoveryHash, now, now, user.id),
     env.DB
       .prepare('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL')
       .bind(now, user.id),
@@ -546,15 +778,22 @@ export async function handleRecover(request, env, origin) {
   ]);
 
   const tokens = await createSessionPair(env.DB, env, user.id, deviceLabel);
+  const cookie = buildRefreshCookie(tokens.refreshToken, request, env, tokens.maxAgeSec);
   return jsonResponse(
     {
       ok: true,
       user: { id: user.id, email: user.email_normalized, role: resolveEffectiveRole(user, env), emailVerified: user.email_verified !== 0 },
       recoveryKey: nextRecoveryKey,
-      ...tokens
+      sessionId: tokens.sessionId,
+      familyId: tokens.familyId,
+      accessToken: tokens.accessToken,
+      expiresIn: tokens.expiresIn,
+      refreshExpiresAt: tokens.refreshExpiresAt
     },
     200,
-    origin
+    origin,
+    {},
+    [cookie]
   );
 }
 
@@ -575,7 +814,8 @@ export async function handleChangePassword(request, env, origin, auth) {
     return jsonResponse({ error: 'Compte introuvable.' }, 404, origin);
   }
 
-  const ok = await verifyPassword(currentPassword, user.password_salt, user.password_hash);
+  const pepper = getPasswordPepper(env);
+  const ok = await verifyPassword(currentPassword, user.password_salt, user.password_hash, { pepper });
   if (!ok) {
     return jsonResponse({ error: 'Mot de passe actuel incorrect.' }, 401, origin);
   }
@@ -585,12 +825,15 @@ export async function handleChangePassword(request, env, origin, auth) {
     return jsonResponse({ error: pwErr }, 400, origin);
   }
 
-  const { salt, hash } = await hashPassword(newPassword);
+  // Régénération systématique de la clé de secours lors du changement de mot de passe (B30)
+  const { salt, hash } = await hashPassword(newPassword, null, { pepper });
+  const nextRecoveryKey = generateRecoveryKey();
+  const nextRecoveryHash = await sha256Hex(normalizeRecoveryKey(nextRecoveryKey));
   const now = Date.now();
   await env.DB.batch([
     env.DB
-      .prepare('UPDATE users SET password_hash = ?, password_salt = ?, updated_at = ? WHERE id = ?')
-      .bind(hash, salt, now, auth.userId),
+      .prepare('UPDATE users SET password_hash = ?, password_salt = ?, recovery_key_hash = ?, last_reauth_at = ?, updated_at = ? WHERE id = ?')
+      .bind(hash, salt, nextRecoveryHash, now, now, auth.userId),
     env.DB
       .prepare('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL')
       .bind(now, auth.userId),
@@ -599,7 +842,22 @@ export async function handleChangePassword(request, env, origin, auth) {
   ]);
 
   const tokens = await createSessionPair(env.DB, env, auth.userId, body.deviceLabel || 'Cet appareil');
-  return jsonResponse({ ok: true, ...tokens }, 200, origin);
+  const cookie = buildRefreshCookie(tokens.refreshToken, request, env, tokens.maxAgeSec);
+  return jsonResponse(
+    {
+      ok: true,
+      recoveryKey: nextRecoveryKey,
+      sessionId: tokens.sessionId,
+      familyId: tokens.familyId,
+      accessToken: tokens.accessToken,
+      expiresIn: tokens.expiresIn,
+      refreshExpiresAt: tokens.refreshExpiresAt
+    },
+    200,
+    origin,
+    {},
+    [cookie]
+  );
 }
 
 export async function handleListSessions(request, env, origin, auth) {
@@ -649,7 +907,6 @@ export async function handleListSessions(request, env, origin, auth) {
 
 export async function handleRevokeSession(request, env, origin, auth, targetSessionId) {
   const now = Date.now();
-  // Isolation stricte : WHERE id = ? AND user_id = ? (anti-IDOR)
   const target = await env.DB
     .prepare('SELECT id, family_id FROM sessions WHERE id = ? AND user_id = ?')
     .bind(targetSessionId, auth.userId)
@@ -664,7 +921,8 @@ export async function handleRevokeSession(request, env, origin, auth, targetSess
     .bind(now, target.family_id, auth.userId)
     .run();
 
-  return jsonResponse({ ok: true }, 200, origin);
+  const clearCookies = targetSessionId === auth.sessionId ? [clearRefreshCookie(request, env)] : [];
+  return jsonResponse({ ok: true }, 200, origin, {}, clearCookies);
 }
 
 export async function handleLogout(request, env, origin) {
@@ -681,6 +939,7 @@ export async function handleLogout(request, env, origin) {
     body = {};
   }
   const pushEndpoint = typeof body.pushEndpoint === 'string' ? body.pushEndpoint.trim() : '';
+  const clearCookie = clearRefreshCookie(request, env);
 
   const auth = await requireAuth(request, env);
   if (auth) {
@@ -697,12 +956,13 @@ export async function handleLogout(request, env, origin) {
       );
     }
     await env.DB.batch(batch);
-    return jsonResponse({ ok: true }, 200, origin);
+    return jsonResponse({ ok: true }, 200, origin, {}, [clearCookie]);
   }
 
   try {
-    if (body.refreshToken) {
-      const h = await sha256Hex(String(body.refreshToken));
+    const rawRt = parseCookie(request.headers.get('Cookie'), REFRESH_COOKIE_NAME) || body.refreshToken || '';
+    if (rawRt) {
+      const h = await sha256Hex(String(rawRt));
       const row = await env.DB
         .prepare('SELECT family_id, user_id, revoked_at, expires_at FROM sessions WHERE refresh_token_hash = ?')
         .bind(h)
@@ -726,12 +986,11 @@ export async function handleLogout(request, env, origin) {
   } catch {
     // Ignoré
   }
-  return jsonResponse({ ok: true }, 200, origin);
+  return jsonResponse({ ok: true }, 200, origin, {}, [clearCookie]);
 }
 
 /**
- * Droit à l'effacement (RGPD) : suppression définitive du compte et de toutes les données associées.
- * Exige authentification + vérification du mot de passe actuel.
+ * Droit à l'effacement (RGPD) : suppression définitive du compte + enregistrement dans deleted_accounts_tombstones (B02).
  */
 export async function handleDeleteAccount(request, env, origin, auth) {
   const rl = await checkRateLimit(env.DB, `del:${auth.userId}`, 5, 3600);
@@ -746,7 +1005,7 @@ export async function handleDeleteAccount(request, env, origin, auth) {
   }
 
   const user = await env.DB
-    .prepare('SELECT id, password_hash, password_salt, recovery_key_hash FROM users WHERE id = ?')
+    .prepare('SELECT id, email_normalized, password_hash, password_salt, recovery_key_hash FROM users WHERE id = ?')
     .bind(auth.userId)
     .first();
   if (!user) {
@@ -755,7 +1014,7 @@ export async function handleDeleteAccount(request, env, origin, auth) {
 
   let ok = false;
   if (password) {
-    ok = await verifyPassword(password, user.password_salt, user.password_hash);
+    ok = await verifyPassword(password, user.password_salt, user.password_hash, { pepper: getPasswordPepper(env) });
   }
   if (!ok && recoveryKeyRaw && user.recovery_key_hash) {
     const providedHash = await sha256Hex(recoveryKeyRaw);
@@ -765,8 +1024,13 @@ export async function handleDeleteAccount(request, env, origin, auth) {
     return jsonResponse({ error: 'Mot de passe ou clé de secours incorrect.' }, 401, origin);
   }
 
-  // Nettoyage explicite de toutes les tables liées (en plus des FK ON DELETE CASCADE)
+  const now = Date.now();
+  const emailHash = await sha256Hex(user.email_normalized);
+
   await env.DB.batch([
+    env.DB
+      .prepare('INSERT OR REPLACE INTO deleted_accounts_tombstones (user_id, email_hash, deleted_at) VALUES (?, ?, ?)')
+      .bind(auth.userId, emailHash, now),
     env.DB.prepare('DELETE FROM push_subscriptions WHERE user_id = ?').bind(auth.userId),
     env.DB.prepare('DELETE FROM password_reset_codes WHERE user_id = ?').bind(auth.userId),
     env.DB.prepare('DELETE FROM prayers WHERE user_id = ?').bind(auth.userId),
@@ -774,17 +1038,17 @@ export async function handleDeleteAccount(request, env, origin, auth) {
     env.DB.prepare('DELETE FROM intentions WHERE user_id = ?').bind(auth.userId),
     env.DB.prepare('DELETE FROM rosary_state WHERE user_id = ?').bind(auth.userId),
     env.DB.prepare('DELETE FROM settings WHERE user_id = ?').bind(auth.userId),
+    env.DB.prepare('DELETE FROM sync_deleted_registry WHERE user_id = ?').bind(auth.userId),
     env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(auth.userId),
     env.DB.prepare("UPDATE feedback_messages SET user_id = NULL, reply_contact = '' WHERE user_id = ?").bind(auth.userId),
     env.DB.prepare('DELETE FROM users WHERE id = ?').bind(auth.userId)
   ]);
 
-  return jsonResponse({ ok: true }, 200, origin);
+  return jsonResponse({ ok: true }, 200, origin, {}, [clearRefreshCookie(request, env)]);
 }
 
 function generateSixDigitCode() {
   const arr = new Uint32Array(1);
-  // Échantillonnage par rejet sans biais modulo (4 294 000 000 est un multiple exact de 1 000 000)
   do {
     crypto.getRandomValues(arr);
   } while (arr[0] >= 4294000000);
@@ -861,6 +1125,7 @@ async function sendResetEmailViaRelay(env, toEmail, code, fetchImpl = fetch) {
 }
 
 export async function handleForgotEmail(request, env, origin, fetchImpl = fetch) {
+  const startedAt = Date.now();
   const ipHash = await hashClientIp(request, env);
   const rl = await checkRateLimit(env.DB, `fge:${ipHash}`, 5, 3600);
   if (!rl.allowed) {
@@ -873,7 +1138,7 @@ export async function handleForgotEmail(request, env, origin, fetchImpl = fetch)
   }
 
   const body = await readJsonBounded(request, 8192);
-  const tsOk = await verifyTurnstile(body.turnstileToken, getClientIp(request), env, fetchImpl);
+  const tsOk = await verifyTurnstile(body.turnstileToken, getClientIp(request, env), env, fetchImpl);
   if (!tsOk) {
     return jsonResponse({ error: 'Vérification anti-robot échouée.' }, 403, origin);
   }
@@ -883,8 +1148,19 @@ export async function handleForgotEmail(request, env, origin, fetchImpl = fetch)
     ok: true,
     message: 'Si un compte correspond à cette adresse, un code à 6 chiffres vient d’être envoyé (valable 15 minutes).'
   };
-  if (!email) {
+
+  // Homogénéisation temporelle anti-énumération sur toutes les branches (B10)
+  const finishConstantTime = async () => {
+    const elapsed = Date.now() - startedAt;
+    if (elapsed < 220) {
+      await new Promise((r) => setTimeout(r, 220 - elapsed));
+    }
     return jsonResponse(genericOk, 200, origin);
+  };
+
+  if (!email) {
+    await dummyPasswordWork();
+    return finishConstantTime();
   }
 
   const user = await env.DB
@@ -894,18 +1170,17 @@ export async function handleForgotEmail(request, env, origin, fetchImpl = fetch)
 
   if (!user) {
     await dummyPasswordWork();
-    return jsonResponse(genericOk, 200, origin);
+    return finishConstantTime();
   }
 
-  // Rate-limit par compte cible (anti-flood d'e-mails via plusieurs IP)
   const emailRl = await checkRateLimit(env.DB, `fgeu:${user.id}`, 3, 3600);
   if (!emailRl.allowed) {
     await dummyPasswordWork();
-    return jsonResponse(genericOk, 200, origin);
+    return finishConstantTime();
   }
 
   const code = generateSixDigitCode();
-  const codeHash = await sha256Hex(`${user.id}:${code}`);
+  const codeHash = await hmacSha256Hex(getJwtSecret(env), `reset:${user.id}:${code}`);
   const now = Date.now();
   const expiresAt = now + 15 * 60 * 1000;
 
@@ -917,10 +1192,10 @@ export async function handleForgotEmail(request, env, origin, fetchImpl = fetch)
   ]);
 
   const sent = await sendResetEmailViaRelay(env, user.email_normalized, code, fetchImpl).catch(() => false);
-  if (!sent) {
-    console.error('Password reset email relay failed (check quota or provider key)');
+  if (!sent && env.ENVIRONMENT !== 'development') {
+    console.error('Password reset email relay failed');
   }
-  return jsonResponse(genericOk, 200, origin);
+  return finishConstantTime();
 }
 
 export async function handleResetEmail(request, env, origin) {
@@ -951,7 +1226,7 @@ export async function handleResetEmail(request, env, origin) {
   }
 
   const user = await env.DB
-    .prepare('SELECT id, email_normalized, role FROM users WHERE email_normalized = ?')
+    .prepare('SELECT id, email_normalized, role, email_verified FROM users WHERE email_normalized = ?')
     .bind(email)
     .first();
 
@@ -969,7 +1244,6 @@ export async function handleResetEmail(request, env, origin) {
     return jsonResponse({ error: genericInvalidMsg }, 400, origin);
   }
 
-  // Incrément atomique anti-TOCTOU (garantit strictement <= 5 tentatives même en requêtes concurrentes)
   const attRes = await env.DB
     .prepare(
       'UPDATE password_reset_codes SET attempts = attempts + 1 ' +
@@ -982,14 +1256,14 @@ export async function handleResetEmail(request, env, origin) {
     return jsonResponse({ error: genericInvalidMsg }, 400, origin);
   }
 
-  const expectedHash = await sha256Hex(`${user.id}:${code}`);
-  if (!timingSafeEqual(expectedHash, row.code_hash)) {
-    // Délai et message unifiés anti-énumération (empêche de distinguer compte existant avec code actif)
+  // Vérification HMAC-SHA256 salée (avec repli transitoire SHA-256 pour un code généré avant la bascule V23)
+  const expectedHmac = await hmacSha256Hex(getJwtSecret(env), `reset:${user.id}:${code}`);
+  const expectedLegacy = await sha256Hex(`${user.id}:${code}`);
+  if (!timingSafeEqual(expectedHmac, row.code_hash) && !timingSafeEqual(expectedLegacy, row.code_hash)) {
     await dummyPasswordWork();
     return jsonResponse({ error: genericInvalidMsg }, 400, origin);
   }
 
-  // Consommation atomique unique du code avant modification du mot de passe
   const useRes = await env.DB
     .prepare('UPDATE password_reset_codes SET used_at = ? WHERE id = ? AND used_at IS NULL')
     .bind(now, row.id)
@@ -999,16 +1273,22 @@ export async function handleResetEmail(request, env, origin) {
     return jsonResponse({ error: genericInvalidMsg }, 400, origin);
   }
 
-  const { salt, hash } = await hashPassword(newPassword);
+  // Protection anti-Pre-ATO complète (B01) : si le compte n'avait JAMAIS été vérifié, purge 100 % des données plantées !
+  const wasUnverified = user.email_verified === 0;
+  if (wasUnverified) {
+    await purgeUnverifiedAccountData(env.DB, user.id, now);
+  }
+
+  const { salt, hash } = await hashPassword(newPassword, null, { pepper: getPasswordPepper(env) });
   const nextRecoveryKey = generateRecoveryKey();
   const nextRecoveryHash = await sha256Hex(normalizeRecoveryKey(nextRecoveryKey));
 
   await env.DB.batch([
     env.DB
       .prepare(
-        "UPDATE users SET password_hash = ?, password_salt = ?, recovery_key_hash = ?, email_verified = 1, email_verify_code_hash = '', email_verify_expires_at = 0, failed_login_count = 0, locked_until = 0, updated_at = ? WHERE id = ?"
+        "UPDATE users SET password_hash = ?, password_salt = ?, recovery_key_hash = ?, email_verified = 1, email_verify_code_hash = '', email_verify_expires_at = 0, email_verify_attempts = 0, failed_login_count = 0, locked_until = 0, last_reauth_at = ?, updated_at = ? WHERE id = ?"
       )
-      .bind(hash, salt, nextRecoveryHash, now, user.id),
+      .bind(hash, salt, nextRecoveryHash, now, now, user.id),
     env.DB
       .prepare('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL')
       .bind(now, user.id),
@@ -1016,16 +1296,24 @@ export async function handleResetEmail(request, env, origin) {
   ]);
 
   const tokens = await createSessionPair(env.DB, env, user.id, deviceLabel);
+  const cookie = buildRefreshCookie(tokens.refreshToken, request, env, tokens.maxAgeSec);
   const verifiedUser = { ...user, email_verified: 1 };
   return jsonResponse(
     {
       ok: true,
+      preAtoPurged: wasUnverified,
       user: { id: user.id, email: user.email_normalized, role: resolveEffectiveRole(verifiedUser, env), emailVerified: true },
       recoveryKey: nextRecoveryKey,
-      ...tokens
+      sessionId: tokens.sessionId,
+      familyId: tokens.familyId,
+      accessToken: tokens.accessToken,
+      expiresIn: tokens.expiresIn,
+      refreshExpiresAt: tokens.refreshExpiresAt
     },
     200,
-    origin
+    origin,
+    {},
+    [cookie]
   );
 }
 
@@ -1040,7 +1328,7 @@ export async function handleVerifyEmail(request, env, origin, auth) {
     return jsonResponse({ error: 'Saisissez le code de confirmation à 6 chiffres.' }, 400, origin);
   }
   const user = await env.DB
-    .prepare('SELECT id, email_normalized, role, email_verified, email_verify_code_hash, email_verify_expires_at FROM users WHERE id = ?')
+    .prepare('SELECT id, email_normalized, role, email_verified, email_verify_code_hash, email_verify_expires_at, email_verify_attempts FROM users WHERE id = ?')
     .bind(auth.userId)
     .first();
   if (!user) return jsonResponse({ error: 'Compte introuvable.' }, 404, origin);
@@ -1049,13 +1337,38 @@ export async function handleVerifyEmail(request, env, origin, auth) {
   }
 
   const now = Date.now();
-  const expected = await sha256Hex(`verify:${user.id}:${code}`);
-  if (!user.email_verify_code_hash || user.email_verify_expires_at < now || !timingSafeEqual(expected, user.email_verify_code_hash)) {
+  if (!user.email_verify_code_hash || user.email_verify_expires_at < now || (Number(user.email_verify_attempts) || 0) >= 5) {
+    return jsonResponse({ error: 'Code de confirmation invalide ou expiré. Demandez un nouveau code.' }, 400, origin);
+  }
+
+  // Incrément atomique anti-TOCTOU (max 5 essais sur un code de vérification — B11)
+  const attRes = await env.DB
+    .prepare(
+      'UPDATE users SET email_verify_attempts = email_verify_attempts + 1 ' +
+      'WHERE id = ? AND email_verified = 0 AND email_verify_attempts < 5 AND email_verify_expires_at >= ?'
+    )
+    .bind(user.id, now)
+    .run();
+  if (!attRes?.meta?.changes) {
+    return jsonResponse({ error: 'Code de confirmation expiré ou bloqué après 5 essais. Demandez un nouveau code.' }, 400, origin);
+  }
+
+  const expectedHmac = await hmacSha256Hex(getJwtSecret(env), `verify:${user.id}:${code}`);
+  const expectedLegacy = await sha256Hex(`verify:${user.id}:${code}`);
+  const matched = timingSafeEqual(expectedHmac, user.email_verify_code_hash) || timingSafeEqual(expectedLegacy, user.email_verify_code_hash);
+  if (!matched) {
+    // Invalidation immédiate au 5e échec
+    if ((Number(user.email_verify_attempts) || 0) + 1 >= 5) {
+      await env.DB
+        .prepare("UPDATE users SET email_verify_code_hash = '', email_verify_expires_at = 0 WHERE id = ?")
+        .bind(user.id)
+        .run();
+    }
     return jsonResponse({ error: 'Code de confirmation invalide ou expiré.' }, 400, origin);
   }
 
   await env.DB
-    .prepare("UPDATE users SET email_verified = 1, email_verify_code_hash = '', email_verify_expires_at = 0, updated_at = ? WHERE id = ?")
+    .prepare("UPDATE users SET email_verified = 1, email_verify_code_hash = '', email_verify_expires_at = 0, email_verify_attempts = 0, updated_at = ? WHERE id = ?")
     .bind(now, user.id)
     .run();
 
@@ -1077,16 +1390,16 @@ export async function handleResendVerify(request, env, origin, auth) {
 
   const now = Date.now();
   const code = generateSixDigitCode();
-  const hash = await sha256Hex(`verify:${user.id}:${code}`);
+  const hash = await hmacSha256Hex(getJwtSecret(env), `verify:${user.id}:${code}`);
   await env.DB
-    .prepare('UPDATE users SET email_verify_code_hash = ?, email_verify_expires_at = ?, updated_at = ? WHERE id = ?')
-    .bind(hash, now + 24 * 60 * 60 * 1000, now, user.id)
+    .prepare('UPDATE users SET email_verify_code_hash = ?, email_verify_expires_at = ?, email_verify_attempts = 0, updated_at = ? WHERE id = ?')
+    .bind(hash, now + VERIFY_CODE_TTL_MS, now, user.id)
     .run();
 
   const sent = await sendTransactionalEmail(env, {
     toEmail: user.email_normalized,
     subject: 'Votre code de confirmation — Ma prière quotidienne',
-    textBody: `Bonjour,\n\nVoici votre nouveau code de confirmation à 6 chiffres :\n\n    ${code}\n\nCe code est valable 24 heures.`
+    textBody: `Bonjour,\n\nVoici votre nouveau code de confirmation à 6 chiffres :\n\n    ${code}\n\nCe code est valable 1 heure (5 essais maximum).`
   }).catch(() => false);
 
   return jsonResponse(
@@ -1100,7 +1413,7 @@ export async function handleResendVerify(request, env, origin, auth) {
   );
 }
 
-const DEFAULT_GOOGLE_AUD = '1074191293598-vmenhjkdjmnpjb57nad3gdfpkh22ere9.apps.googleusercontent.com';
+const DEV_GOOGLE_AUD = '1074191293598-vmenhjkdjmnpjb57nad3gdfpkh22ere9.apps.googleusercontent.com';
 const GOOGLE_JWKS_URL = 'https://www.googleapis.com/oauth2/v3/certs';
 let cachedGoogleJwks = null;
 let cachedGoogleJwksExpiresAt = 0;
@@ -1131,11 +1444,7 @@ async function fetchGoogleJwks(fetchImpl, forceRefresh = false) {
   return cachedGoogleJwks;
 }
 
-/**
- * Vérification cryptographique locale RS256 d'un Google ID Token via les clés JWKS officielles.
- * Ne transmet jamais le jeton porteur dans une URL de requête HTTP.
- */
-async function verifyGoogleIdTokenLocal(idToken, expectedAud, fetchImpl) {
+async function verifyGoogleIdTokenLocal(idToken, expectedAud, expectedNonce, fetchImpl) {
   const parts = String(idToken || '').split('.');
   if (parts.length !== 3) return null;
   let header;
@@ -1155,7 +1464,11 @@ async function verifyGoogleIdTokenLocal(idToken, expectedAud, fetchImpl) {
   const validExp = payload && Number(payload.exp) > nowSec - 30;
   const validNbf = !payload?.nbf || Number(payload.nbf) <= nowSec + 60;
   const validEmail = payload && (payload.email_verified === true || payload.email_verified === 'true');
-  if (!validIss || !validAud || !validExp || !validNbf || !validEmail || !payload.email) {
+  const validSub = payload && typeof payload.sub === 'string' && payload.sub.length >= 6;
+  if (!validIss || !validAud || !validExp || !validNbf || !validEmail || !payload.email || !validSub) {
+    return null;
+  }
+  if (expectedNonce && (!payload.nonce || !timingSafeEqual(String(payload.nonce), String(expectedNonce)))) {
     return null;
   }
 
@@ -1205,79 +1518,102 @@ export async function handleGoogleAuth(request, env, origin, fetchImpl = fetch) 
 
   const body = await readJsonBounded(request, 8192);
   const idToken = String(body.idToken || '').trim();
+  const expectedNonce = sanitizeString(body.nonce || '', 128).trim();
   const deviceLabel = sanitizeString(body.deviceLabel || 'Appareil', 80);
   if (!idToken || idToken.length < 40) {
     return jsonResponse({ error: 'Jeton Google invalide.' }, 400, origin);
   }
 
-  const expectedAud = String(env.GOOGLE_CLIENT_ID || DEFAULT_GOOGLE_AUD).trim();
-  const info = await verifyGoogleIdTokenLocal(idToken, expectedAud, fetchImpl);
+  // En production, exige explicitement GOOGLE_CLIENT_ID (aucun repli codé en dur — B24)
+  const expectedAud = String(env.GOOGLE_CLIENT_ID || (env.ENVIRONMENT === 'development' ? DEV_GOOGLE_AUD : '')).trim();
+  if (!expectedAud) {
+    return jsonResponse({ error: 'Connexion Google non configurée sur le serveur.' }, 503, origin);
+  }
+
+  const info = await verifyGoogleIdTokenLocal(idToken, expectedAud, expectedNonce, fetchImpl);
   if (!info) {
     return jsonResponse({ error: 'Jeton Google non autorisé, expiré ou e-mail non vérifié.' }, 401, origin);
   }
 
   const email = normalizeEmail(info.email);
+  const googleSub = String(info.sub).slice(0, 120);
   if (!email) return jsonResponse({ error: 'Adresse e-mail Google invalide.' }, 400, origin);
 
   let user = await env.DB
-    .prepare('SELECT id, email_normalized, role, email_verified FROM users WHERE email_normalized = ?')
-    .bind(email)
+    .prepare('SELECT id, email_normalized, role, email_verified, google_sub FROM users WHERE google_sub = ? OR email_normalized = ?')
+    .bind(googleSub, email)
     .first();
 
   let isNew = false;
   let recoveryKey = '';
   const now = Date.now();
+  const pepper = getPasswordPepper(env);
 
   if (!user) {
     const maxUsers = Math.max(1, Number(env.MAX_USERS) || 1000);
-    const countRow = await env.DB.prepare('SELECT COUNT(*) AS total FROM users').first();
-    if ((countRow?.total || 0) >= maxUsers) {
-      return jsonResponse({ code: 'MAX_USERS_REACHED', error: 'Le nombre maximal de comptes gratuits est atteint.' }, 403, origin);
-    }
-    const { salt, hash } = await hashPassword(randomToken(32));
+    const { salt, hash } = await hashPassword(randomToken(32), null, { pepper });
     recoveryKey = generateRecoveryKey();
     const recoveryHash = await sha256Hex(normalizeRecoveryKey(recoveryKey));
     const userId = makeId('usr');
-    const unsubToken = randomToken(24);
+    const unsubNonce = randomToken(12);
     const role = env.ADMIN_EMAIL && email === normalizeEmail(env.ADMIN_EMAIL) ? 'owner' : 'user';
-    await env.DB
+    const ins = await env.DB
       .prepare(
-        'INSERT INTO users (id, email_normalized, password_hash, password_salt, recovery_key_hash, role, email_verified, marketing_opt_out, unsubscribe_token, created_at, updated_at) ' +
-        'VALUES (?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?)'
+        'INSERT INTO users (id, email_normalized, password_hash, password_salt, recovery_key_hash, role, email_verified, marketing_opt_in, marketing_consent_at, marketing_opt_out, unsubscribe_token, unsubscribe_token_hash, google_sub, last_reauth_at, created_at, updated_at) ' +
+        'SELECT ?, ?, ?, ?, ?, ?, 1, 0, 0, 1, \'\', ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM users) < ?'
       )
-      .bind(userId, email, hash, salt, recoveryHash, role, unsubToken, now, now)
+      .bind(userId, email, hash, salt, recoveryHash, role, unsubNonce, googleSub, now, now, now, maxUsers)
       .run();
-    user = { id: userId, email_normalized: email, role, email_verified: 1 };
+    if (!ins?.meta?.changes) {
+      return jsonResponse({ code: 'MAX_USERS_REACHED', error: 'Le nombre maximal de comptes gratuits est atteint.' }, 403, origin);
+    }
+    user = { id: userId, email_normalized: email, role, email_verified: 1, google_sub: googleSub };
     isNew = true;
   } else if (user.email_verified === 0) {
-    // Protection anti Pre-ATO : si un tiers avait pré-créé ce compte sans vérifier l'e-mail,
-    // on invalide son mot de passe, sa clé de secours, ses codes et TOUTES ses sessions actives.
-    const { salt, hash } = await hashPassword(randomToken(32));
+    // Protection anti-Pre-ATO complète (B01) : purge TOUTES les données plantées + secrets + sessions !
+    await purgeUnverifiedAccountData(env.DB, user.id, now);
+    const { salt, hash } = await hashPassword(randomToken(32), null, { pepper });
     recoveryKey = generateRecoveryKey();
     const recoveryHash = await sha256Hex(normalizeRecoveryKey(recoveryKey));
-    await env.DB.batch([
-      env.DB
-        .prepare(
-          "UPDATE users SET password_hash = ?, password_salt = ?, recovery_key_hash = ?, email_verified = 1, email_verify_code_hash = '', email_verify_expires_at = 0, failed_login_count = 0, locked_until = 0, updated_at = ? WHERE id = ?"
-        )
-        .bind(hash, salt, recoveryHash, now, user.id),
-      env.DB.prepare('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL').bind(now, user.id),
-      env.DB.prepare('DELETE FROM push_subscriptions WHERE user_id = ?').bind(user.id),
-      env.DB.prepare('DELETE FROM password_reset_codes WHERE user_id = ?').bind(user.id)
-    ]);
-    user = { ...user, email_verified: 1 };
+    await env.DB
+      .prepare(
+        "UPDATE users SET password_hash = ?, password_salt = ?, recovery_key_hash = ?, email_verified = 1, email_verify_code_hash = '', email_verify_expires_at = 0, email_verify_attempts = 0, google_sub = ?, failed_login_count = 0, locked_until = 0, last_reauth_at = ?, updated_at = ? WHERE id = ?"
+      )
+      .bind(hash, salt, recoveryHash, googleSub, now, now, user.id)
+      .run();
+    user = { ...user, email_verified: 1, google_sub: googleSub };
+  } else {
+    // Vérification liaison Google sub (B24) : protège contre la réattribution d'une adresse e-mail Workspace
+    if (user.google_sub && user.google_sub !== googleSub) {
+      return jsonResponse(
+        { code: 'GOOGLE_SUB_MISMATCH', error: 'Ce compte est déjà lié à une autre identité Google.' },
+        403,
+        origin
+      );
+    }
+    await env.DB
+      .prepare('UPDATE users SET google_sub = ?, last_reauth_at = ? WHERE id = ?')
+      .bind(googleSub, now, user.id)
+      .run();
   }
 
   const tokens = await createSessionPair(env.DB, env, user.id, deviceLabel);
+  const cookie = buildRefreshCookie(tokens.refreshToken, request, env, tokens.maxAgeSec);
   return jsonResponse(
     {
       ok: true,
       isNew,
       ...(recoveryKey ? { recoveryKey } : {}),
       user: { id: user.id, email: user.email_normalized, role: resolveEffectiveRole(user, env), emailVerified: true },
-      ...tokens
+      sessionId: tokens.sessionId,
+      familyId: tokens.familyId,
+      accessToken: tokens.accessToken,
+      expiresIn: tokens.expiresIn,
+      refreshExpiresAt: tokens.refreshExpiresAt
     },
     isNew ? 201 : 200,
-    origin
+    origin,
+    {},
+    [cookie]
   );
 }

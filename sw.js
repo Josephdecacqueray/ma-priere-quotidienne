@@ -1,6 +1,7 @@
-const CACHE_NAME = 'ma-priere-v22-7';
+const CACHE_NAME = 'ma-priere-v23-0';
+const MAX_RUNTIME_ENTRIES = 360;
 
-// App Shell léger au démarrage ('./' sert l'HTML racine sans redirection 308 sur Cloudflare Pages ni GitHub Pages)
+// App Shell strict au démarrage (préserve le bénéfice du chargement paresseux des modules lourds — F-05)
 const PRECACHE_URLS = [
   './',
   './manifest.webmanifest',
@@ -8,26 +9,53 @@ const PRECACHE_URLS = [
   './css/styles.css',
   './js/theme-init.js',
   './js/app.js',
+  './js/error-log.js',
   './js/audio-prefs.js',
   './js/config.js',
   './js/auth.js',
   './js/db.js',
   './js/dialogs.js',
+  './js/liturgy.js',
+  './js/sync.js',
+  './js/collapsible-ui.js',
+  './js/bookmarks.js',
+  './js/i18n.js',
+  './js/i18n-fr.js',
+  './js/i18n-en.js',
+  './js/i18n-es.js',
+  './js/ios-settings.js',
+  './js/announcements.js',
+  './js/modules.js',
+  './js/personalization.js',
+  './js/modules/app-icons.js',
+  './js/modules/cache-utils.js',
+  './icons/favicon-64.png',
+  './icons/icon-180.png',
+  './icons/icon-192.png',
+  './icons/icon-192-maskable.png'
+];
+
+// Modules paresseux & ressources lourdes précachés silencieusement après load/idle (100 % hors-ligne sans bloquer l'installation)
+const OFFLINE_EXTRA_ASSETS = [
   './js/formatter.js',
   './js/ics.js',
-  './js/liturgy.js',
   './js/pdf-viewer.js',
   './js/push.js',
   './js/rosary.js',
-  './js/sync.js',
   './js/account-ui.js',
   './js/drive-sync.js',
   './js/feedback.js',
   './js/la-priere.js',
+  './js/global-search.js',
+  './js/prayer-pdf.js',
+  './js/prayer-share.js',
+  './js/missal.js',
+  './js/classic-prayers.js',
+  './js/static-page-i18n.js',
+  './js/tour.js',
+  './js/timer.js',
   './js/modules/meditation-companion.js',
   './js/modules/bible.js',
-  './js/modules/app-icons.js',
-  './js/modules/cache-utils.js',
   './js/modules/breviary.js',
   './js/modules/breviary-tutoiement.js',
   './js/modules/catechism.js',
@@ -38,38 +66,12 @@ const PRECACHE_URLS = [
   './js/modules/missal-library.js',
   './js/modules/missal-continuous.js',
   './js/modules/missal-paper-mode.js',
+  './js/modules/summa.js',
   './data/ordinaire/ordo-1970.json',
   './data/missel-complet/items/ordo.json',
-  './data/chants/gregorian/psalm-tones.json',
-  './js/modules/summa.js',
   './data/missel-complet/index.json',
-  './js/collapsible-ui.js',
-  './js/bookmarks.js',
-  './js/i18n.js',
-  './js/i18n-fr.js',
-  './js/i18n-en.js',
-  './js/i18n-es.js',
-  './js/static-page-i18n.js',
-  './js/ios-settings.js',
-  './js/announcements.js',
-  './js/global-search.js',
-  './js/prayer-pdf.js',
-  './js/prayer-share.js',
-  './js/missal.js',
-  './js/modules.js',
-  './js/personalization.js',
-  './js/classic-prayers.js',
+  './data/chants/gregorian/psalm-tones.json',
   './data/recueil/saints-prayers.json',
-  './js/tour.js',
-  './js/timer.js',
-  './icons/favicon-64.png',
-  './icons/icon-180.png',
-  './icons/icon-192.png',
-  './icons/icon-192-maskable.png'
-];
-
-// Ressources lourdes (lecteur PDF + 66 textes + 10 guides) précachées silencieusement après load/idle
-const OFFLINE_EXTRA_ASSETS = [
   './vendor/pdf.min.js',
   './vendor/pdf.worker.min.js',
   './data/la-priere/index.json',
@@ -79,10 +81,37 @@ const OFFLINE_EXTRA_ASSETS = [
 
 let corpusPrecacheRunning = false;
 
+async function trimRuntimeCache(cache) {
+  try {
+    const keys = await cache.keys();
+    if (keys.length <= MAX_RUNTIME_ENTRIES) return;
+    const excess = keys.length - MAX_RUNTIME_ENTRIES;
+    const pinned = new Set(PRECACHE_URLS.map((u) => new URL(u, self.registration.scope).href));
+    let removed = 0;
+    for (const req of keys) {
+      if (removed >= excess) break;
+      if (pinned.has(req.url)) continue;
+      await cache.delete(req);
+      removed += 1;
+    }
+  } catch {
+    // Ignoré
+  }
+}
+
 self.addEventListener('install', (event) => {
-  // Ne pas appeler skipWaiting() aveuglément : laisse la bannière de mise à jour (SKIP_WAITING) éviter tout décalage de version en cours de session
+  // Précaching tolérant aux pannes partielles (Promise.allSettled) : un 404 transitoire ne tue plus le mode hors-ligne
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(PRECACHE_URLS))
+    caches.open(CACHE_NAME).then((cache) =>
+      Promise.allSettled(
+        PRECACHE_URLS.map(async (u) => {
+          const resp = await fetch(u, { cache: 'reload' });
+          if (resp && resp.ok) {
+            await cache.put(u, resp);
+          }
+        })
+      )
+    )
   );
 });
 
@@ -91,7 +120,8 @@ self.addEventListener('activate', (event) => {
     caches.keys()
       .then((keys) => Promise.all(
         keys
-          .filter((k) => k !== CACHE_NAME && !k.startsWith('ma-priere-missal-offline-'))
+          // B32 : ne supprimer QUE les caches de cette application (jamais d'autres apps sur une origine partagée)
+          .filter((k) => k.startsWith('ma-priere-') && k !== CACHE_NAME && !k.startsWith('ma-priere-missal-offline-'))
           .map((k) => caches.delete(k))
       ))
       .then(() => self.clients.claim())
@@ -158,13 +188,11 @@ async function precacheOfflineCorpus() {
     const curYear = nowDate.getFullYear();
     const yearsToCache = [];
     if (curYear >= 2025 && curYear <= 2035) yearsToCache.push(curYear);
-    // En décembre, précharger aussi l'année suivante pour éviter toute rupture hors-ligne au 1er janvier
     if (nowDate.getMonth() === 11 && curYear + 1 <= 2035) yearsToCache.push(curYear + 1);
     const missalYearUrl = yearsToCache.flatMap((y) => [
       `./data/missel-1962/cal/${y}.json`,
       `./data/ordinaire/cal/${y}.json`
     ]);
-    // Index légers uniquement (les 4,5 Mo d'index polyphonie sont mis en cache à la demande lors de la visite de Chants)
     const optionalModuleIndexes = [
       './data/bible/index.json',
       './data/imitation/index.json',
@@ -223,11 +251,15 @@ self.addEventListener('message', (event) => {
     event.waitUntil(
       (async () => {
         const cache = await caches.open(CACHE_NAME);
+        const scopePath = new URL(self.registration.scope).pathname;
         for (const rawUrl of data.urls.slice(0, 150)) {
           try {
-            const parsed = new URL(String(rawUrl || ''), self.location.origin);
+            const parsed = new URL(String(rawUrl || ''), self.registration.scope);
             if (parsed.origin !== self.location.origin) continue;
-            if (!/^\/(?:data|js|css|img|icons|vendor)\//.test(parsed.pathname)) continue;
+            const rel = parsed.pathname.startsWith(scopePath)
+              ? `/${parsed.pathname.slice(scopePath.length)}`
+              : parsed.pathname;
+            if (!/^\/(?:data|js|css|img|icons|vendor)\//.test(rel)) continue;
             const hit = await cache.match(parsed.href);
             if (!hit) {
               const resp = await fetch(parsed.href);
@@ -237,6 +269,7 @@ self.addEventListener('message', (event) => {
             // Hors-ligne
           }
         }
+        await trimRuntimeCache(cache);
       })()
     );
   } else if (data.type === 'GET_OFFLINE_CORPUS_STATUS') {
@@ -267,7 +300,6 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
-  // Ne jamais intercepter ni mettre en cache les appels API, santé, admin (y compris sous sous-chemin GitHub Pages) ou externes
   if (url.origin !== self.location.origin) return;
   const scopePath = new URL(self.registration.scope).pathname;
   const relPath = url.pathname.startsWith(scopePath)
@@ -289,7 +321,6 @@ self.addEventListener('fetch', (event) => {
       url.pathname === `${scopePath}index.html` ||
       url.pathname === `${scopePath}index`;
 
-    // Pages autonomes (privacy.html / privacy, terms.html / terms, 404.html) : réseau normal (suit les 308 proprement) + cache hors-ligne dédié
     if (!isRootShell) {
       event.respondWith(
         fetch(req.url, { redirect: 'follow' })
@@ -333,30 +364,40 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Correspondance exacte d'abord (évite les collisions ignoreSearch sur des requêtes paramétrées)
   event.respondWith(
-    caches.match(req, { ignoreSearch: true }).then((cached) => {
-      if (cached) return cached;
-      return fetch(req).then((resp) => {
-        if (resp && resp.ok) {
-          const ctype = (resp.headers.get('Content-Type') || '').toLowerCase();
-          const expectsJson = url.pathname.endsWith('.json') || url.pathname.endsWith('.webmanifest');
-          const expectsJs = url.pathname.endsWith('.js') || url.pathname.endsWith('.mjs');
-          const expectsCss = url.pathname.endsWith('.css');
-          // Empêche la mise en cache d'un fallback HTML SPA sous une clé .json/.js/.css
-          const validMime =
-            (!expectsJson || ctype.includes('json')) &&
-            (!expectsJs || ctype.includes('javascript') || ctype.includes('ecmascript')) &&
-            (!expectsCss || ctype.includes('text/css'));
-          if (validMime) {
-            const copy = resp.clone();
-            event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)));
+    caches.match(req).then((exactHit) => {
+      if (exactHit) return exactHit;
+      const isStaticAsset = /\.(?:js|mjs|css|png|jpg|jpeg|webp|svg|woff2?)$/i.test(url.pathname);
+      const fallbackMatch = isStaticAsset ? caches.match(req, { ignoreSearch: true }) : Promise.resolve(undefined);
+      return fallbackMatch.then((cached) => {
+        if (cached) return cached;
+        return fetch(req).then((resp) => {
+          if (resp && resp.ok) {
+            const ctype = (resp.headers.get('Content-Type') || '').toLowerCase();
+            const expectsJson = url.pathname.endsWith('.json') || url.pathname.endsWith('.webmanifest');
+            const expectsJs = url.pathname.endsWith('.js') || url.pathname.endsWith('.mjs');
+            const expectsCss = url.pathname.endsWith('.css');
+            const validMime =
+              (!expectsJson || ctype.includes('json')) &&
+              (!expectsJs || ctype.includes('javascript') || ctype.includes('ecmascript')) &&
+              (!expectsCss || ctype.includes('text/css'));
+            if (validMime) {
+              const copy = resp.clone();
+              event.waitUntil(
+                caches.open(CACHE_NAME).then(async (cache) => {
+                  await cache.put(req, copy);
+                  await trimRuntimeCache(cache);
+                })
+              );
+            }
           }
-        }
-        return resp;
-      }).catch(() => new Response('Ressource indisponible hors connexion.', {
-        status: 503,
-        headers: { 'Content-Type': 'text/plain; charset=utf-8' }
-      }));
+          return resp;
+        }).catch(() => new Response('Ressource indisponible hors connexion.', {
+          status: 503,
+          headers: { 'Content-Type': 'text/plain; charset=utf-8' }
+        }));
+      });
     })
   );
 });
@@ -365,7 +406,7 @@ self.addEventListener('fetch', (event) => {
 self.addEventListener('push', (event) => {
   let payload = {
     title: 'Ma prière quotidienne',
-    body: 'Moment de prière pour votre neuvaine.',
+    body: 'Un moment de prière vous attend.',
     url: './'
   };
   if (event.data) {
@@ -393,8 +434,11 @@ self.addEventListener('notificationclick', (event) => {
   let parsedOpen = '';
   let parsedId = '';
   try {
-    const u = new URL(rawTargetUrl, self.location.origin);
-    if (u.origin === self.location.origin) {
+    const scopePath = new URL(self.registration.scope).pathname;
+    const u = new URL(rawTargetUrl, self.registration.scope);
+    const rel = u.pathname.startsWith(scopePath) ? `/${u.pathname.slice(scopePath.length)}` : u.pathname;
+    const isAdminPath = u.pathname === '/admin' || u.pathname.startsWith('/admin/') || rel === '/admin' || rel.startsWith('/admin/');
+    if (u.origin === self.location.origin && !isAdminPath) {
       safeTargetUrl = u.href;
       parsedOpen = (u.searchParams.get('open') || '').trim();
       parsedId = (u.searchParams.get('id') || '').trim();

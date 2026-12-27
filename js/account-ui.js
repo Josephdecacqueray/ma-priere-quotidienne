@@ -382,6 +382,40 @@ async function renderGuestView(body, seq) {
     form.appendChild(pwField);
   }
 
+  let marketingOptInInput = null;
+  if (activeMode === 'register') {
+    const optWrap = el('label', 'checkbox-row');
+    optWrap.htmlFor = 'acc-marketing-optin';
+    marketingOptInInput = document.createElement('input');
+    marketingOptInInput.type = 'checkbox';
+    marketingOptInInput.id = 'acc-marketing-optin';
+    marketingOptInInput.checked = false;
+    optWrap.append(
+      marketingOptInInput,
+      el(
+        'span',
+        'field-help',
+        L(
+          'Recevoir les e-mails d’actualités et nouveautés (facultatif, désinscription en 1 clic).',
+          'Receive news and update emails (optional, 1-click unsubscribe).',
+          'Recibir correos de novedades y noticias (opcional, baja en 1 clic).'
+        )
+      )
+    );
+    form.appendChild(optWrap);
+    form.appendChild(
+      el(
+        'p',
+        'field-help',
+        L(
+          'En créant un compte, vous consentez explicitement à la synchronisation sécurisée de vos prières et intentions personnelles (données sensibles au sens de l’art. 9 du RGPD), supprimables à tout moment.',
+          'By creating an account, you explicitly consent to the secure synchronization of your personal prayers and intentions (special-category data under GDPR Art. 9), deletable at any time.',
+          'Al crear una cuenta, consientes explícitamente la sincronización segura de tus oraciones e intenciones personales (datos sensibles según el art. 9 del RGPD), eliminables en cualquier momento.'
+        )
+      )
+    );
+  }
+
   const tsSlot = el('div', 'turnstile-slot hidden');
   form.appendChild(tsSlot);
   form.appendChild(errBox);
@@ -467,7 +501,8 @@ async function renderGuestView(body, seq) {
         const res = await registerAccount({
           email: emailInput.value.trim(),
           password: pwInput.value,
-          turnstileToken
+          turnstileToken,
+          marketingOptIn: Boolean(marketingOptInInput?.checked)
         });
         pendingRecoveryKey = res.recoveryKey || '';
         pendingDevVerifyCode = res.devVerifyCode || '';
@@ -954,6 +989,22 @@ async function renderSignedInView(body, authState, seq) {
           'Sin conexión: tus cambios se sincronizarán al recuperar Internet.'
         )
       );
+    } else if (res?.emailNotVerified) {
+      hostCallbacks.showToast(
+        L(
+          'Confirmez d’abord votre adresse e-mail avec le code à 6 chiffres ci-dessus pour activer la synchronisation.',
+          'Confirm your email address with the 6-digit code above first to enable cloud sync.',
+          'Confirma primero tu correo electrónico con el código de 6 dígitos de arriba para activar la sincronización.'
+        )
+      );
+    } else if (res?.validationFailed) {
+      hostCallbacks.showToast(
+        translateApiError(res.error) || L(
+          'Un élément dépasse les limites de synchronisation (aucune donnée n’a été perdue localement).',
+          'An item exceeds sync limits (no local data was lost).',
+          'Un elemento supera los límites de sincronización (no se perdió ningún dato local).'
+        )
+      );
     } else {
       hostCallbacks.showToast(
         L(
@@ -973,12 +1024,16 @@ async function renderSignedInView(body, authState, seq) {
     logoutBtn.disabled = true;
     try {
       const online = navigator.onLine;
+      const emailVerified = authState.user?.emailVerified !== false;
       let unsyncedMediaCount = 0;
+      let localItemsCount = 0;
       try {
         const stats = await getLocalStorageStats();
         unsyncedMediaCount = Math.max(0, (stats.mediaCount || 0) - (stats.driveSyncedCount || 0));
+        localItemsCount = (stats.prayersCount || 0) + (stats.novenasCount || 0) + (stats.intentionsCount || 0);
       } catch {
         unsyncedMediaCount = 0;
+        localItemsCount = 0;
       }
 
       const mediaWarning = unsyncedMediaCount > 0
@@ -1010,28 +1065,36 @@ async function renderSignedInView(body, authState, seq) {
       if (!ok) return;
 
       let syncOk = false;
-      if (online) {
+      if (online && emailVerified) {
         try {
           const syncRes = await hostCallbacks.onSynced({ force: true });
           syncOk = Boolean(syncRes?.ok);
         } catch {
           syncOk = false;
         }
+      } else if (online && !emailVerified && localItemsCount === 0) {
+        syncOk = true;
       }
 
       let shouldClearLocal = online && syncOk && unsyncedMediaCount === 0;
       if (online && (!syncOk || unsyncedMediaCount > 0)) {
-        const reason = !syncOk
+        const reason = !emailVerified && localItemsCount > 0
           ? L(
-              'La synchronisation finale avec le serveur a échoué : des modifications récentes ne sont peut-être pas encore enregistrées en ligne.',
-              'The final sync with the server failed: recent changes may not be saved online yet.',
-              'La sincronización final con el servidor falló: es posible que los cambios recientes aún no se hayan guardado en línea.'
+              'Votre adresse e-mail n’a pas encore été confirmée : vos entrées locales n’ont pas été synchronisées en ligne.',
+              'Your email address has not been confirmed yet: your local entries have not been synced online.',
+              'Tu correo electrónico aún no ha sido confirmado: tus entradas locales no se han sincronizado en línea.'
             )
-          : L(
-              `${unsyncedMediaCount} PDF ou photo${unsyncedMediaCount > 1 ? 's' : ''} se trouve${unsyncedMediaCount > 1 ? 'nt' : ''} uniquement sur cet appareil (non envoyé${unsyncedMediaCount > 1 ? 's' : ''} sur Google Drive).`,
-              `${unsyncedMediaCount} PDF or ${unsyncedMediaCount === 1 ? 'photo exists' : 'photos exist'} only on this device (not uploaded to Google Drive).`,
-              `${unsyncedMediaCount} PDF o ${unsyncedMediaCount === 1 ? 'foto solo se encuentra' : 'fotos solo se encuentran'} en este dispositivo (no ${unsyncedMediaCount === 1 ? 'subido' : 'subidos'} a Google Drive).`
-            );
+          : !syncOk
+            ? L(
+                'La synchronisation finale avec le serveur a échoué : des modifications récentes ne sont peut-être pas encore enregistrées en ligne.',
+                'The final sync with the server failed: recent changes may not be saved online yet.',
+                'La sincronización final con el servidor falló: es posible que los cambios recientes aún no se hayan guardado en línea.'
+              )
+            : L(
+                `${unsyncedMediaCount} PDF ou photo${unsyncedMediaCount > 1 ? 's' : ''} se trouve${unsyncedMediaCount > 1 ? 'nt' : ''} uniquement sur cet appareil (non envoyé${unsyncedMediaCount > 1 ? 's' : ''} sur Google Drive).`,
+                `${unsyncedMediaCount} PDF or ${unsyncedMediaCount === 1 ? 'photo exists' : 'photos exist'} only on this device (not uploaded to Google Drive).`,
+                `${unsyncedMediaCount} PDF o ${unsyncedMediaCount === 1 ? 'foto solo se encuentra' : 'fotos solo se encuentran'} en este dispositivo (no ${unsyncedMediaCount === 1 ? 'subido' : 'subidos'} a Google Drive).`
+              );
         const wipeAnyway = await uiConfirm({
           title: L('Effacer quand même les données locales ?', 'Clear local data anyway?', '¿Borrar los datos locales de todos modos?'),
           message: L(
@@ -1136,10 +1199,11 @@ async function renderSignedInView(body, authState, seq) {
     e.preventDefault();
     pwSubmit.disabled = true;
     try {
-      await changePassword({ currentPassword: curPw.value, newPassword: nextPw.value });
+      const chRes = await changePassword({ currentPassword: curPw.value, newPassword: nextPw.value });
       curPw.value = '';
       nextPw.value = '';
-      hostCallbacks.showToast(L('Mot de passe mis à jour (autres appareils déconnectés) ✓', 'Password updated (other devices signed out) ✓', 'Contraseña actualizada (otros dispositivos desconectados) ✓'));
+      if (chRes?.recoveryKey) pendingRecoveryKey = chRes.recoveryKey;
+      hostCallbacks.showToast(L('Mot de passe mis à jour + nouvelle clé de secours générée ✓', 'Password updated + new recovery key generated ✓', 'Contraseña actualizada + nueva clave de recuperación generada ✓'));
       await renderAccountSheet();
     } catch (err) {
       hostCallbacks.showToast(translateApiError(err?.message) || L('Modification impossible.', 'Unable to update password.', 'No se pudo cambiar la contraseña.'));
@@ -1314,7 +1378,6 @@ export async function renderAccountSheet() {
   if (!body) return;
   const seq = ++accountRenderSeq;
   cleanupTurnstileWidget();
-  body.replaceChildren();
 
   const authState = getAuthState();
   const titleEl = $('sheet-account-title');

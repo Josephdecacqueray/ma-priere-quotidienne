@@ -69,10 +69,18 @@ function walkJs(dir, acc = []) {
 }
 
 const clientJs = [...walkJs(path.join(ROOT, 'js')), ...walkJs(path.join(ROOT, 'admin'))];
+let checkedJsTKeys = 0;
 for (const f of clientJs) {
   const r = rel(f);
-  if (r === 'js/i18n.js' || r === 'js/static-page-i18n.js') continue;
   const src = fs.readFileSync(f, 'utf8');
+  // Vérifier que chaque appel statique t('clé') existe dans FR/EN/ES
+  for (const m of src.matchAll(/\bt\(\s*['"]([a-zA-Z0-9_.-]+)['"]/g)) {
+    const k = m[1];
+    if (!k.includes('.')) continue;
+    checkedJsTKeys += 1;
+    if (!(k in dicts.fr)) errors.push(`JS_UNKNOWN_I18N_KEY ${r}: ${k}`);
+  }
+  if (r === 'js/i18n.js' || r === 'js/static-page-i18n.js') continue;
   const lines = src.split(/\r?\n/);
   lines.forEach((line, idx) => {
     const trimmed = line.trim();
@@ -85,6 +93,7 @@ for (const f of clientJs) {
     }
   });
 }
+console.log(`      Appels JS t('clé') vérifiés : ${checkedJsTKeys}`);
 
 // 4. Verify all EN and ES content corpora in data/i18n/{en,es}/
 console.log('[4/5] Vérification des corpus complets data/i18n/{en,es}/...');
@@ -193,7 +202,16 @@ for (const lang of ['en', 'es']) {
       errors.push(`${lang} missing summa search shard idx-${b}.json`);
     }
   }
-  console.log(`      [${lang}] 100 % des corpus et index de recherche vérifiés (Bible 73, CEC 2865, Recueil 239, Summa ${sumIdx.questions.length}, La Prière 66+11, Missel complet ${ml.items.length}, Chants, Search)`);
+  // Contrôle qualité corpus EN/ES : pas de marqueurs bruts !! ni JesusMarie.com dans Ordo/Bréviaire
+  const ordoI18n = readJson(`${base}/missel-complet/items/ordo.json`);
+  if (/!!/.test(JSON.stringify(ordoI18n))) {
+    errors.push(`${lang} ordo.json contains raw !! rubric marker`);
+  }
+  if (/!!|\[Commemoratio|\$ant\b/.test(JSON.stringify(bOrd))) {
+    errors.push(`${lang} breviary ordinarium.json contains raw rubric marker`);
+  }
+  const summaNote = lang === 'es' ? `${sumIdx.questions.length} (hors Supplément, domaine public ES)` : String(sumIdx.questions.length);
+  console.log(`      [${lang}] 100 % des corpus et index de recherche vérifiés (Bible 73, CEC 2865, Recueil 239, Summa ${summaNote}, La Prière 66+11, Missel complet ${ml.items.length}, Chants, Search)`);
 }
 
 console.log('[5/5] Résumé audit i18n...');

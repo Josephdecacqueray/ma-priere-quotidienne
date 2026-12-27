@@ -296,8 +296,9 @@ for (const cssRel of ['css/styles.css', 'admin/admin.css']) {
   }
 }
 
-// 8. HTML duplicate IDs & local asset references
-console.log('[8/9] Vérification HTML (IDs dupliqués & liens locaux)...');
+// 8. HTML duplicate IDs, local asset references & JS->HTML dead ID cross-check (F-10)
+console.log('[8/9] Vérification HTML (IDs dupliqués, liens locaux & croisement IDs JS)...');
+const knownHtmlIds = new Set();
 for (const htmlRel of ['index.html', 'admin/index.html', 'privacy.html', 'terms.html', '404.html']) {
   const full = path.join(ROOT, htmlRel);
   const html = fs.readFileSync(full, 'utf8');
@@ -306,6 +307,7 @@ for (const htmlRel of ['index.html', 'admin/index.html', 'privacy.html', 'terms.
     const id = m[1];
     if (seenIds.has(id)) errors.push(`HTML_DUPLICATE_ID ${htmlRel}: #${id}`);
     seenIds.add(id);
+    knownHtmlIds.add(id);
   }
   for (const m of html.matchAll(/(?:src|href)="(\.?\/[^"#?]+)"/g)) {
     const ref = m[1];
@@ -318,9 +320,30 @@ for (const htmlRel of ['index.html', 'admin/index.html', 'privacy.html', 'terms.
     }
   }
 }
+const clientJsFiles = jsFiles.filter((f) => {
+  const r = rel(f);
+  return r.startsWith('js/') || r.startsWith('admin/');
+});
+const dynamicJsIds = new Set();
+for (const f of clientJsFiles) {
+  const src = fs.readFileSync(f, 'utf8');
+  for (const m of src.matchAll(/\.id\s*=\s*['"]([a-zA-Z0-9_-]+)['"]/g)) dynamicJsIds.add(m[1]);
+  for (const m of src.matchAll(/\b(?:id|domId)\s*:\s*['"]([a-zA-Z0-9_-]+)['"]/g)) dynamicJsIds.add(m[1]);
+  for (const m of src.matchAll(/setAttribute\(\s*['"]id['"]\s*,\s*['"]([a-zA-Z0-9_-]+)['"]/g)) dynamicJsIds.add(m[1]);
+}
+for (const f of clientJsFiles) {
+  const src = fs.readFileSync(f, 'utf8');
+  const r = rel(f);
+  for (const m of src.matchAll(/(?:\$|getElementById)\(\s*['"]([a-zA-Z0-9_-]+)['"]\s*\)/g)) {
+    const id = m[1];
+    if (!knownHtmlIds.has(id) && !dynamicJsIds.has(id)) {
+      errors.push(`DEAD_DOM_ID ${r}: #${id}`);
+    }
+  }
+}
 
 // 9. SQLite in-memory migration verification (ZERO disk / remote touch)
-console.log('[9/9] Vérification DDL des 7 migrations SQL en mémoire (node:sqlite)...');
+console.log('[9/9] Vérification DDL des migrations SQL en mémoire (node:sqlite)...');
 try {
   const db = new DatabaseSync(':memory:');
   const migDir = path.join(ROOT, 'worker', 'migrations');

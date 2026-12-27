@@ -1,6 +1,17 @@
 import { L } from './i18n.js';
 
 /**
+ * Retourne la date locale au format YYYY-MM-DD (évite tout décalage UTC autour de minuit).
+ */
+export function localTodayIso(d = new Date()) {
+  const dt = d instanceof Date && !Number.isNaN(d.getTime()) ? d : new Date();
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const day = String(dt.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+/**
  * Calcul de la date de Pâques (calendrier grégorien, algorithme de Meeus/Jones/Butcher).
  */
 export function getEasterDate(year) {
@@ -67,8 +78,47 @@ export function setLiturgicalRite(rite) {
 
 export function getLiturgicalRiteLabel(rite = getLiturgicalRite()) {
   return rite === 'ordinary'
-    ? L('Temps ordinaire', 'Ordinary Time', 'Tiempo ordinario')
+    ? L('Forme ordinaire (1970)', 'Ordinary Form (1970)', 'Forma ordinaria (1970)')
     : L('Missel 1962', '1962 Missal', 'Misal 1962');
+}
+
+/**
+ * Normalise un titre liturgique français (helper unique partagé Missel / Bréviaire / Accueil).
+ */
+export function formatLiturgicalLabel(s) {
+  return String(s || '')
+    .replace(/\bEvêque/g, 'Évêque')
+    .replace(/\b([Ll])[’']Eglise\b/g, '$1’Église')
+    .replace(/\b1ère\b/g, '1re')
+    .replace(/\b(\d+)ème\b/g, '$1e')
+    .replace(/Guadaloupé/g, 'Guadalupe');
+}
+
+/**
+ * Convertit un numéro de psaume Vulgate (Septante) en numéro hébreu (Massorétique).
+ */
+export function vulgateToHebrewPsalm(n) {
+  const v = Number(n);
+  if (!Number.isFinite(v)) return 1;
+  if (v <= 8 || v >= 148) return v;
+  if (v === 9) return 9;
+  if (v >= 10 && v <= 112) return v + 1;
+  if (v === 113) return 114;
+  if (v === 114 || v === 115) return 116;
+  if (v >= 116 && v <= 145) return v + 1;
+  return 147;
+}
+
+export function getHebrewPsalmLabel(vulgateNum) {
+  const n = Number(vulgateNum);
+  if (!Number.isFinite(n) || n <= 8 || n >= 148) return null;
+  if (n === 9) return '9-10';
+  if (n >= 10 && n <= 112) return String(n + 1);
+  if (n === 113) return '114-115';
+  if (n === 114 || n === 115) return '116';
+  if (n >= 116 && n <= 145) return String(n + 1);
+  if (n === 146 || n === 147) return '147';
+  return null;
 }
 
 const colGoldWhite = () => L('Or & Blanc', 'Gold & White', 'Oro y Blanco');
@@ -119,11 +169,29 @@ export function getOrdinaryLiturgicalSeason(date = new Date()) {
   const assumption = dayNum(new Date(y, 7, 15));
   const immDate = new Date(y, 11, 8);
   const immaculate = dayNum(immDate.getDay() === 0 ? new Date(y, 11, 9) : immDate);
+  // Solennités mobiles / transférables en Forme ordinaire : S. Joseph (19 mars), Annonciation (25 mars)
+  const calcOrdinaryTransfer = (monthIdx, dayOfMonth) => {
+    let dt = new Date(y, monthIdx, dayOfMonth);
+    const dn = dayNum(dt);
+    // Si Semaine Sainte (Rameaux..Pâques) ou Octave de Pâques : reporté au lundi après l'Octave (Pâques + 8)
+    if (dn >= palmSunday && dn <= dayNum(addDays(easterDate, 7))) {
+      return dayNum(addDays(easterDate, 8));
+    }
+    // Si dimanche de Carême : reporté au lundi suivant
+    if (dt.getDay() === 0 && dn >= ashWednesday && dn < palmSunday) {
+      return dayNum(addDays(dt, 1));
+    }
+    return dn;
+  };
+  const stJosephOrd = calcOrdinaryTransfer(2, 19);
+  const annunciationOrd = calcOrdinaryTransfer(2, 25);
 
   if (cur === christmas) return { key: 'christmas', name: L('Nativité du Seigneur', 'Nativity of the Lord', 'Natividad del Señor'), colorLabel: colGoldWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
   if (cur === jan1) return { key: 'christmas', name: L('Sainte Marie, Mère de Dieu', 'Mary, Mother of God', 'Santa María, Madre de Dios'), colorLabel: colGoldWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
   if (cur === epiphany) return { key: 'christmas', name: L('Épiphanie du Seigneur', 'Epiphany of the Lord', 'Epifanía del Señor'), colorLabel: colGoldWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
   if (cur === baptism) return { key: 'christmas', name: L('Baptême du Seigneur', 'Baptism of the Lord', 'Bautismo del Señor'), colorLabel: colWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
+  if (cur === stJosephOrd) return { key: 'solemnity', name: L('Saint Joseph, époux de la Vierge Marie', 'St. Joseph, Spouse of the Blessed Virgin Mary', 'San José, esposo de la Virgen María'), colorLabel: colWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
+  if (cur === annunciationOrd) return { key: 'solemnity', name: L('Annonciation du Seigneur', 'Annunciation of the Lord', 'Anunciación del Señor'), colorLabel: colWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
   if (cur === ashWednesday) return { key: 'lent', name: L('Mercredi des Cendres', 'Ash Wednesday', 'Miércoles de Ceniza'), colorLabel: colViolet(), rgb: '103, 74, 138', accentHex: '#674A8A' };
   if (cur === laetare) return { key: 'lent', name: L('Dimanche de Lætare', 'Laetare Sunday', 'Domingo de Lætare'), colorLabel: colRose(), rgb: '176, 98, 122', accentHex: '#B0627A' };
   if (cur === palmSunday) return { key: 'holy_week', name: L('Dimanche des Rameaux', 'Palm Sunday', 'Domingo de Ramos'), colorLabel: colRed(), rgb: '164, 69, 48', accentHex: '#A44530' };
@@ -176,17 +244,7 @@ export function getLiturgicalSeason(date = new Date(), rite = getLiturgicalRite(
   const epiphany = dayNum(new Date(y, 0, 6));
   const baptism1962 = dayNum(new Date(y, 0, 13)); // 13 janvier : Baptême de N.-S. (clôture du Temps de Noël)
   const purification = dayNum(new Date(y, 1, 2)); // 2 février : Purification de la B.V.M.
-  const stJosephDate = new Date(y, 2, 19);
-  const stJoseph = dayNum(stJosephDate.getDay() === 0 ? new Date(y, 2, 20) : stJosephDate);
-  const stsPeterPaul = dayNum(new Date(y, 5, 29));
-  const assumption = dayNum(new Date(y, 7, 15));
-  const christKing = dayNum(getLastSundayOfOctober(y));
-  const allSaints = dayNum(new Date(y, 10, 1));
-  // Commémoration des fidèles défunts : 2 nov., transférée au 3 nov. si le 2 nov. tombe un dimanche
-  const nov2Date = new Date(y, 10, 2);
-  const allSouls = dayNum(nov2Date.getDay() === 0 ? new Date(y, 10, 3) : nov2Date);
-  const immaculate = dayNum(new Date(y, 11, 8));
-
+  const stJosephRaw = new Date(y, 2, 19);
   const easterDate = getEasterDate(y);
   const septuagesima = dayNum(addDays(easterDate, -63));
   const ashWednesday = dayNum(addDays(easterDate, -46));
@@ -202,12 +260,25 @@ export function getLiturgicalSeason(date = new Date(), rite = getLiturgicalRite(
   const trinitySunday = dayNum(addDays(easterDate, 56));
   const corpusChristi = dayNum(addDays(easterDate, 60));
   const sacredHeart = dayNum(addDays(easterDate, 68));
+  // 1962 : Saint Joseph (19 mars) transféré au 20 mars si dimanche de Carême, ou au mardi après Quasimodo (Pâques+9) / lundi après Quasimodo (Pâques+8) si Semaine Sainte
+  const stJosephRawDn = dayNum(stJosephRaw);
+  const stJoseph = (stJosephRawDn >= palmSunday && stJosephRawDn <= dayNum(addDays(easterDate, 7)))
+    ? dayNum(addDays(easterDate, 8))
+    : (stJosephRaw.getDay() === 0 ? dayNum(new Date(y, 2, 20)) : stJosephRawDn);
+  const stsPeterPaul = dayNum(new Date(y, 5, 29));
+  const assumption = dayNum(new Date(y, 7, 15));
+  const christKing = dayNum(getLastSundayOfOctober(y));
+  const allSaints = dayNum(new Date(y, 10, 1));
+  // Commémoration des fidèles défunts : 2 nov., transférée au 3 nov. si le 2 nov. tombe un dimanche
+  const nov2Date = new Date(y, 10, 2);
+  const allSouls = dayNum(nov2Date.getDay() === 0 ? new Date(y, 10, 3) : nov2Date);
+  const immaculate = dayNum(new Date(y, 11, 8));
 
   // Fêtes de 1re classe majeures (couleurs selon les rubriques de 1962)
   if (cur === christmas) return { key: 'christmas', name: L('Nativité du Seigneur', 'Nativity of the Lord', 'Natividad del Señor'), colorLabel: colGoldWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
   if (cur === jan1) return { key: 'christmas', name: L('Octave de la Nativité', 'Octave of the Nativity', 'Octava de la Natividad'), colorLabel: colGoldWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
   if (cur === epiphany) return { key: 'christmas', name: L('Épiphanie du Seigneur', 'Epiphany of the Lord', 'Epifanía del Señor'), colorLabel: colGoldWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
-  if (cur === purification) return { key: 'christmas', name: L('Purification de la Sainte Vierge', 'Purification of the Blessed Virgin Mary', 'Purificación de la Santísima Virgen'), colorLabel: colWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
+  if (cur === purification) return { key: cur >= septuagesima ? 'solemnity' : 'after_epiphany', name: L('Purification de la Sainte Vierge', 'Purification of the Blessed Virgin Mary', 'Purificación de la Santísima Virgen'), colorLabel: colWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
   if (cur === ashWednesday) return { key: 'lent', name: L('Mercredi des Cendres', 'Ash Wednesday', 'Miércoles de Ceniza'), colorLabel: colViolet(), rgb: '103, 74, 138', accentHex: '#674A8A' };
   if (cur === laetare) return { key: 'lent', name: L('Dimanche de Lætare', 'Laetare Sunday', 'Domingo de Lætare'), colorLabel: colRose(), rgb: '176, 98, 122', accentHex: '#B0627A' };
   if (cur === palmSunday) return { key: 'holy_week', name: L('Dimanche des Rameaux', 'Palm Sunday', 'Domingo de Ramos'), colorLabel: colRedViolet(), rgb: '164, 69, 48', accentHex: '#A44530' };
@@ -220,7 +291,7 @@ export function getLiturgicalSeason(date = new Date(), rite = getLiturgicalRite(
   if (cur === trinitySunday) return { key: 'solemnity', name: L('Très Sainte Trinité', 'Most Holy Trinity', 'Santísima Trinidad'), colorLabel: colGoldWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
   if (cur === corpusChristi) return { key: 'solemnity', name: L('Fête-Dieu (Saint-Sacrement)', 'Corpus Christi', 'Corpus Christi'), colorLabel: colGoldWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
   if (cur === sacredHeart) return { key: 'solemnity', name: L('Sacré-Cœur de Jésus', 'Most Sacred Heart of Jesus', 'Sagrado Corazón de Jesús'), colorLabel: colGoldWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
-  if (cur === stJoseph && cur < palmSunday) return { key: 'solemnity', name: L('Saint Joseph', 'St. Joseph', 'San José'), colorLabel: colGoldWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
+  if (cur === stJoseph) return { key: 'solemnity', name: L('Saint Joseph', 'St. Joseph', 'San José'), colorLabel: colGoldWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };
   if (cur === stsPeterPaul) return { key: 'pentecost', name: L('Saints Pierre et Paul', 'Sts. Peter and Paul', 'Santos Pedro y Pablo'), colorLabel: colRed(), rgb: '164, 69, 48', accentHex: '#A44530' };
   if (cur === assumption) return { key: 'solemnity', name: L('Assomption de la Sainte Vierge', 'Assumption of the Blessed Virgin Mary', 'Asunción de la Santísima Virgen'), colorLabel: colMarianBlue(), rgb: '46, 62, 130', accentHex: '#2E3E82' };
   if (cur === christKing) return { key: 'solemnity', name: L('Fête du Christ-Roi', 'Feast of Christ the King', 'Fiesta de Cristo Rey'), colorLabel: colGoldWhite(), rgb: '154, 120, 68', accentHex: '#9A7844' };

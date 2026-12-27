@@ -3,7 +3,7 @@
    - Indexe et recherche dans 100 % de l'application :
      Prières personnelles, Neuvaines, Intentions, Recueil (239),
      Chapelet, Lectures du jour, Bréviaire, Chants sacrés,
-     La prière (66 textes + 10 guides), Imitation (114 chap.),
+     La prière (66 textes + 11 guides), Imitation (114 chap.),
      CEC intégral (2 865 §§), Bible intégrale (73 livres),
      Somme théologique intégrale (613 questions / ~3 100 articles).
    - Frontières de mots strictes (zéro faux positif « mariage » sur « Ave Maria »),
@@ -99,12 +99,14 @@ const LITURGICAL_ALIAS_PAIRS = [
   ['rosary', 'rosario']
 ];
 
+// Partition STRICTEMENT DISJOINTE : chaque groupe n'appartient qu'à UN seul filtre
+// afin que somme(compteurs filtres) === total exact (zéro double comptage Bible / Missel).
 const SEARCH_FILTER_GROUP_MAP = {
   all: null,
   prayers: new Set(['prayers', 'recueil', 'novenas', 'intentions', 'rosary']),
-  readings: new Set(['missal', 'lectures', 'breviary', 'bible']),
+  readings: new Set(['missal', 'lectures', 'breviary']),
   chants: new Set(['chants']),
-  library: new Set(['bible', 'summa', 'cec', 'imitation', 'la-priere', 'lectures'])
+  library: new Set(['bible', 'summa', 'cec', 'imitation', 'la-priere'])
 };
 
 export function normalizeQuery(str) {
@@ -126,13 +128,16 @@ function splitTerms(qNorm) {
     .filter((w) => w.length >= 2);
 }
 
-function expandQueryVariants(qNorm) {
+function expandQueryVariants(qNorm, exactPhraseOnly = false) {
+  if (exactPhraseOnly) {
+    return [{ qNorm, terms: splitTerms(qNorm), exactPhraseOnly: true }];
+  }
   const variants = [qNorm];
   for (const [a, b] of LITURGICAL_ALIAS_PAIRS) {
     if (qNorm === a || qNorm.includes(a)) variants.push(qNorm.replace(a, b));
     if (qNorm === b || qNorm.includes(b)) variants.push(qNorm.replace(b, a));
   }
-  return [...new Set(variants)].map((v) => ({ qNorm: v, terms: splitTerms(v) }));
+  return [...new Set(variants)].map((v) => ({ qNorm: v, terms: splitTerms(v), exactPhraseOnly: false }));
 }
 
 function isAlphaNumCode(code) {
@@ -193,13 +198,14 @@ function matchPhraseBoundary(hay, phrase) {
   return false;
 }
 
-function scoreSingleVariant(haystackNorm, qNorm, terms) {
+function scoreSingleVariant(haystackNorm, qNorm, terms, exactPhraseOnly = false) {
   if (!haystackNorm || !qNorm) return 0;
   if (haystackNorm === qNorm) return 60;
   if (matchPhraseBoundary(haystackNorm, qNorm)) {
     const startsBoost = haystackNorm.startsWith(qNorm) ? 16 : 0;
     return 32 + startsBoost;
   }
+  if (exactPhraseOnly) return 0;
   if (terms.length === 0) {
     return matchWordInText(haystackNorm, qNorm) > 0 ? 10 : 0;
   }
@@ -217,7 +223,7 @@ export function scoreFieldVariants(haystackNorm, variants) {
   let best = 0;
   for (let i = 0; i < variants.length; i += 1) {
     const v = variants[i];
-    const s = scoreSingleVariant(haystackNorm, v.qNorm, v.terms);
+    const s = scoreSingleVariant(haystackNorm, v.qNorm, v.terms, Boolean(v.exactPhraseOnly));
     if (s > 0) {
       // Légère priorité à la requête saisie telle quelle (i === 0) tout en valorisant fortement les alias liturgiques
       const weighted = i === 0 ? s : s * 0.92;
@@ -853,13 +859,15 @@ export async function runGlobalFullTextSearch({
 }) {
   const isModOn = (key) => (!enabledModules || enabledModules[key] !== false);
   const raw = String(query || '').trim();
-  const qNorm = normalizeQuery(raw);
+  const quotedMatch = raw.match(/^[«"“](.+)[»"”]$/);
+  const exactPhraseOnly = Boolean(quotedMatch && quotedMatch[1].trim().length >= 2);
+  const qNorm = normalizeQuery(exactPhraseOnly ? quotedMatch[1] : raw);
   if (!qNorm) {
     onUpdate([], { loadingDeep: false, totalHits: 0 });
     return;
   }
   const terms = splitTerms(qNorm);
-  const variants = expandQueryVariants(qNorm);
+  const variants = expandQueryVariants(qNorm, exactPhraseOnly);
 
   const groups = [];
 

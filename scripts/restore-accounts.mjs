@@ -1,17 +1,17 @@
 #!/usr/bin/env node
 /* =========================================================
-   RESTAURATION FIABLE & RÉVERSIBLE DES COMPTES (npm run restore:accounts)
+   RESTAURATION FIABLE & CONFORME RGPD DES COMPTES (V23 — B02 / B19)
    - Mode --dry-run PAR DÉFAUT (zéro écriture sans --confirm-restore)
-   - Vérifie AES-256-GCM + empreinte SHA-256 + compatibilité schéma AVANT toute écriture
+   - Consulte deleted_accounts_tombstones : NE RESSUSCITE JAMAIS un compte
+     supprimé par RGPD (ni ses prières/neuvaines/intentions) sauf --allow-resurrect-deleted
+   - Ne réécrit JAMAIS les secrets/rôles d'un compte déjà existant en base
+     (password_hash, password_salt, recovery_key_hash, role, email_verified,
+      unsubscribe_token*) sauf --overwrite-auth-secrets
    - Crée automatiquement un snapshot de sécurité PRÉ-RESTAURATION chiffré
-   - Restauration idempotente en transaction atomique (upsert, zéro doublon, ROLLBACK si erreur)
-   - Pour Cloudflare D1 distant, exige la double confirmation --confirm-restore --allow-remote
-
-   Exemples :
-     npm run restore:accounts -- --file backups/backup-2026-12-13.mpqbak.enc --local-db C:\chemin\d1.sqlite
-     npm run restore:accounts -- --file backups/backup-2026-12-13.mpqbak.enc --local-db C:\chemin\d1.sqlite --confirm-restore
+   - Vérification post-restauration des comptages
    ========================================================= */
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,6 +30,22 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT = path.resolve(__dirname, '..');
 
+const PROTECTED_USER_AUTH_COLS = new Set([
+  'password_hash',
+  'password_salt',
+  'recovery_key_hash',
+  'role',
+  'email_verified',
+  'unsubscribe_token',
+  'unsubscribe_token_hash',
+  'google_sub'
+]);
+
+const USER_OWNED_TABLES = new Set([
+  'prayers', 'novenas', 'intentions', 'rosary_state', 'settings',
+  'push_subscriptions', 'sync_deleted_registry'
+]);
+
 function parseArgs(argv) {
   const opts = {
     file: '',
@@ -37,6 +53,8 @@ function parseArgs(argv) {
     remoteD1: false,
     confirmRestore: false,
     allowRemote: false,
+    allowResurrectDeleted: false,
+    overwriteAuthSecrets: false,
     preSnapshotDir: ''
   };
   for (let i = 0; i < argv.length; i++) {
@@ -46,11 +64,14 @@ function parseArgs(argv) {
     else if (a === '--remote-d1') opts.remoteD1 = true;
     else if (a === '--confirm-restore') opts.confirmRestore = true;
     else if (a === '--allow-remote') opts.allowRemote = true;
+    else if (a === '--allow-resurrect-deleted') opts.allowResurrectDeleted = true;
+    else if (a === '--overwrite-auth-secrets') opts.overwriteAuthSecrets = true;
     else if (a === '--dry-run') opts.confirmRestore = false;
     else if (a === '--snapshot-dir' && argv[i + 1]) opts.preSnapshotDir = path.resolve(argv[++i]);
     else if (a === '--help' || a === '-h') {
       console.log(
-        'Usage: npm run restore:accounts -- --file <archive.mpqbak.enc> [--local-db <path> | --remote-d1] [--dry-run | --confirm-restore [--allow-remote]]'
+        'Usage: npm run restore:accounts -- --file <archive.mpqbak.enc> [--local-db <path> | --remote-d1] ' +
+        '[--dry-run | --confirm-restore [--allow-remote] [--allow-resurrect-deleted] [--overwrite-auth-secrets]]'
       );
       process.exit(0);
     }
@@ -60,6 +81,10 @@ function parseArgs(argv) {
 
 function makePkKey(row, pkCols) {
   return pkCols.map((c) => String(row[c] ?? '')).join('\u0001');
+}
+
+function sha256HexStr(str) {
+  return crypto.createHash('sha256').update(String(str || ''), 'utf8').digest('hex');
 }
 
 function rowsEqualForCols(a, b, cols) {
@@ -82,12 +107,32 @@ function buildUpsertSql(tableName, cols, pkCols) {
   return `INSERT INTO ${tableName} (${colList}) VALUES (${placeholders}) ON CONFLICT(${pkCols.join(', ')}) DO UPDATE SET ${updateClause}`;
 }
 
-async function computePlan(adapter, payload) {
+async function loadDeletedAccountTombstones(adapter) {
+  const cols = await adapter.getTableColumns('deleted_accounts_tombstones');
+  if (!cols.length) return { userIds: new Set(), emailHashes: new Set() };
+  const rows = await adapter.query('SELECT user_id, email_hash FROM deleted_accounts_tombstones');
+  const userIds = new Set();
+  const emailHashes = new Set();
+  for (const r of rows) {
+    if (r.user_id) userIds.add(String(r.user_id));
+    if (r.email_hash) emailHashes.add(String(r.email_hash));
+  }
+  return { userIds, emailHashes };
+}
+
+async function computePlan(adapter, payload, opts) {
+  const tombstones = opts.allowResurrectDeleted
+    ? { userIds: new Set(), emailHashes: new Set() }
+    : await loadDeletedAccountTombstones(adapter);
+
+  const blockedUserIds = new Set(tombstones.userIds);
   const plan = [];
+
   for (const spec of DURABLE_TABLES) {
     const liveCols = await adapter.getTableColumns(spec.name);
     if (!liveCols.length) {
-      throw new Error(`Table cible manquante dans la base : ${spec.name} (appliquez d'abord les migrations 0001..0007).`);
+      if (spec.optional) continue;
+      throw new Error(`Table cible manquante dans la base : ${spec.name} (appliquez d'abord les migrations 0001..0008).`);
     }
     const backupRows = Array.isArray(payload.tables?.[spec.name]) ? payload.tables[spec.name] : [];
     const backupSchemaCols = Array.isArray(payload.tableSchemas?.[spec.name])
@@ -105,19 +150,55 @@ async function computePlan(adapter, payload) {
     let toInsert = 0;
     let toUpdate = 0;
     let unchanged = 0;
+    let skippedDeleted = 0;
+    let protectedAuthRows = 0;
     const ops = [];
 
     for (const row of backupRows) {
+      // Protection anti-résurrection RGPD (B02)
+      if (spec.name === 'users') {
+        const uid = String(row.id || '');
+        const emailHash = row.email_normalized ? sha256HexStr(row.email_normalized) : '';
+        if (blockedUserIds.has(uid) || (emailHash && tombstones.emailHashes.has(emailHash))) {
+          blockedUserIds.add(uid);
+          skippedDeleted += 1;
+          continue;
+        }
+      } else if (USER_OWNED_TABLES.has(spec.name)) {
+        const uid = String(row.user_id || '');
+        if (uid && blockedUserIds.has(uid)) {
+          skippedDeleted += 1;
+          continue;
+        }
+      }
+
       const k = makePkKey(row, spec.pk);
       const prev = existingMap.get(k);
       if (!prev) {
         toInsert += 1;
         ops.push({ row, cols });
-      } else if (!rowsEqualForCols(prev, row, cols)) {
-        toUpdate += 1;
-        ops.push({ row, cols });
       } else {
-        unchanged += 1;
+        // Pour un compte existant, ne jamais écraser password/role/recovery_key/unsubscribe sans --overwrite-auth-secrets (B02)
+        let effRow = row;
+        if (spec.name === 'users' && !opts.overwriteAuthSecrets) {
+          let shielded = false;
+          const merged = { ...row };
+          for (const col of PROTECTED_USER_AUTH_COLS) {
+            if (cols.includes(col) && prev[col] !== row[col]) {
+              merged[col] = prev[col];
+              shielded = true;
+            }
+          }
+          if (shielded) protectedAuthRows += 1;
+          effRow = merged;
+        }
+
+        if (!rowsEqualForCols(prev, effRow, cols)) {
+          toUpdate += 1;
+          ops.push({ row: effRow, cols });
+        } else {
+          unchanged += 1;
+        }
       }
     }
 
@@ -130,6 +211,8 @@ async function computePlan(adapter, payload) {
       toInsert,
       toUpdate,
       unchanged,
+      skippedDeleted,
+      protectedAuthRows,
       ops
     });
   }
@@ -161,7 +244,7 @@ async function main() {
     : openLocalSqliteAdapter(opts.localDb, { readOnly: isDryRun });
 
   try {
-    const plan = await computePlan(adapter, payload);
+    const plan = await computePlan(adapter, payload, opts);
 
     console.log(`=== ${isDryRun ? 'SIMULATION RESTAURATION (--dry-run, ZÉRO ÉCRITURE)' : 'RESTAURATION RÉELLE DES COMPTES'} ===`);
     console.log(`Archive        : ${opts.file}`);
@@ -170,8 +253,11 @@ async function main() {
     console.log(`Cible          : ${adapter.kind}`);
     console.log('');
     for (const item of plan) {
+      const extra = [];
+      if (item.skippedDeleted > 0) extra.push(`rgpd-ignorés=${item.skippedDeleted}`);
+      if (item.protectedAuthRows > 0) extra.push(`secrets-protégés=${item.protectedAuthRows}`);
       console.log(
-        `  - ${item.table.padEnd(20)} | archive=${String(item.backupTotal).padStart(4)} | cible=${String(item.existingTotal).padStart(4)} | +créer=${item.toInsert} | ~maj=${item.toUpdate} | =identique=${item.unchanged}`
+        `  - ${item.table.padEnd(28)} | archive=${String(item.backupTotal).padStart(4)} | cible=${String(item.existingTotal).padStart(4)} | +créer=${item.toInsert} | ~maj=${item.toUpdate} | =identique=${item.unchanged}${extra.length ? ' | ' + extra.join(' ') : ''}`
       );
     }
 

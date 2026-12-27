@@ -1,15 +1,21 @@
 /* =========================================================
    CRYPTOGRAPHIE DURCIE (100 % Web Crypto natif Cloudflare Workers)
-   - PBKDF2-SHA256 à 100 000 itérations + sel aléatoire 16 octets
+   - PBKDF2-SHA256 à 100 000 itérations (plafond natif WebCrypto workerd)
+     + format versionné (v2:<iters>:<pepperFlag>:<hash>) + pepper HMAC-SHA256 optionnel
+     + rétro-compatibilité transparente avec les hachages V8..V22 existants
+   - HMAC-SHA256 pour codes 6 chiffres, jetons de désinscription & empreintes
    - Comparaison en temps constant
-   - JWT HS256 strict (rejet alg: none)
-   - Clés de récupération haute entropie (>= 128 bits)
+   - JWT HS256 strict (rejet alg: none, vérification iss/aud, secret >= 32 car.)
+   - Clés de récupération haute entropie (>= 160 bits)
    ========================================================= */
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
+// Plafond technique WebCrypto de Cloudflare Workers (workerd rejette > 100 000 itérations)
 export const PBKDF2_ITERATIONS = 100000;
+export const JWT_ISSUER = 'ma-priere-api';
+export const JWT_AUDIENCE = 'ma-priere-app';
 const RECOVERY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 export function b64uEncode(bytes) {
@@ -66,11 +72,31 @@ export async function sha256Hex(input) {
   return hex;
 }
 
-export async function hashPassword(password, existingSaltB64u = null) {
-  const salt = existingSaltB64u ? b64uDecode(existingSaltB64u) : randomBytes(16);
+export async function hmacSha256Hex(secret, input) {
+  const keyMat = String(secret || '');
+  if (keyMat.length < 16) {
+    throw new Error('HMAC_SECRET_TOO_SHORT');
+  }
+  const key = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode(keyMat),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const data = typeof input === 'string' ? encoder.encode(input) : new Uint8Array(input);
+  const sig = new Uint8Array(await crypto.subtle.sign('HMAC', key, data));
+  let hex = '';
+  for (let i = 0; i < sig.length; i += 1) {
+    hex += sig[i].toString(16).padStart(2, '0');
+  }
+  return hex;
+}
+
+async function derivePbkdf2B64u(secretMaterial, saltBytes, iterations = PBKDF2_ITERATIONS) {
   const keyMat = await crypto.subtle.importKey(
     'raw',
-    encoder.encode(String(password)),
+    typeof secretMaterial === 'string' ? encoder.encode(secretMaterial) : secretMaterial,
     { name: 'PBKDF2' },
     false,
     ['deriveBits']
@@ -78,32 +104,63 @@ export async function hashPassword(password, existingSaltB64u = null) {
   const derived = await crypto.subtle.deriveBits(
     {
       name: 'PBKDF2',
-      salt,
-      iterations: PBKDF2_ITERATIONS,
+      salt: saltBytes,
+      iterations,
       hash: 'SHA-256'
     },
     keyMat,
     256
   );
+  return b64uEncode(new Uint8Array(derived));
+}
+
+export async function hashPassword(password, existingSaltB64u = null, { pepper = '', iterations = PBKDF2_ITERATIONS } = {}) {
+  const salt = existingSaltB64u ? b64uDecode(existingSaltB64u) : randomBytes(16);
+  const cleanPepper = String(pepper || '').trim();
+  const pwStr = String(password);
+  const material = cleanPepper ? await hmacSha256Hex(cleanPepper, `pw:${pwStr}`) : pwStr;
+  const rawHash = await derivePbkdf2B64u(material, salt, iterations);
+  const versionedHash = `v2:${iterations}:${cleanPepper ? 'p' : 'n'}:${rawHash}`;
   return {
     salt: b64uEncode(salt),
-    hash: b64uEncode(new Uint8Array(derived))
+    hash: versionedHash
   };
 }
 
-export async function verifyPassword(password, saltB64u, expectedHashB64u) {
+export async function verifyPassword(password, saltB64u, expectedHash, { pepper = '' } = {}) {
   try {
-    const { hash } = await hashPassword(password, saltB64u);
-    return timingSafeEqual(hash, expectedHashB64u);
+    const exp = String(expectedHash || '');
+    const salt = b64uDecode(saltB64u);
+    const pwStr = String(password);
+    const m = exp.match(/^v2:(\d+):([pn]):([A-Za-z0-9_-]+)$/);
+    if (m) {
+      const iters = Math.max(10000, Math.min(100000, Number(m[1]) || PBKDF2_ITERATIONS));
+      const usesPepper = m[2] === 'p';
+      const targetB64u = m[3];
+      if (usesPepper && !String(pepper || '').trim()) return false;
+      const material = usesPepper ? await hmacSha256Hex(String(pepper).trim(), `pw:${pwStr}`) : pwStr;
+      const computed = await derivePbkdf2B64u(material, salt, iters);
+      return timingSafeEqual(computed, targetB64u);
+    }
+    // Rétro-compatibilité transparente avec les comptes existants V8..V22 (hachage PBKDF2-SHA256 100k sans préfixe)
+    const legacyComputed = await derivePbkdf2B64u(pwStr, salt, PBKDF2_ITERATIONS);
+    return timingSafeEqual(legacyComputed, exp);
   } catch {
     return false;
   }
 }
 
+export function needsPasswordRehash(storedHash, { pepper = '' } = {}) {
+  const s = String(storedHash || '');
+  const wantPepper = Boolean(String(pepper || '').trim());
+  const expectedPrefix = `v2:${PBKDF2_ITERATIONS}:${wantPepper ? 'p' : 'n'}:`;
+  return !s.startsWith(expectedPrefix);
+}
+
 // Homogénéisation temporelle anti-énumération (exécute le même coût PBKDF2 quand le compte est absent)
 export async function dummyPasswordWork() {
   const fakeSalt = b64uEncode(new Uint8Array(16).fill(7));
-  await hashPassword('dummy-timing-shield-v8', fakeSalt);
+  await hashPassword('dummy-timing-shield-v23', fakeSalt);
 }
 
 // Clé de récupération 160 bits (32 caractères Base32 non ambigus -> 8 blocs de 4)
@@ -123,7 +180,7 @@ export function normalizeRecoveryKey(raw) {
 }
 
 async function importHmacKey(secret, usage) {
-  if (!secret || secret.length < 16) {
+  if (!secret || secret.length < 32) {
     throw new Error('JWT_SECRET_NOT_CONFIGURED');
   }
   return crypto.subtle.importKey(
@@ -139,6 +196,8 @@ export async function signJwt(payload, secret, ttlSec = 1800) {
   const now = Math.floor(Date.now() / 1000);
   const headerB64 = b64uEncode(encoder.encode(JSON.stringify({ alg: 'HS256', typ: 'JWT' })));
   const bodyObj = {
+    iss: JWT_ISSUER,
+    aud: JWT_AUDIENCE,
     ...payload,
     iat: now,
     exp: now + ttlSec
@@ -184,6 +243,23 @@ export async function verifyJwt(token, secret) {
   const now = Math.floor(Date.now() / 1000);
   if (!body || typeof body.exp !== 'number' || body.exp <= now) return null;
   if (typeof body.sub !== 'string' || typeof body.sid !== 'string') return null;
+  if (body.iss && body.iss !== JWT_ISSUER) return null;
+  if (body.aud && body.aud !== JWT_AUDIENCE) return null;
 
   return body;
+}
+
+export function parseCookie(cookieHeader, name) {
+  const raw = String(cookieHeader || '');
+  if (!raw || !name) return '';
+  const parts = raw.split(';');
+  for (const part of parts) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const k = part.slice(0, idx).trim();
+    if (k === name) {
+      return part.slice(idx + 1).trim();
+    }
+  }
+  return '';
 }

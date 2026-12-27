@@ -10,10 +10,11 @@
 import { getApiBaseUrl, fetchServerConfig } from '../js/config.js';
 import { t, L, getLanguage, getLocaleCode, translateApiError, applyI18nToDom } from '../js/i18n.js';
 
-const ADMIN_TOKEN_KEY = 'mpq_admin_session_v1';
+const ADMIN_META_KEY = 'mpq_admin_meta_v2';
 const $ = (id) => document.getElementById(id);
 
-let session = null; // { accessToken, refreshToken, email, role } — strictement isolé en sessionStorage
+// Sécurité B03 : accessToken en mémoire vive uniquement ; refresh token en cookie HttpOnly (ZÉRO jeton en sessionStorage/localStorage)
+let session = null; // { accessToken, email, role }
 let activeTab = 'stats';
 let toastTimer = null;
 let activeRefreshPromise = null;
@@ -49,12 +50,14 @@ function formatDate(ts) {
   } catch { return '—'; }
 }
 
-function loadSavedSession() {
+function loadSavedSessionMeta() {
   try {
-    const raw = sessionStorage.getItem(ADMIN_TOKEN_KEY);
+    // Nettoie l'ancienne clé pré-V23 si présente
+    sessionStorage.removeItem('mpq_admin_session_v1');
+    const raw = sessionStorage.getItem(ADMIN_META_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed?.accessToken) return parsed;
+      if (parsed?.email) return { accessToken: '', email: parsed.email, role: parsed.role || 'admin' };
     }
   } catch { /* ignoré */ }
   return null;
@@ -66,43 +69,47 @@ function saveSession(next) {
   session = next || null;
   if (!session) sessionEpoch += 1;
   try {
-    if (session) sessionStorage.setItem(ADMIN_TOKEN_KEY, JSON.stringify(session));
-    else sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+    sessionStorage.removeItem('mpq_admin_session_v1');
+    if (session) {
+      sessionStorage.setItem(ADMIN_META_KEY, JSON.stringify({ email: session.email || '', role: session.role || 'admin' }));
+    } else {
+      sessionStorage.removeItem(ADMIN_META_KEY);
+    }
   } catch { /* ignoré */ }
 }
 
 async function revokeSessionOnServer(sess) {
-  if (!sess?.accessToken && !sess?.refreshToken) return;
   try {
     const base = getApiBaseUrl();
     const headers = { 'Content-Type': 'application/json' };
-    if (sess.accessToken) headers.Authorization = `Bearer ${sess.accessToken}`;
+    if (sess?.accessToken) headers.Authorization = `Bearer ${sess.accessToken}`;
     await fetch(`${base}/api/auth/logout`, {
       method: 'POST',
+      credentials: 'include',
       headers,
-      body: JSON.stringify({ refreshToken: sess.refreshToken || '' })
+      body: JSON.stringify({})
     });
   } catch { /* ignoré si hors ligne */ }
 }
 
 async function refreshAdminTokenOnce() {
   if (activeRefreshPromise) return activeRefreshPromise;
-  if (!session?.refreshToken) return false;
   const epochAtStart = sessionEpoch;
   const base = getApiBaseUrl();
   activeRefreshPromise = fetch(`${base}/api/auth/refresh`, {
     method: 'POST',
+    credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ refreshToken: session.refreshToken, deviceLabel: L('Espace Admin', 'Admin Portal', 'Panel de Admin') })
+    body: JSON.stringify({ deviceLabel: L('Espace Admin', 'Admin Portal', 'Panel de Admin') })
   })
     .then(async (r) => {
-      if (!r.ok || epochAtStart !== sessionEpoch || !session) return false;
+      if (!r.ok || epochAtStart !== sessionEpoch) return false;
       const refData = await r.json().catch(() => null);
-      if (!refData?.accessToken || epochAtStart !== sessionEpoch || !session) return false;
+      if (!refData?.accessToken || epochAtStart !== sessionEpoch) return false;
       saveSession({
-        ...session,
         accessToken: refData.accessToken,
-        refreshToken: refData.refreshToken || session.refreshToken
+        email: refData.user?.email || session?.email || '',
+        role: refData.user?.role || session?.role || 'admin'
       });
       return true;
     })
@@ -113,23 +120,57 @@ async function refreshAdminTokenOnce() {
   return activeRefreshPromise;
 }
 
-async function apiFetch(path, options = {}) {
+async function performStepUpReauth() {
+  const pw = window.prompt(
+    L(
+      'Confirmation de sécurité : saisissez votre mot de passe administrateur pour valider cette action sensible :',
+      'Security confirmation: enter your administrator password to confirm this sensitive action:',
+      'Confirmación de seguridad: introduce tu contraseña de administrador para confirmar esta acción sensible:'
+    )
+  );
+  if (!pw) return false;
+  const base = getApiBaseUrl();
+  const headers = { 'Content-Type': 'application/json' };
+  if (session?.accessToken) headers.Authorization = `Bearer ${session.accessToken}`;
+  const resp = await fetch(`${base}/api/admin/reauth`, {
+    method: 'POST',
+    credentials: 'include',
+    headers,
+    body: JSON.stringify({ password: pw })
+  });
+  if (!resp.ok) {
+    const d = await resp.json().catch(() => ({}));
+    showToast(translateApiError(d?.error) || L('Mot de passe incorrect.', 'Incorrect password.', 'Contraseña incorrecta.'));
+    return false;
+  }
+  return true;
+}
+
+async function apiFetch(path, options = {}, { allowReauthPrompt = true } = {}) {
   const base = getApiBaseUrl();
   const headers = new Headers(options.headers || {});
   if (session?.accessToken) headers.set('Authorization', `Bearer ${session.accessToken}`);
   if (options.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
 
-  let resp = await fetch(`${base}${path}`, { ...options, headers });
+  let resp = await fetch(`${base}${path}`, { credentials: 'include', ...options, headers });
 
-  if (resp.status === 401 && session?.refreshToken) {
+  if (resp.status === 401) {
     const refreshed = await refreshAdminTokenOnce();
     if (refreshed && session?.accessToken) {
       headers.set('Authorization', `Bearer ${session.accessToken}`);
-      resp = await fetch(`${base}${path}`, { ...options, headers });
+      resp = await fetch(`${base}${path}`, { credentials: 'include', ...options, headers });
     }
   }
 
   const data = await resp.json().catch(() => ({}));
+  // Step-up réauthentification admin (B05 — HTTP 428 REAUTH_REQUIRED)
+  if (resp.status === 428 && data?.code === 'REAUTH_REQUIRED' && allowReauthPrompt) {
+    const reauthed = await performStepUpReauth();
+    if (reauthed) {
+      return apiFetch(path, options, { allowReauthPrompt: false });
+    }
+  }
+
   if (!resp.ok) {
     const apiErrMsg = data?.error ? translateApiError(data.error) : '';
     if ((resp.status === 401 || resp.status === 403) && path !== '/api/admin/me') {
@@ -728,6 +769,7 @@ async function boot() {
       const base = getApiBaseUrl();
       const resp = await fetch(`${base}/api/auth/login`, {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           email: $('admin-email').value.trim(),
@@ -749,7 +791,6 @@ async function boot() {
 
       candidateSession = {
         accessToken: data.accessToken,
-        refreshToken: data.refreshToken,
         email: data.user?.email || '',
         role: data.user?.role || 'user'
       };
@@ -827,6 +868,7 @@ async function boot() {
       const base = getApiBaseUrl();
       const resp = await fetch(`${base}/api/auth/reset-email`, {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           email: $('admin-forgot-email').value.trim(),
@@ -839,7 +881,6 @@ async function boot() {
       if (!resp.ok) throw new Error(translateApiError(data?.error) || L('Impossible de réinitialiser le mot de passe.', 'Unable to reset password.', 'No se pudo restablecer la contraseña.'));
       candidateSession = {
         accessToken: data.accessToken,
-        refreshToken: data.refreshToken,
         email: data.user?.email || '',
         role: data.user?.role || 'user'
       };
@@ -948,8 +989,10 @@ async function boot() {
     sendBtn.disabled = true;
     try {
       const endpoint = isTest ? '/api/admin/broadcasts/test' : '/api/admin/broadcasts/send';
+      const idemKey = `bcast_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
       const res = await apiFetch(endpoint, {
         method: 'POST',
+        headers: isTest ? {} : { 'X-Idempotency-Key': idemKey },
         body: JSON.stringify({ subject, body })
       });
       const resMsg = res.message ? translateApiError(res.message) : '';
@@ -973,13 +1016,17 @@ async function boot() {
     await sendBroadcast(false);
   });
 
-  // Tentative de reprise automatique de session admin existante
-  session = loadSavedSession();
-  if (session?.accessToken) {
+  // Tentative de reprise automatique de session admin via cookie HttpOnly (zéro jeton en sessionStorage — B03)
+  session = loadSavedSessionMeta();
+  if (session) {
     try {
-      const me = await apiFetch('/api/admin/me');
-      await enterDashboard(me);
-      return;
+      const ok = await refreshAdminTokenOnce();
+      if (ok && session?.accessToken) {
+        const me = await apiFetch('/api/admin/me');
+        await enterDashboard(me);
+        return;
+      }
+      saveSession(null);
     } catch {
       saveSession(null);
     }

@@ -1,7 +1,10 @@
 /* =========================================================
-   WEB PUSH MULTI-UTILISATEURS (RFC 8291 aes128gcm + VAPID ES256)
-   100 % Web Crypto natif Cloudflare Workers — Zéro polyfill Node
-   Scalable 1 000 comptes : lots stricts <= 40 envois par Cron (limite Free = 50 fetch)
+   WEB PUSH MULTI-UTILISATEURS (RFC 8291 aes128gcm + VAPID ES256 — V23)
+   - Réservé aux comptes vérifiés (B07)
+   - Isolation stricte des abonnements par user_id (anti-vol d'endpoint — B15)
+   - Corps de notification générique par défaut (zéro fuite d'intention sur écran verrouillé — B16)
+   - Cron déterministe (ORDER BY), pré-réservation atomique anti-doublon, TTL 2 h (B28)
+   - Purge automatique (sessions tournées 7 j, comptes jamais vérifiés > 7 j, analytics > aujourd'hui)
    ========================================================= */
 
 import { b64uEncode, b64uDecode, randomBytes, sha256Hex } from './crypto.js';
@@ -33,7 +36,6 @@ async function hkdfExpand(prk, info, length) {
   return full.slice(0, length);
 }
 
-// Chiffrement Web Push conforme RFC 8291 + RFC 8188 (Content-Encoding: aes128gcm)
 export async function encryptWebPushPayload(payloadStr, p256dhB64u, authB64u) {
   const uaPublicBytes = b64uDecode(p256dhB64u);
   const authSecret = b64uDecode(authB64u);
@@ -60,31 +62,26 @@ export async function encryptWebPushPayload(payloadStr, p256dhB64u, authB64u) {
     await crypto.subtle.deriveBits({ name: 'ECDH', public: uaPubKey }, asKeyPair.privateKey, 256)
   );
 
-  // RFC 8291 § 3.3 : IKM = HKDF(salt=auth_secret, ikm=ecdh_secret, info="WebPush: info\0" || ua_pub || as_pub, 32)
   const keyInfo = concatBytes(encoder.encode('WebPush: info\0'), uaPublicBytes, asPublicBytes);
   const prkKey = await hkdfExtract(authSecret, sharedSecret);
   const ikm = await hkdfExpand(prkKey, keyInfo, 32);
 
-  // RFC 8188 : salt (16 octets), CEK (16 octets), NONCE (12 octets)
   const salt = randomBytes(16);
   const prk = await hkdfExtract(salt, ikm);
   const cek = await hkdfExpand(prk, encoder.encode('Content-Encoding: aes128gcm\0'), 16);
   const nonce = await hkdfExpand(prk, encoder.encode('Content-Encoding: nonce\0'), 12);
 
-  // Plaintext + délimiteur final 0x02 (RFC 8188)
   const plainBytes = concatBytes(encoder.encode(payloadStr), new Uint8Array([2]));
   const aesKey = await crypto.subtle.importKey('raw', cek, { name: 'AES-GCM' }, false, ['encrypt']);
   const ciphertext = new Uint8Array(
     await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce, tagLength: 128 }, aesKey, plainBytes)
   );
 
-  // En-tête aes128gcm : salt (16) || rs (4, uint32 BE = 4096) || idlen (1 = 65) || keyid (65)
   const rsBytes = new Uint8Array([0, 0, 16, 0]);
   const header = concatBytes(salt, rsBytes, new Uint8Array([asPublicBytes.length]), asPublicBytes);
   return concatBytes(header, ciphertext);
 }
 
-// Signature JWT VAPID ES256 (RFC 8292)
 export async function buildVapidAuthHeader(endpoint, env) {
   const pubB64u = String(env.VAPID_PUBLIC_KEY || '').trim();
   const privB64u = String(env.VAPID_PRIVATE_KEY || '').trim();
@@ -127,7 +124,7 @@ export async function buildVapidAuthHeader(endpoint, env) {
   return `vapid t=${jwt}, k=${pubB64u}`;
 }
 
-export async function sendEncryptedPush(sub, payloadObj, env, fetchImpl = fetch) {
+export async function sendEncryptedPush(sub, payloadObj, env, fetchImpl = fetch, { ttlSec = 7200 } = {}) {
   const encryptedBody = await encryptWebPushPayload(JSON.stringify(payloadObj), sub.p256dh, sub.auth);
   const authorization = await buildVapidAuthHeader(sub.endpoint, env);
 
@@ -135,7 +132,7 @@ export async function sendEncryptedPush(sub, payloadObj, env, fetchImpl = fetch)
     method: 'POST',
     headers: {
       Authorization: authorization,
-      TTL: '86400',
+      TTL: String(Math.max(300, Math.min(7200, Number(ttlSec) || 7200))), // 2 h max (B28)
       'Content-Type': 'application/octet-stream',
       'Content-Encoding': 'aes128gcm',
       Urgency: 'normal'
@@ -161,7 +158,6 @@ function isValidPushEndpoint(endpoint, env = {}) {
     if (u.protocol !== 'https:' || u.username || u.password || u.port !== '') return false;
     if (u.href.length > 2000) return false;
     const host = u.hostname.toLowerCase();
-    // En développement/tests unitaires locaux uniquement, autoriser le domaine simulé *.example / *.invalid
     if (env?.ENVIRONMENT === 'development' && (host.endsWith('.example') || host.endsWith('.example.com') || host.endsWith('.invalid'))) {
       return true;
     }
@@ -174,6 +170,13 @@ function isValidPushEndpoint(endpoint, env = {}) {
 }
 
 export async function handlePushSubscribe(request, env, origin, auth) {
+  if (!auth.emailVerified) {
+    return jsonResponse(
+      { code: 'EMAIL_NOT_VERIFIED', error: 'Veuillez confirmer votre adresse e-mail avant d’activer les notifications.' },
+      403,
+      origin
+    );
+  }
   const rl = await checkRateLimit(env.DB, `psub:${auth.userId}`, 20, 3600);
   if (!rl.allowed) {
     return jsonResponse({ error: 'Trop de requêtes Push. Réessayez plus tard.' }, 429, origin, { 'Retry-After': rl.retryAfterSec });
@@ -185,7 +188,6 @@ export async function handlePushSubscribe(request, env, origin, auth) {
     return jsonResponse({ error: 'Abonnement Push invalide.' }, 400, origin);
   }
 
-  // Vérification format des clés cryptographiques
   try {
     const p256 = b64uDecode(sub.keys.p256dh);
     const authB = b64uDecode(sub.keys.auth);
@@ -196,16 +198,30 @@ export async function handlePushSubscribe(request, env, origin, auth) {
     return jsonResponse({ error: 'Clés d’abonnement Push mal formées.' }, 400, origin);
   }
 
+  // Isolation stricte anti-vol d'abonnement (B15) : ne JAMAIS supprimer l'abonnement d'un autre compte !
+  const existingOwner = await env.DB
+    .prepare('SELECT user_id FROM push_subscriptions WHERE endpoint = ?')
+    .bind(sub.endpoint)
+    .first();
+  if (existingOwner && existingOwner.user_id !== auth.userId) {
+    return jsonResponse(
+      {
+        code: 'PUSH_ENDPOINT_IN_USE',
+        error: 'Cet appareil est déjà associé aux notifications d’un autre compte. Déconnectez d’abord le compte précédent sur cet appareil.'
+      },
+      409,
+      origin
+    );
+  }
+
   const subId = (await sha256Hex(`${auth.userId}|${sub.endpoint}`)).slice(0, 40);
   const rawTz = Number(body.tzOffsetMinutes);
   const tzOffset = Math.max(-840, Math.min(840, Math.floor(Number.isFinite(rawTz) ? rawTz : -60)));
   const timezone = sanitizeString(body.timezone || 'Europe/Paris', 64);
   const now = Date.now();
 
-  // Supprimer toute entrée préexistante pour cet endpoint (évite toute désync id/user_id lors d'un changement de compte)
-  // puis plafonner à 10 abonnements actifs max par utilisateur (anti-DoS Cron global)
   await env.DB.batch([
-    env.DB.prepare('DELETE FROM push_subscriptions WHERE endpoint = ?').bind(sub.endpoint),
+    env.DB.prepare('DELETE FROM push_subscriptions WHERE endpoint = ? AND user_id = ?').bind(sub.endpoint, auth.userId),
     env.DB
       .prepare(
         'INSERT INTO push_subscriptions (id, user_id, endpoint, p256dh, auth, timezone, tz_offset_minutes, created_at, updated_at) ' +
@@ -236,6 +252,13 @@ export async function handlePushUnsubscribe(request, env, origin, auth) {
 }
 
 export async function handlePushTest(request, env, origin, auth, fetchImpl = fetch) {
+  if (!auth.emailVerified) {
+    return jsonResponse(
+      { code: 'EMAIL_NOT_VERIFIED', error: 'Veuillez confirmer votre adresse e-mail avant de tester les notifications.' },
+      403,
+      origin
+    );
+  }
   const rl = await checkRateLimit(env.DB, `ptest:${auth.userId}`, 5, 3600);
   if (!rl.allowed) {
     return jsonResponse({ error: 'Trop de tests Push récents. Réessayez dans une heure.' }, 429, origin, { 'Retry-After': rl.retryAfterSec });
@@ -306,7 +329,7 @@ function getLocalDateAndMinutes(utcMs, timezone, tzOffsetMinutes) {
         };
       }
     } catch {
-      // Repli sur tzOffsetMinutes si le nom de fuseau est inconnu
+      // Repli sur tzOffsetMinutes
     }
   }
   const localMs = utcMs - (Number(tzOffsetMinutes) || 0) * 60000;
@@ -327,49 +350,52 @@ function computeDayIndex(startDateStr, localDateStr) {
   return Math.floor((cur - start) / 86400000) + 1;
 }
 
-// CRON MULTI-UTILISATEURS : plafonné strictement à 40 sous-requêtes fetch max par exécution (plan Free = 50)
 export async function runDueRemindersCron(env, { nowUtc = Date.now(), fetchImpl = fetch } = {}) {
   const maxBatch = Math.max(1, Math.min(40, Number(env.MAX_PUSH_PER_CRON) || 40));
   const nowSec = Math.floor(nowUtc / 1000);
-
-  // Nettoyage léger des compteurs rate_limit expirés, sessions/codes expirés, tombstones > 180 j et messages > 365 j
-  const sevenDaysAgo = new Date(nowUtc - 7 * 86400000).toISOString().slice(0, 10);
+  const todayIso = new Date(nowUtc).toISOString().slice(0, 10);
+  const sevenDaysAgoIso = new Date(nowUtc - 7 * 86400000).toISOString().slice(0, 10);
+  const sevenDaysAgoMs = nowUtc - 7 * 86400000;
   const thirtyDaysAgoMs = nowUtc - 30 * 86400000;
-  const oneDayAgoMs = nowUtc - 86400000;
   const oneEightyDaysAgoMs = nowUtc - 180 * 86400000;
   const oneYearAgoMs = nowUtc - 365 * 86400000;
+
+  // Maintenance indépendante de VAPID (B07, B12, B14, B17, B29)
   await env.DB.batch([
     env.DB.prepare('DELETE FROM rate_limits WHERE expires_at <= ?').bind(nowSec),
-    env.DB.prepare('DELETE FROM push_sent_log WHERE local_date < ?').bind(sevenDaysAgo),
+    env.DB.prepare('DELETE FROM push_sent_log WHERE local_date < ?').bind(sevenDaysAgoIso),
     env.DB.prepare('DELETE FROM password_reset_codes WHERE expires_at <= ?').bind(nowUtc),
-    // Les jetons déjà tournés (1 ligne créée toutes les ~27 min par appareil) sont conservés 24 h pour la détection de rejeu, puis purgés
+    // Conservation 7 jours des sessions tournées pour détection de rejeu renforcée (B29)
     env.DB.prepare(
       'DELETE FROM sessions WHERE expires_at <= ? OR (revoked_at IS NOT NULL AND revoked_at < ?) OR (rotated_at IS NOT NULL AND rotated_at < ?)'
-    ).bind(nowUtc, thirtyDaysAgoMs, oneDayAgoMs),
-    // Purge des suppressions logiques (tombstones) plus anciennes que la durée maximale de session (180 jours)
+    ).bind(nowUtc, thirtyDaysAgoMs, sevenDaysAgoMs),
+    // Purge automatique des comptes jamais vérifiés après 7 jours (anti-épuisement MAX_USERS — B07)
+    env.DB.prepare("DELETE FROM users WHERE email_verified = 0 AND role = 'user' AND created_at < ?").bind(sevenDaysAgoMs),
+    // Purge tombstones > 180 j (les IDs restent dans sync_deleted_registry sans PII — B14)
     env.DB.prepare('DELETE FROM prayers WHERE deleted_at > 0 AND deleted_at < ?').bind(oneEightyDaysAgoMs),
     env.DB.prepare('DELETE FROM novenas WHERE deleted_at > 0 AND deleted_at < ?').bind(oneEightyDaysAgoMs),
     env.DB.prepare('DELETE FROM intentions WHERE deleted_at > 0 AND deleted_at < ?').bind(oneEightyDaysAgoMs),
-    // Minimisation RGPD : conservation maximale de 12 mois pour l'archive de secours des messages de contact
     env.DB.prepare('DELETE FROM feedback_messages WHERE created_at < ?').bind(oneYearAgoMs),
-    // Purge journalière des empreintes anonymes de visiteurs > 7 jours (les compteurs agrégés dans site_visits_daily restent conservés)
-    env.DB.prepare('DELETE FROM site_visitors_daily WHERE day_iso < ?').bind(sevenDaysAgo)
+    // Purge quotidienne immédiate des empreintes analytics des jours précédents (non pseudonyme — B17)
+    env.DB.prepare('DELETE FROM site_visitors_daily WHERE day_iso < ?').bind(todayIso),
+    env.DB.prepare('DELETE FROM broadcast_idempotency WHERE created_at < ?').bind(sevenDaysAgoMs)
   ]);
 
   if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY) {
     return { ok: true, skipped: 'VAPID_NOT_CONFIGURED', sent: 0, remainingDue: 0, subrequests: 0 };
   }
 
-  // Requête indexée : uniquement les neuvaines actives ayant un abonnement Push
+  // Requête triée par échéance pour éviter la famine (B28) + uniquement comptes vérifiés (B07)
   const candidates = await env.DB
     .prepare(
-      'SELECT n.id AS novena_id, n.user_id, n.title AS novena_title, n.intention, n.total_days, n.start_date, ' +
-      'n.completed_days_json, n.reminder_time, p.title AS prayer_title, ' +
+      'SELECT n.id AS novena_id, n.user_id, n.total_days, n.start_date, ' +
+      'n.completed_days_json, n.reminder_time, ' +
       's.id AS sub_id, s.endpoint, s.p256dh, s.auth, s.timezone, s.tz_offset_minutes ' +
       'FROM novenas n ' +
+      'INNER JOIN users u ON u.id = n.user_id AND u.email_verified = 1 ' +
       'INNER JOIN push_subscriptions s ON s.user_id = n.user_id ' +
-      'LEFT JOIN prayers p ON p.user_id = n.user_id AND p.id = n.prayer_id AND p.deleted_at = 0 ' +
-      'WHERE n.reminder_enabled = 1 AND n.deleted_at = 0 LIMIT 2000'
+      'WHERE n.reminder_enabled = 1 AND n.deleted_at = 0 ' +
+      'ORDER BY n.reminder_time ASC, n.updated_at ASC, n.id ASC LIMIT 2000'
     )
     .all();
 
@@ -381,12 +407,9 @@ export async function runDueRemindersCron(env, { nowUtc = Date.now(), fetchImpl 
     const hhNum = /^\d{1,2}$/.test(hh || '') ? Math.max(0, Math.min(23, Number(hh))) : 8;
     const mmNum = /^\d{1,2}$/.test(mm || '') ? Math.max(0, Math.min(59, Number(mm))) : 0;
     const remMinutes = hhNum * 60 + mmNum;
-    // Fenêtre généreuse de 45 min (avec gestion exacte du passage de minuit 23:16–23:59 sans dérive au jour suivant)
     const diffMin = (localMinutes - remMinutes + 1440) % 1440;
     if (diffMin < 0 || diffMin >= 45) continue;
 
-    // Si on vient de passer minuit (ex. rappel 23:30 vérifié à 00:05), la date liturgique du rappel est celle de la veille !
-    // Soustraire 6 h (au lieu de 24 h) garantit le jour civil précédent même lors d'un passage à l'heure d'été (23 h).
     const effectiveLocalDate = localMinutes < remMinutes
       ? getLocalDateAndMinutes(nowUtc - 6 * 3600 * 1000, row.timezone, row.tz_offset_minutes).localDate
       : localDate;
@@ -406,7 +429,6 @@ export async function runDueRemindersCron(env, { nowUtc = Date.now(), fetchImpl 
     return { ok: true, sent: 0, removed: 0, remainingDue: 0, subrequests: 0 };
   }
 
-  // Filtrage des créneaux déjà envoyés aujourd'hui via push_sent_log
   const uniqueDates = [...new Set(due.map((d) => d.localDate))];
   const sentKeys = new Set();
   for (const dStr of uniqueDates) {
@@ -415,12 +437,11 @@ export async function runDueRemindersCron(env, { nowUtc = Date.now(), fetchImpl 
       .bind(dStr)
       .all();
     for (const r of sentRows.results || []) {
-      sentKeys.add(`${r.sub_id}|${r.novena_id}|${r.local_date}`);
+      sentKeys.add(`${r.sub_id}|${r.novena_id}|${r.localDate || r.local_date}`);
     }
   }
 
   const pending = due.filter((d) => !sentKeys.has(`${d.sub_id}|${d.novena_id}|${d.localDate}`));
-  // Équité multi-utilisateurs (round-robin par user_id, max 4 envois par compte par tick Cron)
   const byUser = new Map();
   for (const item of pending) {
     if (!byUser.has(item.user_id)) byUser.set(item.user_id, []);
@@ -446,51 +467,56 @@ export async function runDueRemindersCron(env, { nowUtc = Date.now(), fetchImpl 
   let sent = 0;
   let removed = 0;
   let subrequests = 0;
-  const dbWrites = [];
 
   for (const item of batchToSend) {
-    const bodyParts = [`Jour ${item.dayIdx}/${item.totalDays}`];
-    if (item.prayer_title) bodyParts.push(item.prayer_title);
-    if (item.intention) bodyParts.push(item.intention);
+    // Pré-réservation atomique AVANT l'envoi Push (anti-doublon sur crons concurrents — B28)
+    const claim = await env.DB
+      .prepare('INSERT OR IGNORE INTO push_sent_log (sub_id, novena_id, local_date, sent_at) VALUES (?, ?, ?, ?)')
+      .bind(item.sub_id, item.novena_id, item.localDate, nowUtc)
+      .run();
+    if (!claim?.meta?.changes) continue;
 
+    // Corps strictement générique sans intention personnelle sur écran verrouillé (B16)
     const deepLinkUrl = `${appUrl.replace(/\/$/, '')}/?open=novena&id=${encodeURIComponent(item.novena_id)}`;
     try {
       subrequests += 1;
       const res = await sendEncryptedPush(
         item,
         {
-          title: `Prière : ${item.novena_title || 'Neuvaine'}`,
-          body: bodyParts.join(' — ').slice(0, 220),
+          title: 'Ma prière quotidienne',
+          body: `Jour ${item.dayIdx}/${item.totalDays} — Votre moment de prière vous attend.`,
           url: deepLinkUrl,
           tag: `novena-${item.novena_id}-${item.localDate}`
         },
         env,
-        fetchImpl
+        fetchImpl,
+        { ttlSec: 7200 }
       );
 
       if (res.ok) {
         sent += 1;
         const notifKey = `${item.novena_id}:${item.localDate}`;
-        dbWrites.push(
-          env.DB
-            .prepare('INSERT OR IGNORE INTO push_sent_log (sub_id, novena_id, local_date, sent_at) VALUES (?, ?, ?, ?)')
-            .bind(item.sub_id, item.novena_id, item.localDate, nowUtc),
-          env.DB
-            .prepare('UPDATE push_subscriptions SET last_notified_key = ?, updated_at = ? WHERE id = ?')
-            .bind(notifKey, nowUtc, item.sub_id)
-        );
+        await env.DB
+          .prepare('UPDATE push_subscriptions SET last_notified_key = ?, updated_at = ? WHERE id = ?')
+          .bind(notifKey, nowUtc, item.sub_id)
+          .run();
       } else if (res.status === 404 || res.status === 410) {
-        // RFC 8030 : seuls 404 et 410 signifient un abonnement définitivement expiré/révoqué
         removed += 1;
-        dbWrites.push(env.DB.prepare('DELETE FROM push_subscriptions WHERE id = ?').bind(item.sub_id));
+        await env.DB.prepare('DELETE FROM push_subscriptions WHERE id = ?').bind(item.sub_id).run();
+      } else {
+        // Échec transitoire : libérer le créneau pour nouvelle tentative au tick suivant
+        await env.DB
+          .prepare('DELETE FROM push_sent_log WHERE sub_id = ? AND novena_id = ? AND local_date = ?')
+          .bind(item.sub_id, item.novena_id, item.localDate)
+          .run();
       }
     } catch {
-      // Échec réseau isolé : sera retenté automatiquement au prochain tick dans 5 min
+      await env.DB
+        .prepare('DELETE FROM push_sent_log WHERE sub_id = ? AND novena_id = ? AND local_date = ?')
+        .bind(item.sub_id, item.novena_id, item.localDate)
+        .run()
+        .catch(() => {});
     }
-  }
-
-  if (dbWrites.length > 0) {
-    await env.DB.batch(dbWrites);
   }
 
   return { ok: true, sent, removed, remainingDue, subrequests };

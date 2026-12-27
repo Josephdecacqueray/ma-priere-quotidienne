@@ -8,6 +8,7 @@
 
 import { getApiBaseUrl } from './config.js';
 import { getLocaleCode, t, L } from './i18n.js';
+import { localTodayIso } from './liturgy.js';
 
 export const LAST_SEEN_ANNOUNCEMENT_KEY = 'mpq_last_seen_announcement';
 const DAILY_TOKEN_KEY = 'mpq_visit_daily_token';
@@ -40,7 +41,7 @@ export async function trackDailyVisitOnce() {
     if (typeof navigator !== 'undefined' && !navigator.onLine) return;
     const base = getApiBaseUrl();
     if (!base) return;
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localTodayIso();
     let stored = null;
     try {
       stored = JSON.parse(sessionStorage.getItem(DAILY_TOKEN_KEY) || 'null');
@@ -50,6 +51,7 @@ export async function trackDailyVisitOnce() {
     const dailyToken = stored?.token || `${today}_${Math.random().toString(36).slice(2, 12)}`;
     const resp = await fetch(`${base}/api/analytics/visit`, {
       method: 'POST',
+      keepalive: true,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ dailyToken })
     }).catch(() => null);

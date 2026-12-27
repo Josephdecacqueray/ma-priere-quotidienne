@@ -488,11 +488,11 @@ function drawGregorianCustos(svg, x, y, exScale, step = 6, opacity = '0.94') {
 }
 
 /** Construit un élément <text> de syllabe avec rubriques Solesmes en carmin (*, †, Ps., ℣., ℟., ij.) */
-function buildStyledGregorianSyllableEl(x, y, text, fontSize, isSmallCapsStart = false) {
+function buildStyledGregorianSyllableEl(x, y, text, fontSize, isSmallCapsStart = false, textAnchor = 'middle') {
   const txtEl = svgEl('text', {
     x: x.toFixed(2),
     y: y.toFixed(2),
-    'text-anchor': 'middle',
+    'text-anchor': textAnchor,
     'font-family': 'Georgia, "Iowan Old Style", "Times New Roman", serif',
     'font-size': isSmallCapsStart ? (fontSize - 1.0) : fontSize,
     'font-weight': '400',
@@ -1149,12 +1149,19 @@ export function renderGregorianInteractiveScore(gabcBody, options = {}) {
 
       let sylEl = null;
       if (label) {
+        // Pour la suite immédiate de la lettrine (ex. "UM" après "D", "E-" après "S"),
+        // aligner flush-left tout près de la lettrine (style Exsurge / Liber Usualis)
+        // afin d'éviter qu'un long mélisme initial ne détache visuellement le reste de la 1re syllabe.
+        const isDropFollower = Boolean(tk.isDropCapFollower && hasDropCap && sysIdx === 0);
+        const sylX = isDropFollower ? (dropCapIndent + 2) : (x0 + slotW / 2);
+        const sylAnchor = isDropFollower ? 'start' : 'middle';
         sylEl = buildStyledGregorianSyllableEl(
-          x0 + slotW / 2,
+          sylX,
           lyricsY,
           label,
           fontSize,
-          Boolean(tk.isDropCapFollower)
+          Boolean(tk.isDropCapFollower),
+          sylAnchor
         );
         if (options.onSeek && Number.isFinite(tk.beatStart)) {
           sylEl.style.cursor = 'pointer';

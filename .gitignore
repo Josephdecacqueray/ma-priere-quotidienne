@@ -4,18 +4,25 @@
 .env.*
 !.dev.vars.example
 worker/.dev.vars
+.wrangler/
 worker/.wrangler/
 worker/node_modules/
 server/node_modules/
 node_modules/
 
-# Exports de sauvegarde / migration contenant des données privées
+# Exports de sauvegarde / migration / bases locales contenant des données privées
 backups/
 *.mpqbak.enc
 *.manifest.json
 *sauvegarde*.json
 *backup*.json
 *migration-v7*.json
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.db
+*.dump
+credentials*.json
 *.pem
 *.key
 *.log

@@ -1,8 +1,10 @@
 /* =========================================================
-   BIBLIOTHÈQUE DISASTER RECOVERY (AES-256-GCM + SHA-256 + D1/SQLite)
+   BIBLIOTHÈQUE DISASTER RECOVERY (AES-256-GCM + SHA-256 + D1/SQLite — V23)
    - Zéro dépendance externe (Node.js 24 natif : node:crypto, node:zlib, node:sqlite)
-   - Chiffrement authentifié AES-256-GCM (AAD lié au manifeste + scrypt N=16384)
-   - Supporte SQLite local (sandbox/wrangler) et Cloudflare D1 REST API (opt-in explicite)
+   - Chiffrement authentifié AES-256-GCM (AAD lié au manifeste + scrypt N=65536, r=8, p=1)
+   - Rétro-compatible en lecture avec archives V19..V22 (scrypt N=16384)
+   - Validation stricte d'en-tête & borne anti-zip-bomb gunzipSync 64 Mo (B18/B36)
+   - Export paginé (B19) + rétention strictement bornée <= retainDays (B18)
    ========================================================= */
 
 import crypto from 'node:crypto';
@@ -12,7 +14,13 @@ import zlib from 'node:zlib';
 import { DatabaseSync } from 'node:sqlite';
 
 export const BACKUP_MAGIC = Buffer.from('MPQBAK1', 'ascii');
-export const CURRENT_SCHEMA_VERSION = 7;
+export const CURRENT_SCHEMA_VERSION = 8;
+const SCRYPT_N_DEFAULT = 65536;
+const SCRYPT_R = 8;
+const SCRYPT_P = 1;
+const SCRYPT_MAXMEM = 128 * 1024 * 1024;
+const MAX_GUNZIP_OUTPUT_BYTES = 64 * 1024 * 1024; // 64 Mo max (anti-zip-bomb — B36)
+const EXPORT_PAGE_SIZE = 1000;
 
 // Ordre strict respectant les clés étrangères (parents avant enfants)
 export const DURABLE_TABLES = [
@@ -26,7 +34,10 @@ export const DURABLE_TABLES = [
   { name: 'feedback_messages', pk: ['id'] },
   { name: 'announcements', pk: ['id'] },
   { name: 'email_broadcasts', pk: ['id'] },
-  { name: 'site_visits_daily', pk: ['day_iso'] }
+  { name: 'site_visits_daily', pk: ['day_iso'] },
+  { name: 'deleted_accounts_tombstones', pk: ['user_id'], optional: true },
+  { name: 'sync_deleted_registry', pk: ['user_id', 'entity_type', 'entity_id'], optional: true },
+  { name: 'admin_audit_log', pk: ['id'], optional: true }
 ];
 
 export function loadDotEnvIfPresent(rootDir) {
@@ -58,8 +69,8 @@ export function requireEncryptionKey() {
       'Définissez BACKUP_ENCRYPTION_KEY dans votre environnement ou fichier .env hors Git.'
     );
   }
-  if (/^(change_me|changeme|test|default|0+|1+|a+)$/i.test(key)) {
-    throw new Error('BACKUP_ENCRYPTION_KEY utilise une valeur factice interdite.');
+  if (/^(change_me|changeme|test|default|0+|1+|a+)$/i.test(key) || new Set(key).size < 10) {
+    throw new Error('BACKUP_ENCRYPTION_KEY utilise une valeur factice ou de trop faible entropie.');
   }
   return key;
 }
@@ -84,12 +95,17 @@ export function encryptBackupPayload(payloadObj, passphrase) {
 
   const salt = crypto.randomBytes(16);
   const iv = crypto.randomBytes(12);
-  const derivedKey = crypto.scryptSync(passphrase, salt, 32, { N: 16384, r: 8, p: 1 });
+  const derivedKey = crypto.scryptSync(passphrase, salt, 32, {
+    N: SCRYPT_N_DEFAULT,
+    r: SCRYPT_R,
+    p: SCRYPT_P,
+    maxmem: SCRYPT_MAXMEM
+  });
 
   const headerObj = {
     format: 'MPQBAK1',
     cipher: 'aes-256-gcm',
-    kdf: 'scrypt-16384-8-1',
+    kdf: `scrypt-${SCRYPT_N_DEFAULT}-${SCRYPT_R}-${SCRYPT_P}`,
     compression: 'gzip',
     schemaVersion: payloadObj.schemaVersion,
     createdAtUtc: payloadObj.createdAtUtc,
@@ -114,6 +130,19 @@ export function encryptBackupPayload(payloadObj, passphrase) {
   };
 }
 
+function parseValidatedKdf(kdfStr) {
+  const m = String(kdfStr || '').match(/^scrypt-(\d+)-(\d+)-(\d+)$/);
+  if (!m) throw new Error(`KDF d’archive non pris en charge : ${kdfStr}`);
+  const N = Number(m[1]);
+  const r = Number(m[2]);
+  const p = Number(m[3]);
+  // Autorise scrypt N=16384 (legacy V19..V22), 65536 (V23) ou 131072
+  if (![16384, 32768, 65536, 131072].includes(N) || r !== 8 || p !== 1) {
+    throw new Error(`Paramètres KDF hors plage autorisée : ${kdfStr}`);
+  }
+  return { N, r, p, maxmem: Math.max(SCRYPT_MAXMEM, 256 * N * r) };
+}
+
 export function decryptBackupArchive(archiveBuf, passphrase) {
   if (!Buffer.isBuffer(archiveBuf) || archiveBuf.length < BACKUP_MAGIC.length + 4 + 16) {
     throw new Error('Archive de sauvegarde tronquée ou invalide.');
@@ -125,18 +154,27 @@ export function decryptBackupArchive(archiveBuf, passphrase) {
   const headerLen = archiveBuf.readUInt32BE(BACKUP_MAGIC.length);
   const headerStart = BACKUP_MAGIC.length + 4;
   const headerEnd = headerStart + headerLen;
-  if (headerLen <= 0 || headerEnd + 16 > archiveBuf.length) {
+  if (headerLen <= 0 || headerLen > 65536 || headerEnd + 16 > archiveBuf.length) {
     throw new Error('En-tête d’archive corrompu.');
   }
 
   const headerBuf = archiveBuf.subarray(headerStart, headerEnd);
   const headerObj = JSON.parse(headerBuf.toString('utf8'));
+  // Validation stricte des métadonnées d'en-tête (B36)
+  if (headerObj.format !== 'MPQBAK1' || headerObj.cipher !== 'aes-256-gcm' || headerObj.compression !== 'gzip') {
+    throw new Error('En-tête cryptographique d’archive invalide ou non supporté.');
+  }
+  if (!/^[a-f0-9]{32}$/i.test(String(headerObj.saltHex || '')) || !/^[a-f0-9]{24}$/i.test(String(headerObj.ivHex || ''))) {
+    throw new Error('Sel ou vecteur d’initialisation (IV) d’archive invalide.');
+  }
+  const kdfParams = parseValidatedKdf(headerObj.kdf);
+
   const authTag = archiveBuf.subarray(archiveBuf.length - 16);
   const ciphertext = archiveBuf.subarray(headerEnd, archiveBuf.length - 16);
 
   const salt = Buffer.from(headerObj.saltHex, 'hex');
   const iv = Buffer.from(headerObj.ivHex, 'hex');
-  const derivedKey = crypto.scryptSync(passphrase, salt, 32, { N: 16384, r: 8, p: 1 });
+  const derivedKey = crypto.scryptSync(passphrase, salt, 32, kdfParams);
 
   let compressed;
   try {
@@ -148,7 +186,8 @@ export function decryptBackupArchive(archiveBuf, passphrase) {
     throw new Error('Déchiffrement refusé : mauvaise clé BACKUP_ENCRYPTION_KEY ou archive altérée.');
   }
 
-  const plainBuf = zlib.gunzipSync(compressed);
+  // Décompression bornée anti-zip-bomb (B36)
+  const plainBuf = zlib.gunzipSync(compressed, { maxOutputLength: MAX_GUNZIP_OUTPUT_BYTES });
   const computedSha = sha256Hex(plainBuf);
   if (computedSha !== headerObj.payloadSha256) {
     throw new Error(`Empreinte SHA-256 invalide (attendu ${headerObj.payloadSha256}, obtenu ${computedSha}).`);
@@ -276,6 +315,7 @@ export async function exportDatabaseToPayload(adapter) {
   const tableCounts = {};
   const tableSchemas = {};
 
+  // Export paginé pour éviter tout dépassement mémoire / payload HTTP D1 REST (B19)
   for (const spec of DURABLE_TABLES) {
     const cols = await adapter.getTableColumns(spec.name);
     if (!cols.length) {
@@ -285,7 +325,17 @@ export async function exportDatabaseToPayload(adapter) {
       continue;
     }
     const orderCols = spec.pk.join(', ');
-    const rows = await adapter.query(`SELECT * FROM ${spec.name} ORDER BY ${orderCols} ASC`);
+    const rows = [];
+    let offset = 0;
+    while (true) {
+      const page = await adapter.query(
+        `SELECT * FROM ${spec.name} ORDER BY ${orderCols} ASC LIMIT ? OFFSET ?`,
+        [EXPORT_PAGE_SIZE, offset]
+      );
+      rows.push(...page);
+      if (page.length < EXPORT_PAGE_SIZE) break;
+      offset += EXPORT_PAGE_SIZE;
+    }
     tables[spec.name] = rows;
     tableCounts[spec.name] = rows.length;
     tableSchemas[spec.name] = cols;
@@ -313,10 +363,10 @@ export function writeEncryptedBackupFiles(outDir, prefix, payload, passphrase) {
   const { archiveBuf, payloadSha256, archiveSha256 } = encryptBackupPayload(payload, passphrase);
   fs.writeFileSync(encPath, archiveBuf);
 
-  // Manifeste strictement sans PII (aucun e-mail, aucun texte utilisateur, aucun hash de mot de passe)
   const manifest = {
     format: 'MPQBAK1',
     cipher: 'aes-256-gcm',
+    kdf: `scrypt-${SCRYPT_N_DEFAULT}-${SCRYPT_R}-${SCRYPT_P}`,
     schemaVersion: payload.schemaVersion,
     createdAtUtc: payload.createdAtUtc,
     sourceKind: payload.sourceKind,
@@ -332,24 +382,26 @@ export function writeEncryptedBackupFiles(outDir, prefix, payload, passphrase) {
   return { encPath, manifestPath, manifest };
 }
 
-export function pruneOldBackups(outDir, { retainDays = 30, minKeep = 5, prefix = 'backup-' } = {}) {
+/**
+ * Purge strictement toute archive plus ancienne que retainDays (conformité privacy.html <= 30 j — B18).
+ */
+export function pruneOldBackups(outDir, { retainDays = 30, prefix = 'backup-' } = {}) {
   if (!fs.existsSync(outDir)) return 0;
   const files = fs
     .readdirSync(outDir)
-    .filter((f) => f.startsWith(prefix) && f.endsWith('.mpqbak.enc'))
+    .filter((f) => (f.startsWith(prefix) || f.startsWith('pre-restore-')) && f.endsWith('.mpqbak.enc'))
     .map((f) => {
       const fp = path.join(outDir, f);
       return { name: f, fp, mtimeMs: fs.statSync(fp).mtimeMs };
     })
     .sort((a, b) => b.mtimeMs - a.mtimeMs);
 
-  const cutoffMs = Date.now() - Math.max(1, retainDays) * 86400 * 1000;
+  const cutoffMs = Date.now() - Math.max(1, Math.min(30, retainDays)) * 86400 * 1000;
   let removed = 0;
-  for (let i = 0; i < files.length; i++) {
-    if (i < minKeep) continue;
-    if (files[i].mtimeMs < cutoffMs) {
-      fs.rmSync(files[i].fp, { force: true });
-      const manifestFp = files[i].fp.replace(/\.mpqbak\.enc$/, '.manifest.json');
+  for (const file of files) {
+    if (file.mtimeMs < cutoffMs) {
+      fs.rmSync(file.fp, { force: true });
+      const manifestFp = file.fp.replace(/\.mpqbak\.enc$/, '.manifest.json');
       if (fs.existsSync(manifestFp)) fs.rmSync(manifestFp, { force: true });
       removed += 1;
     }

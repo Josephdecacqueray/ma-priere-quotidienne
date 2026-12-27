@@ -1,9 +1,12 @@
 /* =========================================================
-   SYNCHRONISATION MULTI-UTILISATEURS (CLOUDFLARE D1)
+   SYNCHRONISATION MULTI-UTILISATEURS (CLOUDFLARE D1 — V23)
    - Isolation absolue : user_id issu UNIQUEMENT du JWT vérifié
-   - Zéro binaire PDF/image stocké dans D1 (métadonnées uniquement)
-   - Plafond strict de texte par compte (2 Mo par défaut)
-   - Fusion horodatée sans perte + tombstones
+   - Réservé aux comptes dont l'adresse e-mail est vérifiée (B07)
+   - Zéro binaire PDF/image stocké dans D1 (métadonnées validées uniquement)
+   - Rejet explicite HTTP 422 (zéro troncature ou rejet silencieux — B13/B26)
+   - Horodatage ancré serveur (+60 s max) & suppressions toujours permises hors quota
+   - Tombstones vidés de toute PII + registre persistant anti-résurrection > 180 j (B14)
+   - Rate-limit sur GET /api/sync et POST /api/sync (B36)
    ========================================================= */
 
 import { sha256Hex } from './crypto.js';
@@ -13,78 +16,148 @@ import { resolveEffectiveRole } from './auth.js';
 const MAX_PRAYERS = 1000;
 const MAX_NOVENAS = 200;
 const MAX_INTENTIONS = 1000;
+const MAX_PRAYER_CONTENT_CHARS = 100000;
+const MAX_MEDIA_FILE_BYTES = 50 * 1024 * 1024; // 50 Mo max déclaré par fichier PDF/image (B26)
 const MAX_SYNC_PAYLOAD_BYTES = 1024 * 1024; // 1 Mo max par requête sync
+const MAX_CLOCK_DRIFT_MS = 60 * 1000; // +60 s max par rapport au serveur (B13)
 
-function cleanTs(v) {
+const ALLOWED_MEDIA_MIMES = new Set([
+  '', 'application/pdf', 'image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/heic', 'image/heif'
+]);
+
+function cleanTs(v, serverNow = Date.now()) {
   const n = Number(v);
   if (!Number.isFinite(n) || n < 0) return 0;
-  // Plafonne l'horodatage client à +24 h pour empêcher tout verrouillage LWW permanent par horloge future
-  const maxAllowed = Date.now() + 24 * 60 * 60 * 1000;
-  return Math.min(Math.floor(n), maxAllowed);
+  return Math.min(Math.floor(n), serverNow + MAX_CLOCK_DRIFT_MS);
 }
 
-function validatePrayerInput(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const id = String(raw.id || '');
-  if (!SAFE_ID_RE.test(id)) return null;
+function isRealCalendarIsoDate(raw) {
+  const s = String(raw || '');
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return false;
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  const d = Number(m[3]);
+  if (y < 1970 || y > 2100 || mo < 1 || mo > 12 || d < 1 || d > 31) return false;
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() + 1 === mo && dt.getUTCDate() === d;
+}
 
-  const type = ['text', 'pdf', 'image'].includes(raw.type) ? raw.type : 'text';
-  // Rejet absolu de tout contenu binaire ou data URL dans D1
-  let content = type === 'text' ? sanitizeString(raw.content, 100000) : '';
-  if (/^data:(application\/pdf|image\/)/i.test(content.trim())) {
-    content = '';
+function isRealClockTime(raw) {
+  const m = String(raw || '').match(/^(\d{2}):(\d{2})$/);
+  if (!m) return false;
+  const h = Number(m[1]);
+  const mi = Number(m[2]);
+  return h >= 0 && h <= 23 && mi >= 0 && mi <= 59;
+}
+
+function validatePrayerInput(raw, serverNow) {
+  if (!raw || typeof raw !== 'object') {
+    return { error: { entity: 'prayer', id: '', reason: 'INVALID_OBJECT' } };
+  }
+  const id = String(raw.id || '');
+  if (!SAFE_ID_RE.test(id)) {
+    return { error: { entity: 'prayer', id, reason: 'INVALID_ID' } };
+  }
+
+  const type = ['text', 'pdf', 'image'].includes(raw.type) ? raw.type : null;
+  if (!type) {
+    return { error: { entity: 'prayer', id, reason: 'INVALID_TYPE' } };
+  }
+
+  const rawContent = type === 'text' ? String(raw.content ?? '') : '';
+  if (rawContent.length > MAX_PRAYER_CONTENT_CHARS) {
+    return { error: { entity: 'prayer', id, reason: 'CONTENT_TOO_LONG', maxChars: MAX_PRAYER_CONTENT_CHARS } };
+  }
+  if (/^data:(application\/pdf|image\/)/i.test(rawContent.trim())) {
+    return { error: { entity: 'prayer', id, reason: 'BINARY_DATA_URL_FORBIDDEN' } };
+  }
+
+  const rawFileSize = raw.fileSize === undefined || raw.fileSize === null || raw.fileSize === '' ? 0 : Number(raw.fileSize);
+  if (!Number.isFinite(rawFileSize) || rawFileSize < 0 || rawFileSize > MAX_MEDIA_FILE_BYTES) {
+    return { error: { entity: 'prayer', id, reason: 'INVALID_FILE_SIZE' } };
+  }
+  const mimeType = sanitizeString(raw.mimeType || '', 80).trim().toLowerCase();
+  if (mimeType && !ALLOWED_MEDIA_MIMES.has(mimeType)) {
+    return { error: { entity: 'prayer', id, reason: 'INVALID_MIME_TYPE' } };
+  }
+  const driveFileId = String(raw.driveFileId || '');
+  if (driveFileId && !/^[a-zA-Z0-9_-]{8,160}$/.test(driveFileId)) {
+    return { error: { entity: 'prayer', id, reason: 'INVALID_DRIVE_FILE_ID' } };
+  }
+  const fileSha256 = String(raw.fileSha256 || '');
+  if (fileSha256 && !/^[a-f0-9]{64}$/i.test(fileSha256)) {
+    return { error: { entity: 'prayer', id, reason: 'INVALID_FILE_SHA256' } };
   }
 
   return {
-    id,
-    type,
-    title: sanitizeString(raw.title || 'Prière sans titre', 200).trim() || 'Prière sans titre',
-    content,
-    folder: sanitizeString(raw.folder || '', 60).trim(),
-    pinned: raw.pinned ? 1 : 0,
-    fileName: sanitizeString(raw.fileName || '', 240),
-    mimeType: sanitizeString(raw.mimeType || '', 80),
-    fileSize: Math.max(0, Math.floor(Number(raw.fileSize) || 0)),
-    fileSha256: /^[a-f0-9]{64}$/i.test(String(raw.fileSha256 || '')) ? String(raw.fileSha256).toLowerCase() : '',
-    driveFileId: /^[a-zA-Z0-9_-]{0,160}$/.test(String(raw.driveFileId || '')) ? String(raw.driveFileId || '') : '',
-    createdAt: cleanTs(raw.createdAt) || Date.now(),
-    updatedAt: cleanTs(raw.updatedAt) || Date.now()
+    value: {
+      id,
+      type,
+      title: sanitizeString(raw.title || 'Prière sans titre', 200).trim() || 'Prière sans titre',
+      content: rawContent,
+      folder: sanitizeString(raw.folder || '', 60).trim(),
+      pinned: raw.pinned ? 1 : 0,
+      fileName: sanitizeString(raw.fileName || '', 240),
+      mimeType,
+      fileSize: Math.floor(rawFileSize),
+      fileSha256: fileSha256 ? fileSha256.toLowerCase() : '',
+      driveFileId,
+      createdAt: cleanTs(raw.createdAt, serverNow) || serverNow,
+      updatedAt: cleanTs(raw.updatedAt, serverNow) || serverNow
+    }
   };
 }
 
-function validateNovenaInput(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+function validateNovenaInput(raw, serverNow) {
+  if (!raw || typeof raw !== 'object') {
+    return { error: { entity: 'novena', id: '', reason: 'INVALID_OBJECT' } };
+  }
   const id = String(raw.id || '');
-  if (!SAFE_ID_RE.test(id)) return null;
+  if (!SAFE_ID_RE.test(id)) {
+    return { error: { entity: 'novena', id, reason: 'INVALID_ID' } };
+  }
 
   const totalDays = Math.max(1, Math.min(365, Math.floor(Number(raw.totalDays) || 9)));
-  const startDate = /^\d{4}-\d{2}-\d{2}$/.test(String(raw.startDate || ''))
-    ? String(raw.startDate)
-    : new Date().toISOString().slice(0, 10);
+  const rawStartDate = raw.startDate ? String(raw.startDate) : new Date(serverNow).toISOString().slice(0, 10);
+  if (!isRealCalendarIsoDate(rawStartDate)) {
+    return { error: { entity: 'novena', id, reason: 'INVALID_START_DATE' } };
+  }
+
+  const rawIntention = String(raw.intention ?? '');
+  if (rawIntention.length > 1500) {
+    return { error: { entity: 'novena', id, reason: 'INTENTION_TOO_LONG', maxChars: 1500 } };
+  }
 
   const completedDays = Array.isArray(raw.completedDays)
     ? [...new Set(raw.completedDays.map((d) => Math.floor(Number(d))).filter((d) => d >= 1 && d <= totalDays))].sort((a, b) => a - b)
     : [];
 
   const rem = raw.reminder && typeof raw.reminder === 'object' ? raw.reminder : {};
-  const remTime = /^\d{2}:\d{2}$/.test(String(rem.time || '')) ? String(rem.time) : '08:00';
+  const rawRemTime = rem.time !== undefined && rem.time !== '' ? String(rem.time) : '08:00';
+  if (!isRealClockTime(rawRemTime)) {
+    return { error: { entity: 'novena', id, reason: 'INVALID_REMINDER_TIME' } };
+  }
   const remChannel = ['iphone', 'sms', 'email'].includes(rem.channel) ? rem.channel : 'iphone';
 
   return {
-    id,
-    title: sanitizeString(raw.title || 'Neuvaine', 200).trim() || 'Neuvaine',
-    prayerId: SAFE_ID_RE.test(String(raw.prayerId || '')) ? String(raw.prayerId) : '',
-    intention: sanitizeString(raw.intention || '', 1500),
-    totalDays,
-    startDate,
-    completedDaysJson: JSON.stringify(completedDays),
-    reminderEnabled: rem.enabled ? 1 : 0,
-    reminderTime: remTime,
-    reminderChannel: remChannel,
-    reminderPhone: sanitizeString(rem.phone || '', 40),
-    reminderEmail: sanitizeString(rem.email || '', 180),
-    createdAt: cleanTs(raw.createdAt) || Date.now(),
-    updatedAt: cleanTs(raw.updatedAt) || Date.now()
+    value: {
+      id,
+      title: sanitizeString(raw.title || 'Neuvaine', 200).trim() || 'Neuvaine',
+      prayerId: SAFE_ID_RE.test(String(raw.prayerId || '')) ? String(raw.prayerId) : '',
+      intention: rawIntention,
+      totalDays,
+      startDate: rawStartDate,
+      completedDaysJson: JSON.stringify(completedDays),
+      reminderEnabled: rem.enabled ? 1 : 0,
+      reminderTime: rawRemTime,
+      reminderChannel: remChannel,
+      // Champs tiers inutilisés non collectés en base (minimisation RGPD — B26)
+      reminderPhone: '',
+      reminderEmail: '',
+      createdAt: cleanTs(raw.createdAt, serverNow) || serverNow,
+      updatedAt: cleanTs(raw.updatedAt, serverNow) || serverNow
+    }
   };
 }
 
@@ -129,7 +202,7 @@ function sanitizeUiPrefsInput(raw) {
       const k = String(item || '').trim();
       if (ALLOWED_NAV_SECTION_KEYS.includes(k) && !dedup.includes(k)) {
         dedup.push(k);
-        if (dedup.length >= 3) break; // Max 3 sections + Accueil fixe = 4 sections au total
+        if (dedup.length >= 3) break;
       }
     }
     if (dedup.length >= 1) {
@@ -230,29 +303,41 @@ function parseStoredUiPrefs(jsonStr) {
   }
 }
 
-function validateIntentionInput(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+function validateIntentionInput(raw, serverNow) {
+  if (!raw || typeof raw !== 'object') {
+    return { error: { entity: 'intention', id: '', reason: 'INVALID_OBJECT' } };
+  }
   const id = String(raw.id || '');
-  if (!SAFE_ID_RE.test(id)) return null;
-  const text = sanitizeString(raw.text || '', 2000).trim();
-  if (!text) return null;
+  if (!SAFE_ID_RE.test(id)) {
+    return { error: { entity: 'intention', id, reason: 'INVALID_ID' } };
+  }
+  const rawText = String(raw.text ?? '').trim();
+  if (!rawText) {
+    return { error: { entity: 'intention', id, reason: 'EMPTY_TEXT' } };
+  }
+  if (rawText.length > 2000) {
+    return { error: { entity: 'intention', id, reason: 'TEXT_TOO_LONG', maxChars: 2000 } };
+  }
 
   return {
-    id,
-    text,
-    answered: (raw.done ?? raw.answered) ? 1 : 0,
-    createdAt: cleanTs(raw.createdAt) || Date.now(),
-    updatedAt: cleanTs(raw.updatedAt) || Date.now()
+    value: {
+      id,
+      text: rawText,
+      answered: (raw.done ?? raw.answered) ? 1 : 0,
+      createdAt: cleanTs(raw.createdAt, serverNow) || serverNow,
+      updatedAt: cleanTs(raw.updatedAt, serverNow) || serverNow
+    }
   };
 }
 
 async function readUserState(db, userId) {
-  const [prayersRes, novenasRes, intentionsRes, rosaryRow, settingsRow] = await Promise.all([
+  const [prayersRes, novenasRes, intentionsRes, rosaryRow, settingsRow, delRegRes] = await Promise.all([
     db.prepare('SELECT * FROM prayers WHERE user_id = ? ORDER BY pinned DESC, updated_at DESC').bind(userId).all(),
     db.prepare('SELECT * FROM novenas WHERE user_id = ? ORDER BY updated_at DESC').bind(userId).all(),
     db.prepare('SELECT * FROM intentions WHERE user_id = ? ORDER BY updated_at DESC').bind(userId).all(),
     db.prepare('SELECT * FROM rosary_state WHERE user_id = ?').bind(userId).first(),
-    db.prepare('SELECT * FROM settings WHERE user_id = ?').bind(userId).first()
+    db.prepare('SELECT * FROM settings WHERE user_id = ?').bind(userId).first(),
+    db.prepare('SELECT entity_type, entity_id, deleted_at FROM sync_deleted_registry WHERE user_id = ?').bind(userId).all()
   ]);
 
   const prayers = [];
@@ -300,8 +385,8 @@ async function readUserState(db, userId) {
           enabled: Boolean(r.reminder_enabled),
           time: r.reminder_time || '08:00',
           channel: r.reminder_channel || 'iphone',
-          phone: r.reminder_phone || '',
-          email: r.reminder_email || ''
+          phone: '',
+          email: ''
         },
         createdAt: r.created_at,
         updatedAt: r.updated_at
@@ -323,6 +408,13 @@ async function readUserState(db, userId) {
         updatedAt: r.updated_at
       });
     }
+  }
+
+  // Inclure aussi les suppressions archivées > 180 j (anti-résurrection — B14)
+  for (const dr of delRegRes.results || []) {
+    if (dr.entity_type === 'prayer' && !deletedPrayers[dr.entity_id]) deletedPrayers[dr.entity_id] = dr.deleted_at;
+    else if (dr.entity_type === 'novena' && !deletedNovenas[dr.entity_id]) deletedNovenas[dr.entity_id] = dr.deleted_at;
+    else if (dr.entity_type === 'intention' && !deletedIntentions[dr.entity_id]) deletedIntentions[dr.entity_id] = dr.deleted_at;
   }
 
   const state = {
@@ -376,6 +468,25 @@ async function readSyncUserMeta(db, env, userId) {
 }
 
 export async function handleGetSync(request, env, origin, auth) {
+  // Gate e-mail vérifié (B07)
+  if (!auth.emailVerified) {
+    return jsonResponse(
+      { code: 'EMAIL_NOT_VERIFIED', error: 'Veuillez confirmer votre adresse e-mail avant de synchroniser vos données.' },
+      403,
+      origin
+    );
+  }
+  // Rate-limit sur GET /api/sync (B36)
+  const rl = await checkRateLimit(env.DB, `syncget:${auth.userId}`, 120, 600);
+  if (!rl.allowed) {
+    return jsonResponse(
+      { error: 'Synchronisation temporairement limitée. Patientez quelques instants.' },
+      429,
+      origin,
+      { 'Retry-After': rl.retryAfterSec }
+    );
+  }
+
   const [{ state, textBytesUsed, contentHash }, userMeta] = await Promise.all([
     readUserState(env.DB, auth.userId),
     readSyncUserMeta(env.DB, env, auth.userId)
@@ -384,6 +495,15 @@ export async function handleGetSync(request, env, origin, auth) {
 }
 
 export async function handlePostSync(request, env, origin, auth) {
+  // Gate e-mail vérifié (B07)
+  if (!auth.emailVerified) {
+    return jsonResponse(
+      { code: 'EMAIL_NOT_VERIFIED', error: 'Veuillez confirmer votre adresse e-mail avant de synchroniser vos données.' },
+      403,
+      origin
+    );
+  }
+
   const rl = await checkRateLimit(env.DB, `sync:${auth.userId}`, 60, 600);
   if (!rl.allowed) {
     return jsonResponse(
@@ -396,17 +516,74 @@ export async function handlePostSync(request, env, origin, auth) {
 
   const body = await readJsonBounded(request, MAX_SYNC_PAYLOAD_BYTES);
   const userId = auth.userId;
+  const serverNow = Date.now();
+
+  // Validation stricte avant toute écriture : rejette avec 422 explicite au lieu de tronquer/ignorer en silence (B13/B26)
+  const rejected = [];
+  const rawPrayers = Array.isArray(body.prayers) ? body.prayers : [];
+  const rawNovenas = Array.isArray(body.novenas) ? body.novenas : [];
+  const rawIntentions = Array.isArray(body.intentions) ? body.intentions : [];
+
+  if (rawPrayers.length > MAX_PRAYERS) {
+    rejected.push({ entity: 'prayers', id: '', reason: 'TOO_MANY_ITEMS', max: MAX_PRAYERS });
+  }
+  if (rawNovenas.length > MAX_NOVENAS) {
+    rejected.push({ entity: 'novenas', id: '', reason: 'TOO_MANY_ITEMS', max: MAX_NOVENAS });
+  }
+  if (rawIntentions.length > MAX_INTENTIONS) {
+    rejected.push({ entity: 'intentions', id: '', reason: 'TOO_MANY_ITEMS', max: MAX_INTENTIONS });
+  }
+
+  const validPrayers = [];
+  for (const raw of rawPrayers.slice(0, MAX_PRAYERS)) {
+    const res = validatePrayerInput(raw, serverNow);
+    if (res.error) rejected.push(res.error);
+    else validPrayers.push(res.value);
+  }
+  const validNovenas = [];
+  for (const raw of rawNovenas.slice(0, MAX_NOVENAS)) {
+    const res = validateNovenaInput(raw, serverNow);
+    if (res.error) rejected.push(res.error);
+    else validNovenas.push(res.value);
+  }
+  const validIntentions = [];
+  for (const raw of rawIntentions.slice(0, MAX_INTENTIONS)) {
+    const res = validateIntentionInput(raw, serverNow);
+    if (res.error) rejected.push(res.error);
+    else validIntentions.push(res.value);
+  }
+
+  if (rejected.length > 0) {
+    return jsonResponse(
+      {
+        code: 'SYNC_VALIDATION_FAILED',
+        error: 'Certains éléments dépassent les limites autorisées ou ont un format invalide. Aucune donnée n’a été tronquée.',
+        rejected: rejected.slice(0, 25)
+      },
+      422,
+      origin
+    );
+  }
 
   const textEnc = new TextEncoder();
   const utf8Len = (s) => textEnc.encode(String(s || '')).byteLength;
 
-  // Lire les horodatages et tailles existants pour LWW, fusion des neuvaines et quota cumulé réel
-  const [exP, exN, exI, exSettings] = await Promise.all([
+  const [exP, exN, exI, exSettings, delRegRes] = await Promise.all([
     env.DB.prepare('SELECT id, updated_at, deleted_at, LENGTH(CAST(title AS BLOB)) + LENGTH(CAST(content AS BLOB)) + LENGTH(CAST(file_name AS BLOB)) + LENGTH(CAST(drive_file_id AS BLOB)) + 120 AS approx_bytes FROM prayers WHERE user_id = ?').bind(userId).all(),
     env.DB.prepare('SELECT id, updated_at, deleted_at, completed_days_json, LENGTH(CAST(title AS BLOB)) + LENGTH(CAST(intention AS BLOB)) + LENGTH(CAST(completed_days_json AS BLOB)) + 140 AS approx_bytes FROM novenas WHERE user_id = ?').bind(userId).all(),
     env.DB.prepare('SELECT id, updated_at, deleted_at, LENGTH(CAST(text AS BLOB)) + 60 AS approx_bytes FROM intentions WHERE user_id = ?').bind(userId).all(),
-    env.DB.prepare('SELECT theme_mode, font_size_px, drive_sync_enabled, rosary_cycle, missal_lang, liturgical_rite, enabled_modules_json, ui_prefs_json FROM settings WHERE user_id = ?').bind(userId).first()
+    env.DB.prepare('SELECT theme_mode, font_size_px, drive_sync_enabled, rosary_cycle, missal_lang, liturgical_rite, enabled_modules_json, ui_prefs_json FROM settings WHERE user_id = ?').bind(userId).first(),
+    env.DB.prepare('SELECT entity_type, entity_id, deleted_at FROM sync_deleted_registry WHERE user_id = ?').bind(userId).all()
   ]);
+
+  const delRegP = new Map();
+  const delRegN = new Map();
+  const delRegI = new Map();
+  for (const dr of delRegRes.results || []) {
+    if (dr.entity_type === 'prayer') delRegP.set(dr.entity_id, Number(dr.deleted_at) || 0);
+    else if (dr.entity_type === 'novena') delRegN.set(dr.entity_id, Number(dr.deleted_at) || 0);
+    else if (dr.entity_type === 'intention') delRegI.set(dr.entity_id, Number(dr.deleted_at) || 0);
+  }
 
   const mapP = new Map((exP.results || []).map((r) => [r.id, r]));
   const mapN = new Map((exN.results || []).map((r) => [r.id, r]));
@@ -416,7 +593,7 @@ export async function handlePostSync(request, env, origin, auth) {
   let activeCountP = 0;
   for (const r of exP.results || []) {
     if (r.deleted_at > 0 && r.deleted_at >= r.updated_at) {
-      sizeMapP.set(r.id, 64);
+      sizeMapP.set(r.id, 0);
     } else {
       sizeMapP.set(r.id, Number(r.approx_bytes) || 0);
       activeCountP += 1;
@@ -426,7 +603,7 @@ export async function handlePostSync(request, env, origin, auth) {
   let activeCountN = 0;
   for (const r of exN.results || []) {
     if (r.deleted_at > 0 && r.deleted_at >= r.updated_at) {
-      sizeMapN.set(r.id, 64);
+      sizeMapN.set(r.id, 0);
     } else {
       sizeMapN.set(r.id, Number(r.approx_bytes) || 0);
       activeCountN += 1;
@@ -436,24 +613,62 @@ export async function handlePostSync(request, env, origin, auth) {
   let activeCountI = 0;
   for (const r of exI.results || []) {
     if (r.deleted_at > 0 && r.deleted_at >= r.updated_at) {
-      sizeMapI.set(r.id, 48);
+      sizeMapI.set(r.id, 0);
     } else {
       sizeMapI.set(r.id, Number(r.approx_bytes) || 0);
       activeCountI += 1;
     }
   }
 
+  let currentTotalBytes = 0;
+  for (const v of sizeMapP.values()) currentTotalBytes += v;
+  for (const v of sizeMapN.values()) currentTotalBytes += v;
+  for (const v of sizeMapI.values()) currentTotalBytes += v;
+
   const statements = [];
+  let hasNonDeletionWrite = false;
+
+  // Suppressions prières : effacement intégral de toute PII + inscription au registre persistant (B14)
+  const delP = body.deletedIds?.prayers && typeof body.deletedIds.prayers === 'object' ? body.deletedIds.prayers : {};
+  for (const [id, rawTs] of Object.entries(delP).slice(0, MAX_PRAYERS)) {
+    const ts = cleanTs(rawTs, serverNow);
+    if (!SAFE_ID_RE.test(id) || ts <= 0) continue;
+    const prev = mapP.get(id);
+    if (!prev) continue;
+    if (ts >= Math.max(prev.updated_at || 0, prev.deleted_at || 0)) {
+      if (!(prev.deleted_at > 0 && prev.deleted_at >= prev.updated_at)) activeCountP = Math.max(0, activeCountP - 1);
+      sizeMapP.set(id, 0);
+      delRegP.set(id, Math.max(delRegP.get(id) || 0, ts));
+      mapP.set(id, { ...prev, deleted_at: ts });
+      statements.push(
+        env.DB
+          .prepare(
+            "UPDATE prayers SET title='', content='', folder='', pinned=0, file_name='', mime_type='', file_size=0, file_sha256='', drive_file_id='', deleted_at=MAX(deleted_at, ?) " +
+            'WHERE user_id = ? AND id = ? AND ? >= updated_at'
+          )
+          .bind(ts, userId, id, ts),
+        env.DB
+          .prepare('INSERT OR REPLACE INTO sync_deleted_registry (user_id, entity_type, entity_id, deleted_at) VALUES (?, \'prayer\', ?, ?)')
+          .bind(userId, id, ts)
+      );
+    }
+  }
 
   // Prières entrantes
-  const incomingPrayers = Array.isArray(body.prayers) ? body.prayers.slice(0, MAX_PRAYERS) : [];
-  for (const raw of incomingPrayers) {
-    const p = validatePrayerInput(raw);
-    if (!p) continue;
+  for (const p of validPrayers) {
+    const regDelTs = delRegP.get(p.id) || 0;
+    if (regDelTs > 0 && p.updatedAt <= regDelTs) continue; // Anti-résurrection > 180 j (B14)
     const prev = mapP.get(p.id);
-    if (!prev && activeCountP >= MAX_PRAYERS) continue;
+    if (!prev && activeCountP >= MAX_PRAYERS) {
+      return jsonResponse(
+        { code: 'SYNC_VALIDATION_FAILED', error: `Plafond de ${MAX_PRAYERS} prières atteint.`, rejected: [{ entity: 'prayer', id: p.id, reason: 'QUOTA_COUNT_EXCEEDED' }] },
+        422,
+        origin
+      );
+    }
     const prevMax = prev ? Math.max(prev.updated_at || 0, prev.deleted_at || 0) : 0;
     if (!prev || p.updatedAt >= prevMax) {
+      hasNonDeletionWrite = true;
       if (!prev || (prev.deleted_at > 0 && prev.deleted_at >= prev.updated_at)) activeCountP += 1;
       mapP.set(p.id, { id: p.id, updated_at: p.updatedAt, deleted_at: 0 });
       sizeMapP.set(p.id, utf8Len(p.title) + utf8Len(p.content) + utf8Len(p.fileName) + utf8Len(p.driveFileId) + 120);
@@ -477,39 +692,47 @@ export async function handlePostSync(request, env, origin, auth) {
     }
   }
 
-  // Suppressions prières (uniquement sur des IDs existants : empêche toute injection de tombstones arbitraires)
-  const delP = body.deletedIds?.prayers && typeof body.deletedIds.prayers === 'object' ? body.deletedIds.prayers : {};
-  for (const [id, rawTs] of Object.entries(delP).slice(0, MAX_PRAYERS)) {
-    const ts = cleanTs(rawTs);
+  // Suppressions neuvaines : effacement intégral de toute PII + registre persistant (B14)
+  const delN = body.deletedIds?.novenas && typeof body.deletedIds.novenas === 'object' ? body.deletedIds.novenas : {};
+  for (const [id, rawTs] of Object.entries(delN).slice(0, MAX_NOVENAS)) {
+    const ts = cleanTs(rawTs, serverNow);
     if (!SAFE_ID_RE.test(id) || ts <= 0) continue;
-    const prev = mapP.get(id);
+    const prev = mapN.get(id);
     if (!prev) continue;
     if (ts >= Math.max(prev.updated_at || 0, prev.deleted_at || 0)) {
-      sizeMapP.set(id, 64);
+      if (!(prev.deleted_at > 0 && prev.deleted_at >= prev.updated_at)) activeCountN = Math.max(0, activeCountN - 1);
+      sizeMapN.set(id, 0);
+      delRegN.set(id, Math.max(delRegN.get(id) || 0, ts));
+      mapN.set(id, { ...prev, deleted_at: ts });
       statements.push(
         env.DB
           .prepare(
-            'UPDATE prayers SET content=\'\', deleted_at=MAX(deleted_at, ?) WHERE user_id = ? AND id = ? AND ? >= updated_at'
+            "UPDATE novenas SET title='', prayer_id='', intention='', completed_days_json='[]', reminder_enabled=0, reminder_phone='', reminder_email='', deleted_at=MAX(deleted_at, ?) " +
+            'WHERE user_id = ? AND id = ? AND ? >= updated_at'
           )
-          .bind(ts, userId, id, ts)
+          .bind(ts, userId, id, ts),
+        env.DB
+          .prepare('INSERT OR REPLACE INTO sync_deleted_registry (user_id, entity_type, entity_id, deleted_at) VALUES (?, \'novena\', ?, ?)')
+          .bind(userId, id, ts)
       );
     }
   }
 
-  // Neuvaines entrantes (anti-résurrection stricte + union des jours sans écraser les métadonnées récentes)
-  const incomingNovenas = Array.isArray(body.novenas) ? body.novenas.slice(0, MAX_NOVENAS) : [];
-  for (const raw of incomingNovenas) {
-    const n = validateNovenaInput(raw);
-    if (!n) continue;
+  // Neuvaines entrantes
+  for (const n of validNovenas) {
+    const regDelTs = delRegN.get(n.id) || 0;
+    if (regDelTs > 0 && n.updatedAt <= regDelTs) continue;
     const prev = mapN.get(n.id);
-    if (!prev && activeCountN >= MAX_NOVENAS) continue;
+    if (!prev && activeCountN >= MAX_NOVENAS) {
+      return jsonResponse(
+        { code: 'SYNC_VALIDATION_FAILED', error: `Plafond de ${MAX_NOVENAS} neuvaines atteint.`, rejected: [{ entity: 'novena', id: n.id, reason: 'QUOTA_COUNT_EXCEEDED' }] },
+        422,
+        origin
+      );
+    }
     const prevDeleted = Boolean(prev && prev.deleted_at > 0 && prev.deleted_at >= (prev.updated_at || 0));
     const prevMax = prev ? Math.max(prev.updated_at || 0, prev.deleted_at || 0) : 0;
-
-    // Anti-résurrection : une neuvaine supprimée plus récemment ne doit JAMAIS être réactivée par un appareil obsolète
-    if (prevDeleted && n.updatedAt < prev.deleted_at) {
-      continue;
-    }
+    if (prevDeleted && n.updatedAt < prev.deleted_at) continue;
 
     let mergedCompletedJson = n.completedDaysJson;
     if (prev && !prevDeleted) {
@@ -517,8 +740,6 @@ export async function handlePostSync(request, env, origin, auth) {
       let incDays = [];
       try { prevDays = JSON.parse(prev.completed_days_json || '[]'); } catch { prevDays = []; }
       try { incDays = JSON.parse(n.completedDaysJson || '[]'); } catch { incDays = []; }
-      // LWW strict si la modification cliente est plus récente (permet de décocher un jour ou de réinitialiser) ;
-      // union uniquement pour les éditions hors-ligne concurrentes d'un appareil plus ancien.
       const isNewerClientWrite = n.updatedAt > (prev.updated_at || 0);
       if (!isNewerClientWrite && prevDays.length > 0) {
         const union = [...new Set([...prevDays, ...incDays])]
@@ -529,6 +750,7 @@ export async function handlePostSync(request, env, origin, auth) {
     }
 
     if (!prev || n.updatedAt >= prevMax) {
+      hasNonDeletionWrite = true;
       if (!prev || prevDeleted) activeCountN += 1;
       mapN.set(n.id, { id: n.id, updated_at: n.updatedAt, deleted_at: 0, completed_days_json: mergedCompletedJson });
       sizeMapN.set(n.id, utf8Len(n.title) + utf8Len(n.intention) + utf8Len(mergedCompletedJson) + 140);
@@ -550,7 +772,7 @@ export async function handlePostSync(request, env, origin, auth) {
           )
       );
     } else if (!prevDeleted && mergedCompletedJson !== prev.completed_days_json) {
-      // Uniquement fusionner les jours accomplis sans jamais écraser le titre, l'intention ni le rappel plus récents
+      hasNonDeletionWrite = true;
       statements.push(
         env.DB
           .prepare('UPDATE novenas SET completed_days_json = ? WHERE user_id = ? AND id = ? AND deleted_at = 0')
@@ -559,32 +781,44 @@ export async function handlePostSync(request, env, origin, auth) {
     }
   }
 
-  // Suppressions neuvaines (IDs existants uniquement)
-  const delN = body.deletedIds?.novenas && typeof body.deletedIds.novenas === 'object' ? body.deletedIds.novenas : {};
-  for (const [id, rawTs] of Object.entries(delN).slice(0, MAX_NOVENAS)) {
-    const ts = cleanTs(rawTs);
+  // Suppressions intentions : effacement intégral + registre persistant (B14)
+  const delI = body.deletedIds?.intentions && typeof body.deletedIds.intentions === 'object' ? body.deletedIds.intentions : {};
+  for (const [id, rawTs] of Object.entries(delI).slice(0, MAX_INTENTIONS)) {
+    const ts = cleanTs(rawTs, serverNow);
     if (!SAFE_ID_RE.test(id) || ts <= 0) continue;
-    const prev = mapN.get(id);
+    const prev = mapI.get(id);
     if (!prev) continue;
     if (ts >= Math.max(prev.updated_at || 0, prev.deleted_at || 0)) {
-      sizeMapN.set(id, 64);
+      if (!(prev.deleted_at > 0 && prev.deleted_at >= prev.updated_at)) activeCountI = Math.max(0, activeCountI - 1);
+      sizeMapI.set(id, 0);
+      delRegI.set(id, Math.max(delRegI.get(id) || 0, ts));
+      mapI.set(id, { ...prev, deleted_at: ts });
       statements.push(
         env.DB
-          .prepare('UPDATE novenas SET reminder_enabled = 0, deleted_at = MAX(deleted_at, ?) WHERE user_id = ? AND id = ? AND ? >= updated_at')
-          .bind(ts, userId, id, ts)
+          .prepare("UPDATE intentions SET text = '', answered = 0, deleted_at = MAX(deleted_at, ?) WHERE user_id = ? AND id = ? AND ? >= updated_at")
+          .bind(ts, userId, id, ts),
+        env.DB
+          .prepare('INSERT OR REPLACE INTO sync_deleted_registry (user_id, entity_type, entity_id, deleted_at) VALUES (?, \'intention\', ?, ?)')
+          .bind(userId, id, ts)
       );
     }
   }
 
   // Intentions entrantes
-  const incomingIntentions = Array.isArray(body.intentions) ? body.intentions.slice(0, MAX_INTENTIONS) : [];
-  for (const raw of incomingIntentions) {
-    const item = validateIntentionInput(raw);
-    if (!item) continue;
+  for (const item of validIntentions) {
+    const regDelTs = delRegI.get(item.id) || 0;
+    if (regDelTs > 0 && item.updatedAt <= regDelTs) continue;
     const prev = mapI.get(item.id);
-    if (!prev && activeCountI >= MAX_INTENTIONS) continue;
+    if (!prev && activeCountI >= MAX_INTENTIONS) {
+      return jsonResponse(
+        { code: 'SYNC_VALIDATION_FAILED', error: `Plafond de ${MAX_INTENTIONS} intentions atteint.`, rejected: [{ entity: 'intention', id: item.id, reason: 'QUOTA_COUNT_EXCEEDED' }] },
+        422,
+        origin
+      );
+    }
     const prevMax = prev ? Math.max(prev.updated_at || 0, prev.deleted_at || 0) : 0;
     if (!prev || item.updatedAt >= prevMax) {
+      hasNonDeletionWrite = true;
       if (!prev || (prev.deleted_at > 0 && prev.deleted_at >= prev.updated_at)) activeCountI += 1;
       mapI.set(item.id, { id: item.id, updated_at: item.updatedAt, deleted_at: 0 });
       sizeMapI.set(item.id, utf8Len(item.text) + 60);
@@ -600,31 +834,14 @@ export async function handlePostSync(request, env, origin, auth) {
     }
   }
 
-  // Suppressions intentions (IDs existants uniquement)
-  const delI = body.deletedIds?.intentions && typeof body.deletedIds.intentions === 'object' ? body.deletedIds.intentions : {};
-  for (const [id, rawTs] of Object.entries(delI).slice(0, MAX_INTENTIONS)) {
-    const ts = cleanTs(rawTs);
-    if (!SAFE_ID_RE.test(id) || ts <= 0) continue;
-    const prev = mapI.get(id);
-    if (!prev) continue;
-    if (ts >= Math.max(prev.updated_at || 0, prev.deleted_at || 0)) {
-      sizeMapI.set(id, 48);
-      statements.push(
-        env.DB
-          .prepare('UPDATE intentions SET text = \'\', deleted_at = MAX(deleted_at, ?) WHERE user_id = ? AND id = ? AND ? >= updated_at')
-          .bind(ts, userId, id, ts)
-      );
-    }
-  }
-
-  // État du chapelet interactif
+  // État du chapelet
   if (body.rosaryState && typeof body.rosaryState === 'object') {
     const gk = ['joyeux', 'lumineux', 'douloureux', 'glorieux'].includes(body.rosaryState.groupKey)
       ? body.rosaryState.groupKey
       : 'joyeux';
     const dec = Math.max(0, Math.min(4, Math.floor(Number(body.rosaryState.decadeIndex) || 0)));
     const bead = Math.max(0, Math.min(11, Math.floor(Number(body.rosaryState.beadIndex) || 0)));
-    const rTs = cleanTs(body.rosaryState.updatedAt);
+    const rTs = cleanTs(body.rosaryState.updatedAt, serverNow);
     statements.push(
       env.DB
         .prepare(
@@ -636,7 +853,7 @@ export async function handlePostSync(request, env, origin, auth) {
     );
   }
 
-  // Préférences utilisateur (préserve exSettings pour tous les champs omis et respecte updatedAt = 0)
+  // Préférences utilisateur
   if (body.settings && typeof body.settings === 'object') {
     const tm = ['auto', 'dark', 'light'].includes(body.settings.themeMode)
       ? body.settings.themeMode
@@ -671,7 +888,7 @@ export async function handlePostSync(request, env, origin, auth) {
     const uiPrefsJson = mergedUiPrefs
       ? JSON.stringify(mergedUiPrefs)
       : (typeof exSettings?.ui_prefs_json === 'string' ? exSettings.ui_prefs_json : '');
-    const sTs = cleanTs(body.settings.updatedAt);
+    const sTs = cleanTs(body.settings.updatedAt, serverNow);
     statements.push(
       env.DB
         .prepare(
@@ -683,27 +900,23 @@ export async function handlePostSync(request, env, origin, auth) {
     );
   }
 
-  // Vérification stricte du quota texte CUMULÉ du compte (incluant tombstones)
+  // Quota calculé STRICTEMENT sur l'état projeté (et TOUJOURS autoriser les suppressions/réductions — B13)
   const maxTextBytes = Number(env.MAX_USER_TEXT_BYTES) || 2097152;
   let projectedBytes = 0;
   for (const v of sizeMapP.values()) projectedBytes += v;
   for (const v of sizeMapN.values()) projectedBytes += v;
   for (const v of sizeMapI.values()) projectedBytes += v;
-  const approxIncomingBytes = utf8Len(JSON.stringify(incomingPrayers))
-    + utf8Len(JSON.stringify(incomingNovenas))
-    + utf8Len(JSON.stringify(incomingIntentions));
-  if (statements.length > 0 && Math.max(projectedBytes, approxIncomingBytes) > maxTextBytes) {
+  if (hasNonDeletionWrite && projectedBytes > maxTextBytes && projectedBytes > currentTotalBytes) {
     return jsonResponse(
       {
         code: 'TEXT_QUOTA_EXCEEDED',
-        error: 'Le plafond de 2 Mo de texte par compte est atteint. Les PDF lourds doivent être synchronisés via votre Google Drive personnel.'
+        error: 'Le plafond de 2 Mo de texte par compte est atteint. Supprimez d’anciens textes ou synchronisez vos PDF via Google Drive.'
       },
       413,
       origin
     );
   }
 
-  // Exécution par lots D1 (100 requêtes max par batch pour rester fluide)
   for (let i = 0; i < statements.length; i += 80) {
     await env.DB.batch(statements.slice(i, i + 80));
   }
@@ -713,9 +926,9 @@ export async function handlePostSync(request, env, origin, auth) {
     readSyncUserMeta(env.DB, env, userId)
   ]);
   await env.DB
-    .prepare('UPDATE users SET text_bytes_used = ?, updated_at = ? WHERE id = ?')
-    .bind(textBytesUsed, Date.now(), userId)
+    .prepare('UPDATE users SET text_bytes_used = ? WHERE id = ?')
+    .bind(textBytesUsed, userId)
     .run();
 
-  return jsonResponse({ ok: true, state, textBytesUsed, contentHash, ...userMeta }, 200, origin);
+  return jsonResponse({ ok: true, state, textBytesUsed, contentHash, serverTime: serverNow, ...userMeta }, 200, origin);
 }

@@ -287,7 +287,7 @@ export function refreshIosSettingsSummaryValues() {
   }
   const advLbl = $('ios-adv-pill-label');
   if (advLbl) {
-    advLbl.textContent = L('Réglages avancés & V22', 'Advanced settings & V22', 'Ajustes avanzados y V22');
+    advLbl.textContent = L('Réglages avancés & V23', 'Advanced settings & V23', 'Ajustes avanzados y V23');
   }
   const subMap = {
     personalize: L('Profil d’usage, accueil, barre du bas et clarté', 'Profile, Home screen, bottom bar & clarity', 'Perfil, inicio, barra inferior y claridad'),

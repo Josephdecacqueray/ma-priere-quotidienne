@@ -11,7 +11,7 @@
    ========================================================= */
 
 import { createCollapsibleToc } from '../collapsible-ui.js';
-import { L, getLanguage } from '../i18n.js';
+import { L, t, getLanguage } from '../i18n.js';
 import { getEasterDate } from '../liturgy.js';
 import { BoundedMap, fetchJsonDeduped } from './cache-utils.js';
 import { createPaperComfortBar } from './missal-paper-mode.js';
@@ -315,9 +315,12 @@ export async function renderLibrary() {
     if (item.group || catMeta?.label) {
       headCard.appendChild(el('span', 'missal-rank-pill', item.group || catMeta.label));
     }
-    headCard.appendChild(el('h1', 'prayer-cover-title missal-feast-title', item.title));
-    if (item.latinTitle) headCard.appendChild(el('p', 'missal-latin-title', item.latinTitle));
-    if (item.subtitle) headCard.appendChild(el('p', 'mlib-reader-sub', item.subtitle));
+    const isLatinOnly = state.langMode === 'la';
+    const primaryTitle = isLatinOnly && item.latinTitle ? item.latinTitle : item.title;
+    const secondaryTitle = isLatinOnly && item.latinTitle ? item.title : item.latinTitle;
+    headCard.appendChild(el('h1', 'prayer-cover-title missal-feast-title', primaryTitle));
+    if (secondaryTitle && secondaryTitle !== primaryTitle) headCard.appendChild(el('p', 'missal-latin-title', secondaryTitle));
+    if (item.subtitle && !isLatinOnly) headCard.appendChild(el('p', 'mlib-reader-sub', item.subtitle));
     headCard.appendChild(createPaperComfortBar({ includeNotesToggle: true, includeImmersiveToggle: true, lang }));
 
     const actions = el('div', 'mlib-reader-actions');
@@ -416,6 +419,19 @@ export async function renderLibrary() {
     sInput.placeholder = L('Rameaux, Noël, saint Joseph…', 'Palm Sunday, Christmas, Joseph…', 'Ramos, Navidad, san José…', lang);
     sInput.setAttribute('aria-label', sInput.placeholder);
     head.appendChild(el('div', 'mlib-search-wrap')).appendChild(sInput);
+
+    let showAllDays = false;
+    const calScopeBar = el('div', 'segmented-control mlib-lang-tabs');
+    calScopeBar.setAttribute('role', 'group');
+    calScopeBar.setAttribute('aria-label', L('Filtrer le calendrier annuel', 'Filter annual calendar', 'Filtrar calendario anual', lang));
+    const btnFeasts = el('button', 'segment-btn active', L('Fêtes & dimanches', 'Feasts & Sundays', 'Fiestas y domingos', lang));
+    btnFeasts.type = 'button';
+    btnFeasts.setAttribute('aria-pressed', 'true');
+    const btnAll365 = el('button', 'segment-btn', L('Tous les jours (365)', 'All days (365)', 'Todos los días (365)', lang));
+    btnAll365.type = 'button';
+    btnAll365.setAttribute('aria-pressed', 'false');
+    calScopeBar.append(btnFeasts, btnAll365);
+    head.appendChild(calScopeBar);
     frag.appendChild(head);
 
     const listHost = el('div', 'mlib-results-area');
@@ -485,8 +501,8 @@ export async function renderLibrary() {
       for (const b of bucketDefs) {
         const rows = filtered.filter((e) => e.cat === b.id);
         if (!rows.length) continue;
-        // Show all rows when searching or in Holy Week; show feasts (r<=3) + Sundays by default to stay fast and scannable
-        const shown = q || b.id === 'holy-week'
+        // Par défaut : Fêtes & dimanches pour rester lisible ; bascule explicite vers les 365 jours complets
+        const shown = q || showAllDays || b.id === 'holy-week'
           ? rows
           : rows.filter((e) => e.rank <= 3 || new Date(`${e.iso}T12:00:00Z`).getUTCDay() === 0);
         const sec = el('section', 'mlib-group-block');
@@ -509,6 +525,22 @@ export async function renderLibrary() {
         listHost.appendChild(sec);
       }
     };
+    btnFeasts.addEventListener('click', () => {
+      showAllDays = false;
+      btnFeasts.classList.add('active');
+      btnFeasts.setAttribute('aria-pressed', 'true');
+      btnAll365.classList.remove('active');
+      btnAll365.setAttribute('aria-pressed', 'false');
+      drawCal();
+    });
+    btnAll365.addEventListener('click', () => {
+      showAllDays = true;
+      btnAll365.classList.add('active');
+      btnAll365.setAttribute('aria-pressed', 'true');
+      btnFeasts.classList.remove('active');
+      btnFeasts.setAttribute('aria-pressed', 'false');
+      drawCal();
+    });
     sInput.addEventListener('input', drawCal);
     drawCal();
     return;
@@ -618,18 +650,18 @@ export async function renderLibrary() {
       });
       grid.appendChild(card);
     }
-    // 8e tuile : accès direct au Propre de l'année & Semaine Sainte (365 jours, zéro duplication)
+    // 8e tuile : accès direct au calendrier annuel 1962 (distinct des 71 textes de référence du Missel)
     const calCard = el('button', 'mlib-cat-card');
     calCard.type = 'button';
     calCard.dataset.mlibCat = 'propre-annee';
     const calIc = el('span', 'mlib-cat-icon');
     calIc.appendChild(createIconSvg('messes-speciales', 20));
     const calTop = el('div', 'mlib-cat-top');
-    calTop.append(calIc, el('span', 'mlib-cat-count', '365'));
+    calTop.append(calIc, el('span', 'mlib-cat-count', L('365 j.', '365 d.', '365 d.', lang)));
     calCard.append(
       calTop,
       el('strong', 'mlib-cat-title', L('Propre de l’année & Semaine Sainte', 'Proper of the Year & Holy Week', 'Propio del año y Semana Santa', lang)),
-      el('span', 'mlib-cat-sub', L('Temporal, Rameaux, Triduum pascal, Fêtes & Sanctoral 1962', 'Temporal, Palm Sunday, Triduum, Feasts & Sanctoral 1962', 'Temporal, Ramos, Triduo pascual, Fiestas y Santoral 1962', lang))
+      el('span', 'mlib-cat-sub', L('Calendrier 1962 (hors décompte des 71 textes) : Temporal, Triduum & Sanctoral', '1962 Calendar (separate from the 71 texts): Temporal, Triduum & Sanctoral', 'Calendario 1962 (aparte de los 71 textos): Temporal, Triduo y Santoral', lang))
     );
     calCard.addEventListener('click', () => {
       state.screen = 'calendar';
@@ -679,12 +711,17 @@ export async function openMissalLibrary(opts = {}) {
     });
   }
   if (opts.initialItemId) {
+    // Afficher immédiatement le lecteur cible dès chargement de l'index sans flash du catalogue
+    state.screen = 'reader';
+    state.itemId = opts.initialItemId;
     const idx = await loadMissalLibraryIndex(getLanguage()).catch(() => null);
     const hit = idx?.items?.find((x) => x.id === opts.initialItemId);
     if (hit) {
-      state.screen = 'reader';
       state.catId = hit.cat;
       state.itemId = hit.id;
+    } else {
+      state.screen = 'home';
+      state.itemId = '';
     }
   } else if (opts.initialCatId) {
     state.screen = 'cat';
