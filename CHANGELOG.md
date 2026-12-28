@@ -1,5 +1,12 @@
 # Changelog — Ma prière quotidienne
 
+## V23.1 (23.1.0) — 2026-12-28
+- **Partitions grégoriennes & barre basse** : correction du plantage à l’ouverture de 100 % des partitions grégoriennes (`sysIdx` → `sIdx` dans `js/modules/chant-audio-svg.js`) + protection `setScoreChromeMode(false)` dans `js/modules/chants.js` empêchant tout blocage de la barre basse (`inert`) en cas d’erreur de rendu.
+- **Correctif latent `getRenderedSystemCount`** : remplacement de la référence `renderedCount` supprimée par `systemMeta.filter((sm) => sm.rendered).length`.
+- **Barre de lecture polyphonique (retour à la ligne)** : remplacement du calcul de ligne fixe par une recherche dichotomique `findSystemIndexForBeat(beat)` sur les bornes réelles `[fromBeat, toBeat)` des systèmes à nombre de mesures variable (*Spring-and-Rod*), borne des clics en bord droit de portée, et synchronisation exacte du compteur `Mes. X / Y` du dock.
+- **Historique des sous-onglets Chants** : synchronisation de l’historique (`onReplaceHistory`) lors des changements de sous-onglets grégoriens (*Kyriale*, *Hymnes & Antiennes*, *Tons psalmodiques*) et regroupements polyphoniques (`polyGroupBy`) afin de conserver l’onglet actif au retour arrière.
+- Service Worker `ma-priere-v23-1`.
+
 ## V23.0 (23.0.0) — 2026-12-27
 - **Vérité liturgique 1962 & 1970 (Missel, Bréviaire, Tout le Missel, Somme, Chants)** :
   - **Missel 1962** : suppression de l’affichage indu du texte complet du *Gloria* aux dimanches d’Avent/Carême (dont *Gaudete* et *Lætare*), nettoyage des marqueurs bruts `!!` dans le Canon romain, traductions françaises complètes des collectes manquantes (ex. St Damase) et commémorations (*Octave de la Nativité* et *Commemoratio Oratio*), harmonisation des rubriques de l’Offertoire, de la Préface, de la Communion et du Dernier Évangile, ainsi que de la Forme ordinaire 1970 (`data/ordinaire/ordo-1970.json`).

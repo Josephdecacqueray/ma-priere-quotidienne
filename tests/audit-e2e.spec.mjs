@@ -494,6 +494,25 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
     await page.locator('#btn-chants-back').click();
     await expect(page.locator('body')).not.toHaveClass(/is-chant-score-open/);
 
+    // Régression V23.1 : Partitions grégoriennes (Messe du jour + Kyriale + retour conservant le sous-onglet)
+    await page.locator('#chants-content button[data-chants-tab="gregorian"]').click();
+    await expect(page.locator('#chants-content [data-greg-chant]').first()).toBeVisible();
+    await page.locator('#chants-content [data-greg-chant]').first().click();
+    await expect(page.locator('#view-chants .chant-score-box svg').first()).toBeVisible();
+    await expect(page.locator('body')).toHaveClass(/is-chant-score-open/);
+    await page.locator('#btn-chants-back').click();
+    await expect(page.locator('body')).not.toHaveClass(/is-chant-score-open/);
+    expect(await page.locator('#bottom-tab-bar').evaluate((el) => el.hasAttribute('inert'))).toBe(false);
+
+    // Sous-onglet Kyriale : ouvrir un chant, revenir, et vérifier qu'on reste bien sur Kyriale (plus de renvoi vers Messe du jour)
+    await page.locator('#chants-content .collapsible-trigger-btn').first().click();
+    await page.locator('#chants-content [data-greg-sub="kyriale"]').click();
+    await expect(page.locator('#chants-content [data-greg-chant]').nth(10)).toBeVisible();
+    await page.locator('#chants-content [data-greg-chant]').first().click();
+    await expect(page.locator('#view-chants .chant-score-box svg').first()).toBeVisible();
+    await page.locator('#btn-chants-back').click();
+    await expect(page.locator('#chants-content [data-greg-chant]').nth(10)).toBeVisible();
+
     sentinel.assertZeroErrors();
   });
 

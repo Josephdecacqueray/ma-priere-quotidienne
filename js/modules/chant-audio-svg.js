@@ -1152,7 +1152,7 @@ export function renderGregorianInteractiveScore(gabcBody, options = {}) {
         // Pour la suite immédiate de la lettrine (ex. "UM" après "D", "E-" après "S"),
         // aligner flush-left tout près de la lettrine (style Exsurge / Liber Usualis)
         // afin d'éviter qu'un long mélisme initial ne détache visuellement le reste de la 1re syllabe.
-        const isDropFollower = Boolean(tk.isDropCapFollower && hasDropCap && sysIdx === 0);
+        const isDropFollower = Boolean(tk.isDropCapFollower && hasDropCap && sIdx === 0);
         const sylX = isDropFollower ? (dropCapIndent + 2) : (x0 + slotW / 2);
         const sylAnchor = isDropFollower ? 'start' : 'middle';
         sylEl = buildStyledGregorianSyllableEl(
@@ -2899,7 +2899,9 @@ export function renderPolyphonyInteractiveScore(work, options = {}) {
       svg.addEventListener('click', (e) => {
         const rect = svg.getBoundingClientRect();
         const relX = ((e.clientX - rect.left) / Math.max(1, rect.width)) * width;
-        options.onSeek(sm.xToBeat(relX));
+        const rawBeat = sm.xToBeat(relX);
+        const clampedBeat = sm.toM < totalMeasures ? Math.min(sm.toBeat - 0.01, rawBeat) : rawBeat;
+        options.onSeek(clampedBeat);
       });
     }
 
@@ -2986,6 +2988,22 @@ export function renderPolyphonyInteractiveScore(work, options = {}) {
     window.removeEventListener('touchmove', onUserScrollIntent);
   }
 
+  // Binary search on actual Spring-and-Rod [fromBeat, toBeat) bounds (variable measures per system)
+  function findSystemIndexForBeat(beat) {
+    if (!systemMeta.length) return -1;
+    let lo = 0;
+    let hi = systemMeta.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (beat >= systemMeta[mid].toBeat - 1e-6) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    return lo;
+  }
+
   function updatePlaybackVisual(curBeat, isPlaying) {
     if (autoFollowPaused && Date.now() >= userScrollPausedUntil) {
       autoFollowPaused = false;
@@ -3002,8 +3020,8 @@ export function renderPolyphonyInteractiveScore(work, options = {}) {
       return;
     }
 
-    // Locate current system (O(1) math lookup!)
-    const targetIdx = Math.max(0, Math.min(systemMeta.length - 1, Math.floor(curBeat / (measuresPerSystem * beatsPerMeasure))));
+    // Locate current system using exact Spring-and-Rod [fromBeat, toBeat) bounds (O(log N))
+    const targetIdx = findSystemIndexForBeat(curBeat);
     const curSys = systemMeta[targetIdx];
     if (!curSys) return;
     if (!curSys.rendered) hydrateSystem(curSys);
@@ -3071,7 +3089,7 @@ export function renderPolyphonyInteractiveScore(work, options = {}) {
     updatePlaybackVisual,
     resumeAutoFollow,
     destroy,
-    getRenderedSystemCount: () => renderedCount
+    getRenderedSystemCount: () => systemMeta.filter((sm) => sm.rendered).length
   };
 }
 

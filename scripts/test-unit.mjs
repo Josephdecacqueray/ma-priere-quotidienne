@@ -1026,4 +1026,15 @@ test('V23.0 — Véritas Audit Regressions (Lots 1–4: Liturgy, Breviary, Backe
   assert.doesNotMatch(precacheBlock, /chant-audio-svg\.js|summa\.js|pdf\.min\.js/, 'Heavy lazy modules excluded from initial SW PRECACHE_URLS');
   assert.match(swSrc, /k\.startsWith\('ma-priere-'\)/, 'SW activate only deletes caches prefixed with ma-priere-');
   assert.match(swSrc, /Promise\.allSettled/, 'SW install uses fault-tolerant Promise.allSettled');
+
+  // 8. Polyphony playhead line-wrap & Gregorian sysIdx regressions
+  const chantSvgSrc = fs.readFileSync(path.join(ROOT, 'js/modules/chant-audio-svg.js'), 'utf8');
+  assert.doesNotMatch(
+    chantSvgSrc,
+    /Math\.floor\(curBeat\s*\/\s*\(measuresPerSystem\s*\*\s*beatsPerMeasure\)\)/,
+    'Polyphony playhead must NOT assume fixed measuresPerSystem after dynamic Spring-and-Rod breaks'
+  );
+  assert.match(chantSvgSrc, /function findSystemIndexForBeat\(beat\)/, 'Binary search helper over systemMeta [fromBeat, toBeat) present');
+  assert.doesNotMatch(chantSvgSrc, /hasDropCap\s*&&\s*sysIdx\b/, 'Undefined sysIdx typo must never reappear in Gregorian renderer');
+  assert.doesNotMatch(chantSvgSrc, /=>\s*renderedCount\b/, 'Undefined renderedCount typo must never reappear in Polyphony renderer');
 });

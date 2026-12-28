@@ -2223,7 +2223,7 @@ function renderPolyphonyDetail(container, work) {
     const pct = total > 0 ? Math.min(100, Math.round((beat / total) * 100)) : 0;
     progFill.style.width = `${pct}%`;
     progWrap.setAttribute('aria-valuenow', String(pct));
-    const curM = Math.min(interactive.totalMeasures, Math.floor(beat / beatsPerMeasure) + 1);
+    const curM = Math.min(interactive.totalMeasures, Math.floor((beat + 1e-6) / beatsPerMeasure) + 1);
     measLabel.textContent = `${measPrefix} ${curM} / ${interactive.totalMeasures}`;
   };
 
@@ -2267,7 +2267,11 @@ async function renderGregorianTab(wrap, onRepertoireDirty) {
     b.type = 'button';
     b.dataset.gregSub = s.id;
     b.setAttribute('aria-pressed', String(act));
-    b.addEventListener('click', () => { state.gregSub = s.id; onRepertoireDirty?.({ bodyOnly: true }); });
+    b.addEventListener('click', () => {
+      state.gregSub = s.id;
+      hostCallbacks.onReplaceHistory?.();
+      onRepertoireDirty?.({ bodyOnly: true });
+    });
     subPills.appendChild(b);
   });
   const activeGreg = gregOpts.find((s) => s.id === state.gregSub);
@@ -2611,6 +2615,7 @@ async function renderPolyphonyTab(wrap, onRepertoireDirty) {
     b.addEventListener('click', () => {
       state.polyGroupBy = o.id;
       state.polyPageLimit = 36;
+      hostCallbacks.onReplaceHistory?.();
       orgBtns.forEach(({ btn, id }) => {
         const isA = id === o.id;
         btn.classList.toggle('active', isA);
@@ -3073,11 +3078,25 @@ async function renderChants() {
   if (rSeq !== renderChantsSeq || $('view-chants')?.classList.contains('hidden')) return;
 
   if (state.activeGregChant) {
-    renderGregorianDetail(container, state.activeGregChant);
+    try {
+      renderGregorianDetail(container, state.activeGregChant);
+    } catch (err) {
+      cleanupScoreBindings();
+      setScoreChromeMode(false);
+      state.activeGregChant = null;
+      throw err;
+    }
     return;
   }
   if (state.activePolyWork) {
-    renderPolyphonyDetail(container, state.activePolyWork);
+    try {
+      renderPolyphonyDetail(container, state.activePolyWork);
+    } catch (err) {
+      cleanupScoreBindings();
+      setScoreChromeMode(false);
+      state.activePolyWork = null;
+      throw err;
+    }
     return;
   }
 

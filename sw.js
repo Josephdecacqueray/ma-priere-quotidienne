@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ma-priere-v23-0';
+const CACHE_NAME = 'ma-priere-v23-1';
 const MAX_RUNTIME_ENTRIES = 360;
 
 // App Shell strict au démarrage (préserve le bénéfice du chargement paresseux des modules lourds — F-05)

@@ -5,7 +5,7 @@
      aux origines locales de développement (localhost / 127.0.0.1)
    ========================================================= */
 
-export const APP_VERSION = '23.0.0';
+export const APP_VERSION = '23.1.0';
 
 // URL publique du Cloudflare Worker (aucun secret)
 export const DEFAULT_API_BASE_URL = 'https://ma-priere-api.ma-priere-quotidienne.workers.dev';
