@@ -25,3 +25,4 @@ Toute IA, tout agent autonome ou tout script exécuté dans ce dépôt **DOIT** 
   1. `npm run audit:static`
   2. `npm run test:dr`
   3. `npm run test:audit`
+- **Annonces applicatives lors d'une mise à jour (directive propriétaire)** : à chaque publication d'une nouvelle version, supprimer la dernière annonce publiée dans `announcements` (automatique via `worker/src/admin.js` lors de la publication d'une nouvelle annonce, et vérifié lors des releases).

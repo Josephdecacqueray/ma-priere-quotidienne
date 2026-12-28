@@ -1,5 +1,5 @@
 /* =========================================================
-   POINT D'ENTRÉE CLOUDFLARE WORKER (ma-priere-api v23)
+   POINT D'ENTRÉE CLOUDFLARE WORKER (ma-priere-api v24)
    - Contrôle de configuration production fail-closed (B35)
    - CORS strict liste blanche + Credentials (cookie HttpOnly refresh)
    - En-têtes sécurité OWASP sur toutes les réponses
@@ -48,10 +48,14 @@ import {
   handleAdminUpdateFeedback,
   handleAdminDeleteFeedback,
   handleAdminListBroadcasts,
-  handleAdminSendBroadcast
+  handleAdminSendBroadcast,
+  handleReportClientError,
+  handleAdminListClientErrors,
+  handleAdminDeleteClientError,
+  handleAdminClearClientErrors
 } from './admin.js';
 
-const WORKER_VERSION = '23.0.0';
+const WORKER_VERSION = '24.0.0';
 
 export default {
   async fetch(request, env) {
@@ -114,6 +118,9 @@ export default {
       }
       if (method === 'POST' && pathname === '/api/analytics/visit') {
         return await handleTrackVisit(request, env, allowedOrigin);
+      }
+      if (method === 'POST' && pathname === '/api/telemetry/client-error') {
+        return await handleReportClientError(request, env, allowedOrigin);
       }
 
       if (method === 'POST' && pathname === '/api/auth/register') {
@@ -209,6 +216,16 @@ export default {
         }
         if (method === 'POST' && pathname === '/api/admin/broadcasts/send') {
           return await handleAdminSendBroadcast(request, env, allowedOrigin, admin, { isTest: false });
+        }
+        if (method === 'GET' && pathname === '/api/admin/errors') {
+          return await handleAdminListClientErrors(request, env, allowedOrigin);
+        }
+        if (method === 'DELETE' && pathname === '/api/admin/errors') {
+          return await handleAdminClearClientErrors(env, allowedOrigin, admin);
+        }
+        const errFpMatch = pathname.match(/^\/api\/admin\/errors\/([a-f0-9]{8,64})$/);
+        if (errFpMatch && method === 'DELETE') {
+          return await handleAdminDeleteClientError(env, allowedOrigin, errFpMatch[1], admin);
         }
         return jsonResponse({ error: 'Route admin introuvable.' }, 404, allowedOrigin);
       }

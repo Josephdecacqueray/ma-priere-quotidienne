@@ -372,10 +372,10 @@ export function parseGabc(gabcBody) {
 
   // Mark hyphen cleanly on syllables continued by the next syllable of the same word
   for (let i = 0; i < tokens.length - 1; i++) {
-    const cur = tokens[i];
-    const nxt = tokens[i + 1];
+    const cur = /** @type {Record<string, unknown>} */ (tokens[i]);
+    const nxt = /** @type {Record<string, unknown>} */ (tokens[i + 1]);
     if (cur.type === 'syllable' && cur.syl && nxt.type === 'syllable' && nxt.syl && !nxt.wordStart) {
-      if (!/[-,;:.?!*†]$/.test(cur.syl)) {
+      if (!/[-,;:.?!*†]$/.test(String(cur.syl))) {
         cur.displaySyl = `${cur.syl}-`;
       }
     }
@@ -384,7 +384,8 @@ export function parseGabc(gabcBody) {
     }
   }
   if (tokens.length > 0 && tokens[tokens.length - 1].type === 'syllable') {
-    tokens[tokens.length - 1].displaySyl = tokens[tokens.length - 1].syl || '';
+    const lastTok = /** @type {Record<string, unknown>} */ (tokens[tokens.length - 1]);
+    lastTok.displaySyl = lastTok.syl || '';
   }
 
   const audioNotes = [];
@@ -2741,7 +2742,7 @@ export function renderPolyphonyInteractiveScore(work, options = {}) {
               y: sysSylY,
               endsHyphen,
               melismaEndX: placedX + approxW / 2,
-              extenderEl: null
+              extenderEl: /** @type {SVGLineElement | null} */ (null)
             };
           } else if (prevSylInfo && !prevSylInfo.endsHyphen && nx > prevSylInfo.melismaEndX + 2.5) {
             // Ligne d'extension de mélisme Bärenreiter : UN SEUL trait continu net sur la ligne de base du texte
@@ -2922,7 +2923,7 @@ export function renderPolyphonyInteractiveScore(work, options = {}) {
     io = new IntersectionObserver((entries) => {
       for (const ent of entries) {
         if (ent.isIntersecting) {
-          const idx = Number(ent.target.dataset.sysIdx);
+          const idx = Number(/** @type {HTMLElement} */ (ent.target).dataset.sysIdx);
           if (Number.isFinite(idx) && systemMeta[idx]) {
             hydrateSystem(systemMeta[idx]);
             if (systemMeta[idx + 1]) hydrateSystem(systemMeta[idx + 1]);
@@ -3614,7 +3615,7 @@ export class ChantAudioEngine {
     try {
       navigator.mediaSession.playbackState = 'none';
       navigator.mediaSession.metadata = null;
-      for (const action of ['play', 'pause', 'stop', 'seekbackward', 'seekforward']) {
+      for (const action of /** @type {MediaSessionAction[]} */ (['play', 'pause', 'stop', 'seekbackward', 'seekforward'])) {
         try { navigator.mediaSession.setActionHandler(action, null); } catch {}
       }
     } catch {}

@@ -13596,3 +13596,416 @@ html[data-theme="dark"] .tour-rite-card {
   margin-right: 4px;
   flex-shrink: 0;
 }
+
+
+/* =========================================================
+   ÉTAPE 3 (V23.2) — DESIGN LIQUID GLASS PUR (STYLE PHOTO 3),
+   CROIX RONDE PARAMÈTRES, CARNET 4 CARTES PLEIN ÉCRAN,
+   INTENTIONS EN BAS, MISSEL RANGÉ, RÉORGANISATION ACCUEIL,
+   TIMINGS ARDOR & CORRECTIF ZONE FLOUE iOS PWA STANDALONE
+   ========================================================= */
+
+/* 1) Croix Paramètres parfaitement circulaire (44 × 44 px exacts) */
+.ios-settings-sheet-v21 .ios-settings-close-orb,
+.ios-settings-close-orb {
+  width: 44px !important;
+  height: 44px !important;
+  min-width: 44px !important;
+  min-height: 44px !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  flex: 0 0 44px !important;
+  aspect-ratio: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1;
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.90) 0%, rgba(242, 245, 252, 0.72) 100%);
+  border: 1px solid rgba(25, 36, 68, 0.14);
+  box-shadow: 0 2px 8px rgba(18, 28, 56, 0.08);
+  color: #1F2A4D;
+}
+
+html[data-theme="dark"] .ios-settings-sheet-v21 .ios-settings-close-orb,
+html[data-theme="dark"] .ios-settings-close-orb {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.08) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.26);
+  color: #F4EFE6;
+}
+
+/* 2) Refonte optique des boutons (style Photo 3 : verre cristal pur, UN SEUL liseré fin 1px, zéro double bordure/halo baveux) */
+.btn-primary-ios,
+.btn-primary-soft,
+html:not([data-theme="dark"]) .sheet-done {
+  background: linear-gradient(155deg, #273A7A 0%, #192652 100%) !important;
+  color: #FFFFFF !important;
+  border: 1px solid rgba(255, 255, 255, 0.26) !important;
+  box-shadow: 0 3px 10px -2px rgba(18, 28, 62, 0.22) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html[data-theme="dark"] .btn-primary-ios,
+html[data-theme="dark"] .btn-primary-soft,
+html[data-theme="dark"] .sheet-done {
+  background: linear-gradient(155deg, rgba(226, 198, 130, 0.96) 0%, rgba(196, 162, 90, 0.92) 100%) !important;
+  color: #141926 !important;
+  border: 1px solid rgba(255, 255, 255, 0.34) !important;
+  box-shadow: 0 3px 10px -2px rgba(0, 0, 0, 0.32) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.btn-secondary-ios,
+.btn-outline-ios,
+.sheet-cancel,
+.home-tools-pill,
+.nav-group-btn.nav-accent {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.88) 0%, rgba(244, 246, 252, 0.72) 100%) !important;
+  color: #1C2B5C !important;
+  border: 1px solid rgba(28, 43, 92, 0.14) !important;
+  box-shadow: 0 2px 8px -2px rgba(18, 28, 56, 0.08) !important;
+  backdrop-filter: blur(16px) saturate(160%) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(160%) !important;
+}
+
+html[data-theme="dark"] .btn-secondary-ios,
+html[data-theme="dark"] .btn-outline-ios,
+html[data-theme="dark"] .sheet-cancel,
+html[data-theme="dark"] .home-tools-pill,
+html[data-theme="dark"] .nav-group-btn.nav-accent {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.08) 100%) !important;
+  color: #F4EFE6 !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  box-shadow: 0 2px 8px -2px rgba(0, 0, 0, 0.28) !important;
+  backdrop-filter: blur(16px) saturate(160%) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(160%) !important;
+}
+
+/* Bouton « Lire › » sur la carte Messe du jour — pur verre translucide Photo 3 (zéro double contour) */
+.today-hero-cta {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.10) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.34) !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12) !important;
+  backdrop-filter: blur(14px) saturate(150%);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  color: #FFFFFF !important;
+  padding: 9px 15px;
+  border-radius: 999px;
+}
+
+/* Bouton rond + dans Carnet — propre, zéro halo baveux */
+.mp-hub-plus,
+#btn-add-menu {
+  background: linear-gradient(155deg, #273A7A 0%, #192652 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.26) !important;
+  box-shadow: 0 3px 10px -2px rgba(18, 28, 62, 0.24) !important;
+  color: #FFFFFF !important;
+}
+
+/* Boutons ronds de contrôle dans la barre du Missel (icône Personnaliser seule) */
+.missal-options-orb {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: var(--pm-ink, #1C2B5C);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.72) 0%, rgba(242, 234, 218, 0.54) 100%);
+  border: 1px solid rgba(40, 30, 20, 0.16);
+  box-shadow: 0 2px 8px -2px rgba(24, 18, 12, 0.10);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.missal-options-orb.is-active {
+  background: linear-gradient(155deg, #8F2420 0%, #6E1A17 100%);
+  color: #FFF9F0;
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.missal-options-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  margin-top: 8px;
+  padding: 12px;
+  border-radius: 18px;
+  background: var(--pm-surface, rgba(255, 252, 245, 0.92));
+  border: 1px solid rgba(40, 30, 20, 0.12);
+  box-shadow: 0 4px 16px -6px rgba(24, 18, 12, 0.12);
+}
+
+.missal-drawer-tools-row {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.missal-reader-options-slot .missal-reader-tools {
+  margin-top: 0;
+}
+
+/* 3) Carnet : 4 grandes cartes autonomes occupant tout l'écran disponible */
+#panel-prayers .mp-bento-area {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100dvh - 196px - var(--safe-top) - var(--safe-bottom));
+  padding-bottom: 12px;
+}
+
+.mp-list-card.mp-hub-grid-4 {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  overflow: visible !important;
+}
+
+.mp-list-card.mp-hub-grid-4 .mp-list-row {
+  flex: 1 1 0;
+  min-height: clamp(78px, 13.5dvh, 132px);
+  padding: 16px 18px;
+  border-radius: 22px;
+  background: var(--lg-surface);
+  border: 1px solid var(--lg-border);
+  box-shadow: 0 3px 12px -4px rgba(18, 28, 56, 0.08);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+}
+
+.mp-list-card.mp-hub-grid-4 .mp-list-row + .mp-list-row::before {
+  display: none;
+}
+
+.mp-list-card.mp-hub-grid-4 .mp-list-ic {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+}
+
+.mp-list-card.mp-hub-grid-4 .mp-list-txt strong {
+  font-size: 16px;
+}
+
+.mp-list-card.mp-hub-grid-4 .mp-list-txt span {
+  font-size: 13px;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.35;
+}
+
+/* 4) Intentions : formulaire d'ajout proprement espacé EN BAS sous la liste */
+.intentions-add-form-bottom,
+.quick-intention-form-bottom {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--hairline-color);
+}
+
+/* 5) Chapelet : espacement net entre « Aujourd'hui… » et « Rosaire (15) / Cycle à 20 » */
+.rosary-today-subtitle {
+  margin: 0 0 14px !important;
+}
+
+.rosary-cycle-switch {
+  margin-top: 4px;
+}
+
+/* 6) Accueil : mode réorganisation ↑ / ↓ des modules */
+.home-grid-tile-1a.is-reordering {
+  cursor: default;
+  padding-right: 8px;
+}
+
+.home-reorder-ctrls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.home-reorder-btn {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(28, 43, 92, 0.16);
+  background: rgba(255, 255, 255, 0.90);
+  color: #1C2B5C;
+  font-size: 15px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.home-reorder-btn:disabled {
+  opacity: 0.30;
+  cursor: default;
+}
+
+html[data-theme="dark"] .home-reorder-btn {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #F4EFE6;
+}
+
+.home-tools-pill.is-active {
+  background: linear-gradient(155deg, #273A7A 0%, #192652 100%) !important;
+  color: #FFFFFF !important;
+  border-color: rgba(255, 255, 255, 0.26) !important;
+}
+
+/* 7) Guides de prière : bouton durée adaptative en haut à droite (5 min -> 2h, défaut 15 min) */
+.lp-guide-meta-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.lp-guide-meta-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.lp-duration-picker-wrap {
+  position: relative;
+  margin-left: auto;
+}
+
+.lp-duration-trigger-btn {
+  min-height: 38px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #1C2B5C;
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.90) 0%, rgba(242, 245, 252, 0.72) 100%);
+  border: 1px solid rgba(28, 43, 92, 0.16);
+  box-shadow: 0 2px 8px -2px rgba(18, 28, 56, 0.08);
+  cursor: pointer;
+}
+
+html[data-theme="dark"] .lp-duration-trigger-btn {
+  color: #F4EFE6;
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.08) 100%);
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+.lp-duration-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 45;
+  min-width: 128px;
+  padding: 6px;
+  border-radius: 16px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  background: var(--bg-elevated, #FAF7F0);
+  border: 1px solid rgba(28, 43, 92, 0.14);
+  box-shadow: 0 12px 28px -8px rgba(18, 28, 56, 0.22);
+}
+
+html[data-theme="dark"] .lp-duration-popover {
+  background: #1A2236;
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+.lp-dur-opt-btn {
+  min-height: 36px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.lp-dur-opt-btn.active {
+  background: #1F2E63;
+  color: #FFFFFF;
+}
+
+html[data-theme="dark"] .lp-dur-opt-btn.active {
+  background: #D8BA70;
+  color: #141926;
+}
+
+.lp-duration-band-note {
+  margin: 0 0 12px;
+  padding: 10px 13px;
+  border-radius: 14px;
+  font-size: 13px;
+  line-height: 1.45;
+  background: rgba(31, 46, 99, 0.06);
+  color: var(--text-secondary);
+}
+
+html[data-theme="dark"] .lp-duration-band-note {
+  background: rgba(216, 186, 112, 0.10);
+}
+
+.lp-step-band-extra {
+  font-size: 12.5px;
+  font-style: italic;
+  color: var(--text-muted);
+  margin-top: 6px;
+}
+
+/* 8) Correctif définitif zone floue système iOS 26 (Photos 1, 2, 4) :
+      Descend légèrement les en-têtes & feuilles modales sous la bande floue native. */
+html.ios-standalone {
+  --standalone-top: calc(env(safe-area-inset-top, 0px) + 28px);
+}
+
+html.ios-standalone .bottom-sheet {
+  max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 38px);
+}
+
+html.ios-standalone #panel-prayers .mp-hub-header {
+  padding-top: calc(var(--standalone-top) + 4px);
+}
+
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  :root {
+    --standalone-top: calc(env(safe-area-inset-top, 0px) + 28px);
+  }
+
+  .bottom-sheet {
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 38px);
+  }
+
+  #panel-prayers .mp-hub-header {
+    padding-top: calc(var(--standalone-top) + 4px);
+  }
+}

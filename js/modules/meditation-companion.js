@@ -12,7 +12,7 @@
 
 import { getLiturgicalRite } from '../liturgy.js';
 import { getCurrentCanonicalHourInfo } from '../modules.js';
-import { t, L, getLanguage, getLocaleCode } from '../i18n.js';
+import { t, L, getLanguage } from '../i18n.js';
 
 const bibleIndexCache = new Map();
 const bibleBookCache = new Map();

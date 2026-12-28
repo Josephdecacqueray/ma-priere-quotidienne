@@ -26,9 +26,6 @@ const report = {
 function addError(category, id, message, detail = '') {
   report.errors.push({ category, id, message, detail });
 }
-function addWarning(category, id, message, detail = '') {
-  report.warnings.push({ category, id, message, detail });
-}
 
 function readJson(rel) {
   const full = path.join(ROOT, rel);
@@ -576,7 +573,7 @@ if (lpIdx) {
 }
 if (lpGuides) {
   const gArr = lpGuides.guides || [];
-  if (gArr.length !== 11) addError('la-priere', 'guides-count', `Attendu 11 guides, trouvé ${gArr.length}`);
+  if (gArr.length !== 23) addError('la-priere', 'guides-count', `Attendu 23 guides, trouvé ${gArr.length}`);
   for (const g of gArr) {
     report.counts.entriesChecked++;
     if (!g.title?.trim() || !Array.isArray(g.steps) || g.steps.length === 0) {
@@ -716,7 +713,7 @@ if (cal62_2026 && cal70_2026 && ord) {
   // Full 2026 annual sweep of 1962 Breviary (365 days)
   let daysNoOratio = 0;
   let daysNoProperFile = 0;
-  for (const [iso, e62] of Object.entries(cal62_2026)) {
+  for (const [, e62] of Object.entries(cal62_2026)) {
     const slug62 = (e62?.m?.[0]?.p || '').replace(/-[0-9a-f]{6}$/, '');
     const bpPath = path.join(DATA, 'breviary/propers', `${slug62}.json`);
     if (!fs.existsSync(bpPath)) {

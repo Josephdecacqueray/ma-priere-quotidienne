@@ -8,7 +8,7 @@
   try {
     var saved = localStorage.getItem('mpq_lang');
     if (saved === 'en' || saved === 'es') lang = saved;
-  } catch (e) { /* ignoré */ }
+  } catch (_e) { /* ignoré */ }
 
   document.documentElement.lang = lang;
   if (lang === 'fr') return;

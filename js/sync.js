@@ -103,7 +103,7 @@ export async function flushFeedbackQueue() {
   return { flushed, failed };
 }
 
-async function runSync({ keepalive = false, force = false, pullOnly = false, onStatus } = {}) {
+async function runSync({ keepalive = false, force = false, pullOnly = false, onStatus = null } = {}) {
   const base = getApiBaseUrl();
 
   if (typeof navigator !== 'undefined' && !navigator.onLine) {

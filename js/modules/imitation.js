@@ -13,7 +13,7 @@ import {
   getMissalPaperTheme,
   isLongReaderPaperEnabled
 } from './missal-paper-mode.js';
-import { t, L, getLanguage, getLocaleCode } from '../i18n.js';
+import { t, L, getLanguage } from '../i18n.js';
 
 const LAST_READING_KEY = 'mpq_last_reading_v1';
 
@@ -24,8 +24,8 @@ let initialized = false;
 let renderSeq = 0;
 let hostCallbacks = {
   onExit: () => {},
-  onSaveToCarnet: async () => {},
-  showToast: () => {}
+  onSaveToCarnet: async (_payload) => {},
+  showToast: (_msg) => {}
 };
 
 const state = {
@@ -35,6 +35,7 @@ const state = {
   searchQuery: ''
 };
 
+/** @returns {DomNode | null} */
 const $ = (id) => document.getElementById(id);
 
 function el(tag, className, text) {
@@ -273,35 +274,6 @@ function renderCatalog(container, idx) {
   });
   searchForm.append(input, goBtn);
   frag.appendChild(searchForm);
-
-  // Accès méditatif : ouvrir un chapitre au hasard (tradition de lecture spirituelle de L'Imitation)
-  const randomRow = el('div', 'module-controls-bar');
-  const randomBtn = el('button', 'btn-secondary-ios', L(
-    '✦ Ouvrir un chapitre au hasard',
-    '✦ Open a random chapter',
-    '✦ Abrir un capítulo al azar',
-    lang
-  ));
-  randomBtn.type = 'button';
-  randomBtn.dataset.imitRandom = '1';
-  randomBtn.addEventListener('click', () => {
-    const allC = [];
-    for (const b of books) {
-      for (const c of b.chapters || []) allC.push({ book: b.book, n: c.n });
-    }
-    if (!allC.length) return;
-    const pick = allC[Math.floor(Math.random() * allC.length)];
-    catalogScrollY = Math.round(window.scrollY || 0);
-    hostCallbacks.onBeforeNav?.();
-    state.bookNum = pick.book;
-    state.chapterNum = pick.n;
-    state.screen = 'reader';
-    hostCallbacks.onPushHistory?.();
-    pendingRestoreScrollY = 0;
-    renderImitation();
-  });
-  randomRow.appendChild(randomBtn);
-  frag.appendChild(randomRow);
 
   // Onglets des 4 Livres rétractables (fermés par défaut · 3.3)
   const pills = el('div', 'module-pills-scroll');

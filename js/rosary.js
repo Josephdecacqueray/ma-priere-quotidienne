@@ -53,7 +53,7 @@ if (typeof window !== 'undefined') {
     ensureRosaryLocalized(initLang).catch(() => {});
   }
   window.addEventListener('mpq:lang-changed', (ev) => {
-    const next = ev?.detail?.lang || getLanguage();
+    const next = /** @type {CustomEvent} */ (ev)?.detail?.lang || getLanguage();
     if (next !== 'fr') {
       ensureRosaryLocalized(next).catch(() => {});
     }
@@ -296,7 +296,7 @@ export function getRosaryGroupsForCycle(mode = getRosaryCycleMode(), lang = getL
         ...tradMeta[g.key],
         daysLabel: lang === 'fr'
           ? getFallbackDaysLabel(g.key, 'trad', 'fr')
-          : (g.tradDaysLabel || getFallbackDaysLabel(g.key, 'trad', lang))
+          : (('tradDaysLabel' in g ? g.tradDaysLabel : '') || getFallbackDaysLabel(g.key, 'trad', lang))
       }));
   }
   return baseGroups;

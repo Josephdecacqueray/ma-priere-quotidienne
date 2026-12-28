@@ -481,6 +481,7 @@ async function loadPolyphonySearchIndex() {
 
 async function loadCecIndex() {
   const lang = ensureCacheLang();
+  /** @type {Array<{ t?: string, _n?: string }> & { _normReady?: boolean }} */
   const d = await fetchJsonCached('cec', `${searchBasePath(lang)}/cec.json`);
   if (Array.isArray(d) && !d._normReady) {
     for (const it of d) {
@@ -512,6 +513,7 @@ async function loadBiblePart(key, filename) {
 
 async function loadSummaDocs() {
   const lang = ensureCacheLang();
+  /** @type {Array<[string, string, number, string, number, string, string]> & { _nt?: string[], _partsNorm?: string[], _normReady?: boolean }} */
   const docs = await fetchJsonCached('summaDocs', `${searchBasePath(lang)}/summa/docs.json`);
   if (Array.isArray(docs) && !docs._normReady) {
     const n = docs.length;

@@ -20,10 +20,11 @@ let turnstileWidgetId = null;
 let turnstileScriptPromise = null;
 let turnstileMountSeq = 0;
 let hostCallbacks = {
-  showToast: () => {},
+  showToast: (_msg) => {},
   closeSheet: () => {}
 };
 
+/** @returns {DomNode | null} */
 const $ = (id) => document.getElementById(id);
 
 function cleanupTurnstile() {
@@ -150,7 +151,7 @@ function collectSafeTechnicalContext() {
 
 function syncCategoryUi() {
   document.querySelectorAll('#feedback-category-group .pill-btn').forEach((b) => {
-    const active = b.dataset.fbCat === selectedCategory;
+    const active = /** @type {HTMLElement} */ (b).dataset.fbCat === selectedCategory;
     b.classList.toggle('active', active);
     b.setAttribute('aria-pressed', String(active));
   });
@@ -193,7 +194,7 @@ function bindOnce() {
 
   document.querySelectorAll('#feedback-category-group .pill-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
-      selectedCategory = btn.dataset.fbCat || 'bug';
+      selectedCategory = /** @type {HTMLElement} */ (btn).dataset.fbCat || 'bug';
       syncCategoryUi();
     });
   });

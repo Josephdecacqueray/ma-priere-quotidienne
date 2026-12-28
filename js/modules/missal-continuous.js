@@ -263,7 +263,7 @@ export function getGloriaCredoRubricCues1970(entry, dateIso, lang = getLanguage(
   };
 }
 
-function splitKyrieAndGloria(kyrieGloriaSec, lang = getLanguage()) {
+function splitKyrieAndGloria(kyrieGloriaSec) {
   if (!kyrieGloriaSec) return { kyrie: null, gloria: null };
   const splitPair = (txt, rx) => {
     const s = String(txt || '');
@@ -417,7 +417,7 @@ function injectCanonPropersInPlace(canonT, canonLa, canonInserts, lang) {
 /**
  * Fusionne les Propres 1962 du jour DANS l'Ordinaire de la Messe (flux continu type Barroux).
  */
-export function buildContinuous1962Mass({ ordoItem, properSections = [], entry = {}, dateIso = '', massIndex = 0, lang = getLanguage() }) {
+export function buildContinuous1962Mass({ ordoItem, properSections = [], entry = /** @type {Record<string, unknown>} */ ({}), dateIso = '', massIndex = 0, lang = getLanguage() }) {
   // Cas particuliers du Triduum (Vendredi Saint sans Messe ordinaire, ou Samedi Saint avec Prelude)
   const hasIntroit = properSections.some((s) => s.id === 'Introitus');
   if (!ordoItem || !hasIntroit) {
@@ -480,7 +480,7 @@ export function buildContinuous1962Mass({ ordoItem, properSections = [], entry =
   flow.push(...take('Introitus'));
 
   // 3. Kyrie (toujours dit) & Gloria (affiché uniquement s'il est prescrit par les rubriques 1962)
-  const kgSplit = splitKyrieAndGloria(getOrdoSec(ordoItem, 'kyrie-gloria'), lang);
+  const kgSplit = splitKyrieAndGloria(getOrdoSec(ordoItem, 'kyrie-gloria'));
   if (kgSplit.kyrie) flow.push(kgSplit.kyrie);
   if (kgSplit.gloria) {
     if (cues.gloriaSaid) {
@@ -629,7 +629,7 @@ export function buildContinuous1962Mass({ ordoItem, properSections = [], entry =
 /**
  * Fusionne les Lectures & Prières de la Forme ordinaire (1970) DANS l'Ordinaire 1970.
  */
-export function buildContinuousOrdinary1970Mass({ ordo1970, properSections = [], entry = {}, massObj = null, dateIso = '', lang = getLanguage() }) {
+export function buildContinuousOrdinary1970Mass({ ordo1970, properSections = [], entry = /** @type {Record<string, unknown>} */ ({}), massObj = null, dateIso = '', lang = getLanguage() }) {
   if (!ordo1970?.sections?.length || !properSections.length) {
     return properSections.map((s) => ({ ...s, kind: 'proper' }));
   }

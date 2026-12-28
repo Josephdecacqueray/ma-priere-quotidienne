@@ -1086,18 +1086,18 @@ let activeClassicOverlayCloser = null;
 
 export function openClassicPrayersLibrary({
   existingTitles = new Set(),
-  onAddPrayer,
-  onSharePrayer,
-  onToggleWakeLock,
-  onSyncWakeLockUi,
-  onAdjustFontSize,
-  onStartNovenaWithPrayer,
+  onAddPrayer = null,
+  onSharePrayer = null,
+  onToggleWakeLock = null,
+  onSyncWakeLockUi = null,
+  onAdjustFontSize = null,
+  onStartNovenaWithPrayer = null,
   initialSection = 'all',
   initialKey = '',
   directReturn = false,
   returnLabel = '',
-  onOpen,
-  onClose
+  onOpen = null,
+  onClose = null
 } = {}) {
   if (typeof activeClassicOverlayCloser === 'function') {
     const prevCloser = activeClassicOverlayCloser;
@@ -1186,8 +1186,8 @@ export function openClassicPrayersLibrary({
     window.removeEventListener('mpq:lang-changed', onLangChanged);
     overlay.remove();
     onClose?.();
-    if (prevFocused && typeof prevFocused.focus === 'function' && prevFocused.isConnected) {
-      try { prevFocused.focus({ preventScroll: true }); } catch { /* ignoré */ }
+    if (prevFocused && typeof /** @type {HTMLElement} */ (prevFocused).focus === 'function' && prevFocused.isConnected) {
+      try { /** @type {HTMLElement} */ (prevFocused).focus({ preventScroll: true }); } catch { /* ignoré */ }
     }
   };
   activeClassicOverlayCloser = closeOverlay;

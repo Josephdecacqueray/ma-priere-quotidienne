@@ -62,7 +62,7 @@ export function uiConfirm({
       overlay.remove();
       if (prevFocused && prevFocused !== document.body && prevFocused.isConnected && !document.querySelector('body > .tour-overlay')) {
         requestAnimationFrame(() => {
-          try { prevFocused.focus({ preventScroll: true }); } catch { /* ignoré */ }
+          try { /** @type {HTMLElement} */ (prevFocused).focus({ preventScroll: true }); } catch { /* ignoré */ }
         });
       }
       resolve(val);
@@ -124,11 +124,16 @@ export function uiPrompt({
     if (message) card.appendChild(el('p', 'tour-body', message));
 
     const form = el('form', 'mpq-dialog-form');
-    const input = document.createElement(multiline ? 'textarea' : 'input');
+    let input;
+    if (multiline) {
+      input = document.createElement('textarea');
+      input.rows = 3;
+    } else {
+      input = document.createElement('input');
+      input.type = 'text';
+    }
     input.id = 'mpq-dialog-input';
     input.className = 'ios-input';
-    if (!multiline) input.type = 'text';
-    else input.rows = 3;
     input.placeholder = placeholder;
     input.setAttribute('aria-label', resolvedTitle || placeholder || L('Texte', 'Text', 'Texto'));
     input.maxLength = maxLength;
@@ -154,7 +159,7 @@ export function uiPrompt({
       overlay.remove();
       if (prevFocused && prevFocused !== document.body && prevFocused.isConnected && !document.querySelector('body > .tour-overlay')) {
         requestAnimationFrame(() => {
-          try { prevFocused.focus({ preventScroll: true }); } catch { /* ignoré */ }
+          try { /** @type {HTMLElement} */ (prevFocused).focus({ preventScroll: true }); } catch { /* ignoré */ }
         });
       }
       resolve(val);
@@ -192,9 +197,9 @@ export function uiPrompt({
 }
 
 export function showUndoToast({
-  message,
+  message = '',
   undoLabel = L('Annuler', 'Undo', 'Deshacer'),
-  onUndo,
+  onUndo = null,
   durationMs = 5200
 } = {}) {
   const prev = document.getElementById('undo-toast-bar');
@@ -269,7 +274,7 @@ function syncOverlayInertState() {
     const topOverlay = activeOverlays[activeOverlays.length - 1];
     activeOverlays.forEach((ov) => {
       const isTop = ov === topOverlay;
-      ov.inert = !isTop;
+      /** @type {HTMLElement} */ (ov).inert = !isTop;
       if (isTop) {
         ov.removeAttribute('inert');
         ov.removeAttribute('aria-hidden');
@@ -284,7 +289,7 @@ function syncOverlayInertState() {
       const firstFocusable = topOverlay.querySelector(
         'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href]'
       );
-      firstFocusable?.focus?.({ preventScroll: true });
+      /** @type {HTMLElement | null} */ (firstFocusable)?.focus?.({ preventScroll: true });
     });
   }
 }
@@ -309,7 +314,7 @@ export function bindGlobalEscapeHandler(closeSheetsFn) {
 
     const tour = document.getElementById('guided-tour-overlay');
     if (tour) {
-      const btn = tour.querySelector('#btn-tour-skip, .tour-skip-btn');
+      const btn = /** @type {HTMLElement | null} */ (tour.querySelector('#btn-tour-skip, .tour-skip-btn'));
       if (btn) btn.click();
       else {
         try { localStorage.setItem('mpq_tour_seen_v1', '1'); } catch { /* ignoré */ }
@@ -320,7 +325,7 @@ export function bindGlobalEscapeHandler(closeSheetsFn) {
 
     const timer = document.getElementById('prayer-timer-overlay');
     if (timer) {
-      const btn = timer.querySelector('#btn-timer-close');
+      const btn = /** @type {HTMLElement | null} */ (timer.querySelector('#btn-timer-close'));
       if (btn) btn.click();
       else timer.remove();
       return;
@@ -328,7 +333,7 @@ export function bindGlobalEscapeHandler(closeSheetsFn) {
 
     const classics = document.getElementById('classic-prayers-overlay');
     if (classics) {
-      const btn = classics.querySelector('#btn-classics-close, .tour-skip-btn');
+      const btn = /** @type {HTMLElement | null} */ (classics.querySelector('#btn-classics-close, .tour-skip-btn'));
       if (btn) btn.click();
       else classics.remove();
       return;

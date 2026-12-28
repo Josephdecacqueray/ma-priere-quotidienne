@@ -49,12 +49,13 @@ let turnstileMountSeq = 0;
 let accountRenderSeq = 0;
 let signingOut = false;
 let hostCallbacks = {
-  onSynced: async () => {},
-  onStatusChange: () => {},
-  showToast: () => {},
+  onSynced: async (_opts = {}) => /** @type {Record<string, unknown>} */ ({ ok: false }),
+  onStatusChange: (_st) => {},
+  showToast: (_msg) => {},
   closeSheet: () => {}
 };
 
+/** @returns {DomNode | null} */
 const $ = (id) => document.getElementById(id);
 
 function el(tag, className, text) {

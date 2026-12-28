@@ -156,9 +156,17 @@ async function playGentleBell() {
   }
 }
 
+function stopTimer() {
+  running = false;
+  clearInterval(intervalId);
+  intervalId = null;
+  updateFloatingTimerPill();
+  releaseTimerWakeLock();
+}
+
 let activeTimerOnClose = null;
 
-export function openPrayerTimerSheet({ showToast, onOpen, onClose, initialMinutes = null } = {}) {
+export function openPrayerTimerSheet({ showToast = null, onOpen = null, onClose = null, initialMinutes = null } = {}) {
   bindVisibilityWakeLockOnce();
   const hasExplicitMin = Number.isFinite(Number(initialMinutes)) && Number(initialMinutes) >= 1;
   if (hasExplicitMin) {
@@ -286,18 +294,6 @@ export function openPrayerTimerSheet({ showToast, onOpen, onClose, initialMinute
   resetBtn.className = 'btn-outline-ios';
   resetBtn.textContent = L('Réinitialiser', 'Reset', 'Reiniciar');
 
-  const updateFloatingBadge = () => {
-    updateFloatingTimerPill();
-  };
-
-  const stopTimer = () => {
-    running = false;
-    clearInterval(intervalId);
-    intervalId = null;
-    updateFloatingBadge();
-    releaseTimerWakeLock();
-  };
-
   const syncButtons = () => {
     const liveToggle = document.getElementById('btn-timer-toggle') || toggleBtn;
     liveToggle.textContent = running
@@ -328,12 +324,12 @@ export function openPrayerTimerSheet({ showToast, onOpen, onClose, initialMinute
     }
     acquireTimerWakeLock();
     syncButtons();
-    updateFloatingBadge();
+    updateFloatingTimerPill();
     intervalId = setInterval(() => {
       remainingSec = Math.max(0, Math.ceil((endAtMs - Date.now()) / 1000));
       const d = document.getElementById('prayer-timer-display');
       if (d) d.textContent = formatMmSs(remainingSec);
-      updateFloatingBadge();
+      updateFloatingTimerPill();
       if (remainingSec <= 0) {
         stopTimer();
         playGentleBell();

@@ -77,7 +77,8 @@ function loadPdfJsModule() {
   if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
   if (pdfLibPromise) return pdfLibPromise;
 
-  pdfLibPromise = import('../vendor/pdf.min.js')
+  const pdfVendorUrl = new URL('../vendor/pdf.min.js', import.meta.url).href;
+  pdfLibPromise = import(pdfVendorUrl)
     .then((mod) => {
       const lib = mod?.default?.getDocument ? mod.default : mod;
       if (!lib || typeof lib.getDocument !== 'function') {
@@ -257,7 +258,7 @@ export function scrollToPdfPage(containerEl, pageNum) {
 export async function renderPdfIntoContainer(
   pdfBlob,
   containerEl,
-  { scale = 1, initialPage = 1, onPageCount, onCurrentPageChange } = {}
+  { scale = 1, initialPage = 1, onPageCount = null, onCurrentPageChange = null } = {}
 ) {
   bindPdfLangListenerOnce();
   syncPdfViewerControlsLocale();
@@ -446,7 +447,7 @@ export async function renderPdfIntoContainer(
     activePageObserver = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          const pageNum = Number(entry.target.dataset.pageNum);
+          const pageNum = Number(/** @type {HTMLElement} */ (entry.target).dataset.pageNum);
           const st = slotStates.get(pageNum);
           if (st) st.isIntersecting = entry.isIntersecting;
           if (!entry.isIntersecting) continue;

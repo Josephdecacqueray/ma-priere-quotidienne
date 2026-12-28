@@ -7,6 +7,12 @@ const INDEX_URL = './data/la-priere/index.json';
 const GUIDES_URL = './data/la-priere/guides.json';
 import { createCollapsibleFilterBar, createCollapsibleToc } from './collapsible-ui.js';
 import { L, getLanguage, getLocaleCode } from './i18n.js';
+import {
+  DEFAULT_GUIDE_MINUTES,
+  SELECTABLE_DURATIONS,
+  formatDurationLabel,
+  buildTimedGuidePlan
+} from './modules/prayer-timing.js';
 
 let indexCache = null;
 let guidesCache = null;
@@ -24,13 +30,13 @@ let initialized = false;
 let lpRenderSeq = 0;
 let hostCallbacks = {
   onExit: () => {},
-  adjustFontSize: () => {},
+  adjustFontSize: (_delta) => {},
   enableWakeLock: () => {},
   releaseWakeLock: () => {},
-  showToast: () => {},
-  onPushHistory: () => {},
-  onReplaceHistory: () => {},
-  onSaveToCarnet: async () => {},
+  showToast: (_msg) => {},
+  onPushHistory: (_depth = 1) => {},
+  onReplaceHistory: (_depth = 1) => {},
+  onSaveToCarnet: async (_payload) => {},
   openTimer: null,
   openExternalResource: null,
   rootBackLabel: 'Accueil'
@@ -59,6 +65,7 @@ function loadMeditationCompanionMod() {
 // Pile de navigation interne pour retours fluides (y compris Guide -> Référence -> Guide)
 let navStack = [{ screen: 'home' }];
 
+/** @returns {DomNode | null} */
 const $ = (id) => document.getElementById(id);
 
 function el(tag, className, text) {
@@ -267,7 +274,6 @@ function updateNavChrome(entry, idxData) {
   }
 
   const isReading = entry.screen === 'text' || entry.screen === 'guide';
-  const isGuide = entry.screen === 'guide';
   const showGuidesShortcut = entry.screen !== 'guides' && entry.screen !== 'guide' && !entry.fromGuideTitle;
   const wakeBtn = $('btn-lp-wake-lock');
   if (wakeBtn) wakeBtn.classList.remove('hidden');
@@ -675,10 +681,17 @@ async function renderGuidesCatalog(container, idxData) {
   container.appendChild(head);
 
   const guides = idxData.guides || [];
+  const byMethod = [
+    ...guides.filter((g) => g.id === 'guide-ardor'),
+    ...guides.filter((g) => g.category === 'methode' && g.id !== 'guide-ardor')
+  ];
+  const byMoment = guides.filter((g) => g.category === 'moment');
+  const bySacrament = guides.filter((g) => g.category === 'sacrement');
+  const bySituation = guides.filter((g) => g.category === 'situation');
   const byDuration = guides.filter((g) => g.category === 'duree');
-  const byMethod = guides.filter((g) => g.category === 'methode');
 
   const renderGroup = (heading, subtitle, items, accentClass) => {
+    if (!items.length) return;
     const secHead = el('div', 'lp-section-head');
     secHead.appendChild(el('h2', 'section-heading-script lp-section-title', heading));
     secHead.appendChild(el('span', 'lp-section-meta', subtitle));
@@ -710,16 +723,34 @@ async function renderGuidesCatalog(container, idxData) {
   };
 
   renderGroup(
-    L('Plans par durée', 'Plans by Duration', 'Planes por duración'),
-    L('Selon le temps consacré à l’oraison', 'According to the time available for prayer', 'Según el tiempo dedicado a la oración'),
-    byDuration,
+    L('Méthode ARDOR & Grandes méthodes', 'ARDOR & Classic Methods', 'Método ARDOR y Grandes métodos'),
+    L('Inclut la méthode complète ARDOR et la tradition spirituelle', 'Includes full ARDOR method and spiritual tradition', 'Incluye el método ARDOR y la tradición espiritual'),
+    byMethod,
+    'lp-guide-method'
+  );
+  renderGroup(
+    L('Moments de la journée', 'Times of the Day', 'Momentos del día'),
+    L('Matin, milieu de journée et soir', 'Morning, midday, and evening', 'Mañana, mediodía y noche'),
+    byMoment,
     'lp-guide-duration'
   );
   renderGroup(
-    L('Formes et méthodes de prière', 'Forms & Methods of Prayer', 'Formas y métodos de oración'),
-    L('Selon la tradition spirituelle', 'According to Catholic spiritual tradition', 'Según la tradición espiritual católica'),
-    byMethod,
+    L('Sacrements & Liturgie', 'Sacraments & Liturgy', 'Sacramentos y Liturgia'),
+    L('Avant et après la Messe, la Communion et la Confession', 'Before & after Mass, Communion, and Confession', 'Antes y después de Misa, Comunión y Confesión'),
+    bySacrament,
     'lp-guide-method'
+  );
+  renderGroup(
+    L('Situations de la vie chrétienne', 'Christian Life Situations', 'Situaciones de la vida cristiana'),
+    L('Épreuve, maladie, discernement, famille et défunts', 'Trial, sickness, discernment, family, and the departed', 'Prueba, enfermedad, discernimiento, familia y difuntos'),
+    bySituation,
+    'lp-guide-duration'
+  );
+  renderGroup(
+    L('Plans par durée fixe', 'Fixed-Duration Plans', 'Planes por duración fija'),
+    L('10 min, 20 min ou 1 heure', '10 min, 20 min, or 1 hour', '10 min, 20 min o 1 hora'),
+    byDuration,
+    'lp-guide-duration'
   );
 }
 
@@ -740,11 +771,72 @@ async function renderGuideDetail(container, idxData, entry, seq) {
     container.replaceChildren();
 
     const sheet = el('article', 'prayer-sheet lp-guide-sheet');
+    const isVariableTiming = guide.variableTiming !== false;
+    let selectedMinutes = Number(entry.durationMinutes) || Number(guide.defaultMinutes) || DEFAULT_GUIDE_MINUTES;
+    if (!SELECTABLE_DURATIONS.includes(selectedMinutes)) selectedMinutes = DEFAULT_GUIDE_MINUTES;
 
-    // En-tête du guide
-    const pillsRow = el('div', 'lp-reader-meta-row');
-    pillsRow.appendChild(el('span', 'lp-duration-pill', guide.durationBadge));
-    pillsRow.appendChild(el('span', 'lp-reader-ref-pill', guide.categoryLabel));
+    // En-tête du guide avec sélecteur de durée adaptative en haut à droite (défaut 15 min)
+    const pillsRow = el('div', 'lp-reader-meta-row lp-guide-meta-header');
+    const leftPills = el('div', 'lp-guide-meta-left');
+    const durationBadgeEl = el('span', 'lp-duration-pill', isVariableTiming ? formatDurationLabel(selectedMinutes) : guide.durationBadge);
+    leftPills.appendChild(durationBadgeEl);
+    leftPills.appendChild(el('span', 'lp-reader-ref-pill', guide.categoryLabel));
+    pillsRow.appendChild(leftPills);
+
+    let durationMenuWrap = null;
+    if (isVariableTiming) {
+      durationMenuWrap = el('div', 'lp-duration-picker-wrap');
+      const durBtn = document.createElement('button');
+      durBtn.id = 'btn-guide-duration';
+      durBtn.type = 'button';
+      durBtn.className = 'lp-duration-trigger-btn';
+      durBtn.setAttribute('aria-expanded', 'false');
+      durBtn.setAttribute('aria-haspopup', 'menu');
+      durBtn.textContent = `${formatDurationLabel(selectedMinutes)} ▾`;
+
+      const popover = el('div', 'lp-duration-popover hidden');
+      popover.id = 'guide-duration-popover';
+      popover.setAttribute('role', 'menu');
+
+      const syncPopover = () => {
+        durBtn.textContent = `${formatDurationLabel(selectedMinutes)} ▾`;
+        durationBadgeEl.textContent = formatDurationLabel(selectedMinutes);
+        popover.querySelectorAll('.lp-dur-opt-btn').forEach((b) => {
+          const act = Number(/** @type {HTMLElement} */ (b).dataset.durMin) === selectedMinutes;
+          b.classList.toggle('active', act);
+          b.setAttribute('aria-checked', String(act));
+        });
+      };
+
+      SELECTABLE_DURATIONS.forEach((m) => {
+        const opt = document.createElement('button');
+        opt.type = 'button';
+        opt.className = `lp-dur-opt-btn${m === selectedMinutes ? ' active' : ''}`;
+        opt.dataset.durMin = String(m);
+        opt.setAttribute('role', 'menuitemradio');
+        opt.setAttribute('aria-checked', String(m === selectedMinutes));
+        opt.textContent = formatDurationLabel(m);
+        opt.addEventListener('click', () => {
+          selectedMinutes = m;
+          entry.durationMinutes = m;
+          popover.classList.add('hidden');
+          durBtn.setAttribute('aria-expanded', 'false');
+          syncPopover();
+          renderAdaptiveSteps();
+        });
+        popover.appendChild(opt);
+      });
+
+      durBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const willOpen = popover.classList.contains('hidden');
+        popover.classList.toggle('hidden', !willOpen);
+        durBtn.setAttribute('aria-expanded', String(willOpen));
+      });
+
+      durationMenuWrap.append(durBtn, popover);
+      pillsRow.appendChild(durationMenuWrap);
+    }
     sheet.appendChild(pillsRow);
 
     sheet.appendChild(el('h1', 'prayer-cover-title lp-reader-title', guide.title));
@@ -801,50 +893,69 @@ function parseStepMinutes(timeCue) {
   return 0;
 }
 
-    // Progression par étapes
+    // Progression par étapes (adaptée dynamiquement au timing choisi sur base ARDOR)
     const stepsSec = el('section', 'lp-guide-section');
     stepsSec.appendChild(el('h2', 'lp-guide-h2', L('Progression proposée (repères indicatifs)', 'Suggested Progression (Flexible Guide)', 'Progresión propuesta (referencias indicativas)')));
+    const bandNoteEl = el('p', 'lp-duration-band-note hidden');
+    stepsSec.appendChild(bandNoteEl);
     const stepsWrap = el('div', 'lp-steps-list');
-    (guide.steps || []).forEach((st, idx) => {
-      const card = el('div', 'lp-step-card');
-      card.dataset.lpStep = String(idx);
-      const head = el('div', 'lp-step-head');
-      const numBadge = el('span', 'lp-step-num', String(idx + 1));
-      const titleBox = el('div', 'lp-step-title-wrap');
-      titleBox.appendChild(el('h3', 'lp-step-title', st.title));
-      head.appendChild(numBadge);
-      head.appendChild(titleBox);
-      if (st.timeCue) {
-        const mins = parseStepMinutes(st.timeCue);
-        if (mins > 0 && typeof hostCallbacks.openTimer === 'function') {
-          const tBtn = el('button', 'lp-step-time lp-step-timer-btn', `⏱ ${st.timeCue}`);
-          tBtn.type = 'button';
-          tBtn.title = L(`Lancer le minuteur pour ${mins} min`, `Start ${mins}-minute timer`, `Iniciar temporizador de ${mins} min`);
-          tBtn.addEventListener('click', () => hostCallbacks.openTimer(mins));
-          head.appendChild(tBtn);
-        } else {
-          head.appendChild(el('span', 'lp-step-time', st.timeCue));
-        }
-      }
-      card.appendChild(head);
-
-      const gBody = el('div', 'prayer-body lp-step-body');
-      gBody.appendChild(el('p', '', st.guidance));
-      card.appendChild(gBody);
-
-      if (st.tip) {
-        const tip = el('p', 'lp-step-tip', L(`Remarque pratique : ${st.tip}`, `Practical note: ${st.tip}`, `Nota práctica: ${st.tip}`));
-        card.appendChild(tip);
-      }
-
-      const stepSlot = el('div', 'lp-step-supports-slot');
-      card.appendChild(stepSlot);
-      stepSlots.push({ idx, slot: stepSlot });
-
-      stepsWrap.appendChild(card);
-    });
     stepsSec.appendChild(stepsWrap);
     sheet.appendChild(stepsSec);
+
+    function renderAdaptiveSteps() {
+      stepSlots.length = 0;
+      stepsWrap.replaceChildren();
+      const timed = isVariableTiming ? buildTimedGuidePlan(guide, selectedMinutes, getLanguage()) : null;
+      const stepsToRender = timed ? timed.steps : (guide.steps || []);
+      if (timed) {
+        bandNoteEl.textContent = timed.summaryNote;
+        bandNoteEl.classList.remove('hidden');
+      } else {
+        bandNoteEl.classList.add('hidden');
+      }
+      stepsToRender.forEach((st, idx) => {
+        const card = el('div', 'lp-step-card');
+        card.dataset.lpStep = String(idx);
+        const head = el('div', 'lp-step-head');
+        const numBadge = el('span', 'lp-step-num', String(idx + 1));
+        const titleBox = el('div', 'lp-step-title-wrap');
+        titleBox.appendChild(el('h3', 'lp-step-title', st.title));
+        head.appendChild(numBadge);
+        head.appendChild(titleBox);
+        if (st.timeCue) {
+          const mins = st.minutes || parseStepMinutes(st.timeCue);
+          if (mins > 0 && typeof hostCallbacks.openTimer === 'function') {
+            const tBtn = el('button', 'lp-step-time lp-step-timer-btn', `⏱ ${st.timeCue}`);
+            tBtn.type = 'button';
+            tBtn.title = L(`Lancer le minuteur pour ${mins} min`, `Start ${mins}-minute timer`, `Iniciar temporizador de ${mins} min`);
+            tBtn.addEventListener('click', () => hostCallbacks.openTimer(mins));
+            head.appendChild(tBtn);
+          } else {
+            head.appendChild(el('span', 'lp-step-time', st.timeCue));
+          }
+        }
+        card.appendChild(head);
+
+        const gBody = el('div', 'prayer-body lp-step-body');
+        gBody.appendChild(el('p', '', st.guidance));
+        if (st.bandNote) {
+          gBody.appendChild(el('p', 'lp-step-band-extra', st.bandNote));
+        }
+        card.appendChild(gBody);
+
+        if (st.tip) {
+          const tip = el('p', 'lp-step-tip', L(`Remarque pratique : ${st.tip}`, `Practical note: ${st.tip}`, `Nota práctica: ${st.tip}`));
+          card.appendChild(tip);
+        }
+
+        const stepSlot = el('div', 'lp-step-supports-slot');
+        card.appendChild(stepSlot);
+        stepSlots.push({ idx, slot: stepSlot });
+
+        stepsWrap.appendChild(card);
+      });
+    }
+    renderAdaptiveSteps();
 
     // Montage paresseux du Compagnon de méditation (en-tête + accès directs à chaque étape)
     loadMeditationCompanionMod()
@@ -1051,6 +1162,14 @@ function bindEventsOnce() {
   });
   $('btn-lp-font-smaller')?.addEventListener('click', () => hostCallbacks.adjustFontSize?.(-1));
   $('btn-lp-font-larger')?.addEventListener('click', () => hostCallbacks.adjustFontSize?.(1));
+  document.addEventListener('click', (ev) => {
+    const popover = $('guide-duration-popover');
+    if (!popover || popover.classList.contains('hidden')) return;
+    const target = /** @type {Node | null} */ (ev.target);
+    if (popover.contains(target) || $('btn-guide-duration')?.contains(target)) return;
+    popover.classList.add('hidden');
+    $('btn-guide-duration')?.setAttribute('aria-expanded', 'false');
+  });
   window.addEventListener('mpq:lang-changed', () => {
     const viewEl = $('view-la-priere');
     if (viewEl && !viewEl.classList.contains('hidden')) {

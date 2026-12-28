@@ -152,17 +152,17 @@
             <!-- Raccourcis choisis par l'utilisateur (sans doublon avec la Messe du jour ni la barre du bas) -->
             <div id="home-shortcuts-group" class="home-shortcuts-grid" aria-label="Sections principales" data-i18n-aria="home.sectionsAria"></div>
 
-            <!-- Accès discret en 1 geste vers tous les outils & la personnalisation d'espace -->
+            <!-- Barre d'actions discrète en bas de l'Accueil : Déplacer les modules & Personnaliser -->
             <div id="home-tools-bar" class="home-tools-bar">
-              <button id="btn-open-all-tools" class="home-tools-pill" type="button">
+              <button id="btn-reorder-home-modules" class="home-tools-pill" type="button" aria-pressed="false">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <rect x="3.5" y="3.5" width="6.8" height="6.8" rx="2"></rect>
-                  <rect x="13.7" y="3.5" width="6.8" height="6.8" rx="2"></rect>
-                  <rect x="3.5" y="13.7" width="6.8" height="6.8" rx="2"></rect>
-                  <rect x="13.7" y="13.7" width="6.8" height="6.8" rx="2"></rect>
+                  <polyline points="7 8 12 3 17 8"></polyline>
+                  <line x1="12" y1="3" x2="12" y2="21"></line>
+                  <polyline points="7 16 12 21 17 16"></polyline>
                 </svg>
-                <span data-i18n="home.allTools">Tous les outils</span>
+                <span id="btn-reorder-home-label" data-i18n="home.reorderModules">Déplacer les modules</span>
               </button>
+              <button id="btn-reset-home-order" class="home-tools-pill hidden" type="button" data-i18n="home.resetOrder">Ordre par défaut</button>
               <button id="btn-open-personalize-home" class="home-tools-pill" type="button">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <line x1="4" y1="7" x2="20" y2="7"></line>
@@ -600,17 +600,16 @@
         <article class="prayer-sheet">
           <h1 class="prayer-cover-title" data-i18n="intentions.title">Mes intentions</h1>
 
-          <form id="intention-add-form" class="intentions-add-form">
-            <textarea id="intention-quick-input" class="ios-input intentions-textarea" rows="2" placeholder="Écrire une nouvelle intention de prière…" data-i18n-placeholder="intentions.inputPlaceholder"></textarea>
-            <button id="btn-add-intention" class="btn-primary-ios" type="submit" data-i18n="intentions.addBtn">+ Ajouter l’intention</button>
-          </form>
-
-          <div id="intentions-filter-row" class="intentions-filter-row"></div>
           <div id="intentions-list" class="intentions-list"></div>
           <div id="intentions-empty" class="empty-state hidden">
             <p class="empty-title" data-i18n="intentions.emptyTitle">Aucune intention enregistrée</p>
-            <p class="empty-sub" data-i18n="intentions.emptySub">Ajoutez une première intention ci-dessus pour la garder dans votre carnet.</p>
+            <p class="empty-sub" data-i18n="intentions.emptySub">Ajoutez une première intention ci-dessous pour la garder dans votre carnet.</p>
           </div>
+
+          <form id="intention-add-form" class="intentions-add-form intentions-add-form-bottom">
+            <textarea id="intention-quick-input" class="ios-input intentions-textarea" rows="2" placeholder="Écrire une nouvelle intention de prière…" data-i18n-placeholder="intentions.inputPlaceholder"></textarea>
+            <button id="btn-add-intention" class="btn-primary-ios" type="submit" data-i18n="intentions.addBtn">+ Ajouter l’intention</button>
+          </form>
         </article>
 
         <div id="novena-intentions-section" class="ios-card hidden">
@@ -740,23 +739,16 @@
         </button>
 
         <div class="nav-actions">
-          <div class="nav-glass-group">
-            <button id="btn-missal-wake-lock" class="nav-group-btn" type="button" data-wake-lock="1" title="Empêcher l’écran de s’éteindre" data-i18n-title="common.keepScreenTitle" aria-pressed="false" data-i18n="common.screenOn">Écran allumé</button>
-            <button id="btn-missal-timer" class="nav-group-icon" type="button" aria-label="Minuteur d’oraison silencieuse" title="Minuteur d’oraison" data-i18n-aria="common.timerAria" data-i18n-title="common.timerTitle">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="12" cy="13" r="8"></circle>
-                <polyline points="12 9 12 13 15 15"></polyline>
-                <line x1="9" y1="2" x2="15" y2="2"></line>
-              </svg>
-            </button>
-            <button id="btn-missal-bookmark" class="nav-group-icon nav-bookmark-btn" type="button" data-open-bookmarks="1" aria-label="Marque-pages" title="Marque-pages" data-i18n-aria="bookmarks.title" data-i18n-title="bookmarks.title">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
-              </svg>
-            </button>
-            <button id="btn-missal-font-smaller" class="nav-group-btn" type="button" aria-label="Réduire la taille du texte" data-i18n-aria="common.fontSmaller">A-</button>
-            <button id="btn-missal-font-larger" class="nav-group-btn" type="button" aria-label="Agrandir la taille du texte" data-i18n-aria="common.fontLarger">A+</button>
-          </div>
+          <button id="btn-missal-options" class="missal-options-orb" type="button" aria-expanded="false" aria-controls="missal-options-drawer" aria-label="Réglages du Missel" title="Réglages du Missel" data-i18n-aria="missal.optionsAria" data-i18n-title="missal.optionsAria">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="4" y1="7" x2="20" y2="7"></line>
+              <circle cx="9" cy="7" r="2.2" fill="currentColor"></circle>
+              <line x1="4" y1="12" x2="20" y2="12"></line>
+              <circle cx="16" cy="12" r="2.2" fill="currentColor"></circle>
+              <line x1="4" y1="17" x2="20" y2="17"></line>
+              <circle cx="11" cy="17" r="2.2" fill="currentColor"></circle>
+            </svg>
+          </button>
         </div>
       </header>
 
@@ -765,11 +757,33 @@
           <button id="btn-missal-mode-daily" class="segment-btn active" type="button" role="tab" aria-selected="true" data-i18n="missal.tabDaily">Messe du jour</button>
           <button id="btn-missal-mode-library" class="segment-btn" type="button" role="tab" aria-selected="false" data-i18n="missal.tabComplete">Tout le Missel</button>
         </div>
-        <div id="missal-date-nav-wrap" class="missal-date-nav">
-          <button id="btn-missal-prev-day" class="missal-day-btn" type="button" aria-label="Jour précédent" data-i18n-aria="missal.prevDay">‹</button>
-          <input id="missal-date-picker" class="missal-date-input" type="date" min="2025-01-01" max="2035-12-31" aria-label="Choisir une date" data-i18n-aria="missal.pickDate">
-          <button id="btn-missal-next-day" class="missal-day-btn" type="button" aria-label="Jour suivant" data-i18n-aria="missal.nextDay">›</button>
-          <button id="btn-missal-today" class="missal-today-btn hidden" type="button" data-i18n="common.today">Aujourd’hui</button>
+        <div id="missal-options-drawer" class="missal-options-drawer hidden">
+          <div id="missal-date-nav-wrap" class="missal-date-nav">
+            <button id="btn-missal-prev-day" class="missal-day-btn" type="button" aria-label="Jour précédent" data-i18n-aria="missal.prevDay">‹</button>
+            <input id="missal-date-picker" class="missal-date-input" type="date" min="2025-01-01" max="2035-12-31" aria-label="Choisir une date" data-i18n-aria="missal.pickDate">
+            <button id="btn-missal-next-day" class="missal-day-btn" type="button" aria-label="Jour suivant" data-i18n-aria="missal.nextDay">›</button>
+            <button id="btn-missal-today" class="missal-today-btn hidden" type="button" data-i18n="common.today">Aujourd’hui</button>
+          </div>
+          <div class="missal-drawer-tools-row">
+            <div class="nav-glass-group">
+              <button id="btn-missal-wake-lock" class="nav-group-btn" type="button" data-wake-lock="1" title="Empêcher l’écran de s’éteindre" data-i18n-title="common.keepScreenTitle" aria-pressed="false" data-i18n="common.screenOn">Écran allumé</button>
+              <button id="btn-missal-timer" class="nav-group-icon" type="button" aria-label="Minuteur d’oraison silencieuse" title="Minuteur d’oraison" data-i18n-aria="common.timerAria" data-i18n-title="common.timerTitle">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="13" r="8"></circle>
+                  <polyline points="12 9 12 13 15 15"></polyline>
+                  <line x1="9" y1="2" x2="15" y2="2"></line>
+                </svg>
+              </button>
+              <button id="btn-missal-bookmark" class="nav-group-icon nav-bookmark-btn" type="button" data-open-bookmarks="1" aria-label="Marque-pages" title="Marque-pages" data-i18n-aria="bookmarks.title" data-i18n-title="bookmarks.title">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+                </svg>
+              </button>
+              <button id="btn-missal-font-smaller" class="nav-group-btn" type="button" aria-label="Réduire la taille du texte" data-i18n-aria="common.fontSmaller">A-</button>
+              <button id="btn-missal-font-larger" class="nav-group-btn" type="button" aria-label="Agrandir la taille du texte" data-i18n-aria="common.fontLarger">A+</button>
+            </div>
+          </div>
+          <div id="missal-reader-options-slot" class="missal-reader-options-slot"></div>
         </div>
       </div>
 
@@ -777,31 +791,6 @@
 
       <div id="missal-content" class="prayer-scroll-area missal-scroll-area"></div>
       <div id="missal-library-content" class="prayer-scroll-area missal-scroll-area hidden"></div>
-    </section>
-
-    <!-- =========================================================
-         VUE 8 : HUB BIBLIOTHÈQUE CATHOLIQUE (MODULES ACTIFS)
-         ========================================================= -->
-    <section id="view-library" class="view hidden" aria-label="Bibliothèque catholique" data-i18n-aria="library.title">
-      <header class="ios-nav-bar">
-        <button id="btn-library-back" class="nav-back-btn" type="button">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polyline points="15 18 9 12 15 6"></polyline>
-          </svg>
-          <span data-i18n="common.home">Accueil</span>
-        </button>
-        <div class="nav-actions">
-          <div class="nav-glass-group">
-            <button id="btn-library-bookmarks" class="nav-group-icon nav-bookmark-btn" type="button" data-open-bookmarks="1" aria-label="Mes marque-pages" title="Mes marque-pages" data-i18n-aria="common.bookmarksAria" data-i18n-title="common.bookmarksAria">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
-              </svg>
-            </button>
-            <button id="btn-library-manage-modules" class="nav-group-btn" type="button" data-i18n="library.modulesBtn">Modules</button>
-          </div>
-        </div>
-      </header>
-      <div id="library-hub-content" class="prayer-scroll-area module-scroll-area"></div>
     </section>
 
     <!-- =========================================================
@@ -813,7 +802,7 @@
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="15 18 9 12 15 6"></polyline>
           </svg>
-          <span id="bible-back-label" data-i18n="nav.library">Bibliothèque</span>
+          <span id="bible-back-label" data-i18n="common.home">Accueil</span>
         </button>
         <div class="nav-actions">
           <div class="nav-glass-group">
@@ -874,7 +863,7 @@
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="15 18 9 12 15 6"></polyline>
           </svg>
-          <span id="summa-back-label" data-i18n="nav.library">Bibliothèque</span>
+          <span id="summa-back-label" data-i18n="common.home">Accueil</span>
         </button>
         <div class="nav-actions">
           <div class="nav-glass-group">
@@ -901,7 +890,7 @@
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="15 18 9 12 15 6"></polyline>
           </svg>
-          <span id="catechism-back-label" data-i18n="nav.library">Bibliothèque</span>
+          <span id="catechism-back-label" data-i18n="common.home">Accueil</span>
         </button>
         <div class="nav-actions">
           <div class="nav-glass-group">
@@ -928,7 +917,7 @@
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="15 18 9 12 15 6"></polyline>
           </svg>
-          <span id="imitation-back-label" data-i18n="nav.library">Bibliothèque</span>
+          <span id="imitation-back-label" data-i18n="common.home">Accueil</span>
         </button>
         <div class="nav-actions">
           <div class="nav-glass-group">
@@ -1163,13 +1152,13 @@
         <button type="button" class="sheet-done" data-close-sheet data-i18n="common.close">Fermer</button>
       </div>
       <div class="sheet-body">
-        <form id="quick-intention-form" class="quick-intention-form">
+        <div id="quick-intentions-list" class="quick-intentions-list"></div>
+        <form id="quick-intention-form" class="quick-intention-form quick-intention-form-bottom">
           <div class="form-field">
             <input id="quick-intention-input" type="text" class="ios-input" placeholder="Ajouter une intention rapide…" data-i18n-placeholder="intentions.quickPlaceholder">
           </div>
           <button class="btn-primary-ios" type="submit" data-i18n="intentions.quickAdd">+ Ajouter</button>
         </form>
-        <div id="quick-intentions-list" class="quick-intentions-list"></div>
       </div>
     </div>
 
@@ -1218,7 +1207,7 @@
               </span>
               <span class="ios-settings-row-text">
                 <span class="ios-settings-row-title" data-i18n="settings.rowPersonalize">Personnaliser mon espace</span>
-                <span class="ios-settings-row-sub">Profil d’usage, accueil, barre du bas et clarté</span>
+                <span class="ios-settings-row-sub">Barre du bas et modules affichés</span>
               </span>
               <span id="ios-val-personalize" class="ios-settings-row-val"></span>
               <span class="ios-settings-chevron" aria-hidden="true">›</span>
@@ -1284,9 +1273,9 @@
             </button>
           </div>
 
-          <!-- Pilule rétractable Réglages avancés & V23 -->
+          <!-- Pilule rétractable Réglages avancés & V24 -->
           <button id="btn-toggle-advanced-settings" type="button" class="ios-spatial-adv-pill" aria-expanded="false" aria-controls="settings-advanced-drawer">
-            <span id="ios-adv-pill-label">Réglages avancés &amp; V23</span>
+            <span id="ios-adv-pill-label">Réglages avancés &amp; V24</span>
             <span class="ios-adv-chev" aria-hidden="true">▾</span>
           </button>
 
@@ -1326,7 +1315,7 @@
               <span class="ios-settings-row-title" data-i18n="settings.rowOffline">Mode hors connexion</span>
               <span class="ios-settings-chevron" aria-hidden="true">›</span>
             </button>
-            <button id="btn-ios-open-whatsnew" type="button" class="ios-settings-row" data-search-terms="nouveautes mise a jour v23 whats new update novedades actualizacion">
+            <button id="btn-ios-open-whatsnew" type="button" class="ios-settings-row" data-search-terms="nouveautes mise a jour v24 v23 whats new update novedades actualizacion">
               <span class="ios-spatial-ic" aria-hidden="true">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
               </span>
@@ -1341,12 +1330,12 @@
               <span class="ios-settings-row-title" data-i18n="settings.rowFeedback">Suggestions &amp; Signaler un bug</span>
               <span class="ios-settings-chevron" aria-hidden="true">›</span>
             </button>
-            <button type="button" class="ios-settings-row" data-open-settings-page="about" data-search-terms="confidentialite a propos version v23 rgpd privacy about gdpr privacidad acerca">
+            <button type="button" class="ios-settings-row" data-open-settings-page="about" data-search-terms="confidentialite a propos version v24 v23 rgpd privacy about gdpr privacidad acerca">
               <span class="ios-spatial-ic" aria-hidden="true">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
               </span>
               <span class="ios-settings-row-title" data-i18n="settings.rowAbout">Confidentialité &amp; À propos</span>
-              <span class="ios-settings-row-val" data-i18n="app.versionShort">V23</span>
+              <span class="ios-settings-row-val" data-i18n="app.versionShort">V24</span>
               <span class="ios-settings-chevron" aria-hidden="true">›</span>
             </button>
             <a id="btn-ios-open-admin" href="./admin/" class="ios-settings-row ios-settings-link hidden" data-search-terms="admin administrateur administrator administrador">
@@ -1528,7 +1517,7 @@
             <p class="field-help">
               <a href="./privacy.html" data-i18n="settings.privacyLink">Politique de confidentialité</a> · <a href="./terms.html" data-i18n="settings.termsLink">Conditions d’utilisation</a>
             </p>
-            <p id="info-app-version" class="field-help" data-i18n="app.versionLine">Ma prière quotidienne · Version V23.1 (23.1.0)</p>
+            <p id="info-app-version" class="field-help" data-i18n="app.versionLine">Ma prière quotidienne · Version V24 (24.0.0)</p>
           </div>
         </div>
       </div>

@@ -5,6 +5,7 @@ import { L } from './i18n.js';
  */
 export function toRoman(num) {
   const n = Math.max(1, Math.floor(Number(num) || 1));
+  /** @type {Array<[number, string]>} */
   const table = [
     [1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'],
     [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'],

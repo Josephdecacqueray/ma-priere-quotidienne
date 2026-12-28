@@ -152,7 +152,7 @@ for (const lang of ['en', 'es']) {
 
   // La Prière
   const lp = readJson(`${base}/la-priere/bundle.json`);
-  if (lp.index?.themes?.length !== 6 || Object.keys(lp.texts || {}).length !== 66 || lp.guides?.guides?.length !== 11) {
+  if (lp.index?.themes?.length !== 6 || Object.keys(lp.texts || {}).length !== 66 || lp.guides?.guides?.length !== 23) {
     errors.push(`${lang} la-priere bundle incomplete (guides=${lp.guides?.guides?.length})`);
   }
 

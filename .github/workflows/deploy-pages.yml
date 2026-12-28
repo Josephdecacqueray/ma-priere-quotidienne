@@ -26,8 +26,17 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Run static security, i18n, data integrity & unit tests gate
+      - name: Install isolated lint & typecheck tools (outside repo)
         run: |
+          mkdir -p /tmp/mpq-lint-tools
+          npm --prefix /tmp/mpq-lint-tools install --no-audit --no-fund eslint@9 typescript@5
+
+      - name: Run lint, typecheck, static security, i18n, data integrity & unit tests gate
+        env:
+          MPQ_LINT_TOOLS_DIR: /tmp/mpq-lint-tools/node_modules
+        run: |
+          npm run lint
+          npm run typecheck
           npm run audit:static
           npm run audit:i18n
           npm run validate:data

@@ -31,7 +31,7 @@ let state = {
 let renderSeq = 0;
 let hostCallbacks = {
   containerEl: null,
-  showToast: () => {},
+  showToast: (_msg) => {},
   onSaveToCarnet: null,
   onReplaceHistory: () => {},
   onOpenDailyDate: null
@@ -194,7 +194,7 @@ function buildLangToggleBar(lang) {
   return bar;
 }
 
-function buildItemRowButton(item, lang) {
+function buildItemRowButton(item, _lang) {
   const btn = el('button', 'mlib-item-card');
   btn.type = 'button';
   const main = el('div', 'mlib-item-main');

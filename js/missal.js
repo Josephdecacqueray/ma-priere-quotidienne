@@ -138,10 +138,10 @@ let langMode = 'fr'; // 'fr' | 'bi' | 'la'
 let missalRenderSeq = 0;
 let hostCallbacks = {
   onExit: () => {},
-  adjustFontSize: () => {},
+  adjustFontSize: (_delta) => {},
   openTimer: () => {},
-  showToast: () => {},
-  onLangChange: () => {},
+  showToast: (_msg) => {},
+  onLangChange: (_lang) => {},
   onSaveToCarnet: null
 };
 
@@ -298,6 +298,7 @@ function buildHolySaturdaySections(lang = getLanguage()) {
   ];
 }
 
+/** @returns {DomNode | null} */
 const $ = (id) => document.getElementById(id);
 
 function el(tag, className, text) {
@@ -677,7 +678,7 @@ export async function getTodayMissalSummary(dateObj = new Date(), rite = getLitu
 /**
  * Précharge pour le mode avion les propres du mois en cours ou de l'année entière.
  */
-export async function downloadMissalOffline({ scope = 'month', dateObj = new Date(), onProgress } = {}) {
+export async function downloadMissalOffline({ scope = 'month', dateObj = new Date(), onProgress = null } = {}) {
   const iso = toIsoDate(dateObj);
   const year = Number(iso.slice(0, 4));
   const prefix = scope === 'year' ? `${year}-` : `${iso.slice(0, 7)}-`;
@@ -1362,7 +1363,12 @@ async function renderMissalScreen() {
       includeImmersiveToggle: true,
       lang: appLang
     }));
-    headCard.appendChild(readerTools);
+    const readerOptsSlot = $('missal-reader-options-slot');
+    if (readerOptsSlot) {
+      readerOptsSlot.replaceChildren(readerTools);
+    } else {
+      headCard.appendChild(readerTools);
+    }
 
     // Sommaire rétractable fermé par défaut (3.3)
     if (displaySections.length > 0) {
@@ -1591,7 +1597,7 @@ async function renderMissalScreen() {
     window.scrollTo({ top: Math.max(0, y), behavior: 'instant' });
     if (y > 0) requestAnimationFrame(() => window.scrollTo({ top: Math.max(0, y), behavior: 'instant' }));
     prefetchUpcomingWeek(currentDateIso);
-  } catch (err) {
+  } catch (_err) {
     if (seq !== missalRenderSeq) return;
     const box = el('div', 'ios-card lp-loading-card');
     box.appendChild(el('p', 'empty-title', L('Lectures indisponibles hors connexion', 'Readings unavailable offline', 'Lecturas no disponibles sin conexión', appLang)));
@@ -1631,6 +1637,15 @@ function bindEventsOnce() {
     setMissalTab('library', { resetToHome: activeMissalTab === 'library' });
     hostCallbacks.onReplaceHistory?.();
   });
+  $('btn-missal-options')?.addEventListener('click', () => {
+    const drawer = $('missal-options-drawer');
+    const btn = $('btn-missal-options');
+    if (!drawer || !btn) return;
+    const willOpen = drawer.classList.contains('hidden');
+    drawer.classList.toggle('hidden', !willOpen);
+    btn.setAttribute('aria-expanded', String(willOpen));
+    btn.classList.toggle('is-active', willOpen);
+  });
   $('btn-missal-prev-day')?.addEventListener('click', () => {
     const nextIso = shiftIsoDate(currentDateIso, -1);
     if (nextIso < '2025-01-01') {
@@ -1665,7 +1680,7 @@ function bindEventsOnce() {
     window.dispatchEvent(new CustomEvent('mpq:missal-immersive-changed', { detail: { active: false } }));
   });
   $('missal-date-picker')?.addEventListener('change', (e) => {
-    const val = e.currentTarget.value;
+    const val = /** @type {HTMLInputElement} */ (e.currentTarget).value;
     if (/^\d{4}-\d{2}-\d{2}$/.test(val)) {
       currentDateIso = val;
       currentMassIndex = 0;
@@ -1678,7 +1693,7 @@ function bindEventsOnce() {
   $('btn-missal-timer')?.addEventListener('click', () => hostCallbacks.openTimer());
 
   window.addEventListener('mpq:missal-lang-changed', (ev) => {
-    const m = ev?.detail;
+    const m = /** @type {CustomEvent} */ (ev)?.detail;
     if (m === 'fr' || m === 'bi' || m === 'la') {
       langMode = m;
       if (!$('view-missal')?.classList.contains('hidden') && activeMissalTab === 'daily') {

@@ -84,6 +84,10 @@
           <span id="admin-inbox-badge" class="tab-badge hidden">0</span>
         </button>
         <button type="button" class="admin-tab" role="tab" aria-selected="false" data-admin-tab="broadcast" data-i18n="admin.tabBroadcast">E-mail aux utilisateurs</button>
+        <button type="button" class="admin-tab" role="tab" aria-selected="false" data-admin-tab="errors">
+          <span data-i18n="admin.tabErrors">Alertes bugs</span>
+          <span id="admin-errors-badge" class="tab-badge tab-badge-danger hidden">0</span>
+        </button>
       </nav>
 
       <!-- MODULE 1 : STATISTIQUES EN TEMPS RÉEL -->
@@ -248,6 +252,21 @@
           <h3 data-i18n="admin.bcastHistoryHeading">Historique des envois</h3>
           <div id="bcast-history-wrap" class="table-wrap"></div>
         </div>
+      </section>
+
+      <!-- MODULE 5 : ALERTES TECHNIQUES ANONYMES -->
+      <section id="panel-errors" class="admin-panel hidden" data-admin-panel="errors">
+        <div class="panel-head-row">
+          <div>
+            <h2 data-i18n="admin.errorsHeading">Alertes techniques anonymes</h2>
+            <p id="errors-summary-line" class="muted" data-i18n="admin.errorsDesc">Erreurs techniques inattendues détectées automatiquement chez les utilisateurs (strictement anonymes : zéro prière, zéro e-mail, zéro adresse IP).</p>
+          </div>
+          <div class="filter-bar">
+            <button id="btn-refresh-errors" class="btn-outline" type="button" data-i18n="admin.refreshBtn">↻ Actualiser</button>
+            <button id="btn-clear-errors" class="btn-outline" type="button" data-i18n="admin.errorsClearBtn">Tout marquer résolu</button>
+          </div>
+        </div>
+        <div id="errors-list-wrap" class="stack-list"></div>
       </section>
     </main>
 

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ma-priere-v23-1';
+const CACHE_NAME = 'ma-priere-v24-0';
 const MAX_RUNTIME_ENTRIES = 360;
 
 // App Shell strict au démarrage (préserve le bénéfice du chargement paresseux des modules lourds — F-05)
@@ -66,6 +66,7 @@ const OFFLINE_EXTRA_ASSETS = [
   './js/modules/missal-library.js',
   './js/modules/missal-continuous.js',
   './js/modules/missal-paper-mode.js',
+  './js/modules/prayer-timing.js',
   './js/modules/summa.js',
   './data/ordinaire/ordo-1970.json',
   './data/missel-complet/items/ordo.json',

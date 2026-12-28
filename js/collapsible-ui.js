@@ -56,7 +56,7 @@ export function createTocIcon() {
 export function createCollapsibleFilterBar({
   label = L('Filtres', 'Filters', 'Filtros'),
   activeSummary = '',
-  contentEl,
+  contentEl = null,
   extraButton = null,
   defaultOpen = false
 } = {}) {
@@ -134,7 +134,7 @@ export function createCollapsibleFilterBar({
 export function createCollapsibleToc({
   label = L('Sommaire', 'Contents', 'Índice'),
   items = [],
-  onSelect,
+  onSelect = null,
   defaultOpen = false
 } = {}) {
   const wrap = document.createElement('div');

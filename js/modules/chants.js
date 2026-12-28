@@ -21,6 +21,7 @@ import {
 import { createCollapsibleFilterBar, createCollapsibleToc } from '../collapsible-ui.js';
 import { t, L, getLanguage, getLocaleCode } from '../i18n.js';
 import { BoundedMap, fetchJsonDeduped } from './cache-utils.js';
+import { recordError } from '../error-log.js';
 
 const GREG_INDEX_URL = './data/chants/gregorian/index.json';
 const GREG_KYRIALE_URL = './data/chants/gregorian/kyriale.json';
@@ -34,7 +35,6 @@ const MAX_PACK_CACHE = 10;
 
 const audioEngine = new ChantAudioEngine();
 
-let gregIndexCache = null;
 let gregKyrialeCache = null;
 let gregClassicsCache = null;
 let gregPsalmTonesCache = null;
@@ -247,7 +247,7 @@ let hostCallbacks = {
   onPushHistory: null,
   onReplaceHistory: null,
   onPinnedChanged: null,
-  showToast: () => {}
+  showToast: (_msg) => {}
 };
 
 let catalogScrollY = 0;
@@ -418,6 +418,7 @@ const state = {
   gregTempoOpen: false
 };
 
+/** @returns {DomNode | null} */
 const $ = (id) => document.getElementById(id);
 
 function el(tag, className, text) {
@@ -3081,6 +3082,7 @@ async function renderChants() {
     try {
       renderGregorianDetail(container, state.activeGregChant);
     } catch (err) {
+      recordError('chants.gregorian', err, { view: 'chants', fatal: true });
       cleanupScoreBindings();
       setScoreChromeMode(false);
       state.activeGregChant = null;
@@ -3092,6 +3094,7 @@ async function renderChants() {
     try {
       renderPolyphonyDetail(container, state.activePolyWork);
     } catch (err) {
+      recordError('chants.polyphony', err, { view: 'chants', fatal: true });
       cleanupScoreBindings();
       setScoreChromeMode(false);
       state.activePolyWork = null;

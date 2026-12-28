@@ -11,7 +11,7 @@ export const ENABLED_MODULES_KEY = 'mpq_enabled_modules';
 export const NAV_BAR_ITEMS_KEY = 'mpq_nav_bar_items';
 export const BREVIARY_TUTOIEMENT_KEY = 'mpq_breviary_tutoiement';
 
-export const DEFAULT_NAV_BAR_ITEMS = Object.freeze(['carnet', 'rosary', 'library']);
+export const DEFAULT_NAV_BAR_ITEMS = Object.freeze(['carnet', 'rosary']);
 
 export const APP_SECTIONS_REGISTRY = Object.freeze([
   {
@@ -37,14 +37,6 @@ export const APP_SECTIONS_REGISTRY = Object.freeze([
     get subtitle() { return L('Carnet de mes intentions', 'Personal prayer intentions', 'Cuaderno de mis intenciones'); },
     accent: 'red',
     moduleReq: null
-  },
-  {
-    id: 'library',
-    get title() { return L('Bibliothèque', 'Library', 'Biblioteca'); },
-    get navLabel() { return L('Bibliothèque', 'Library', 'Biblioteca'); },
-    get subtitle() { return L('Bible, Imitation, Somme, CEC', 'Bible, Imitation, Summa, CCC', 'Biblia, Imitación, Suma, CEC'); },
-    accent: 'green',
-    moduleReq: 'anyLibrary'
   },
   {
     id: 'chants',
@@ -93,9 +85,10 @@ export function isSectionAvailable(sectionId, enabledMap = getEnabledModules()) 
 export const MAX_CUSTOM_NAV_ITEMS = 3; // 3 sections personnalisées + Accueil fixe = 4 sections au total
 
 export function sanitizeNavBarItems(raw, enabledMap = getEnabledModules()) {
-  const input = Array.isArray(raw) ? raw : [...DEFAULT_NAV_BAR_ITEMS];
+  if (!Array.isArray(raw)) return [...DEFAULT_NAV_BAR_ITEMS].filter((id) => isSectionAvailable(id, enabledMap));
   const out = [];
-  for (const id of input) {
+  for (const id of raw) {
+    if (id === 'library') continue; // Page Bibliothèque fusionnée dans l'Accueil (Étape 3)
     if (VALID_SECTION_IDS.includes(id) && !out.includes(id) && isSectionAvailable(id, enabledMap)) {
       out.push(id);
       if (out.length >= MAX_CUSTOM_NAV_ITEMS) break;

@@ -1,10 +1,12 @@
 {
   "name": "ma-priere-quotidienne",
-  "version": "23.1.0",
+  "version": "24.0.0",
   "private": true,
   "type": "module",
-  "description": "Ma priere quotidienne (V23) — Carnet de prieres hors connexion, Missel papier Barroux 1962 / Forme ordinaire 1970 (Messe continue), Breviaire, 239 prieres, Bible, Imitation, Somme, CEC, Gregorien Chant Tools & 5 653 polyphonies sacrees.",
+  "description": "Ma priere quotidienne (V24) — Carnet de prieres hors connexion, Missel papier Barroux 1962 / Forme ordinaire 1970 (Messe continue), Breviaire, 239 prieres, Bible, Imitation, Somme, CEC, Gregorien Chant Tools & 5 653 polyphonies sacrees.",
   "scripts": {
+    "lint": "node scripts/run-lint.mjs",
+    "typecheck": "node scripts/run-typecheck.mjs",
     "audit:static": "node scripts/audit-static.mjs",
     "audit:i18n": "node scripts/audit-i18n.mjs",
     "validate:data": "node scripts/validate-data.mjs",
@@ -13,6 +15,7 @@
     "backup:accounts": "node scripts/backup-accounts.mjs",
     "restore:accounts": "node scripts/restore-accounts.mjs",
     "test:dr": "node scripts/test-disaster-recovery.mjs",
-    "test:audit": "node scripts/run-playwright-audit.mjs"
+    "test:audit": "node scripts/run-playwright-audit.mjs",
+    "test:crawl": "node scripts/crawl-all-buttons.mjs"
   }
 }

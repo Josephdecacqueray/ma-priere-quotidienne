@@ -325,7 +325,7 @@ export async function deleteDriveFile(driveFileId) {
   }
 }
 
-export async function syncAllMediaWithDrive({ onProgress } = {}) {
+export async function syncAllMediaWithDrive({ onProgress = null } = {}) {
   if (!navigator.onLine) {
     return { ok: false, offline: true, uploaded: 0, downloaded: 0, skipped: 0, failed: 0 };
   }

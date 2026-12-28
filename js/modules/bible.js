@@ -15,7 +15,7 @@ import {
   getMissalPaperTheme,
   isLongReaderPaperEnabled
 } from './missal-paper-mode.js';
-import { t, L, getLanguage, getLocaleCode } from '../i18n.js';
+import { L, getLanguage } from '../i18n.js';
 
 const LANG_KEY = 'mpq_bible_lang_mode';
 const LAST_READING_KEY = 'mpq_last_reading_v1';
@@ -104,8 +104,8 @@ let initialized = false;
 let renderSeq = 0;
 let hostCallbacks = {
   onExit: () => {},
-  onSaveToCarnet: async () => {},
-  showToast: () => {}
+  onSaveToCarnet: async (_payload) => {},
+  showToast: (_msg) => {}
 };
 
 let state = {
@@ -118,6 +118,7 @@ let state = {
   lang: 'fr' // 'fr' | 'bi' | 'la'
 };
 
+/** @returns {DomNode | null} */
 const $ = (id) => document.getElementById(id);
 
 function el(tag, className, text) {

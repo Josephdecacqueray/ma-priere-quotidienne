@@ -11,11 +11,11 @@ import { getApiBaseUrl, fetchServerConfig } from '../js/config.js';
 import { t, L, getLanguage, getLocaleCode, translateApiError, applyI18nToDom } from '../js/i18n.js';
 
 const ADMIN_META_KEY = 'mpq_admin_meta_v2';
+/** @returns {DomNode | null} */
 const $ = (id) => document.getElementById(id);
 
 // Sécurité B03 : accessToken en mémoire vive uniquement ; refresh token en cookie HttpOnly (ZÉRO jeton en sessionStorage/localStorage)
 let session = null; // { accessToken, email, role }
-let activeTab = 'stats';
 let toastTimer = null;
 let activeRefreshPromise = null;
 let turnstileScriptPromise = null;
@@ -24,6 +24,7 @@ let statsSeq = 0;
 let announcementsSeq = 0;
 let inboxSeq = 0;
 let broadcastsSeq = 0;
+let errorsSeq = 0;
 
 function el(tag, className, text) {
   const n = document.createElement(tag);
@@ -692,23 +693,89 @@ async function loadBroadcasts() {
 }
 
 /* =========================================================
+   MODULE 5 : ALERTES TECHNIQUES ANONYMES
+   ========================================================= */
+async function loadClientErrors() {
+  const mySeq = ++errorsSeq;
+  const data = await apiFetch('/api/admin/errors?limit=100');
+  if (mySeq !== errorsSeq) return;
+  const badge = $('admin-errors-badge');
+  const recent7d = Number(data.recentCount7d) || 0;
+  if (badge) {
+    badge.textContent = String(recent7d);
+    badge.classList.toggle('hidden', recent7d <= 0);
+  }
+  const summary = $('errors-summary-line');
+  if (summary) {
+    const total = Number(data.total) || 0;
+    const occ7d = Number(data.totalOccurrences7d) || 0;
+    summary.textContent = total === 0
+      ? L('Aucune alerte technique enregistrée — tout fonctionne parfaitement.', 'No technical alerts recorded — everything looks healthy.', 'No hay alertas técnicas registradas — todo funciona correctamente.')
+      : L(
+          `${total} erreur(s) unique(s) · ${recent7d} sur les 7 derniers jours (${occ7d} occurrence(s)). Zéro donnée personnelle conservée.`,
+          `${total} unique error(s) · ${recent7d} in the last 7 days (${occ7d} occurrence(s)). Zero personal data stored.`,
+          `${total} error(es) único(s) · ${recent7d} en los últimos 7 días (${occ7d} ocurrencia(s)). Cero datos personales guardados.`
+        );
+  }
+  const wrap = $('errors-list-wrap');
+  if (!wrap) return;
+  if (!data.items?.length) {
+    wrap.replaceChildren(
+      el('div', 'admin-card', L('Aucune erreur technique à signaler.', 'No technical errors to report.', 'No hay errores técnicos que informar.'))
+    );
+    return;
+  }
+  const frag = document.createDocumentFragment();
+  for (const item of data.items) {
+    const card = el('article', 'admin-card error-alert-card');
+    const head = el('div', 'error-alert-head');
+    const left = el('div', 'error-alert-meta');
+    left.appendChild(el('span', 'pill pill-muted', item.scope || 'app'));
+    if (item.appVersion) left.appendChild(el('span', 'pill pill-muted', `v${item.appVersion}`));
+    if (item.viewName) left.appendChild(el('span', '', item.viewName));
+    if (item.uaFamily) left.appendChild(el('span', '', item.uaFamily));
+    left.appendChild(el('strong', '', `×${Number(item.occurrences) || 1}`));
+    left.appendChild(el('span', '', formatDate(item.lastSeenAt)));
+
+    const btnDel = el('button', 'btn-outline', L('Résolu', 'Resolve', 'Resuelto'));
+    btnDel.type = 'button';
+    btnDel.addEventListener('click', async () => {
+      btnDel.disabled = true;
+      try {
+        await apiFetch(`/api/admin/errors/${encodeURIComponent(item.fingerprint)}`, { method: 'DELETE' });
+        showToast(L('Alerte marquée résolue ✓', 'Alert marked resolved ✓', 'Alerta marcada como resuelta ✓'));
+        await loadClientErrors();
+      } catch (err) {
+        btnDel.disabled = false;
+        showToast(translateApiError(err?.message) || L('Erreur', 'Error', 'Error'));
+      }
+    });
+    head.append(left, btnDel);
+    card.appendChild(head);
+    card.appendChild(el('p', 'error-alert-msg', item.message || ''));
+    frag.appendChild(card);
+  }
+  wrap.replaceChildren(frag);
+}
+
+/* =========================================================
    NAVIGATION & INITIALISATION
    ========================================================= */
 function switchAdminTab(tab) {
-  activeTab = tab;
   document.querySelectorAll('.admin-tab').forEach((b) => {
-    const act = b.dataset.adminTab === tab;
+    const act = /** @type {HTMLElement} */ (b).dataset.adminTab === tab;
     b.classList.toggle('active', act);
     b.setAttribute('aria-selected', String(act));
   });
   document.querySelectorAll('[data-admin-panel]').forEach((p) => {
-    p.classList.toggle('hidden', p.dataset.adminPanel !== tab);
+    p.classList.toggle('hidden', /** @type {HTMLElement} */ (p).dataset.adminPanel !== tab);
   });
   const onTabErr = (err) => showToast(translateApiError(err?.message) || L('Erreur de chargement.', 'Loading error.', 'Error de carga.'));
   if (tab === 'stats') loadStats().catch(onTabErr);
   else if (tab === 'announcements') loadAnnouncements().catch(onTabErr);
   else if (tab === 'inbox') loadInbox().catch(onTabErr);
   else if (tab === 'broadcast') loadBroadcasts().catch(onTabErr);
+  else if (tab === 'errors') loadClientErrors().catch(onTabErr);
 }
 
 async function enterDashboard(meData) {
@@ -720,7 +787,7 @@ async function enterDashboard(meData) {
   pill.classList.remove('hidden');
   updateAnnouncementPreview();
   updateBroadcastPreview();
-  await Promise.allSettled([loadStats(), loadAnnouncements(), loadInbox(), loadBroadcasts()]);
+  await Promise.allSettled([loadStats(), loadAnnouncements(), loadInbox(), loadBroadcasts(), loadClientErrors()]);
 }
 
 function showLoginScreen(errMsg = '') {
@@ -750,12 +817,12 @@ async function boot() {
     updateAnnouncementPreview();
     updateBroadcastPreview();
     if (session?.accessToken && !$('admin-dashboard-view')?.classList.contains('hidden')) {
-      Promise.allSettled([loadStats(), loadAnnouncements(), loadInbox(), loadBroadcasts()]);
+      Promise.allSettled([loadStats(), loadAnnouncements(), loadInbox(), loadBroadcasts(), loadClientErrors()]);
     }
   });
 
   document.querySelectorAll('.admin-tab').forEach((b) => {
-    b.addEventListener('click', () => switchAdminTab(b.dataset.adminTab));
+    b.addEventListener('click', () => switchAdminTab(/** @type {HTMLElement} */ (b).dataset.adminTab));
   });
 
   $('admin-login-form').addEventListener('submit', async (e) => {
@@ -919,6 +986,17 @@ async function boot() {
 
   $('btn-refresh-stats').addEventListener('click', () => loadStats().then(() => showToast(L('Statistiques actualisées ✓', 'Statistics refreshed ✓', 'Estadísticas actualizadas ✓'))).catch((e) => showToast(translateApiError(e?.message) || L('Erreur', 'Error', 'Error'))));
   $('btn-refresh-inbox').addEventListener('click', () => loadInbox().then(() => showToast(L('Boîte actualisée ✓', 'Inbox refreshed ✓', 'Bandeja actualizada ✓'))).catch((e) => showToast(translateApiError(e?.message) || L('Erreur', 'Error', 'Error'))));
+  $('btn-refresh-errors')?.addEventListener('click', () => loadClientErrors().then(() => showToast(L('Alertes actualisées ✓', 'Alerts refreshed ✓', 'Alertas actualizadas ✓'))).catch((e) => showToast(translateApiError(e?.message) || L('Erreur', 'Error', 'Error'))));
+  $('btn-clear-errors')?.addEventListener('click', async () => {
+    if (!window.confirm(L('Marquer toutes les alertes techniques comme résolues ?', 'Mark all technical alerts as resolved?', '¿Marcar todas las alertas técnicas como resueltas?'))) return;
+    try {
+      await apiFetch('/api/admin/errors', { method: 'DELETE' });
+      await loadClientErrors();
+      showToast(L('Toutes les alertes ont été effacées ✓', 'All alerts cleared ✓', 'Todas las alertas han sido borradas ✓'));
+    } catch (e) {
+      showToast(translateApiError(e?.message) || L('Erreur', 'Error', 'Error'));
+    }
+  });
   $('inbox-filter-status').addEventListener('change', () => loadInbox().catch((e) => showToast(translateApiError(e?.message) || L('Erreur', 'Error', 'Error'))));
   $('inbox-filter-cat').addEventListener('change', () => loadInbox().catch((e) => showToast(translateApiError(e?.message) || L('Erreur', 'Error', 'Error'))));
 

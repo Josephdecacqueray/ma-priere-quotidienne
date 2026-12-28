@@ -12,7 +12,6 @@ import { convertOfficeTextToTutoiement } from './breviary-tutoiement.js';
 import { getLiturgicalRite, getEasterDate, formatLiturgicalLabel, getHebrewPsalmLabel } from '../liturgy.js';
 import {
   getMissalYearCalendar,
-  getOrdinaryYearCalendar,
   localizeMissalTitle,
   ensureMissalTitlesLoaded
 } from '../missal.js';
@@ -52,7 +51,7 @@ const i18nPropersCache = new Map();
 let initialized = false;
 let renderSeq = 0;
 let force1962View = false;
-let hostCallbacks = { onExit: () => {}, showToast: () => {} };
+let hostCallbacks = { onExit: () => {}, showToast: (_msg) => {} };
 
 let state = {
   dateIso: '',
@@ -60,6 +59,7 @@ let state = {
   lang: 'fr' // 'fr' (vernacular) | 'bi' | 'la'
 };
 
+/** @returns {DomNode | null} */
 const $ = (id) => document.getElementById(id);
 
 function el(tag, className, text) {
@@ -624,7 +624,7 @@ async function renderBreviary() {
       container.replaceChildren(oobCard);
       return;
     }
-    const cal1962 = await getMissalYearCalendar(year, appLang);
+    const cal1962 = await getMissalYearCalendar(year);
     if (seq !== renderSeq) return;
     const calEntry = cal1962?.[state.dateIso] || null;
     const rawSlug = calEntry?.m?.[0]?.p || '';

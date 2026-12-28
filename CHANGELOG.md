@@ -1,5 +1,25 @@
 # Changelog — Ma prière quotidienne
 
+## V24 (24.0.0) — 2026-12-28
+- **Refonte UX Universelle & Navigation simplifiée** :
+  - **Tous les modules de la bibliothèque directement sur l’Accueil** (*Tout le Missel*, *Bréviaire*, *La Prière*, *Recueil (239)*, *Chants*, *Sainte Bible*, *Catéchisme*, *Somme*, *Imitation*) et suppression de la page intermédiaire *Bibliothèque*.
+  - **Réorganisation libre** depuis le bas de l’Accueil (**« Déplacer les modules »** avec flèches `↑` / `↓`, sauvegardée localement + synchronisée dans le cloud, avec réinitialisation).
+  - **Barre principale épurée** : `Accueil · Carnet · Chapelet` (+ Loupe de recherche).
+  - **Carnet à 4 grandes cartes équilibrées** (*Mes prières*, *Mes intentions*, *Mes neuvaines*, *Mes marque-pages*) occupant proprement tout l’écran sans coupure de sous-titre.
+  - **Intentions de prière simplifiées** : suppression de la case à cocher et déplacement du formulaire d’ajout **en bas**, sous la liste.
+  - **Réglages allégés & bouton `×` rond** : retrait des profils tout prêts, de *Confort de lecture & Clarté* et de *Mettre en avant sur mon Accueil* ; fermeture des Paramètres en vrai cercle `44×44 px`.
+  - **Missel, Chapelet & Imitation** : bouton réglages unique en haut à droite du Missel (3 curseurs sans texte) avec tiroir fermé par défaut ; espacement dégagé sous *« Aujourd’hui… »* dans le Chapelet ; retrait du bouton « Ouvrir un chapitre au hasard » dans l’Imitation.
+  - **Verre optique cristal & décalage iPhone PWA** : boutons *Fermer*, *Lire ›*, *+* et secondaires nettoyés avec un seul filet spéculaire `1px` ; décalage vers le bas des éléments supérieurs en mode appli pour rester lisibles sous le flou natif iOS (`UIScrollEdgeEffect`).
+- **23 accompagnements de vie chrétienne & durées adaptatives** :
+  - Intégration de la méthode **ARDOR** en tête de *La Prière → Méthodes & Plans de prière* (retrait du bouton isolé sur l’Accueil).
+  - Ajout de **12 nouveaux guides** (matin, milieu de journée, soir, avant/après Messe & Communion, avant/après Confession, épreuve, maladie, discernement, couple/famille, défunts — 23 guides en FR/EN/ES).
+  - Sélecteur de durée **`15 min ▾`** en haut à droite (**9 durées : `5, 10, 15, 20, 30, 45, 60 min, 1h30, 2h`**) recalculant les étapes avec somme exacte et les 5 piliers ARDOR garantis.
+- **Fiabilisation professionnelle, Alertes bugs & CI** :
+  - ESLint 9 (`npm run lint`), TypeScript `checkJs` client + Worker (`npm run typecheck`), robot Playwright Blink + WebKit (`npm run test:crawl`) et contrôle CI GitHub Actions complet avant déploiement Pages.
+  - Journalisation anonyme des erreurs techniques (zéro donnée personnelle, migration additive `0009_client_errors.sql`) + 5e onglet **« Alertes bugs »** dans `/admin/`.
+  - **Remplacement automatique de l’annonce précédente** : la publication d’une nouvelle annonce supprime automatiquement l’ancienne annonce publiée (et suppression de l’ancienne annonce V21 lors du passage en V24).
+  - Service Worker `ma-priere-v24-0`, Worker API `24.0.0`.
+
 ## V23.1 (23.1.0) — 2026-12-28
 - **Partitions grégoriennes & barre basse** : correction du plantage à l’ouverture de 100 % des partitions grégoriennes (`sysIdx` → `sIdx` dans `js/modules/chant-audio-svg.js`) + protection `setScoreChromeMode(false)` dans `js/modules/chants.js` empêchant tout blocage de la barre basse (`inert`) en cas d’erreur de rendu.
 - **Correctif latent `getRenderedSystemCount`** : remplacement de la référence `renderedCount` supprimée par `systemMeta.filter((sm) => sm.rendered).length`.

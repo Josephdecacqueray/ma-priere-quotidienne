@@ -54,7 +54,7 @@ function openDb() {
   dbPromise = new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = (event) => {
-      const db = event.target.result;
+      const db = /** @type {IDBOpenDBRequest} */ (event.target).result;
       if (!db.objectStoreNames.contains('prayers')) {
         const store = db.createObjectStore('prayers', { keyPath: 'id' });
         store.createIndex('updatedAt', 'updatedAt', { unique: false });
@@ -329,7 +329,7 @@ export async function savePrayer(prayer) {
   await markSyncDirty(true);
 }
 
-export async function updatePrayerDriveMeta(id, { driveFileId, fileSha256, driveUploadedSha256, pdfSynced } = {}) {
+export async function updatePrayerDriveMeta(id, { driveFileId = undefined, fileSha256 = undefined, driveUploadedSha256 = undefined, pdfSynced = undefined } = {}) {
   const prayer = await getPrayer(id);
   if (!prayer) return;
   if (driveFileId !== undefined) prayer.driveFileId = driveFileId;
@@ -341,7 +341,7 @@ export async function updatePrayerDriveMeta(id, { driveFileId, fileSha256, drive
   await markSyncDirty(true);
 }
 
-export async function attachMediaBlob(id, blob, { driveFileId, driveUploadedSha256 } = {}) {
+export async function attachMediaBlob(id, blob, { driveFileId = undefined, driveUploadedSha256 = undefined } = {}) {
   const prayer = await getPrayer(id);
   if (!prayer) return;
   if (prayer.type === 'image') {
@@ -554,7 +554,13 @@ export async function exportSyncPayload() {
 
   // ZÉRO binaire PDF/image dans le payload synchronisé vers Cloudflare D1
   const serializablePrayers = prayers.map((p) => {
-    const { pdfBlob, mediaBlob, pdfSynced, embeddedDataUrl, ...rest } = p;
+    const {
+      pdfBlob: _pdfBlob,
+      mediaBlob: _mediaBlob,
+      pdfSynced: _pdfSynced,
+      embeddedDataUrl: _embeddedDataUrl,
+      ...rest
+    } = p;
     return {
       ...rest,
       pinned: Boolean(p.pinned),
@@ -967,12 +973,13 @@ export async function importBackupData(backup) {
     if (embeddedDataUrl && embeddedDataUrl.startsWith('data:') && (type === 'pdf' || type === 'image')) {
       try {
         const blob = dataUrlToBlob(embeddedDataUrl, type);
-        if (type === 'image') item.mediaBlob = blob;
-        else item.pdfBlob = blob;
+        const itemMut = /** @type {Record<string, unknown>} */ (item);
+        if (type === 'image') itemMut.mediaBlob = blob;
+        else itemMut.pdfBlob = blob;
         item.mimeType = blob.type;
         item.fileSize = blob.size;
         item.fileSha256 = await computeBlobSha256(blob);
-        item.pdfSynced = false;
+        itemMut.pdfSynced = false;
       } catch {
         throw new Error(L(`Fichier intégré invalide ou corrompu dans la prière « ${item.title} ».`, `Invalid or corrupted embedded file in prayer “${item.title}”.`, `Archivo integrado no válido o dañado en la oración «${item.title}».`));
       }

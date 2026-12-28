@@ -8,9 +8,9 @@
     if ('serviceWorker' in navigator && typeof navigator.serviceWorker.getRegistrations === 'function') {
       navigator.serviceWorker.getRegistrations().then(function (regs) {
         regs.forEach(function (r) {
-          try { r.update(); } catch (e) {}
+          try { r.update(); } catch (_e) {}
         });
       }).catch(function () {});
     }
-  } catch (e) {}
+  } catch (_e) {}
 })();

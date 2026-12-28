@@ -65,7 +65,6 @@ import {
   sanitizeNavBarItems,
   getNavBarItems,
   saveNavBarItems,
-  sanitizeEnabledModules,
   getEnabledModules,
   getCurrentCanonicalHourInfo
 } from '../js/modules.js';
@@ -84,14 +83,19 @@ import { getBookmarks, BOOKMARKS_STORAGE_KEY } from '../js/bookmarks.js';
 import { AUDIO_TIMBRES, getSavedAudioTimbre, AUDIO_TIMBRE_KEY } from '../js/audio-prefs.js';
 import { getLanguage, setLanguage, getLocaleCode, t, L, formatBytes, translateApiError, LANG_STORAGE_KEY } from '../js/i18n.js';
 import {
-  SPACE_PROFILES,
-  applySpaceProfile,
-  getSpaceProfileId,
+  DEFAULT_HOME_MODULE_ORDER,
   getHomeShortcuts,
   saveHomeShortcuts,
-  isCalmModeEnabled,
-  setCalmModeEnabled
+  moveHomeShortcut,
+  resetHomeShortcutOrder,
+  isCalmModeEnabled
 } from '../js/personalization.js';
+import {
+  DEFAULT_GUIDE_MINUTES,
+  SELECTABLE_DURATIONS,
+  formatDurationLabel,
+  buildTimedGuidePlan
+} from '../js/modules/prayer-timing.js';
 
 function readJson(rel) {
   return JSON.parse(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
@@ -367,7 +371,7 @@ test('Navigation: bottom bar strictly enforces max 3 custom + Home = 4 total, an
   assert.equal(MAX_CUSTOM_NAV_ITEMS, 3);
   const allEnabled = { breviary: true, bible: true, laPriere: true, imitation: true, summa: true, catechism: true, chants: true };
   assert.deepEqual(sanitizeNavBarItems(['carnet', 'rosary', 'novenas', 'missal', 'chants'], allEnabled), ['carnet', 'rosary', 'novenas']);
-  assert.deepEqual(sanitizeNavBarItems([], allEnabled), ['carnet', 'rosary', 'library']);
+  assert.deepEqual(sanitizeNavBarItems([], allEnabled), ['carnet', 'rosary']);
   assert.deepEqual(sanitizeNavBarItems(['invalid', 'chants', 'chants'], allEnabled), ['chants']);
 
   const noneHour = getCurrentCanonicalHourInfo(new Date(2026, 11, 15, 15, 15, 0));
@@ -410,7 +414,7 @@ test('Legacy & corrupted localStorage migration resilience (v15/v17 shapes & inv
   localStorage.clear();
   // Injecter volontairement des données corrompues / anciennes
   localStorage.setItem('mpq_nav_bar_items', '{not-json');
-  assert.deepEqual(getNavBarItems(), ['carnet', 'rosary', 'library']);
+  assert.deepEqual(getNavBarItems(), ['carnet', 'rosary']);
 
   // Ancienne config v17 avec 4 sections perso (total 5) -> tronquée proprement à 3 perso (total 4)
   localStorage.setItem('mpq_nav_bar_items', JSON.stringify(['carnet', 'rosary', 'novenas', 'missal']));
@@ -559,47 +563,69 @@ test('Cache utils V21: BoundedMap LRU eviction and fetchJsonDeduped deduplicatio
   }
 });
 
-test('Personalization V22: 6 starter profiles, disabled-module strict respect, zero duplicate Missal & calm mode', () => {
+test('Personalization Étape 3: direct Home modules, Accueil/Carnet/Chapelet default bar, reorder & zero profiles/calm', () => {
   localStorage.clear();
-  assert.equal(SPACE_PROFILES.length, 6);
-
-  // Profil "essentiel" : mode confort apaisé actif, modules avancés masqués
-  const ess = applySpaceProfile('essentiel');
-  assert.ok(ess);
-  assert.equal(getSpaceProfileId(), 'essentiel');
-  assert.equal(isCalmModeEnabled(), true);
-  const essMods = getEnabledModules();
-  assert.equal(essMods.breviary, false);
-  assert.equal(essMods.chants, false);
-  const essShortcuts = getHomeShortcuts(essMods, getNavBarItems());
-  assert.ok(!essShortcuts.includes('breviary'), 'Disabled breviary must never appear on Home');
-  assert.ok(!essShortcuts.includes('chants'), 'Disabled chants must never appear on Home');
-  assert.ok(!essShortcuts.includes('missal'), 'Home shortcuts must never duplicate Missal');
-
-  // Profil "chorale" : chants actifs et mis en avant dans la barre ou sur l'Accueil
-  const cho = applySpaceProfile('chorale');
-  assert.ok(cho);
-  assert.equal(getSpaceProfileId(), 'chorale');
+  const allEnabled = { breviary: true, bible: true, laPriere: true, imitation: true, summa: true, catechism: true, chants: true };
+  assert.deepEqual(getNavBarItems(allEnabled), ['carnet', 'rosary']);
+  assert.ok(!APP_SECTIONS_REGISTRY.some((s) => s.id === 'library'), 'library tab removed from APP_SECTIONS_REGISTRY');
+  assert.equal(sanitizeNavBarItems(['library', 'carnet'], allEnabled).includes('library'), false);
   assert.equal(isCalmModeEnabled(), false);
-  const choMods = getEnabledModules();
-  assert.equal(choMods.chants, true);
-  const choNav = getNavBarItems();
-  const choHome = getHomeShortcuts(choMods, choNav);
-  assert.ok(choNav.includes('chants') || choHome.includes('chants'));
 
-  // Raccourcis personnalisés : filtre automatiquement les onglets déjà en barre basse
-  saveHomeShortcuts(['breviary', 'chants', 'carnet', 'invalid_id']);
-  const filtered = getHomeShortcuts(
-    { breviary: true, bible: true, laPriere: true, imitation: true, summa: true, catechism: true, chants: false },
-    ['carnet', 'rosary', 'library']
-  );
-  assert.deepEqual(filtered, ['breviary']);
+  // Tous les modules bibliothèque activés apparaissent directement sur l'Accueil (sans ARDOR isolé)
+  const home = getHomeShortcuts(allEnabled, ['carnet', 'rosary']);
+  for (const id of ['missal-complete', 'breviary', 'laPriere', 'recueil', 'chants', 'bible', 'catechism', 'summa', 'imitation']) {
+    assert.ok(home.includes(id), `Home must include ${id}`);
+  }
+  assert.ok(!home.includes('ardor'), 'Standalone ardor shortcut removed from Home');
+  assert.ok(!home.includes('rosary'), 'rosary already in bottom bar must not duplicate on Home');
 
-  setCalmModeEnabled(true);
-  assert.equal(isCalmModeEnabled(), true);
-  setCalmModeEnabled(false);
-  assert.equal(isCalmModeEnabled(), false);
+  // Legacy 'ardor' normalizes to 'laPriere'
+  saveHomeShortcuts(['ardor', 'bible', 'carnet', 'invalid_id'], allEnabled, ['carnet', 'rosary']);
+  const migrated = getHomeShortcuts(allEnabled, ['carnet', 'rosary']);
+  assert.equal(migrated[0], 'laPriere');
+  assert.equal(migrated[1], 'bible');
+  assert.ok(!migrated.includes('carnet'));
+  assert.ok(DEFAULT_HOME_MODULE_ORDER.includes('laPriere'));
+
+  // Déplacement ↑ / ↓ et réinitialisation de l'ordre
+  const beforeReset = resetHomeShortcutOrder(allEnabled, ['carnet', 'rosary']);
+  assert.equal(beforeReset[0], 'missal-complete');
+  const movedDown = moveHomeShortcut('missal-complete', 1, allEnabled, ['carnet', 'rosary']);
+  assert.equal(movedDown[1], 'missal-complete');
+  assert.equal(movedDown[0], 'breviary');
+  const movedUp = moveHomeShortcut('missal-complete', -1, allEnabled, ['carnet', 'rosary']);
+  assert.equal(movedUp[0], 'missal-complete');
+
+  // Module désactivé strictement masqué de l'Accueil
+  const noChants = getHomeShortcuts({ ...allEnabled, chants: false }, ['carnet', 'rosary']);
+  assert.ok(!noChants.includes('chants'), 'Disabled chants must never appear on Home');
   localStorage.clear();
+});
+
+test('Prayer Timing V23.2: 9 durations (5..120), default 15 min, exact sum & all 5 ARDOR pillars', () => {
+  assert.equal(DEFAULT_GUIDE_MINUTES, 15);
+  assert.deepEqual([...SELECTABLE_DURATIONS], [5, 10, 15, 20, 30, 45, 60, 90, 120]);
+  assert.equal(formatDurationLabel(90), '1h30');
+  assert.equal(formatDurationLabel(120), '2h');
+
+  const guidesData = readJson('data/la-priere/guides.json');
+  assert.equal(guidesData.guides.length, 23, '23 Christian-life guides expected');
+  const targetIds = ['guide-matin', 'guide-avant-messe', 'guide-ardor'];
+  for (const gid of targetIds) {
+    const guide = guidesData.guides.find((g) => g.id === gid);
+    assert.ok(guide, `Guide ${gid} must exist`);
+    for (const dur of SELECTABLE_DURATIONS) {
+      const plan = buildTimedGuidePlan(guide, dur, 'fr');
+      assert.equal(plan.minutes, dur);
+      assert.equal(plan.sumMinutes, dur, `${gid} @ ${dur}min: exact minute sum required`);
+      const text = plan.steps.map((s) => `${s.title} ${s.guidance}`).join(' ');
+      assert.match(text, /ador|louang|presenc|présenc|accueil|foi/i, `${gid} @ ${dur}min missing Adoration`);
+      assert.match(text, /repent|pardon|contrit|confess|examen|miseric|miséric/i, `${gid} @ ${dur}min missing Repentir`);
+      assert.match(text, /demand|intercess|supplic|intent|besoin|grâce/i, `${gid} @ ${dur}min missing Demande`);
+      assert.match(text, /offrand|offrir|abandon|consecr|consécr|remett|envoi/i, `${gid} @ ${dur}min missing Offrande`);
+      assert.match(text, /remerci|grâce|gratit|action de gr|louer/i, `${gid} @ ${dur}min missing Remerciement`);
+    }
+  }
 });
 
 test('Breviary Tutoiement & Liturgy V22 regressions: nuage, purifiez, ASCII apostrophe, Purification 1962 & Sunday transfers', () => {
@@ -1037,4 +1063,18 @@ test('V23.0 — Véritas Audit Regressions (Lots 1–4: Liturgy, Breviary, Backe
   assert.match(chantSvgSrc, /function findSystemIndexForBeat\(beat\)/, 'Binary search helper over systemMeta [fromBeat, toBeat) present');
   assert.doesNotMatch(chantSvgSrc, /hasDropCap\s*&&\s*sysIdx\b/, 'Undefined sysIdx typo must never reappear in Gregorian renderer');
   assert.doesNotMatch(chantSvgSrc, /=>\s*renderedCount\b/, 'Undefined renderedCount typo must never reappear in Polyphony renderer');
+
+  // 9. Anonymous client-error telemetry scrubber (zero PII)
+  const { scrubDiagnosticText } = await import('../js/error-log.js');
+  const scrubbed = scrubDiagnosticText(
+    'Failed for alice.martin@example.org at https://app.example/x?token=secret123#share=abcXYZ012345678901234567890123456789',
+    220
+  );
+  assert.doesNotMatch(scrubbed, /alice\.martin@example\.org/i, 'Email must be scrubbed');
+  assert.doesNotMatch(scrubbed, /secret123/i, 'Query string token must be scrubbed');
+  assert.doesNotMatch(scrubbed, /abcXYZ0123/i, '#share payload must be scrubbed');
+  assert.match(scrubbed, /\[email\]/, 'Email placeholder present');
+  assert.match(scrubbed, /\?\[redacted\]/, 'Query string redacted marker present');
+  const jwtScrubbed = scrubDiagnosticText('Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1MSJ9.abcdef123456', 220);
+  assert.doesNotMatch(jwtScrubbed, /eyJhbGciOiJIUzI1NiJ9/, 'JWT must be scrubbed');
 });

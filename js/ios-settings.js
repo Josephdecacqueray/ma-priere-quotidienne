@@ -28,10 +28,11 @@ let callbacks = {
   onOpenAccount: () => {},
   onOpenFeedback: () => {},
   onOpenAnnouncements: () => {},
-  onLangChanged: () => {},
-  onAudioTimbreChanged: () => {}
+  onLangChanged: (_code) => {},
+  onAudioTimbreChanged: (_id) => {}
 };
 
+/** @returns {DomNode | null} */
 const $ = (id) => document.getElementById(id);
 
 const PAGE_TITLE_KEYS = {
@@ -59,7 +60,7 @@ export function navigateSettingsPage(pageId = 'root') {
 
   if (rootEl) rootEl.classList.toggle('hidden', currentPage !== 'root');
   document.querySelectorAll('#sheet-info [data-settings-page]').forEach((sec) => {
-    sec.classList.toggle('hidden', sec.dataset.settingsPage !== currentPage);
+    sec.classList.toggle('hidden', /** @type {HTMLElement} */ (sec).dataset.settingsPage !== currentPage);
   });
 
   if (currentPage === 'root') {
@@ -287,10 +288,10 @@ export function refreshIosSettingsSummaryValues() {
   }
   const advLbl = $('ios-adv-pill-label');
   if (advLbl) {
-    advLbl.textContent = L('Réglages avancés & V23', 'Advanced settings & V23', 'Ajustes avanzados y V23');
+    advLbl.textContent = L('Réglages avancés & V24', 'Advanced settings & V24', 'Ajustes avanzados y V24');
   }
   const subMap = {
-    personalize: L('Profil d’usage, accueil, barre du bas et clarté', 'Profile, Home screen, bottom bar & clarity', 'Perfil, inicio, barra inferior y claridad'),
+    personalize: L('Barre du bas et modules affichés', 'Bottom bar & visible modules', 'Barra inferior y módulos visibles'),
     liturgy: L('1962 ou Temps ordinaire, latin, tutoiement', '1962 or Ordinary Time, Latin, tu/you', '1962 u Ordinario, latín, tuteo'),
     appearance: L('Taille des lettres, clair ou sombre, écran actif', 'Text size, light or dark, keep awake', 'Tamaño, claro u oscuro, pantalla activa'),
     language: L('Français, English, Español', 'French, English, Spanish', 'Francés, inglés, español'),
@@ -299,7 +300,7 @@ export function refreshIosSettingsSummaryValues() {
   };
   document.querySelectorAll('#ios-spatial-main-group [data-open-settings-page]').forEach((row) => {
     const sub = row.querySelector('.ios-settings-row-sub');
-    const id = row.dataset.openSettingsPage;
+    const id = /** @type {HTMLElement} */ (row).dataset.openSettingsPage;
     if (sub && subMap[id]) sub.textContent = subMap[id];
   });
   updateSettingsLivePreview();
@@ -344,7 +345,7 @@ function filterSettingsRows(rawQuery) {
         continue;
       }
     }
-    const hay = normSetting(`${row.textContent || ''} ${row.dataset.searchTerms || ''}`);
+    const hay = normSetting(`${row.textContent || ''} ${/** @type {HTMLElement} */ (row).dataset.searchTerms || ''}`);
     const match = !q || hay.includes(q);
     row.classList.toggle('hidden', !match);
     if (match) visibleCount += 1;
@@ -394,7 +395,7 @@ export function initIosSettings(opts = {}) {
 
     document.querySelectorAll('#ios-settings-home [data-open-settings-page]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const target = btn.dataset.openSettingsPage;
+        const target = /** @type {HTMLElement} */ (btn).dataset.openSettingsPage;
         if (target) navigateSettingsPage(target);
       });
     });

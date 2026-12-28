@@ -212,7 +212,7 @@ export function triggerBlobDownload(blob, fileName) {
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
-export async function exportPrayersToPdf(prayers, { shareIfSupported = false, showToast } = {}) {
+export async function exportPrayersToPdf(prayers, { shareIfSupported = false, showToast = null } = {}) {
   const list = (Array.isArray(prayers) ? prayers : [prayers]).filter(Boolean);
   const textOnes = list.filter((p) => !p.type || p.type === 'text');
   if (textOnes.length === 0) {

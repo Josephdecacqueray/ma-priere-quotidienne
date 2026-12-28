@@ -62,7 +62,7 @@
       meta.setAttribute('content', shieldCol);
       root.style.setProperty('--status-shield-bg', shieldCol);
     }
-  } catch (e) {
+  } catch (_e) {
     // Stockage indisponible
   }
 }());

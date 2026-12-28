@@ -11,7 +11,7 @@
    - Analytics non pseudonymes à sel journalier éphémère & plafond anti-abus (B17)
    ========================================================= */
 
-import { randomToken, hmacSha256Hex, verifyPassword } from './crypto.js';
+import { randomToken, hmacSha256Hex, sha256Hex, verifyPassword } from './crypto.js';
 import {
   normalizeEmail,
   readJsonBounded,
@@ -521,6 +521,12 @@ export async function handleAdminCreateAnnouncement(request, env, origin, admin)
     )
     .bind(id, title, versionLabel, bodyMd, status, publishedAt, now, now, admin.email)
     .run();
+  if (status === 'published') {
+    await env.DB
+      .prepare("DELETE FROM announcements WHERE status = 'published' AND id != ?")
+      .bind(id)
+      .run();
+  }
   await logAdminAudit(env.DB, admin, 'announcement_create', id, { status, title });
 
   return jsonResponse(
@@ -553,6 +559,12 @@ export async function handleAdminUpdateAnnouncement(request, env, origin, annId,
     .prepare('UPDATE announcements SET title = ?, version_label = ?, body_md = ?, status = ?, published_at = ?, updated_at = ? WHERE id = ?')
     .bind(title, versionLabel, bodyMd, status, publishedAt, now, annId)
     .run();
+  if (status === 'published') {
+    await env.DB
+      .prepare("DELETE FROM announcements WHERE status = 'published' AND id != ?")
+      .bind(annId)
+      .run();
+  }
   await logAdminAudit(env.DB, admin, 'announcement_update', annId, { status });
 
   return jsonResponse(
@@ -956,4 +968,157 @@ export async function handleAdminSendBroadcast(request, env, origin, admin, { is
   }
 
   return jsonResponse(responsePayload, relayFailedCompletely ? 502 : 200, origin);
+}
+
+/* =========================================================
+   4. ALERTES TECHNIQUES ANONYMES CÔTÉ CLIENT (ZÉRO PII)
+   - Aucune prière, aucun e-mail, aucune IP brute, aucun User-Agent brut
+   - Regroupement par empreinte SHA-256 + plafond 200 entrées / 30 jours
+   ========================================================= */
+const CLIENT_ERROR_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+const CLIENT_ERROR_MAX_ROWS = 200;
+
+function scrubTelemetryText(raw, maxLen = 200) {
+  let s = String(raw || '');
+  // Supprime caractères de contrôle
+  s = s.replace(/[\u0000-\u001F\u007F]+/g, ' ');
+  // Masque adresses e-mail
+  s = s.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,24}/g, '[email]');
+  // Masque fragments #share=...
+  s = s.replace(/#share=[^\s"'<>)]+/gi, '#share=[redacted]');
+  // Masque paramètres URL (?token=..., etc.)
+  s = s.replace(/\?[^\s"'<>)]+/g, '?[redacted]');
+  // Masque JWT / jetons longs >= 36 caractères
+  s = s.replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}\b/g, '[redacted]');
+  s = s.replace(/\b[A-Za-z0-9_-]{36,}\b/g, '[redacted]');
+  return s.replace(/\s+/g, ' ').trim().slice(0, maxLen);
+}
+
+function classifyUaFamily(uaRaw) {
+  const ua = String(uaRaw || '');
+  if (/iPhone|iPad|iPod/i.test(ua)) return 'iOS Safari';
+  if (/Android/i.test(ua)) return /Firefox/i.test(ua) ? 'Android Firefox' : 'Android Chrome';
+  if (/Edg\//i.test(ua)) return 'Desktop Edge';
+  if (/Chrome\//i.test(ua) && !/Chromium/i.test(ua)) return 'Desktop Chrome';
+  if (/Safari\//i.test(ua) && !/Chrome|Chromium|Edg/i.test(ua)) return 'Desktop Safari';
+  if (/Firefox\//i.test(ua)) return 'Desktop Firefox';
+  return 'Other';
+}
+
+export async function handleReportClientError(request, env, origin) {
+  const ipHash = await hashClientIp(request, env);
+  const rl = await checkRateLimit(env.DB, `cerr:${ipHash}`, 15, 60);
+  if (!rl.allowed) {
+    return jsonResponse({ ok: false, error: 'Trop de signalements.' }, 429, origin, { 'Retry-After': rl.retryAfterSec });
+  }
+
+  let body;
+  try {
+    body = await readJsonBounded(request, 2048);
+  } catch (err) {
+    return jsonResponse({ error: err?.message === 'PAYLOAD_TOO_LARGE' ? 'Charge trop volumineuse.' : 'Format invalide.' }, err?.status || 400, origin);
+  }
+
+  const scope = scrubTelemetryText(body?.scope || '', 64);
+  const message = scrubTelemetryText(body?.message || '', 220);
+  if (!scope || !message) {
+    return jsonResponse({ error: 'Champs requis manquants.' }, 400, origin);
+  }
+
+  const appVersion = scrubTelemetryText(body?.version || '', 24);
+  const viewName = scrubTelemetryText(body?.view || '', 48);
+  const uaFamily = classifyUaFamily(request.headers.get('User-Agent') || '');
+  const fingerprint = (await sha256Hex(`${appVersion}|${scope}|${message.slice(0, 120)}|${viewName}`)).slice(0, 32);
+  const now = Date.now();
+
+  await env.DB
+    .prepare(
+      'INSERT INTO client_errors (fingerprint, app_version, scope, message, view_name, ua_family, occurrences, first_seen_at, last_seen_at) ' +
+      'VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?) ' +
+      'ON CONFLICT(fingerprint) DO UPDATE SET ' +
+      'occurrences = occurrences + 1, ' +
+      'last_seen_at = excluded.last_seen_at, ' +
+      'ua_family = excluded.ua_family, ' +
+      'app_version = excluded.app_version'
+    )
+    .bind(fingerprint, appVersion, scope, message, viewName, uaFamily, now, now)
+    .run();
+
+  // Purge glissante 30 jours + plafond 200 empreintes (anti-gonflement D1)
+  try {
+    await env.DB.prepare('DELETE FROM client_errors WHERE last_seen_at < ?').bind(now - CLIENT_ERROR_MAX_AGE_MS).run();
+    await env.DB
+      .prepare(
+        'DELETE FROM client_errors WHERE fingerprint NOT IN (' +
+        'SELECT fingerprint FROM client_errors ORDER BY last_seen_at DESC LIMIT ?' +
+        ')'
+      )
+      .bind(CLIENT_ERROR_MAX_ROWS)
+      .run();
+  } catch {
+    // Purge secondaire best-effort
+  }
+
+  return jsonResponse({ ok: true }, 200, origin);
+}
+
+export async function handleAdminListClientErrors(request, env, origin) {
+  const { limit, offset } = readPagination(request, 50, 200);
+  const now = Date.now();
+  const cutoff24h = now - 24 * 60 * 60 * 1000;
+  const cutoff7d = now - 7 * 24 * 60 * 60 * 1000;
+
+  const [rows, totalsRow, r24Row, r7Row] = await Promise.all([
+    env.DB
+      .prepare(
+        'SELECT fingerprint, app_version, scope, message, view_name, ua_family, occurrences, first_seen_at, last_seen_at ' +
+        'FROM client_errors ORDER BY last_seen_at DESC LIMIT ? OFFSET ?'
+      )
+      .bind(limit, offset)
+      .all(),
+    env.DB.prepare('SELECT COUNT(*) AS cnt FROM client_errors').first(),
+    env.DB.prepare('SELECT COUNT(*) AS cnt FROM client_errors WHERE last_seen_at >= ?').bind(cutoff24h).first(),
+    env.DB.prepare('SELECT COUNT(*) AS cnt, COALESCE(SUM(occurrences), 0) AS occ FROM client_errors WHERE last_seen_at >= ?').bind(cutoff7d).first()
+  ]);
+
+  return jsonResponse(
+    {
+      ok: true,
+      total: Number(totalsRow?.cnt) || 0,
+      recentCount24h: Number(r24Row?.cnt) || 0,
+      recentCount7d: Number(r7Row?.cnt) || 0,
+      totalOccurrences7d: Number(r7Row?.occ) || 0,
+      limit,
+      offset,
+      items: (rows.results || []).map((r) => ({
+        fingerprint: r.fingerprint,
+        appVersion: r.app_version || '',
+        scope: r.scope,
+        message: r.message,
+        viewName: r.view_name || '',
+        uaFamily: r.ua_family || '',
+        occurrences: Number(r.occurrences) || 1,
+        firstSeenAt: r.first_seen_at,
+        lastSeenAt: r.last_seen_at
+      }))
+    },
+    200,
+    origin
+  );
+}
+
+export async function handleAdminDeleteClientError(env, origin, fingerprint, admin) {
+  const res = await env.DB.prepare('DELETE FROM client_errors WHERE fingerprint = ?').bind(fingerprint).run();
+  if (!res?.meta?.changes) {
+    return jsonResponse({ error: 'Alerte introuvable.' }, 404, origin);
+  }
+  await logAdminAudit(env.DB, admin, 'client_error_delete', fingerprint, {});
+  return jsonResponse({ ok: true }, 200, origin);
+}
+
+export async function handleAdminClearClientErrors(env, origin, admin) {
+  const res = await env.DB.prepare('DELETE FROM client_errors').run();
+  const deleted = Number(res?.meta?.changes) || 0;
+  await logAdminAudit(env.DB, admin, 'client_errors_clear', '*', { deleted });
+  return jsonResponse({ ok: true, deleted }, 200, origin);
 }

@@ -7,7 +7,6 @@
    ========================================================= */
 
 import { getLanguage, t } from './i18n.js';
-import { SPACE_PROFILES } from './personalization.js';
 
 const TOUR_SEEN_KEY = 'mpq_tour_seen_v1';
 
@@ -83,20 +82,6 @@ function getTourCopy(lang = getLanguage()) {
           hasRiteChooser: true
         },
         {
-          kicker: 'Your Pace, Your Clarity',
-          title: 'Choose what you want to see every day',
-          body: 'Pick a starter layout tailored to your prayer life — from pure simplicity to full liturgy, study, or choir:',
-          tip: 'Hidden tools are never deleted — open “All tools” anytime.',
-          iconShapes: [
-            ['rect', { x: '3.5', y: '3.5', width: '6.8', height: '6.8', rx: '2' }],
-            ['rect', { x: '13.7', y: '3.5', width: '6.8', height: '6.8', rx: '2' }],
-            ['rect', { x: '3.5', y: '13.7', width: '6.8', height: '6.8', rx: '2' }],
-            ['rect', { x: '13.7', y: '13.7', width: '6.8', height: '6.8', rx: '2' }]
-          ],
-          accent: 'green',
-          hasProfileChooser: true
-        },
-        {
           kicker: 'Account & Continuity',
           title: 'Keep your notebook across all your devices',
           body: 'Open Settings at the top right to sign in or create a free account with any e-mail address and sync your prayers, intentions, novenas, and preferences.',
@@ -145,20 +130,6 @@ function getTourCopy(lang = getLanguage()) {
           hasRiteChooser: true
         },
         {
-          kicker: 'A tu medida',
-          title: 'Elige qué deseas ver cada día',
-          body: 'Escoge un perfil inicial adaptado a tu ritmo — desde la sencillez total hasta la liturgia, el estudio o el coro:',
-          tip: 'Nada se borra: abre «Todas las herramientas» en un toque.',
-          iconShapes: [
-            ['rect', { x: '3.5', y: '3.5', width: '6.8', height: '6.8', rx: '2' }],
-            ['rect', { x: '13.7', y: '3.5', width: '6.8', height: '6.8', rx: '2' }],
-            ['rect', { x: '3.5', y: '13.7', width: '6.8', height: '6.8', rx: '2' }],
-            ['rect', { x: '13.7', y: '13.7', width: '6.8', height: '6.8', rx: '2' }]
-          ],
-          accent: 'green',
-          hasProfileChooser: true
-        },
-        {
           kicker: 'Cuenta y Continuidad',
           title: 'Tu cuaderno en todos tus dispositivos',
           body: 'Abre Ajustes arriba a la derecha para iniciar sesión o crear una cuenta gratuita con cualquier correo electrónico y sincronizar tus oraciones, intenciones y novenas.',
@@ -204,20 +175,6 @@ function getTourCopy(lang = getLanguage()) {
         portrait: './img/vierge-en-priere.webp',
         accent: 'gold',
         hasRiteChooser: true
-      },
-      {
-        kicker: 'Un espace à votre rythme',
-        title: 'Choisissez quoi afficher au quotidien',
-        body: 'Sélectionnez un profil de départ adapté à vos besoins — de la simplicité absolue jusqu’à l’étude ou la chorale.',
-        tip: 'Les outils masqués restent accessibles en 1 geste dans « Tous les outils ».',
-        iconShapes: [
-          ['rect', { x: '3.5', y: '3.5', width: '6.8', height: '6.8', rx: '2' }],
-          ['rect', { x: '13.7', y: '3.5', width: '6.8', height: '6.8', rx: '2' }],
-          ['rect', { x: '3.5', y: '13.7', width: '6.8', height: '6.8', rx: '2' }],
-          ['rect', { x: '13.7', y: '13.7', width: '6.8', height: '6.8', rx: '2' }]
-        ],
-        accent: 'green',
-        hasProfileChooser: true
       },
       {
         kicker: 'Compte & Continuité',
@@ -337,45 +294,6 @@ function renderStep(overlay, state, copy, onClose) {
     scrollBody.appendChild(chooserWrap);
   }
 
-  // Choix du profil d'espace (Étape 2 — 1 geste pour adapter l'interface à tous les publics)
-  if (step.hasProfileChooser) {
-    const profWrap = el('div', 'tour-rite-chooser tour-profile-chooser');
-    profWrap.setAttribute('role', 'radiogroup');
-    profWrap.setAttribute('aria-label', copy.chooseProfileLabel);
-    const grid = el('div', 'tour-profile-grid');
-    SPACE_PROFILES.forEach((prof) => {
-      const selected = state.selectedProfile === prof.id;
-      const btn = el('button', `tour-rite-card tour-profile-btn${selected ? ' is-selected' : ''}`);
-      btn.type = 'button';
-      btn.dataset.tourProfile = prof.id;
-      btn.setAttribute('role', 'radio');
-      btn.setAttribute('aria-checked', String(selected));
-      const headRow = el('div', 'tour-rite-card-head');
-      headRow.appendChild(el('strong', 'tour-rite-card-title', prof.shortLabel));
-      const check = el('span', 'tour-rite-check', selected ? '✓' : '');
-      check.setAttribute('aria-hidden', 'true');
-      headRow.appendChild(check);
-      btn.appendChild(headRow);
-      btn.appendChild(el('span', 'tour-rite-card-sub', prof.audience));
-      btn.addEventListener('click', () => {
-        state.selectedProfile = prof.id;
-        grid.querySelectorAll('.tour-profile-btn').forEach((cardBtn) => {
-          const isSel = cardBtn.dataset.tourProfile === prof.id;
-          cardBtn.classList.toggle('is-selected', isSel);
-          cardBtn.setAttribute('aria-checked', String(isSel));
-          const chk = cardBtn.querySelector('.tour-rite-check');
-          if (chk) chk.textContent = isSel ? '✓' : '';
-        });
-        state.onSelectProfile?.(prof.id);
-        state.showToast?.(copy.profileSelectedToast(prof.shortLabel));
-      });
-      grid.appendChild(btn);
-    });
-    profWrap.appendChild(grid);
-    profWrap.appendChild(el('p', 'tour-rite-hint', copy.chooseProfileHint));
-    scrollBody.appendChild(profWrap);
-  }
-
   scrollBody.appendChild(el('p', 'tour-tip', step.tip));
   card.appendChild(scrollBody);
   scrollBody.scrollTop = 0;
@@ -419,7 +337,16 @@ function renderStep(overlay, state, copy, onClose) {
   card.appendChild(footer);
 }
 
-export function openGuidedTour({ currentRite = '1962', currentProfile = 'liturgie', onSelectRite, onSelectProfile, onFinish, onOpen, onClose, showToast } = {}) {
+export function openGuidedTour({
+  currentRite = '1962',
+  currentProfile = 'liturgie',
+  onSelectRite = null,
+  onSelectProfile = null,
+  onFinish = null,
+  onOpen = null,
+  onClose = null,
+  showToast = null
+} = {}) {
   const existing = document.getElementById('guided-tour-overlay');
   if (existing) existing.remove();
 

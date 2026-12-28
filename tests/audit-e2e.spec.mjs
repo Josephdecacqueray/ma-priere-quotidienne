@@ -549,8 +549,9 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
     await expect(page.locator('#mp-hub-chips')).toHaveCount(0);
     await page.locator('#mp-bento-area [data-mp-open="carnet"]').click();
     await expect(page.locator('#panel-prayers')).toBeVisible();
-    await page.locator('#bottom-nav-capsule [data-nav-tab="library"]').click();
-    await expect(page.locator('#view-library #btn-open-treasury')).toBeVisible();
+    await expect(page.locator('#bottom-nav-capsule [data-nav-tab="library"]')).toHaveCount(0);
+    await page.locator('#bottom-nav-capsule [data-nav-tab="home"]').click();
+    await expect(page.locator('#btn-open-recueil-home')).toBeVisible();
     await page.locator('#bottom-nav-capsule [data-nav-tab="rosary"]').click();
     await expect(page.locator('#view-rosary')).toBeVisible();
     await context.setOffline(false);
@@ -648,16 +649,15 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
       expect(fit.skipOk, `[${vp.name}] #btn-tour-skip hors écran: ${JSON.stringify(fit.skipRect)}`).toBe(true);
       expect(fit.nextOk, `[${vp.name}] #btn-tour-next hors écran: ${JSON.stringify(fit.nextRect)}`).toBe(true);
 
-      // Choisir Temps ordinaire sans erreur ni saut, puis parcourir Étape 1 -> 2 -> 3 -> Commencer
+      // Choisir Temps ordinaire sans erreur ni saut, puis parcourir Étape 1 -> 2 -> Commencer
       const ordCard = overlay.locator('button[data-tour-rite="ordinary"]');
       await ordCard.scrollIntoViewIfNeeded();
       await ordCard.click();
       await expect(ordCard).toHaveAttribute('aria-checked', 'true');
 
+      await expect(overlay).toContainText('Étape 1 / 2');
       await nextBtn.click(); // -> Étape 2
-      await expect(overlay).toContainText('Étape 2 / 3');
-      await nextBtn.click(); // -> Étape 3
-      await expect(overlay).toContainText('Étape 3 / 3');
+      await expect(overlay).toContainText('Étape 2 / 2');
       await nextBtn.click(); // -> Commencer
       await expect(overlay).toHaveCount(0);
 
@@ -717,17 +717,12 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
     await expect(page.locator('#home-global-search-results')).toContainText(/Chants sacrés/i);
     await page.locator('#btn-clear-home-search').click();
 
-    // 4) Routage URL (?open=...) + titre dynamique + F5 + Retour Bibliothèque sans boucle
-    await page.locator('#bottom-nav-capsule [data-nav-tab="library"]').click();
-    await expect(page.locator('#view-library')).toBeVisible();
-    expect(page.url()).toContain('open=library');
-    expect(await page.title()).toContain('Bibliothèque');
-    await page.locator('#library-hub-content button[data-open-library-module="bible"]').click();
+    // 4) Routage URL (?open=...) + titre dynamique + F5 + Retour direct vers l'Accueil (plus de page Bibliothèque)
+    await expect(page.locator('#bottom-nav-capsule [data-nav-tab="library"]')).toHaveCount(0);
+    await page.locator('#btn-open-bible-home').click();
     await expect(page.locator('#view-bible')).toBeVisible();
     expect(page.url()).toContain('open=bible');
     await page.locator('#btn-bible-back').click();
-    await expect(page.locator('#view-library')).toBeVisible();
-    await page.locator('#btn-library-back').click();
     await expect(page.locator('#view-list')).toBeVisible();
 
     // Deep link & F5 sur ?open=missal
@@ -911,9 +906,9 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
       await page.locator('#mp-bento-area [data-mp-open="novenas"]').click();
       await waitAndCheck(cfg.lang, 'Novenas');
 
-      // Recueil de prières (désormais dans Bibliothèque)
-      await page.locator('#bottom-nav-capsule [data-nav-tab="library"]').click();
-      await page.locator('#view-library #btn-open-treasury').click();
+      // Recueil de prières (désormais directement sur l'Accueil)
+      await page.locator('#bottom-nav-capsule [data-nav-tab="home"]').click();
+      await page.locator('#btn-open-recueil-home').click();
       await expect(page.locator('#classic-prayers-overlay')).toBeVisible();
       await waitAndCheck(cfg.lang, 'Recueil');
       await page.keyboard.press('Escape');
@@ -949,10 +944,10 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
       await expect(page.locator('#breviary-content h1')).toBeVisible();
       await waitAndCheck(cfg.lang, 'Breviary');
 
-      // Library Hub
-      await page.goto('/?open=library', { waitUntil: 'domcontentloaded' });
-      await expect(page.locator('#view-library')).toBeVisible();
-      await waitAndCheck(cfg.lang, 'Library');
+      // Accueil : tous les modules de la bibliothèque directement accessibles + réorganisation
+      await page.goto('/', { waitUntil: 'domcontentloaded' });
+      await expect(page.locator('#btn-reorder-home-modules')).toBeVisible();
+      await waitAndCheck(cfg.lang, 'HomeModules');
 
       // Bible (Genesis 1)
       await page.goto('/?open=bible&id=GEN%201', { waitUntil: 'domcontentloaded' });
@@ -1061,6 +1056,183 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
         .map((el) => `${el.id || el.className}:${Math.round(el.getBoundingClientRect().height)}`);
     });
     expect(smallButtons, 'Aucune cible tactile < 40px tolérée sur le Missel').toEqual([]);
+
+    sentinel.assertZeroErrors();
+  });
+
+  test('12. Alertes techniques anonymes (/api/telemetry/client-error + onglet /admin/)', async ({ page, request }, testInfo) => {
+    const sentinel = attachStrictSentinel(page, {
+      allowHttpError: (url, status) => url.includes('/api/admin/errors') && (status === 401 || status === 403)
+    });
+
+    // Scope isolé par projet/worker pour éviter toute course entre desktop & mobile en parallèle
+    const testScope = `audit.test.${testInfo.project.name}`;
+
+    // 1. Signalement public anonyme (doublon -> occurrences = 2, PII nettoyée)
+    const errPayload = {
+      version: '23.2.0',
+      scope: testScope,
+      message: 'Boom for user.secret@example.org on https://x.test/p?token=abc123#share=xyz987654',
+      view: 'chants'
+    };
+    const r1 = await request.post('/api/telemetry/client-error', { data: errPayload });
+    expect(r1.status()).toBe(200);
+    const r2 = await request.post('/api/telemetry/client-error', { data: errPayload });
+    expect(r2.status()).toBe(200);
+
+    // 2. Non authentifié -> 401
+    const unauth = await request.get('/api/admin/errors');
+    expect(unauth.status()).toBe(401);
+
+    // 3. Utilisateur standard -> 403
+    const stdEmail = `__audit_test_errstd_${testInfo.project.name}_${Date.now()}@example.test`;
+    const regStd = await request.post('/api/auth/register', {
+      data: { email: stdEmail, password: 'AuditStdUser-2026!#99' }
+    });
+    expect(regStd.status()).toBe(201);
+    const stdTok = (await regStd.json()).accessToken;
+    const forb = await request.get('/api/admin/errors', {
+      headers: { Authorization: `Bearer ${stdTok}` }
+    });
+    expect(forb.status()).toBe(403);
+
+    // 4. Administrateur -> 200 avec PII masquée et occurrences >= 2
+    const admLogin = await request.post('/api/auth/login', {
+      data: { email: ADMIN_EMAIL, password: ADMIN_PASS }
+    });
+    expect(admLogin.status()).toBe(200);
+    const admTok = (await admLogin.json()).accessToken;
+    const okList = await request.get('/api/admin/errors', {
+      headers: { Authorization: `Bearer ${admTok}` }
+    });
+    expect(okList.status()).toBe(200);
+    const listData = await okList.json();
+    const matched = (listData.items || []).find((it) => it.scope === testScope);
+    expect(matched, `Alerte ${testScope} doit apparaître dans /api/admin/errors`).toBeTruthy();
+    expect(matched.occurrences).toBeGreaterThanOrEqual(2);
+    expect(matched.message).not.toContain('user.secret@example.org');
+    expect(matched.message).not.toContain('abc123');
+    expect(matched.message).toContain('[email]');
+
+    // 5. Interface /admin/ -> onglet « Alertes bugs », badge visible, résolution
+    await page.goto('/admin/', { waitUntil: 'domcontentloaded' });
+    await page.locator('#admin-email').fill(ADMIN_EMAIL);
+    await page.locator('#admin-password').fill(ADMIN_PASS);
+    await page.locator('#btn-admin-login-submit').click();
+    await expect(page.locator('#admin-dashboard-view')).toBeVisible();
+    await expect(page.locator('#admin-errors-badge')).toBeVisible();
+    await page.locator('.admin-tab[data-admin-tab="errors"]').click();
+    await expect(page.locator('#panel-errors')).toBeVisible();
+    await expect(page.locator('#errors-list-wrap')).toContainText(testScope);
+    const card = page.locator('#errors-list-wrap .error-alert-card', { hasText: testScope }).first();
+    await card.locator('button').click();
+    await expect(page.locator('#errors-list-wrap .error-alert-card', { hasText: testScope })).toHaveCount(0);
+
+    sentinel.assertZeroErrors();
+  });
+
+  test('13. Étape 3 UX Universelle (Barre 3 onglets, Réorder, Intentions, Carnet 4 cartes, Missel tiroir, ARDOR/Timings, Croix ronde)', async ({ page }) => {
+    const sentinel = attachStrictSentinel(page);
+    await premarkTourAndEnableAllModules(page);
+
+    // 1. Accueil : barre du bas Accueil / Carnet / Chapelet (sans Bibliothèque), sans bouton ARDOR isolé, tous modules + réorganisation
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#today-saint-btn')).toBeVisible();
+    const navTabs = await page.locator('#bottom-nav-capsule [data-nav-tab]').evaluateAll((els) => els.map((e) => e.getAttribute('data-nav-tab')));
+    expect(navTabs).toEqual(['home', 'carnet', 'rosary']);
+    await expect(page.locator('#home-shortcuts-group [data-home-section="ardor"]')).toHaveCount(0);
+    await expect(page.locator('#btn-open-missal-complete')).toBeVisible();
+    await expect(page.locator('#btn-open-bible-home')).toBeVisible();
+    await expect(page.locator('#btn-open-recueil-home')).toBeVisible();
+    await expect(page.locator('#btn-open-imitation-home')).toBeVisible();
+    await expect(page.locator('#btn-open-catechism-home')).toBeVisible();
+    await expect(page.locator('#btn-open-summa-home')).toBeVisible();
+
+    // Réorganisation des modules depuis le bas de l'Accueil
+    const firstBefore = await page.locator('#home-shortcuts-group [data-home-section]').first().getAttribute('data-home-section');
+    await page.locator('#btn-reorder-home-modules').click();
+    await expect(page.locator('.home-reorder-ctrls').first()).toBeVisible();
+    await page.locator('#home-shortcuts-group [data-move-dir="1"]').first().click();
+    await page.locator('#btn-reorder-home-modules').click();
+    const firstAfter = await page.locator('#home-shortcuts-group [data-home-section]').first().getAttribute('data-home-section');
+    expect(firstAfter).not.toBe(firstBefore);
+    await page.locator('#btn-reorder-home-modules').click();
+    await page.locator('#btn-reset-home-order').click();
+    await page.locator('#btn-reorder-home-modules').click();
+
+    // 2. Paramètres : croix parfaitement ronde (>= 40px) + plus de profils / confort / mettre en avant
+    await page.locator('#btn-open-info').click();
+    await expect(page.locator('#sheet-info')).toBeVisible();
+    const closeBox = await page.locator('.ios-settings-close-orb').boundingBox();
+    expect(closeBox).toBeTruthy();
+    expect(closeBox.width).toBeGreaterThanOrEqual(40);
+    expect(Math.abs(closeBox.width - closeBox.height)).toBeLessThanOrEqual(2);
+    await page.locator('#sheet-info [data-open-settings-page="personalize"]').click();
+    await expect(page.locator('#personalize-space-host')).toBeVisible();
+    await expect(page.locator('#personalize-space-host')).not.toContainText(/profil tout prêt|Confort de lecture|Mettre en avant/i);
+    await page.locator('#btn-settings-sub-back').click();
+    await page.locator('#sheet-info .ios-settings-close-orb').click();
+    await expect(page.locator('#sheet-info')).toHaveClass(/hidden/);
+
+    // 3. Carnet : 4 grandes cartes en grille verticale
+    await page.locator('#bottom-nav-capsule [data-nav-tab="carnet"]').click();
+    await expect(page.locator('#mp-bento-area .mp-hub-grid-4')).toBeVisible();
+    await expect(page.locator('#mp-bento-area [data-mp-open]')).toHaveCount(4);
+
+    // 4. Intentions : pas de case à cocher + formulaire d'ajout SOUS la liste
+    await page.goto('/?open=intentions', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#view-intentions')).toBeVisible();
+    await expect(page.locator('#intentions-filter-row')).toHaveCount(0);
+    const addRes = await page.evaluate(() => {
+      const list = document.getElementById('intentions-list');
+      const form = document.getElementById('intention-add-form');
+      if (!list || !form) return { ok: false };
+      return { ok: Boolean(list.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING) };
+    });
+    expect(addRes.ok).toBe(true);
+    await page.locator('#intention-quick-input').fill('Test intention sans case');
+    await page.locator('#intention-add-form button[type="submit"]').click();
+    await expect(page.locator('#intentions-list .intention-item')).toHaveCount(1);
+    await expect(page.locator('#intentions-list .intention-check, #intentions-list input[type="checkbox"]')).toHaveCount(0);
+
+    // 5. Missel : bouton réglages 3 traits uniquement, tiroir fermé par défaut puis ouvrable
+    await page.goto('/?open=missal', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#btn-missal-options')).toBeVisible();
+    await expect(page.locator('#btn-missal-options')).toHaveText('');
+    await expect(page.locator('#missal-options-drawer')).toHaveClass(/hidden/);
+    await page.locator('#btn-missal-options').click();
+    await expect(page.locator('#missal-options-drawer')).not.toHaveClass(/hidden/);
+    await page.locator('#btn-missal-options').click();
+    await expect(page.locator('#missal-options-drawer')).toHaveClass(/hidden/);
+
+    // 6. Imitation : plus de bouton « ouvrir un chapitre au hasard »
+    await page.goto('/?open=imitation', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#imitation-content')).toBeVisible();
+    await expect(page.locator('#imitation-content')).not.toContainText(/hasard|random|azar/i);
+
+    // 7. Chapelet : espacement net entre « Aujourd'hui… » et le sélecteur 15 / 20
+    await page.goto('/?open=rosary', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#view-rosary')).toBeVisible();
+    const gap = await page.evaluate(() => {
+      const sub = document.querySelector('#rosary-today-banner .rosary-today-subtitle, .rosary-today-subtitle');
+      const sw = document.querySelector('.rosary-cycle-switch');
+      if (!sub || !sw) return 99;
+      return sw.getBoundingClientRect().top - sub.getBoundingClientRect().bottom;
+    });
+    expect(gap).toBeGreaterThanOrEqual(8);
+
+    // 8. Guides de prière : ARDOR rangé dedans + défaut 15 min + changement dynamique 5 min / 1h30
+    await page.goto('/?open=la-priere', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#btn-lp-open-methods')).toBeVisible();
+    await page.locator('#btn-lp-open-methods').click();
+    await expect(page.locator('#lp-content [data-guide-id="guide-ardor"]')).toBeVisible();
+    await page.locator('#lp-content [data-guide-id="guide-matin"]').click();
+    await expect(page.locator('#btn-guide-duration')).toContainText('15 min');
+    await page.locator('#btn-guide-duration').click();
+    await expect(page.locator('#guide-duration-popover')).toBeVisible();
+    await page.locator('#guide-duration-popover [data-dur-min="90"]').click();
+    await expect(page.locator('#btn-guide-duration')).toContainText('1h30');
+    await expect(page.locator('.lp-duration-band-note')).toContainText('1h30');
 
     sentinel.assertZeroErrors();
   });
