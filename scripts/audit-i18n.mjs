@@ -156,9 +156,9 @@ for (const lang of ['en', 'es']) {
     errors.push(`${lang} la-priere bundle incomplete (guides=${lp.guides?.guides?.length})`);
   }
 
-  // Missel complet (7 catégories, 71 entrées)
+  // Missel complet (8 catégories, 76 entrées)
   const ml = readJson(`${base}/missel-complet/index.json`);
-  if (ml.categories?.length !== 7 || ml.items?.length !== 71) {
+  if (ml.categories?.length !== 8 || ml.items?.length !== 76) {
     errors.push(`${lang} missel-complet incomplete (cats=${ml.categories?.length}, items=${ml.items?.length})`);
   }
 

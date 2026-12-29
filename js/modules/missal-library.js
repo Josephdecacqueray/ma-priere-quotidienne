@@ -73,7 +73,8 @@ function createIconSvg(catId, size = 20) {
     'messes-speciales': [['path', { d: 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20' }], ['path', { d: 'M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z' }]],
     litanies: [['line', { x1: 8, y1: 6, x2: 21, y2: 6 }], ['line', { x1: 8, y1: 12, x2: 21, y2: 12 }], ['line', { x1: 8, y1: 18, x2: 21, y2: 18 }], ['circle', { cx: 4, cy: 6, r: 1 }], ['circle', { cx: 4, cy: 12, r: 1 }], ['circle', { cx: 4, cy: 18, r: 1 }]],
     sacrements: [['circle', { cx: 12, cy: 12, r: 9 }], ['path', { d: 'M12 7v10' }], ['path', { d: 'M8 11h8' }]],
-    devotions: [['polygon', { points: '12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2' }]]
+    devotions: [['polygon', { points: '12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2' }]],
+    exorcismes: [['path', { d: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z' }], ['path', { d: 'M12 8v8' }], ['path', { d: 'M9 11h6' }]]
   };
   for (const [tag, attrs] of (map[catId] || map.ordo)) {
     const node = document.createElementNS(ns, tag);
@@ -592,9 +593,9 @@ export async function renderLibrary() {
   const hero = el('div', 'prayer-sheet mlib-hero-card');
   hero.appendChild(el('h1', 'prayer-cover-title missal-feast-title', L('Missel complet (1962)', 'Complete Missal (1962)', 'Misal completo (1962)', lang)));
   hero.appendChild(el('p', 'mlib-reader-sub', L(
-    'Ordinaire de la Messe, Communion, Confession, Messes spéciales & votives, Litanies, les 7 Sacrements et Dévotions — bilingue & hors connexion.',
-    'Order of Mass, Communion, Confession, Special & Votive Masses, Litanies, the 7 Sacraments & Devotions — bilingual & offline.',
-    'Ordinario de la Misa, Comunión, Confesión, Misas especiales y votivas, Letanías, los 7 Sacramentos y Devociones — bilingüe y sin conexión.',
+    'Ordinaire de la Messe, Communion, Confession, Messes spéciales & votives, Litanies, les 7 Sacrements, Dévotions et Exorcismes & Délivrance — bilingue & hors connexion.',
+    'Order of Mass, Communion, Confession, Special & Votive Masses, Litanies, the 7 Sacraments, Devotions & Exorcisms & Deliverance — bilingual & offline.',
+    'Ordinario de la Misa, Comunión, Confesión, Misas especiales y votivas, Letanías, los 7 Sacramentos, Devociones y Exorcismos y Liberación — bilingüe y sin conexión.',
     lang
   )));
   const searchWrap = el('div', 'mlib-search-wrap');
@@ -650,7 +651,7 @@ export async function renderLibrary() {
       });
       grid.appendChild(card);
     }
-    // 8e tuile : accès direct au calendrier annuel 1962 (distinct des 71 textes de référence du Missel)
+    // 9e tuile : accès direct au calendrier annuel 1962 (distinct des 76 textes de référence du Missel)
     const calCard = el('button', 'mlib-cat-card');
     calCard.type = 'button';
     calCard.dataset.mlibCat = 'propre-annee';
@@ -661,7 +662,7 @@ export async function renderLibrary() {
     calCard.append(
       calTop,
       el('strong', 'mlib-cat-title', L('Propre de l’année & Semaine Sainte', 'Proper of the Year & Holy Week', 'Propio del año y Semana Santa', lang)),
-      el('span', 'mlib-cat-sub', L('Calendrier 1962 (hors décompte des 71 textes) : Temporal, Triduum & Sanctoral', '1962 Calendar (separate from the 71 texts): Temporal, Triduum & Sanctoral', 'Calendario 1962 (aparte de los 71 textos): Temporal, Triduo y Santoral', lang))
+      el('span', 'mlib-cat-sub', L('Calendrier 1962 (hors décompte des 76 textes) : Temporal, Triduum & Sanctoral', '1962 Calendar (separate from the 76 texts): Temporal, Triduum & Sanctoral', 'Calendario 1962 (aparte de los 76 textos): Temporal, Triduo y Santoral', lang))
     );
     calCard.addEventListener('click', () => {
       state.screen = 'calendar';

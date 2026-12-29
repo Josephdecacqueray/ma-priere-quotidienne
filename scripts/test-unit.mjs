@@ -1087,3 +1087,90 @@ test('V23.0 — Véritas Audit Regressions (Lots 1–4: Liturgy, Breviary, Backe
   const jwtScrubbed = scrubDiagnosticText('Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1MSJ9.abcdef123456', 220);
   assert.doesNotMatch(jwtScrubbed, /eyJhbGciOiJIUzI1NiJ9/, 'JWT must be scrubbed');
 });
+
+test('V24.2 — Push CORS multi-origins, Complete 1970/1962 Ordinary & Zero Missal Truncations', async () => {
+  const ELLIPSIS_RE = /[…]|\.\.\.|\betc\./i;
+
+  // 1. getAllowedOrigin allows both pages.dev and github.io when listed in APP_ORIGIN
+  const { getAllowedOrigin } = await import('../worker/src/security.js');
+  const env = {
+    APP_ORIGIN: 'https://ma-priere-quotidienne.pages.dev,https://josephdecacqueray.github.io',
+    ENVIRONMENT: 'production'
+  };
+  const makeReq = (origin) => new Request('https://api.example/api/config', { headers: { Origin: origin } });
+  assert.equal(getAllowedOrigin(makeReq('https://ma-priere-quotidienne.pages.dev'), env), 'https://ma-priere-quotidienne.pages.dev');
+  assert.equal(getAllowedOrigin(makeReq('https://josephdecacqueray.github.io'), env), 'https://josephdecacqueray.github.io');
+  assert.equal(getAllowedOrigin(makeReq('https://evil.example'), env), null);
+
+  // 2. Ordinary Form 1970 (ordo-1970.json): zero truncations in la, fr, en, es
+  const ordo1970 = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/ordinaire/ordo-1970.json'), 'utf8'));
+  assert.ok(Array.isArray(ordo1970.sections) && ordo1970.sections.length > 0, 'ordo-1970.json must have sections');
+  for (const s of ordo1970.sections) {
+    for (const k of ['la', 'fr', 'en', 'es']) {
+      const val = String(s[k] || '');
+      assert.doesNotMatch(val, ELLIPSIS_RE, `ordo-1970 section ${s.id}.${k} must not contain truncation`);
+    }
+  }
+
+  // 3. Proper Canon inserts 1962: zero truncations across key dates
+  const { getProperCanonInserts1962 } = await import('../js/modules/missal-continuous.js');
+  for (const dateIso of ['2026-12-25', '2026-01-06', '2026-04-02', '2026-04-05', '2026-05-14', '2026-05-24']) {
+    const ins = getProperCanonInserts1962(dateIso);
+    for (const part of ['communicantes', 'hancIgitur']) {
+      const block = ins?.[part];
+      if (!block) continue;
+      for (const k of ['la', 'fr', 'en', 'es']) {
+        assert.doesNotMatch(String(block[k] || ''), ELLIPSIS_RE, `Canon insert ${dateIso} ${part}.${k} must not contain truncation`);
+      }
+    }
+  }
+
+  // 4. Complete data/missel-complet/items/*.json (FR): zero truncations, zero missing Latin, zero short FR summaries
+  const itemsDir = path.join(ROOT, 'data/missel-complet/items');
+  const files = fs.readdirSync(itemsDir).filter((f) => f.endsWith('.json')).sort();
+  assert.ok(files.length >= 8, 'Expected at least 8 missel-complet item files');
+  for (const fname of files) {
+    const data = JSON.parse(fs.readFileSync(path.join(itemsDir, fname), 'utf8'));
+    for (const it of data.items || []) {
+      for (const s of it.sections || []) {
+        const t = String(s.t || '');
+        const la = String(s.la || '');
+        assert.doesNotMatch(t, ELLIPSIS_RE, `${fname} ${it.id}/${s.id} t must not contain truncation`);
+        assert.doesNotMatch(la, ELLIPSIS_RE, `${fname} ${it.id}/${s.id} la must not contain truncation`);
+        if (t.length > 80) {
+          assert.ok(la.length > 0, `${fname} ${it.id}/${s.id} is missing Latin`);
+        }
+        if (la.length > 180) {
+          assert.ok(t.length >= 0.45 * la.length, `${fname} ${it.id}/${s.id} FR too short (${t.length} < 0.45 * ${la.length})`);
+        }
+      }
+    }
+  }
+
+  // 5. Exorcismes & Délivrance category (8 categories, 76 items across FR/EN/ES, CIC can. 1172 present)
+  for (const [lang, idxRel, exRel] of [
+    ['fr', 'data/missel-complet/index.json', 'data/missel-complet/items/exorcismes.json'],
+    ['en', 'data/i18n/en/missel-complet/index.json', 'data/i18n/en/missel-complet/items/exorcismes.json'],
+    ['es', 'data/i18n/es/missel-complet/index.json', 'data/i18n/es/missel-complet/items/exorcismes.json']
+  ]) {
+    const idx = JSON.parse(fs.readFileSync(path.join(ROOT, idxRel), 'utf8'));
+    assert.equal(idx.categories.length, 8, `${lang} index must have 8 categories`);
+    assert.equal(idx.items.length, 76, `${lang} index must have 76 items`);
+    assert.equal(idx.totalItems, 76, `${lang} totalItems must be 76`);
+    const ex = JSON.parse(fs.readFileSync(path.join(ROOT, exRel), 'utf8'));
+    assert.equal(ex.category, 'exorcismes', `${lang} exorcismes category id`);
+    assert.equal(ex.items.length, 5, `${lang} exorcismes must have 5 items`);
+    const fullText = JSON.stringify(ex);
+    assert.match(fullText, /1172/, `${lang} exorcismes must include CIC can. 1172 note`);
+    for (const it of ex.items) {
+      const tTot = it.sections.reduce((acc, s) => acc + String(s.t || '').length, 0);
+      const laTot = it.sections.reduce((acc, s) => acc + String(s.la || '').length, 0);
+      assert.ok(tTot >= 250, `${lang} ${it.id} t too short (${tTot})`);
+      assert.ok(laTot >= 250, `${lang} ${it.id} la too short (${laTot})`);
+      for (const s of it.sections) {
+        assert.doesNotMatch(String(s.t || ''), ELLIPSIS_RE, `${lang} ${it.id}/${s.id} t truncation`);
+        assert.doesNotMatch(String(s.la || ''), ELLIPSIS_RE, `${lang} ${it.id}/${s.id} la truncation`);
+      }
+    }
+  }
+});

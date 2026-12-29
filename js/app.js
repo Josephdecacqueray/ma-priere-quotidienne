@@ -5505,7 +5505,18 @@ async function handlePushToggle() {
       openAccountModal();
     } else if (code === 'PUSH_ENDPOINT_IN_USE') {
       showToast(L('Cet appareil est encore lié à un autre compte. Déconnectez l’ancien compte puis réessayez.', 'This device is still linked to another account. Sign out of it and try again.', 'Este dispositivo sigue vinculado a otra cuenta. Cierra sesión en ella y reintenta.'));
+    } else if (code === 'NETWORK_ERROR') {
+      recordError('push.subscribe', err, { code, view: currentViewName, fatal: true });
+      showToast(L('Impossible de joindre le serveur de notifications (vérifiez votre connexion Internet).', 'Unable to reach the notification server (check your Internet connection).', 'No se pudo contactar con el servidor de notificaciones (comprueba tu conexión).'));
+    } else if (code === 'CONFIG_FETCH_FAILED') {
+      recordError('push.subscribe', err, { code, status: err?.status, view: currentViewName, fatal: true });
+      showToast(L(
+        `Configuration des notifications refusée (${err?.status || 'erreur'})${err?.message ? ` : ${err.message}` : '.'}`,
+        `Notification setup refused (${err?.status || 'error'})${err?.message ? `: ${err.message}` : '.'}`,
+        `Configuración de notificaciones rechazada (${err?.status || 'error'})${err?.message ? `: ${err.message}` : '.'}`
+      ));
     } else if (code === 'API_NOT_CONFIGURED' || code === 'VAPID_MISSING') {
+      recordError('push.subscribe', err, { code, view: currentViewName, fatal: true });
       showToast(L('Serveur de notifications momentanément indisponible.', 'Notification server temporarily unavailable.', 'Servidor de notificaciones temporalmente no disponible.'));
     } else if (code === 'SW_NOT_READY') {
       showToast(L('Mise en place en cours : fermez puis rouvrez l’application et réessayez.', 'Setup in progress: close and reopen the app, then try again.', 'Preparando: cierra y vuelve a abrir la app e inténtalo de nuevo.'));

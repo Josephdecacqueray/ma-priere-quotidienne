@@ -1,5 +1,12 @@
 # Changelog — Ma prière quotidienne
 
+## V24.2 (24.2.0) — 2026-12-29
+- **Correctif Notifications Push (CORS multi-origines)** : autorisation explicite de `https://ma-priere-quotidienne.pages.dev` et `https://josephdecacqueray.github.io` dans `worker/wrangler.toml`, et remontée exacte des erreurs réseau/HTTP dans `js/config.js`, `js/push.js` et `js/app.js`.
+- **Décalage sous le flou iOS en mode appli (PWA standalone)** : abaissement uniforme de l’interface (`--standalone-top: calc(env(safe-area-inset-top, 0px) + 28px)`) sans double marge sur *Carnet* et en préservant les doigts de la Sainte Vierge sur l’Accueil.
+- **Missel & 7 Sacrements 100 % complets (latin + français)** : suppression de toutes les troncatures (`…`, `etc.`), nettoyage complet des artefacts OCR, Ordinaire 1970 (Prière eucharistique II intégrale) et Propres du Canon 1962 complétés.
+- **Nouvelle 8ᵉ catégorie « Exorcismes & Délivrance » (FR / EN / ES)** : 5 textes complets (cadre canonique `CIC can. 1172` + Psaume 53, grandes prières de protection et délivrance, Psaume 90 & Éphésiens 6, eau bénite & bénédiction du foyer, renonciation baptismale), portant *Tout le Missel* à **8 catégories / 76 textes**.
+- Service Worker `ma-priere-v24-2`, Worker API `24.2.0`.
+
 ## V24.1 (24.1.0) — 2026-12-29
 - **Carnet relevé & barre de flou iOS réduite au minimum** : suppression du double décalage en haut de *Carnet* (`Carnet` + `+` remontent juste sous la barre d’état) et limitation stricte du bouclier à `env(safe-area-inset-top)`.
 - **Chants épinglés repliés par défaut** : *Mon répertoire actuel* démarre fermé avec le compteur et un chevron clair (`▸` / `▾`).

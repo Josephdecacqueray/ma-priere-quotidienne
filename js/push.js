@@ -73,6 +73,17 @@ export async function subscribeToPush({ skipPermissionRequest = false } = {}) {
   }
 
   const cfg = await fetchServerConfig({ force: true });
+  if (cfg.offline) {
+    const e = new Error(cfg.errorMessage || 'NETWORK_ERROR');
+    e.code = 'NETWORK_ERROR';
+    throw e;
+  }
+  if (cfg.errorStatus) {
+    const e = new Error(cfg.errorMessage || `HTTP ${cfg.errorStatus}`);
+    e.code = 'CONFIG_FETCH_FAILED';
+    e.status = cfg.errorStatus;
+    throw e;
+  }
   const publicKey = cfg.vapidPublicKey;
   if (!publicKey) throw new Error('VAPID_MISSING');
 

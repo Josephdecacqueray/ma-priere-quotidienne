@@ -13268,7 +13268,7 @@ body.is-home-screen #view-list > .list-content {
 }
 
 html.ios-standalone {
-  --standalone-top: calc(env(safe-area-inset-top, 0px) + 4px);
+  --standalone-top: calc(env(safe-area-inset-top, 0px) + 28px);
 }
 
 html.ios-standalone .ios-status-shield {
@@ -13293,16 +13293,16 @@ html.ios-standalone .ios-header-large.is-home-hero {
 
 html.ios-standalone .ios-nav-bar,
 html.ios-standalone .view-navbar {
-  padding-top: calc(var(--standalone-top) + 4px);
+  padding-top: calc(var(--standalone-top) + 6px);
 }
 
 html.ios-standalone .ios-header.is-mp-hub-hidden ~ .list-content {
-  padding-top: calc(env(safe-area-inset-top, 0px) + 4px);
+  padding-top: var(--standalone-top);
 }
 
 @media (display-mode: standalone), (display-mode: fullscreen) {
   :root {
-    --standalone-top: calc(env(safe-area-inset-top, 0px) + 4px);
+    --standalone-top: calc(env(safe-area-inset-top, 0px) + 28px);
   }
 
   .ios-status-shield {
@@ -13327,11 +13327,11 @@ html.ios-standalone .ios-header.is-mp-hub-hidden ~ .list-content {
 
   .ios-nav-bar,
   .view-navbar {
-    padding-top: calc(var(--standalone-top) + 4px);
+    padding-top: calc(var(--standalone-top) + 6px);
   }
 
   .ios-header.is-mp-hub-hidden ~ .list-content {
-    padding-top: calc(env(safe-area-inset-top, 0px) + 4px);
+    padding-top: var(--standalone-top);
   }
 }
 
@@ -13769,7 +13769,7 @@ html[data-theme="dark"] .nav-group-btn.nav-accent {
 #panel-prayers .mp-bento-area {
   display: flex;
   flex-direction: column;
-  min-height: calc(100dvh - 178px - var(--safe-top) - var(--safe-bottom));
+  min-height: calc(100dvh - 194px - var(--safe-top) - var(--safe-bottom));
   padding-bottom: 12px;
 }
 
@@ -13991,14 +13991,14 @@ html[data-theme="dark"] .lp-duration-band-note {
   margin-top: 6px;
 }
 
-/* 8) Réduction maximale de la zone floue système iOS en mode appli :
-      zéro double padding sur Carnet, bouclier limité strictement à safe-area-inset-top. */
+/* 8) Tout le site descendu proprement sous le flou natif iOS en mode appli,
+      sans double décalage sur Carnet et bouclier limité à la barre d'état. */
 html.ios-standalone {
-  --standalone-top: calc(env(safe-area-inset-top, 0px) + 4px);
+  --standalone-top: calc(env(safe-area-inset-top, 0px) + 28px);
 }
 
 html.ios-standalone .bottom-sheet {
-  max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 14px);
+  max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 34px);
 }
 
 html.ios-standalone #panel-prayers .mp-hub-header {
@@ -14008,11 +14008,11 @@ html.ios-standalone #panel-prayers .mp-hub-header {
 
 @media (display-mode: standalone), (display-mode: fullscreen) {
   :root {
-    --standalone-top: calc(env(safe-area-inset-top, 0px) + 4px);
+    --standalone-top: calc(env(safe-area-inset-top, 0px) + 28px);
   }
 
   .bottom-sheet {
-    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 14px);
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 34px);
   }
 
   #panel-prayers .mp-hub-header {

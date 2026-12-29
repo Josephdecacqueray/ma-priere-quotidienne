@@ -582,10 +582,10 @@ if (lpGuides) {
   }
 }
 
-// 5d. Tout le Missel (71 items + ordo.json + litanies.json + messes-speciales.json) & Ordo 1970
+// 5d. Tout le Missel (76 items + ordo.json + litanies.json + messes-speciales.json + exorcismes.json) & Ordo 1970
 const mlIdx = readJson('data/missel-complet/index.json');
 if (mlIdx) {
-  if ((mlIdx.items || []).length !== 71) addError('missel-complet', 'count', `Attendu 71 entrées, trouvé ${mlIdx.items?.length || 0}`);
+  if ((mlIdx.items || []).length !== 76) addError('missel-complet', 'count', `Attendu 76 entrées, trouvé ${mlIdx.items?.length || 0}`);
   for (const fname of safeListJson('data/missel-complet/items')) {
     const cat = readJson(`data/missel-complet/items/${fname}`);
     if (!cat) continue;

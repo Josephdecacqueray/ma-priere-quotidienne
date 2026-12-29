@@ -55,7 +55,7 @@ import {
   handleAdminClearClientErrors
 } from './admin.js';
 
-const WORKER_VERSION = '24.1.0';
+const WORKER_VERSION = '24.2.0';
 
 export default {
   async fetch(request, env) {

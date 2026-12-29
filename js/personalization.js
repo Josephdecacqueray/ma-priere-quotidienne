@@ -35,7 +35,7 @@ export const HOME_SHORTCUT_CATALOG = Object.freeze([
     accent: 'gold',
     moduleReq: null,
     get title() { return t('missal.tabComplete'); },
-    get subtitle() { return L('71 textes · 1962', '71 texts · 1962', '71 textos · 1962'); },
+    get subtitle() { return L('76 textes · 1962', '76 texts · 1962', '76 textos · 1962'); },
     get desc() { return L('Ordinaire, sacrements, communion, litanies', 'Ordinary, sacraments, communion, litanies', 'Ordinario, sacramentos, comunión, letanías'); }
   },
   {

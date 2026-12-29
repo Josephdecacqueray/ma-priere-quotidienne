@@ -5,7 +5,7 @@
      aux origines locales de développement (localhost / 127.0.0.1)
    ========================================================= */
 
-export const APP_VERSION = '24.1.0';
+export const APP_VERSION = '24.2.0';
 
 // URL publique du Cloudflare Worker (aucun secret)
 export const DEFAULT_API_BASE_URL = 'https://ma-priere-api.ma-priere-quotidienne.workers.dev';
@@ -114,12 +114,25 @@ export async function fetchServerConfig({ force = false } = {}) {
   if (!force && cachedServerConfig) return cachedServerConfig;
   if (!force && serverConfigPromise) return serverConfigPromise;
 
-  serverConfigPromise = fetch(`${base}/api/config`, { method: 'GET' })
+  serverConfigPromise = fetch(`${base}/api/config`, { method: 'GET', cache: 'no-store' })
     .then(async (resp) => {
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      if (!resp.ok) {
+        const errBody = await resp.json().catch(() => ({}));
+        return {
+          configured: true,
+          offline: false,
+          errorStatus: resp.status,
+          errorMessage: String(errBody?.error || `HTTP ${resp.status}`),
+          maxUsers: 1000,
+          maxTextBytes: 2097152,
+          vapidPublicKey: '',
+          turnstileSiteKey: ''
+        };
+      }
       const data = await resp.json();
       cachedServerConfig = {
         configured: true,
+        offline: false,
         maxUsers: Number(data.maxUsers) || 1000,
         maxTextBytes: Number(data.maxTextBytes) || 2097152,
         vapidPublicKey: String(data.vapidPublicKey || ''),
@@ -128,9 +141,10 @@ export async function fetchServerConfig({ force = false } = {}) {
       };
       return cachedServerConfig;
     })
-    .catch(() => ({
+    .catch((err) => ({
       configured: true,
       offline: true,
+      errorMessage: String(err?.message || ''),
       maxUsers: 1000,
       maxTextBytes: 2097152,
       vapidPublicKey: '',
