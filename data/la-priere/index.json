@@ -4,7 +4,7 @@
     "totalTexts": 66,
     "cecTexts": 27,
     "thomasTexts": 39,
-    "totalGuides": 11,
+    "totalGuides": 23,
     "totalGuideReferences": 62,
     "guidesCount": 23
   },
@@ -700,7 +700,7 @@
       "categoryLabel": "Par forme & méthode",
       "durationBadge": "15 à 25 min",
       "title": "La prière complète selon la méthode ARDOR",
-      "subtitle": "Adoration, Repentir (pardon), Demande, Offrande, Remerciement — enrichie de l’écoute de la Parole et d’une résolution concrète.",
+      "subtitle": "Adorer, Remercier, Demander (pardon et grâces), Offrir, Résolution — enrichie de l’écoute de la Parole.",
       "refCount": 7
     },
     {
@@ -772,7 +772,7 @@
       "categoryLabel": "Moments de la journée",
       "durationBadge": "15 min",
       "title": "Prière du matin et offrande de la journée",
-      "subtitle": "Confier chaque heure au Seigneur dès le réveil, sur la trame vivante ARDOR.",
+      "subtitle": "Confier chaque heure au Seigneur dès le réveil : Adorer, Remercier, Demander, Offrir, Résolution.",
       "refCount": 2,
       "variableTiming": true,
       "defaultMinutes": 15
@@ -783,7 +783,7 @@
       "categoryLabel": "Moments de la journée",
       "durationBadge": "15 min",
       "title": "Pause de midi et sanctification du travail",
-      "subtitle": "Reprendre souffle au milieu de la journée pour retrouver Dieu au cœur de l’action.",
+      "subtitle": "Reprendre souffle à midi : Adorer, Remercier, Demander, Offrir, Résolution.",
       "refCount": 1,
       "variableTiming": true,
       "defaultMinutes": 15
@@ -794,7 +794,7 @@
       "categoryLabel": "Moments de la journée",
       "durationBadge": "15 min",
       "title": "Prière du soir et abandon de la nuit",
-      "subtitle": "Relire la journée dans la gratitude, demander pardon et s’endormir dans la paix du Père.",
+      "subtitle": "Relire la journée en paix avant de dormir : Adorer, Remercier, Demander, Offrir, Résolution.",
       "refCount": 2,
       "variableTiming": true,
       "defaultMinutes": 15
@@ -805,7 +805,7 @@
       "categoryLabel": "Sacrements & Liturgie",
       "durationBadge": "15 min",
       "title": "Avant la Sainte Messe (préparation du cœur)",
-      "subtitle": "Entrer dans le silence et la foi vive avant le Sacrifice eucharistique.",
+      "subtitle": "Préparer son cœur à la Messe : Adorer, Remercier, Demander, Offrir, Résolution.",
       "refCount": 1,
       "variableTiming": true,
       "defaultMinutes": 15
@@ -816,7 +816,7 @@
       "categoryLabel": "Sacrements & Liturgie",
       "durationBadge": "15 min",
       "title": "Après la Messe & Action de grâces (Communion)",
-      "subtitle": "Savourer la présence de Jésus en son cœur sans repartir dans la précipitation.",
+      "subtitle": "Action de grâce après la communion : Adorer, Remercier, Demander, Offrir, Résolution.",
       "refCount": 2,
       "variableTiming": true,
       "defaultMinutes": 15
@@ -827,7 +827,7 @@
       "categoryLabel": "Sacrements & Liturgie",
       "durationBadge": "15 min",
       "title": "Avant la Confession (examen et contrition)",
-      "subtitle": "Préparer une confession humble, vraie et libératrice sous le regard du Père.",
+      "subtitle": "Préparer une vraie confession : Adorer, Remercier, Demander, Offrir, Résolution.",
       "refCount": 2,
       "variableTiming": true,
       "defaultMinutes": 15
@@ -838,7 +838,7 @@
       "categoryLabel": "Sacrements & Liturgie",
       "durationBadge": "15 min",
       "title": "Après la Confession (pénitence et action de grâces)",
-      "subtitle": "Goûter la paix du pardon reçu et reprendre la route dans une joie renouvelée.",
+      "subtitle": "Recevoir la paix du pardon : Adorer, Remercier, Demander, Offrir, Résolution.",
       "refCount": 1,
       "variableTiming": true,
       "defaultMinutes": 15
@@ -849,7 +849,7 @@
       "categoryLabel": "Situations de la vie chrétienne",
       "durationBadge": "15 min",
       "title": "Dans l’épreuve, l’angoisse ou la tristesse",
-      "subtitle": "Déposer sa peine aux pieds du Christ à Gethsémani sans porter son fardeau seul.",
+      "subtitle": "Traverser une inquiétude ou une douleur : Adorer, Remercier, Demander, Offrir, Résolution.",
       "refCount": 1,
       "variableTiming": true,
       "defaultMinutes": 15
@@ -860,7 +860,7 @@
       "categoryLabel": "Situations de la vie chrétienne",
       "durationBadge": "15 min",
       "title": "Dans la maladie, la fatigue ou la souffrance",
-      "subtitle": "S’unir à Jésus souffrant et transformer la faiblesse en offrande féconde.",
+      "subtitle": "Prier dans la maladie ou la fatigue : Adorer, Remercier, Demander, Offrir, Résolution.",
       "refCount": 1,
       "variableTiming": true,
       "defaultMinutes": 15
@@ -871,7 +871,7 @@
       "categoryLabel": "Situations de la vie chrétienne",
       "durationBadge": "15 min",
       "title": "Avant une décision importante (discernement)",
-      "subtitle": "Demander la sagesse de l’Esprit Saint dans le détachement et la paix.",
+      "subtitle": "Demander la lumière avant un choix : Adorer, Remercier, Demander, Offrir, Résolution.",
       "refCount": 1,
       "variableTiming": true,
       "defaultMinutes": 15
@@ -882,7 +882,7 @@
       "categoryLabel": "Situations de la vie chrétienne",
       "durationBadge": "15 min",
       "title": "Prière en couple ou en famille",
-      "subtitle": "Se rassembler avec simplicité autour du Christ présent au milieu du foyer.",
+      "subtitle": "Prier en couple ou en famille : Adorer, Remercier, Demander, Offrir, Résolution.",
       "refCount": 1,
       "variableTiming": true,
       "defaultMinutes": 15
@@ -893,7 +893,7 @@
       "categoryLabel": "Situations de la vie chrétienne",
       "durationBadge": "15 min",
       "title": "Prier pour nos proches et les fidèles défunts",
-      "subtitle": "Unir notre prière à la communion des saints dans la charité et l’espérance.",
+      "subtitle": "Intercéder pour les âmes du purgatoire : Adorer, Remercier, Demander, Offrir, Résolution.",
       "refCount": 1,
       "variableTiming": true,
       "defaultMinutes": 15

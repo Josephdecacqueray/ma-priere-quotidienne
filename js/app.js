@@ -5408,6 +5408,8 @@ async function openNovena(id, opts = {}) {
   await renderCurrentNovena();
 }
 
+let lastKnownPushActive = false;
+
 async function refreshPushUi() {
   const pushMod = await loadPush();
   const supported = pushMod.isPushSupported();
@@ -5420,6 +5422,7 @@ async function refreshPushUi() {
     }
   }
   const active = Boolean(sub);
+  lastKnownPushActive = active;
 
   const novToggle = $('btn-novena-push-toggle');
   const novLabel = $('novena-push-toggle-label');
@@ -5454,31 +5457,67 @@ async function refreshPushUi() {
 }
 
 async function handlePushToggle() {
-  const pushMod = await loadPush();
-  if (!pushMod.isPushSupported()) {
+  // CRITIQUE iOS Safari : demander la permission AVANT tout await pour préserver le geste utilisateur !
+  const canCheckSync = typeof window !== 'undefined'
+    && 'serviceWorker' in navigator
+    && 'PushManager' in window
+    && 'Notification' in window;
+  if (!canCheckSync) {
     showToast(L('Installez d’abord l’application sur votre écran d’accueil pour activer les notifications Push.', 'Install the app to your home screen first to enable Push notifications.', 'Instala primero la aplicación en tu pantalla de inicio para activar las notificaciones Push.'));
     return;
   }
+  let syncPermPromise = null;
+  if (!lastKnownPushActive && Notification.permission === 'default') {
+    if (!getAuthState().signedIn) {
+      showToast(L('Connectez-vous pour activer les notifications Push de votre compte.', 'Sign in to enable Push notifications for your account.', 'Inicia sesión para activar las notificaciones Push de tu cuenta.'));
+      openAccountModal();
+      return;
+    }
+    syncPermPromise = Notification.requestPermission();
+  }
+
+  const pushMod = await loadPush();
   try {
     const existing = await pushMod.getPushSubscription();
     if (existing) {
       await pushMod.unsubscribeFromPush();
+      lastKnownPushActive = false;
       showToast(L('Notifications Push désactivées', 'Push notifications disabled', 'Notificaciones Push desactivadas'));
     } else {
-      await pushMod.subscribeToPush();
+      if (syncPermPromise) {
+        const perm = await syncPermPromise;
+        if (perm !== 'granted') {
+          throw new Error('PERMISSION_DENIED');
+        }
+      }
+      await pushMod.subscribeToPush({ skipPermissionRequest: Boolean(syncPermPromise) });
+      lastKnownPushActive = true;
       await syncWithServer({ onStatus: setSyncStatus });
       showToast(L('Notifications Push activées ✓', 'Push notifications enabled ✓', 'Notificaciones Push activadas ✓'));
     }
   } catch (err) {
-    if (err?.message === 'AUTH_REQUIRED') {
+    const code = err?.code || err?.message || '';
+    if (code === 'AUTH_REQUIRED') {
       showToast(L('Connectez-vous pour activer les notifications Push de votre compte.', 'Sign in to enable Push notifications for your account.', 'Inicia sesión para activar las notificaciones Push de tu cuenta.'));
       openAccountModal();
-    } else if (err?.message === 'API_NOT_CONFIGURED') {
-      showToast(L('Serveur momentanément indisponible.', 'Server temporarily unavailable.', 'Servidor temporalmente no disponible.'));
-    } else if (err?.message === 'PERMISSION_DENIED') {
-      showToast(L('Autorisation refusée dans les réglages de votre appareil.', 'Permission denied in your device settings.', 'Permiso denegado en los ajustes del dispositivo.'));
+    } else if (code === 'EMAIL_NOT_VERIFIED') {
+      showToast(L('Confirmez d’abord votre adresse e-mail dans votre compte pour activer les notifications.', 'Please verify your email address in your account before enabling notifications.', 'Confirma primero tu correo electrónico en tu cuenta para activar las notificaciones.'));
+      openAccountModal();
+    } else if (code === 'PUSH_ENDPOINT_IN_USE') {
+      showToast(L('Cet appareil est encore lié à un autre compte. Déconnectez l’ancien compte puis réessayez.', 'This device is still linked to another account. Sign out of it and try again.', 'Este dispositivo sigue vinculado a otra cuenta. Cierra sesión en ella y reintenta.'));
+    } else if (code === 'API_NOT_CONFIGURED' || code === 'VAPID_MISSING') {
+      showToast(L('Serveur de notifications momentanément indisponible.', 'Notification server temporarily unavailable.', 'Servidor de notificaciones temporalmente no disponible.'));
+    } else if (code === 'SW_NOT_READY') {
+      showToast(L('Mise en place en cours : fermez puis rouvrez l’application et réessayez.', 'Setup in progress: close and reopen the app, then try again.', 'Preparando: cierra y vuelve a abrir la app e inténtalo de nuevo.'));
+    } else if (code === 'PERMISSION_DENIED') {
+      showToast(L('Autorisation refusée : activez les notifications dans Réglages > Ma prière.', 'Permission denied: enable notifications in Settings > My Prayer.', 'Permiso denegado: activa las notificaciones en Ajustes > Mi oración.'));
     } else {
-      showToast(L('Activation Push impossible (vérifiez la connexion).', 'Could not enable Push (check connection).', 'No se pudo activar Push (comprueba la conexión).'));
+      recordError('push.subscribe', err, { code, status: err?.status, view: currentViewName, fatal: true });
+      showToast(L(
+        `Activation Push impossible${err?.message && !/^[A-Z0-9_]+$/.test(err.message) ? ` : ${err.message}` : ' (vérifiez votre connexion).'}` ,
+        `Could not enable Push${err?.message && !/^[A-Z0-9_]+$/.test(err.message) ? `: ${err.message}` : ' (check connection).'}` ,
+        `No se pudo activar Push${err?.message && !/^[A-Z0-9_]+$/.test(err.message) ? `: ${err.message}` : ' (comprueba la conexión).'}`
+      ));
     }
   }
   await refreshPushUi();

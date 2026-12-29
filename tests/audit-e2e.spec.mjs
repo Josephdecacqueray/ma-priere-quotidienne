@@ -1197,6 +1197,7 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
 
     // 5. Missel : bouton réglages 3 traits uniquement, tiroir fermé par défaut puis ouvrable
     await page.goto('/?open=missal', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#missal-content .missal-feast-title')).toBeVisible();
     await expect(page.locator('#btn-missal-options')).toBeVisible();
     await expect(page.locator('#btn-missal-options')).toHaveText('');
     await expect(page.locator('#missal-options-drawer')).toHaveClass(/hidden/);
@@ -1221,7 +1222,7 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
     });
     expect(gap).toBeGreaterThanOrEqual(8);
 
-    // 8. Guides de prière : ARDOR rangé dedans + défaut 15 min + changement dynamique 5 min / 1h30
+    // 8. Guides de prière : ARDOR rangé dedans + défaut 15 min + vrai ARDOR (Adorer/Remercier/Demander/Offrir/Résolution) + 5 min / 1h30
     await page.goto('/?open=la-priere', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('#btn-lp-open-methods')).toBeVisible();
     await page.locator('#btn-lp-open-methods').click();
@@ -1230,9 +1231,28 @@ test.describe('Phase 5 — Audit E2E complet (Tolérance Zéro)', () => {
     await expect(page.locator('#btn-guide-duration')).toContainText('15 min');
     await page.locator('#btn-guide-duration').click();
     await expect(page.locator('#guide-duration-popover')).toBeVisible();
+    await page.locator('#guide-duration-popover [data-dur-min="5"]').click();
+    await expect(page.locator('.lp-step-card')).toHaveCount(5);
+    const fiveMinText = await page.locator('.lp-steps-list').innerText();
+    expect(fiveMinText).toMatch(/Ador/i);
+    expect(fiveMinText).toMatch(/Remerc/i);
+    expect(fiveMinText).toMatch(/Demand/i);
+    expect(fiveMinText).toMatch(/Offr/i);
+    expect(fiveMinText).toMatch(/R[ée]solut/i);
+    await page.locator('#btn-guide-duration').click();
     await page.locator('#guide-duration-popover [data-dur-min="90"]').click();
     await expect(page.locator('#btn-guide-duration')).toContainText('1h30');
     await expect(page.locator('.lp-duration-band-note')).toContainText('1h30');
+
+    // 9. Chants : « Mon répertoire actuel » (chants épinglés) replié par défaut puis dépliable au clic
+    await page.goto('/?open=chants', { waitUntil: 'domcontentloaded' });
+    const repToggle = page.locator('.chant-repertoire-toggle').first();
+    await expect(repToggle).toBeVisible();
+    await expect(repToggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator('.chant-repertoire-body').first()).toHaveClass(/hidden/);
+    await repToggle.click();
+    await expect(repToggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.locator('.chant-repertoire-body').first()).not.toHaveClass(/hidden/);
 
     sentinel.assertZeroErrors();
   });

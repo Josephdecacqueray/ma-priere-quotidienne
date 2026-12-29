@@ -1,9 +1,13 @@
 /* =========================================================
-   ACCOMPAGNEMENTS ADAPTATIFS PAR DURÉE (BASE ARDOR GARANTIE)
+   ACCOMPAGNEMENTS ADAPTATIFS PAR DURÉE (VRAI ARDOR GARANTI)
    - Défaut : 15 min
    - 9 durées sélectionnables : 5, 10, 15, 20, 30, 45, 60, 90 (1h30), 120 (2h)
-   - Garantit à chaque durée au minimum les 5 piliers ARDOR :
-     Adoration, Repentir, Demande, Offrande, Remerciement
+   - Garantit à chaque durée EXACTEMENT les 5 piliers ARDOR sans doublon :
+     A — Adorer
+     R — Remercier
+     D — Demander (pardon et grâces)
+     O — Offrir
+     R — Résolution
    - Module pur, zéro innerHTML, trilingue FR / EN / ES
    ========================================================= */
 
@@ -35,13 +39,13 @@ function classifyBand(minutes) {
 
 const ARDOR_PILLARS = [
   {
-    id: 'adoration',
-    matchRe: /ador|louang|presenc|présenc|accueil|foi|praise|worship|alabanz/i,
-    title: (lang) => L('A — Adoration', 'A — Adoration', 'A — Adoración', lang),
+    id: 'adorer',
+    matchRe: /\bador|louang|présenc|presenc|praise|worship|alabanz/i,
+    title: (lang) => L('A — Adorer', 'A — Adore', 'A — Adorar', lang),
     guidance: (lang) => L(
-      'Reconnaissez la grandeur et la tendresse de Dieu présent avec vous. Adorez-Le simplement : « Mon Seigneur et mon Dieu, je vous adore. »',
-      'Acknowledge God’s greatness and tenderness present with you. Adore Him simply: “My Lord and my God, I adore You.”',
-      'Reconoce la grandeza y ternura de Dios presente contigo. Adóralo con sencillez: «Señor mío y Dios mío, te adoro.»',
+      'Reconnaissez la grandeur et la tendresse de Dieu présent avec vous. Adorez-Le simplement : « Mon Seigneur et mon Dieu, je vous adore, je crois en vous et je vous aime par-dessus toutes choses. »',
+      'Acknowledge God’s greatness and tenderness present with you. Adore Him simply: “My Lord and my God, I adore You, I believe in You, and I love You above all things.”',
+      'Reconoce la grandeza y ternura de Dios presente contigo. Adóralo con sencillez: «Señor mío y Dios mío, te adoro, creo en ti y te amo sobre todas las cosas.»',
       lang
     ),
     tip: (lang) => L(
@@ -52,30 +56,30 @@ const ARDOR_PILLARS = [
     )
   },
   {
-    id: 'repentir',
-    matchRe: /repent|pardon|contrit|confess|examen|miseric|miséric|forgiv|penit|arrepent|perdón|perdon/i,
-    title: (lang) => L('R — Repentir & pardon', 'R — Repentance & Forgiveness', 'R — Arrepentimiento y perdón', lang),
+    id: 'remercier',
+    matchRe: /remerci|action de gr|gratit|thanksgiv|give thanks|agradec/i,
+    title: (lang) => L('R — Remercier', 'R — Give Thanks', 'R — Agradecer', lang),
     guidance: (lang) => L(
-      'Demandez humblement pardon au Seigneur pour vos fautes et vos manques de charité (Acte de contrition), et pardonnez de cœur à ceux qui vous ont blessé.',
-      'Humbly ask the Lord to forgive your sins and lapses in charity (Act of Contrition), and forgive from the heart anyone who has hurt you.',
-      'Pide humildemente perdón al Señor por tus faltas (Acto de contrición) y perdona de corazón a quienes te han herido.',
+      'Nommez deux ou trois bienfaits précis reçus de Dieu (la foi, la vie, une rencontre, un secours discret) et rendez grâce de tout cœur.',
+      'Name two or three concrete gifts received from God (faith, life, a loved one, a quiet grace) and give thanks with your whole heart.',
+      'Nombra dos o tres dones concretos recibidos de Dios (la fe, la vida, un ser querido, una ayuda discreta) y da gracias de corazón.',
       lang
     ),
     tip: (lang) => L(
-      'La miséricorde apporte la paix, jamais l’angoisse.',
-      'Mercy brings peace, never anxiety.',
-      'La misericordia trae paz, nunca angustia.',
+      'La gratitude ouvre le cœur à la confiance et chasse l’inquiétude.',
+      'Gratitude opens the heart to trust and drives away anxiety.',
+      'La gratitud abre el corazón a la confianza y aleja la inquietud.',
       lang
     )
   },
   {
-    id: 'demande',
-    matchRe: /demand|intercess|supplic|intent|petition|petición|request|besoin|grâce|grace|gracias/i,
-    title: (lang) => L('D — Demande & intercession', 'D — Petition & Intercession', 'D — Petición e intercesión', lang),
+    id: 'demander',
+    matchRe: /demand|pardon|contrit|confess|intercess|supplic|intent|petition|petici|perd[oó]n|forgiv|\bask\b|pedir/i,
+    title: (lang) => L('D — Demander (pardon et grâces)', 'D — Ask (Forgiveness & Graces)', 'D — Pedir (perdón y gracias)', lang),
     guidance: (lang) => L(
-      'Demandez d’abord la grâce dont vous avez besoin aujourd’hui, puis confiez vos proches, les malades, l’Église et le monde au Père.',
-      'Ask first for the grace you need today, then entrust your loved ones, the sick, the Church, and the world to the Father.',
-      'Pide primero la gracia que necesitas hoy y confía al Padre a tus seres queridos, a los enfermos, a la Iglesia y al mundo.',
+      'Demandez d’abord humblement pardon pour vos fautes et manques de charité (Acte de contrition), puis demandez les grâces nécessaires et intercédez pour vos proches, les malades, l’Église et le monde.',
+      'First ask humbly for forgiveness for your sins and lapses in charity (Act of Contrition), then ask for the graces you need and intercede for your loved ones, the sick, the Church, and the world.',
+      'Pide primero humildemente perdón por tus faltas (Acto de contrición), luego pide las gracias que necesitas e intercede por tus seres queridos, los enfermos, la Iglesia y el mundo.',
       lang
     ),
     tip: (lang) => L(
@@ -86,9 +90,9 @@ const ARDOR_PILLARS = [
     )
   },
   {
-    id: 'offrande',
-    matchRe: /offrand|offrir|abandon|consecr|consécr|remett|envoi|offer|surrender|ofrend|entreg/i,
-    title: (lang) => L('O — Offrande', 'O — Offering', 'O — Ofrenda', lang),
+    id: 'offrir',
+    matchRe: /offrand|offrir|abandon|cons[ée]cr|remett|\boffer\b|surrender|ofrend|entreg/i,
+    title: (lang) => L('O — Offrir', 'O — Offer', 'O — Ofrecer', lang),
     guidance: (lang) => L(
       'Remettez entièrement à Dieu vos joies, vos efforts, vos travaux et vos croix, en les unissant à l’offrande du Christ sur la Croix.',
       'Place your joys, efforts, work, and crosses entirely into God’s hands, uniting them with Christ’s offering on the Cross.',
@@ -103,19 +107,19 @@ const ARDOR_PILLARS = [
     )
   },
   {
-    id: 'remerciement',
-    matchRe: /remerci|grâce|grace|gratit|action de gr|thanksgiv|louer|agradec|gracias/i,
-    title: (lang) => L('R — Remerciement', 'R — Thanksgiving', 'R — Acción de gracias', lang),
+    id: 'resolution',
+    matchRe: /r[ée]solut|prop[óo]sit|engagement|geste concret|concrete resolution|concrete step|gesto concreto/i,
+    title: (lang) => L('R — Résolution', 'R — Resolution', 'R — Propósito', lang),
     guidance: (lang) => L(
-      'Nommez deux ou trois bienfaits précis reçus de Dieu et rendez grâce de tout cœur avant de repartir en paix.',
-      'Name two or three concrete gifts received from God and give thanks with your whole heart before going forth in peace.',
-      'Nombra dos o tres dones concretos recibidos de Dios y da gracias de corazón antes de seguir en paz.',
+      'Choisissez une seule résolution modeste, précise et réalisable pour les heures qui viennent (un geste de patience, de silence, de vérité ou de service), puis concluez par un signe de croix posé.',
+      'Choose one modest, concrete, achievable resolution for the coming hours (an act of patience, silence, truth, or service), then close with a peaceful Sign of the Cross.',
+      'Elige un solo propósito humilde, concreto y realizable para las próximas horas (un gesto de paciencia, silencio, verdad o servicio) y concluye con una señal de la cruz pausada.',
       lang
     ),
     tip: (lang) => L(
-      'Terminer par la gratitude ancre l’âme dans l’espérance.',
-      'Closing with gratitude anchors the soul in hope.',
-      'Cerrar con gratitud ancla el alma en la esperanza.',
+      'Mieux vaut un tout petit pas fidèle que dix grands projets oubliés.',
+      'One small faithful step is better than ten grand plans forgotten.',
+      'Más vale un pequeño paso fiel que diez grandes proyectos olvidados.',
       lang
     )
   }
@@ -124,32 +128,32 @@ const ARDOR_PILLARS = [
 function bandCoachingNote(band, minutes, lang) {
   if (band === 'short') {
     return L(
-      `Format court (${formatDurationLabel(minutes)}) : allez à l’essentiel avec un cœur sincère — une phrase vraie par temps ARDOR suffit pleinement.`,
-      `Short format (${formatDurationLabel(minutes)}): stay with what matters most — one sincere sentence for each ARDOR step is enough.`,
-      `Formato breve (${formatDurationLabel(minutes)}): ve a lo esencial con corazón sincero; una frase verdadera por paso ARDOR basta.`,
+      `Format court (${formatDurationLabel(minutes)}) : les 5 étapes ARDOR (Adorer, Remercier, Demander pardon & grâces, Offrir, Résolution) — une phrase sincère par étape suffit.`,
+      `Short format (${formatDurationLabel(minutes)}): all 5 ARDOR steps (Adore, Give Thanks, Ask for forgiveness & graces, Offer, Resolution) — one sincere sentence per step is enough.`,
+      `Formato breve (${formatDurationLabel(minutes)}): los 5 pasos ARDOR (Adorar, Agradecer, Pedir perdón y gracias, Ofrecer, Propósito) — una frase sincera por paso basta.`,
       lang
     );
   }
   if (band === 'daily') {
     return L(
-      `Format quotidien (${formatDurationLabel(minutes)}) : un rythme équilibré qui laisse respirer chaque temps de la base ARDOR sans précipitation.`,
-      `Daily format (${formatDurationLabel(minutes)}): a balanced rhythm letting each ARDOR movement breathe without haste.`,
-      `Formato diario (${formatDurationLabel(minutes)}): un ritmo equilibrado que deja respirar cada paso ARDOR sin prisa.`,
+      `Format quotidien (${formatDurationLabel(minutes)}) : un rythme équilibré qui laisse respirer chaque étape ARDOR (Adorer, Remercier, Demander, Offrir, Résolution).`,
+      `Daily format (${formatDurationLabel(minutes)}): a balanced rhythm letting every ARDOR step breathe (Adore, Give Thanks, Ask, Offer, Resolution).`,
+      `Formato diario (${formatDurationLabel(minutes)}): un ritmo equilibrado que deja respirar cada paso ARDOR (Adorar, Agradecer, Pedir, Ofrecer, Propósito).`,
       lang
     );
   }
   if (band === 'deep') {
     return L(
       `Format approfondi (${formatDurationLabel(minutes)}) : prenez le temps de savourer la Parole de Dieu et de garder quelques minutes de silence paisible entre les étapes ARDOR.`,
-      `Deep format (${formatDurationLabel(minutes)}): take time to savor Scripture and hold quiet minutes of stillness between the ARDOR movements.`,
+      `Deep format (${formatDurationLabel(minutes)}): take time to savor Scripture and hold quiet minutes of stillness between the ARDOR steps.`,
       `Formato profundo (${formatDurationLabel(minutes)}): saborea la Palabra de Dios y guarda minutos de silencio sereno entre los pasos ARDOR.`,
       lang
     );
   }
   return L(
-    `Format long (${formatDurationLabel(minutes)}) : alternez lecture lente, silence contemplatif, changement de posture si besoin (assis, à genoux, debout), intercession élargie et action de grâces — toujours porté par la trame ARDOR.`,
-    `Extended format (${formatDurationLabel(minutes)}): alternate slow reading, contemplative silence, gentle posture shifts (seated, kneeling, standing), broad intercession, and thanksgiving — carried throughout by ARDOR.`,
-    `Formato largo (${formatDurationLabel(minutes)}): alterna lectura pausada, silencio contemplativo, cambio suave de postura si ayuda, intercesión amplia y acción de gracias — siempre guiado por ARDOR.`,
+    `Format long (${formatDurationLabel(minutes)}) : alternez lecture lente, silence contemplatif, changement de posture si besoin (assis, à genoux, debout) et intercession élargie — toujours porté par ARDOR.`,
+    `Extended format (${formatDurationLabel(minutes)}): alternate slow reading, contemplative silence, gentle posture shifts (seated, kneeling, standing), and broad intercession — carried throughout by ARDOR.`,
+    `Formato largo (${formatDurationLabel(minutes)}): alterna lectura pausada, silencio contemplativo, cambio suave de postura si ayuda e intercesión amplia — siempre guiado por ARDOR.`,
     lang
   );
 }
@@ -186,7 +190,6 @@ function distributeMinutesExact(count, totalMinutes) {
   const base = Math.floor(safeTotal / safeCount);
   let rem = safeTotal - base * safeCount;
   const out = new Array(safeCount).fill(base);
-  // Priorise légèrement les étapes centrales (méditation / demande / cœur de l'oraison)
   const mid = Math.floor(safeCount / 2);
   let offset = 0;
   while (rem > 0) {
@@ -199,8 +202,28 @@ function distributeMinutesExact(count, totalMinutes) {
 }
 
 /**
+ * Identifie si une étape correspond déjà à un pilier ARDOR (priorité au titre explicite).
+ */
+function findMatchingUnusedStep(baseSteps, pillar, usedIndices) {
+  // 1) Correspondance stricte dans le titre (prioritaire)
+  for (let i = 0; i < baseSteps.length; i += 1) {
+    if (usedIndices.has(i)) continue;
+    const title = String(baseSteps[i].title || '');
+    if (pillar.matchRe.test(title)) return i;
+  }
+  // 2) Sinon correspondance dans le texte de guidance
+  for (let i = 0; i < baseSteps.length; i += 1) {
+    if (usedIndices.has(i)) continue;
+    const combined = `${baseSteps[i].title || ''} ${baseSteps[i].guidance || ''}`;
+    if (pillar.matchRe.test(combined)) return i;
+  }
+  return -1;
+}
+
+/**
  * Construit un parcours chronométré exact pour un guide et une durée choisie.
- * Garantit toujours la présence minimale des 5 piliers ARDOR.
+ * Garantit toujours les 5 vrais piliers ARDOR sans AUCUN doublon :
+ *   Adorer · Remercier · Demander (pardon & grâces) · Offrir · Résolution
  */
 export function buildTimedGuidePlan(guide, requestedMinutes = DEFAULT_GUIDE_MINUTES, lang = getLanguage()) {
   const totalMinutes = SELECTABLE_DURATIONS.includes(Number(requestedMinutes))
@@ -209,41 +232,60 @@ export function buildTimedGuidePlan(guide, requestedMinutes = DEFAULT_GUIDE_MINU
   const band = classifyBand(totalMinutes);
   const baseSteps = Array.isArray(guide?.steps) ? guide.steps.map((s) => ({ ...s, injectedArdor: false })) : [];
 
-  // En format très court (5 min), on assure les 5 piliers ARDOR de façon concise
   let steps;
   if (totalMinutes <= 5) {
-    const matchedPillars = [];
-    for (const pillar of ARDOR_PILLARS) {
-      const existing = baseSteps.find((st) => pillar.matchRe.test(`${st.title || ''} ${st.guidance || ''}`));
-      if (existing) {
-        matchedPillars.push({ ...existing, ardorPillar: pillar.id });
-      } else {
-        matchedPillars.push({
-          title: pillar.title(lang),
-          guidance: pillar.guidance(lang),
-          tip: pillar.tip(lang),
-          injectedArdor: true,
+    // En 5 min : EXACTEMENT 5 étapes A · R · D · O · R dans l'ordre exact, zéro doublon !
+    const used = new Set();
+    steps = ARDOR_PILLARS.map((pillar) => {
+      const idx = findMatchingUnusedStep(baseSteps, pillar, used);
+      if (idx >= 0) {
+        used.add(idx);
+        return {
+          ...baseSteps[idx],
           ardorPillar: pillar.id
-        });
+        };
       }
-    }
-    steps = matchedPillars;
+      return {
+        title: pillar.title(lang),
+        guidance: pillar.guidance(lang),
+        tip: pillar.tip(lang),
+        injectedArdor: true,
+        ardorPillar: pillar.id
+      };
+    });
   } else {
+    // Au-delà de 5 min : conserve toutes les étapes du guide, vérifie chaque pilier ARDOR
+    // sur des étapes STRICTEMENT DISTINCTES, puis injecte tout pilier manquant à sa place logique.
     steps = baseSteps.slice();
-    // Vérifie que les 5 piliers ARDOR sont couverts ; ajoute proprement tout pilier manquant
-    const haystack = steps.map((s) => `${s.title || ''} ${s.guidance || ''}`).join(' ');
+    const used = new Set();
+    const matchedOrder = [];
     for (const pillar of ARDOR_PILLARS) {
-      if (!pillar.matchRe.test(haystack)) {
-        steps.push({
-          title: pillar.title(lang),
-          guidance: pillar.guidance(lang),
-          tip: pillar.tip(lang),
-          injectedArdor: true,
-          ardorPillar: pillar.id
-        });
+      const idx = findMatchingUnusedStep(steps, pillar, used);
+      if (idx >= 0) {
+        used.add(idx);
+        matchedOrder.push({ pillar, found: true, idx });
+      } else {
+        matchedOrder.push({ pillar, found: false, idx: -1 });
       }
     }
-    // En format long (>= 60 min), ajoute un vrai temps de pause silencieuse / Lectio
+    const missing = matchedOrder.filter((m) => !m.found);
+    for (const m of missing) {
+      const newStep = {
+        title: m.pillar.title(lang),
+        guidance: m.pillar.guidance(lang),
+        tip: m.pillar.tip(lang),
+        injectedArdor: true,
+        ardorPillar: m.pillar.id
+      };
+      if (m.pillar.id === 'adorer') {
+        steps.unshift(newStep);
+      } else if (m.pillar.id === 'resolution') {
+        steps.push(newStep);
+      } else {
+        steps.splice(Math.max(0, steps.length - 1), 0, newStep);
+      }
+    }
+    // En format long (>= 60 min), ajoute un vrai temps de silence contemplatif / Lectio
     if (totalMinutes >= 60 && steps.length < 7) {
       steps.splice(Math.min(3, steps.length), 0, {
         title: L('Temps de silence contemplatif & Lectio Divina', 'Contemplative Silence & Lectio Divina', 'Silencio contemplativo y Lectio Divina', lang),
@@ -254,7 +296,7 @@ export function buildTimedGuidePlan(guide, requestedMinutes = DEFAULT_GUIDE_MINU
           lang
         ),
         tip: L(
-          'En cas de fatigue, changez doucement de posture ou priez un chapelet.',
+          'En cas de fatigue, changez doucement de posture ou priez une dizaine de chapelet.',
           'If fatigued, gently shift posture or pray a decade of the Rosary.',
           'Si llega el cansancio, cambia suavemente de postura o reza un misterio del Rosario.',
           lang

@@ -9596,18 +9596,27 @@ html[data-theme="dark"] input[type="date"]::-webkit-calendar-picker-indicator {
 
 .chant-repertoire-toggle {
   width: 100%;
+  min-height: 44px;
   border: none;
   background: transparent;
   color: var(--text-primary);
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 2px 0;
+  padding: 4px 2px;
   cursor: pointer;
   text-align: left;
   font-family: var(--font-display);
   font-size: 16.5px;
   font-weight: 600;
+}
+
+.chant-repertoire-chev {
+  margin-left: 4px;
+  font-size: 15px;
+  line-height: 1;
+  color: var(--text-muted);
+  flex-shrink: 0;
 }
 
 .chant-repertoire-toggle svg {
@@ -13259,7 +13268,7 @@ body.is-home-screen #view-list > .list-content {
 }
 
 html.ios-standalone {
-  --standalone-top: calc(env(safe-area-inset-top, 0px) + 14px);
+  --standalone-top: calc(env(safe-area-inset-top, 0px) + 4px);
 }
 
 html.ios-standalone .ios-status-shield {
@@ -13268,7 +13277,7 @@ html.ios-standalone .ios-status-shield {
   top: 0;
   left: 0;
   right: 0;
-  height: var(--standalone-top);
+  height: env(safe-area-inset-top, 0px);
   z-index: var(--z-shield, 125);
   background-color: var(--status-shield-bg, var(--bg-app));
 }
@@ -13284,16 +13293,16 @@ html.ios-standalone .ios-header-large.is-home-hero {
 
 html.ios-standalone .ios-nav-bar,
 html.ios-standalone .view-navbar {
-  padding-top: calc(var(--standalone-top) + 6px);
+  padding-top: calc(var(--standalone-top) + 4px);
 }
 
 html.ios-standalone .ios-header.is-mp-hub-hidden ~ .list-content {
-  padding-top: calc(var(--standalone-top) + 10px);
+  padding-top: calc(env(safe-area-inset-top, 0px) + 4px);
 }
 
 @media (display-mode: standalone), (display-mode: fullscreen) {
   :root {
-    --standalone-top: calc(env(safe-area-inset-top, 0px) + 14px);
+    --standalone-top: calc(env(safe-area-inset-top, 0px) + 4px);
   }
 
   .ios-status-shield {
@@ -13302,7 +13311,7 @@ html.ios-standalone .ios-header.is-mp-hub-hidden ~ .list-content {
     top: 0;
     left: 0;
     right: 0;
-    height: var(--standalone-top);
+    height: env(safe-area-inset-top, 0px);
     z-index: var(--z-shield, 125);
     background-color: var(--status-shield-bg, var(--bg-app));
   }
@@ -13318,11 +13327,11 @@ html.ios-standalone .ios-header.is-mp-hub-hidden ~ .list-content {
 
   .ios-nav-bar,
   .view-navbar {
-    padding-top: calc(var(--standalone-top) + 6px);
+    padding-top: calc(var(--standalone-top) + 4px);
   }
 
   .ios-header.is-mp-hub-hidden ~ .list-content {
-    padding-top: calc(var(--standalone-top) + 10px);
+    padding-top: calc(env(safe-area-inset-top, 0px) + 4px);
   }
 }
 
@@ -13760,7 +13769,7 @@ html[data-theme="dark"] .nav-group-btn.nav-accent {
 #panel-prayers .mp-bento-area {
   display: flex;
   flex-direction: column;
-  min-height: calc(100dvh - 196px - var(--safe-top) - var(--safe-bottom));
+  min-height: calc(100dvh - 178px - var(--safe-top) - var(--safe-bottom));
   padding-bottom: 12px;
 }
 
@@ -13982,30 +13991,32 @@ html[data-theme="dark"] .lp-duration-band-note {
   margin-top: 6px;
 }
 
-/* 8) Correctif définitif zone floue système iOS 26 (Photos 1, 2, 4) :
-      Descend légèrement les en-têtes & feuilles modales sous la bande floue native. */
+/* 8) Réduction maximale de la zone floue système iOS en mode appli :
+      zéro double padding sur Carnet, bouclier limité strictement à safe-area-inset-top. */
 html.ios-standalone {
-  --standalone-top: calc(env(safe-area-inset-top, 0px) + 28px);
+  --standalone-top: calc(env(safe-area-inset-top, 0px) + 4px);
 }
 
 html.ios-standalone .bottom-sheet {
-  max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 38px);
+  max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 14px);
 }
 
 html.ios-standalone #panel-prayers .mp-hub-header {
-  padding-top: calc(var(--standalone-top) + 4px);
+  padding-top: 6px !important;
+  padding-bottom: 4px;
 }
 
 @media (display-mode: standalone), (display-mode: fullscreen) {
   :root {
-    --standalone-top: calc(env(safe-area-inset-top, 0px) + 28px);
+    --standalone-top: calc(env(safe-area-inset-top, 0px) + 4px);
   }
 
   .bottom-sheet {
-    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 38px);
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 14px);
   }
 
   #panel-prayers .mp-hub-header {
-    padding-top: calc(var(--standalone-top) + 4px);
+    padding-top: 6px !important;
+    padding-bottom: 4px;
   }
 }

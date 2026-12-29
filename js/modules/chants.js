@@ -404,7 +404,7 @@ const state = {
   voicingFilter: 'all',
   polyPageLimit: 36,
   openGroups: new Set(),
-  repertoireExpanded: true,
+  repertoireExpanded: false,
   activeGregChant: null,
   activePolyWork: null,
   polyMode: 'tutti', // 'tutti' | 'solo' | 'boost' | 'custom'
@@ -1234,10 +1234,13 @@ async function renderMyRepertoireSection(hostEl, onCatalogRefresh) {
   titleBtn.type = 'button';
   titleBtn.setAttribute('aria-expanded', String(state.repertoireExpanded));
   const pinIcon = makeIconSvg('pin', true);
+  const chev = el('span', 'chant-repertoire-chev', state.repertoireExpanded ? '▾' : '▸');
+  chev.setAttribute('aria-hidden', 'true');
   titleBtn.append(
     pinIcon,
     el('span', 'chant-repertoire-title', t('chants.myRepertoire') || 'Mon répertoire actuel'),
-    el('span', 'missal-badge-pill', String(items.length))
+    el('span', 'missal-badge-pill', String(items.length)),
+    chev
   );
   head.appendChild(titleBtn);
   sec.appendChild(head);
@@ -1276,6 +1279,7 @@ async function renderMyRepertoireSection(hostEl, onCatalogRefresh) {
     state.repertoireExpanded = !state.repertoireExpanded;
     body.classList.toggle('hidden', !state.repertoireExpanded);
     titleBtn.setAttribute('aria-expanded', String(state.repertoireExpanded));
+    chev.textContent = state.repertoireExpanded ? '▾' : '▸';
   });
 
   hostEl.replaceChildren(sec);

@@ -602,7 +602,7 @@ test('Personalization Étape 3: direct Home modules, Accueil/Carnet/Chapelet def
   localStorage.clear();
 });
 
-test('Prayer Timing V23.2: 9 durations (5..120), default 15 min, exact sum & all 5 ARDOR pillars', () => {
+test('Prayer Timing V24.1: ALL 20 variable guides x 9 durations, exact sum, zero duplicates & true ARDOR (Adorer/Remercier/Demander/Offrir/Résolution)', async () => {
   assert.equal(DEFAULT_GUIDE_MINUTES, 15);
   assert.deepEqual([...SELECTABLE_DURATIONS], [5, 10, 15, 20, 30, 45, 60, 90, 120]);
   assert.equal(formatDurationLabel(90), '1h30');
@@ -610,22 +610,31 @@ test('Prayer Timing V23.2: 9 durations (5..120), default 15 min, exact sum & all
 
   const guidesData = readJson('data/la-priere/guides.json');
   assert.equal(guidesData.guides.length, 23, '23 Christian-life guides expected');
-  const targetIds = ['guide-matin', 'guide-avant-messe', 'guide-ardor'];
-  for (const gid of targetIds) {
-    const guide = guidesData.guides.find((g) => g.id === gid);
-    assert.ok(guide, `Guide ${gid} must exist`);
+  const variableGuides = guidesData.guides.filter((g) => g.variableTiming !== false);
+  assert.equal(variableGuides.length, 20, '20 variable-timing guides expected');
+
+  for (const guide of variableGuides) {
     for (const dur of SELECTABLE_DURATIONS) {
       const plan = buildTimedGuidePlan(guide, dur, 'fr');
       assert.equal(plan.minutes, dur);
-      assert.equal(plan.sumMinutes, dur, `${gid} @ ${dur}min: exact minute sum required`);
+      assert.equal(plan.sumMinutes, dur, `${guide.id} @ ${dur}min: exact minute sum required`);
+      const titles = plan.steps.map((s) => String(s.title || '').trim());
+      assert.equal(new Set(titles).size, titles.length, `${guide.id} @ ${dur}min: duplicate step title found -> ${titles.join(' | ')}`);
       const text = plan.steps.map((s) => `${s.title} ${s.guidance}`).join(' ');
-      assert.match(text, /ador|louang|presenc|présenc|accueil|foi/i, `${gid} @ ${dur}min missing Adoration`);
-      assert.match(text, /repent|pardon|contrit|confess|examen|miseric|miséric/i, `${gid} @ ${dur}min missing Repentir`);
-      assert.match(text, /demand|intercess|supplic|intent|besoin|grâce/i, `${gid} @ ${dur}min missing Demande`);
-      assert.match(text, /offrand|offrir|abandon|consecr|consécr|remett|envoi/i, `${gid} @ ${dur}min missing Offrande`);
-      assert.match(text, /remerci|grâce|gratit|action de gr|louer/i, `${gid} @ ${dur}min missing Remerciement`);
+      assert.match(text, /\bador|louang|présenc|presenc/i, `${guide.id} @ ${dur}min missing A (Adorer)`);
+      assert.match(text, /remerci|action de gr|gratit/i, `${guide.id} @ ${dur}min missing R (Remercier)`);
+      assert.match(text, /demand|pardon|contrit|confess|intercess|supplic|intent/i, `${guide.id} @ ${dur}min missing D (Demander)`);
+      assert.match(text, /offrand|offrir|abandon|cons[ée]cr|remett/i, `${guide.id} @ ${dur}min missing O (Offrir)`);
+      assert.match(text, /r[ée]solut|engagement|geste concret/i, `${guide.id} @ ${dur}min missing R (Résolution)`);
+      if (dur === 5) {
+        assert.equal(plan.steps.length, 5, `${guide.id} @ 5min must have exactly 5 ARDOR steps`);
+      }
     }
   }
+
+  // Safari Web Push key normalization (handles padding '=' and '+','/')
+  const { normalizePushKeyB64u } = await import('../worker/src/webpush.js');
+  assert.equal(normalizePushKeyB64u('  abc+def/ghi==  '), 'abc-def_ghi');
 });
 
 test('Breviary Tutoiement & Liturgy V22 regressions: nuage, purifiez, ASCII apostrophe, Purification 1962 & Sunday transfers', () => {

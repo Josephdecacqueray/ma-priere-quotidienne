@@ -149,8 +149,17 @@ const ALLOWED_PUSH_HOST_SUFFIXES = [
   'android.googleapis.com',
   '.mtalk.google.com',
   '.notify.windows.com',
+  'push.apple.com',
   '.push.apple.com'
 ];
+
+export function normalizePushKeyB64u(raw) {
+  return String(raw || '')
+    .trim()
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/g, '');
+}
 
 function isValidPushEndpoint(endpoint, env = {}) {
   try {
@@ -184,13 +193,15 @@ export async function handlePushSubscribe(request, env, origin, auth) {
 
   const body = await readJsonBounded(request, 16384);
   const sub = body.subscription;
-  if (!sub || !isValidPushEndpoint(sub.endpoint, env) || !sub.keys?.p256dh || !sub.keys?.auth) {
+  const p256dhNorm = normalizePushKeyB64u(sub?.keys?.p256dh);
+  const authNorm = normalizePushKeyB64u(sub?.keys?.auth);
+  if (!sub || !isValidPushEndpoint(sub.endpoint, env) || !p256dhNorm || !authNorm) {
     return jsonResponse({ error: 'Abonnement Push invalide.' }, 400, origin);
   }
 
   try {
-    const p256 = b64uDecode(sub.keys.p256dh);
-    const authB = b64uDecode(sub.keys.auth);
+    const p256 = b64uDecode(p256dhNorm);
+    const authB = b64uDecode(authNorm);
     if (p256.length !== 65 || p256[0] !== 4 || authB.length < 16) {
       return jsonResponse({ error: 'Clés d’abonnement Push invalides.' }, 400, origin);
     }
@@ -227,7 +238,7 @@ export async function handlePushSubscribe(request, env, origin, auth) {
         'INSERT INTO push_subscriptions (id, user_id, endpoint, p256dh, auth, timezone, tz_offset_minutes, created_at, updated_at) ' +
         'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
       )
-      .bind(subId, auth.userId, sub.endpoint, sub.keys.p256dh, sub.keys.auth, timezone, tzOffset, now, now),
+      .bind(subId, auth.userId, sub.endpoint, p256dhNorm, authNorm, timezone, tzOffset, now, now),
     env.DB
       .prepare(
         'DELETE FROM push_subscriptions WHERE user_id = ? AND id NOT IN (' +

@@ -29,6 +29,7 @@ import { uiConfirm } from './dialogs.js';
 import {
   isDriveSyncEnabled,
   isDriveConfigured,
+  preloadGoogleIdentityServices,
   connectGoogleDrive,
   disconnectGoogleDrive,
   syncAllMediaWithDrive
@@ -1389,6 +1390,7 @@ export async function renderAccountSheet() {
   }
 
   if (authState.signedIn) {
+    preloadGoogleIdentityServices();
     await renderSignedInView(body, authState, seq);
   } else {
     await renderGuestView(body, seq);

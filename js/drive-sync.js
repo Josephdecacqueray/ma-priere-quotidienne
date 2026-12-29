@@ -17,6 +17,7 @@ import {
 } from './db.js';
 import { getGoogleClientId, isLocalDevHost } from './config.js';
 import { L } from './i18n.js';
+import { recordError } from './error-log.js';
 
 const DRIVE_APPDATA_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 const DRIVE_SYNC_FLAG_KEY = 'mpq_drive_sync_enabled';
@@ -102,6 +103,55 @@ function loadGisScript() {
   return gisLoadPromise;
 }
 
+export function preloadGoogleIdentityServices() {
+  if (typeof window === 'undefined' || getMock() || !getGoogleClientId()) return;
+  loadGisScript().catch(() => {});
+}
+
+function requestDriveTokenSync(oauth2, clientId, promptMode) {
+  return new Promise((resolve, reject) => {
+    const client = oauth2.initTokenClient({
+      client_id: clientId,
+      scope: DRIVE_APPDATA_SCOPE,
+      callback: (resp) => {
+        if (resp?.error) {
+          const e = new Error(resp.error_description || resp.error);
+          e.code = String(resp.error || 'OAUTH_ERROR');
+          reject(e);
+          return;
+        }
+        memoryAccessToken = resp.access_token || '';
+        memoryTokenExpiresAt = Date.now() + (Number(resp.expires_in) || 3500) * 1000;
+        setDriveSyncEnabled(true);
+        resolve(memoryAccessToken);
+      },
+      error_callback: (err) => {
+        const type = String(err?.type || '');
+        if (type === 'popup_failed_to_open') {
+          const e = new Error(L(
+            'Fenêtre Google bloquée par votre appareil. Ouvrez le site dans Safari pour relier Google Drive ou autorisez les fenêtres pop-up.',
+            'Google window blocked by your device. Open the site in Safari to link Google Drive or allow pop-ups.',
+            'Ventana de Google bloqueada por tu dispositivo. Abre el sitio en Safari para vincular Google Drive o permite ventanas emergentes.'
+          ));
+          e.code = 'POPUP_BLOCKED';
+          reject(e);
+          return;
+        }
+        if (type === 'popup_closed') {
+          const e = new Error(L('Autorisation Google Drive annulée.', 'Google Drive authorization canceled.', 'Autorización de Google Drive cancelada.'));
+          e.code = 'POPUP_CLOSED';
+          reject(e);
+          return;
+        }
+        const e = new Error(err?.message || type || L('Autorisation Google Drive impossible.', 'Google Drive authorization failed.', 'Error en la autorización de Google Drive.'));
+        e.code = type || 'OAUTH_POPUP_ERROR';
+        reject(e);
+      }
+    });
+    client.requestAccessToken({ prompt: promptMode });
+  });
+}
+
 export async function connectGoogleDrive({ prompt = 'consent' } = {}) {
   const mock = getMock();
   if (mock) {
@@ -121,27 +171,20 @@ export async function connectGoogleDrive({ prompt = 'consent' } = {}) {
     return memoryAccessToken;
   }
 
-  const oauth2 = await loadGisScript();
-  return new Promise((resolve, reject) => {
-    const client = oauth2.initTokenClient({
-      client_id: clientId,
-      scope: DRIVE_APPDATA_SCOPE,
-      callback: (resp) => {
-        if (resp?.error) {
-          reject(new Error(resp.error_description || resp.error));
-          return;
-        }
-        memoryAccessToken = resp.access_token || '';
-        memoryTokenExpiresAt = Date.now() + (Number(resp.expires_in) || 3500) * 1000;
-        setDriveSyncEnabled(true);
-        resolve(memoryAccessToken);
-      },
-      error_callback: (err) => {
-        reject(new Error(err?.message || L('Autorisation Google Drive annulée.', 'Google Drive authorization canceled.', 'Autorización de Google Drive cancelada.')));
-      }
-    });
-    client.requestAccessToken({ prompt });
-  });
+  // CRITIQUE Safari/iOS : invoquer requestAccessToken de façon synchrone si GIS est déjà préchargé
+  const oauth2 = window.google?.accounts?.oauth2 || await loadGisScript();
+  try {
+    return await requestDriveTokenSync(oauth2, clientId, prompt);
+  } catch (err) {
+    const code = String(err?.code || '');
+    if (prompt === '' && ['consent_required', 'interaction_required', 'login_required'].includes(code)) {
+      return requestDriveTokenSync(oauth2, clientId, 'consent');
+    }
+    if (code !== 'POPUP_CLOSED') {
+      recordError('drive.connect', err, { code, fatal: true });
+    }
+    throw err;
+  }
 }
 
 export function disconnectGoogleDrive({ persistSetting = true } = {}) {

@@ -21,10 +21,16 @@ export function isPushSupported() {
   );
 }
 
-export async function getActiveServiceWorkerRegistration(timeoutMs = 1500) {
+export async function getActiveServiceWorkerRegistration(timeoutMs = 2000) {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return null;
   try {
-    const existing = await navigator.serviceWorker.getRegistration('./');
+    let existing = await navigator.serviceWorker.getRegistration('./');
+    if (!existing) {
+      existing = await navigator.serviceWorker.getRegistration();
+    }
+    if (!existing) {
+      existing = await navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => null);
+    }
     if (!existing) return null;
     if (existing.active) return existing;
     return await Promise.race([
@@ -47,7 +53,7 @@ export async function getPushSubscription() {
   }
 }
 
-export async function subscribeToPush() {
+export async function subscribeToPush({ skipPermissionRequest = false } = {}) {
   if (!isPushSupported()) {
     throw new Error('PUSH_UNSUPPORTED');
   }
@@ -58,7 +64,10 @@ export async function subscribeToPush() {
     throw new Error('AUTH_REQUIRED');
   }
 
-  const perm = await Notification.requestPermission();
+  let perm = Notification.permission;
+  if (!skipPermissionRequest && perm === 'default') {
+    perm = await Notification.requestPermission();
+  }
   if (perm !== 'granted') {
     throw new Error('PERMISSION_DENIED');
   }
@@ -67,7 +76,7 @@ export async function subscribeToPush() {
   const publicKey = cfg.vapidPublicKey;
   if (!publicKey) throw new Error('VAPID_MISSING');
 
-  const reg = await getActiveServiceWorkerRegistration(4000);
+  const reg = await getActiveServiceWorkerRegistration(5000);
   if (!reg?.pushManager) throw new Error('SW_NOT_READY');
   let sub = await reg.pushManager.getSubscription();
   let newlySubscribed = false;
@@ -107,7 +116,11 @@ export async function subscribeToPush() {
     if (newlySubscribed) {
       await sub.unsubscribe().catch(() => {});
     }
-    throw new Error('SUBSCRIBE_SAVE_FAILED');
+    const errPayload = await saveResp.json().catch(() => ({}));
+    const e = new Error(errPayload?.error || errPayload?.code || 'SUBSCRIBE_SAVE_FAILED');
+    e.code = errPayload?.code || 'SUBSCRIBE_SAVE_FAILED';
+    e.status = saveResp.status;
+    throw e;
   }
 
   return sub;

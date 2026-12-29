@@ -1,0 +1,56 @@
+name: Surveillance automatique 24h/24 (Uptime & Santé)
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check-uptime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Vérifier la disponibilité des 5 points critiques (lecture seule)
+        shell: bash
+        run: |
+          set -euo pipefail
+          FAIL=0
+
+          check_url() {
+            local name="$1"
+            local url="$2"
+            local pattern="$3"
+            local body status attempt
+
+            for attempt in 1 2; do
+              body="$(mktemp)"
+              status="$(curl -sS -L --max-time 15 -o "$body" -w '%{http_code}' "$url" || echo '000')"
+              if [ "$status" = "200" ] && grep -qE "$pattern" "$body"; then
+                echo "OK   [$status] $name"
+                rm -f "$body"
+                return 0
+              fi
+              rm -f "$body"
+              if [ "$attempt" -eq 1 ]; then
+                echo "WARN [$status] $name — nouvel essai dans 10s..."
+                sleep 10
+              fi
+            done
+
+            echo "FAIL [$status] $name ($url) — motif attendu: $pattern"
+            FAIL=1
+          }
+
+          check_url "Cloudflare Pages Accueil" "https://ma-priere-quotidienne.pages.dev/" "Ma prière quotidienne"
+          check_url "Cloudflare Pages Service Worker" "https://ma-priere-quotidienne.pages.dev/sw.js" "ma-priere-v"
+          check_url "Cloudflare Worker /health" "https://ma-priere-api.ma-priere-quotidienne.workers.dev/health" '"ok":true'
+          check_url "Cloudflare Worker /api/config" "https://ma-priere-api.ma-priere-quotidienne.workers.dev/api/config" '"vapidPublicKey"'
+          check_url "GitHub Pages Miroir" "https://josephdecacqueray.github.io/ma-priere-quotidienne/" "Ma prière quotidienne"
+
+          if [ "$FAIL" -ne 0 ]; then
+            echo "ALERTE : Au moins un point critique ne répond pas correctement."
+            exit 1
+          fi
+          echo "TOUT EST OPÉRATIONNEL (5/5)."

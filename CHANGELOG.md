@@ -1,5 +1,14 @@
 # Changelog — Ma prière quotidienne
 
+## V24.1 (24.1.0) — 2026-12-29
+- **Carnet relevé & barre de flou iOS réduite au minimum** : suppression du double décalage en haut de *Carnet* (`Carnet` + `+` remontent juste sous la barre d’état) et limitation stricte du bouclier à `env(safe-area-inset-top)`.
+- **Chants épinglés repliés par défaut** : *Mon répertoire actuel* démarre fermé avec le compteur et un chevron clair (`▸` / `▾`).
+- **Méthode ARDOR authentique (FR / EN / ES)** : correction des 13 guides ARDOR et des 20 guides adaptatifs selon la vraie trame **Adorer · Remercier · Demander (pardon et grâces) · Offrir · Résolution**, zéro lettre répétée ni manquante, zéro étape en doublon sur toutes les durées (`5 min` → `2h`), et compteur `totalGuides: 23` corrigé en EN/ES.
+- **Correctifs Notifications Push (iPhone / Safari)** : demande de permission synchrone au clic avant tout `await`, normalisation des clés Safari (`=`, `+`, `/`) côté Worker + autorisation `push.apple.com`, ré-enregistrement automatique du Service Worker si absent, et messages d’erreur précis (plus remontée anonyme dans `/admin/ → Alertes bugs`).
+- **Correctifs Synchronisation Google Drive** : préchargement silencieux de Google Identity Services dès l’ouverture de *Compte*, autorisations CSP ajoutées (`oauth2.googleapis.com` & `apis.google.com` dans `_headers` et `index.html`), gestion des erreurs `popup_failed_to_open` / `popup_closed`, et relance automatique `prompt: 'consent'`.
+- **Surveillance automatique 24h/24** : workflow GitHub Actions en lecture seule (`.github/workflows/uptime-monitor.yml`) contrôlant toutes les 15 minutes les 5 points critiques (Cloudflare Pages, Service Worker, Worker `/health`, `/api/config`, GitHub Pages) avec alerte e-mail automatique en cas de panne.
+- Service Worker `ma-priere-v24-1`, Worker API `24.1.0`.
+
 ## V24 (24.0.0) — 2026-12-28
 - **Refonte UX Universelle & Navigation simplifiée** :
   - **Tous les modules de la bibliothèque directement sur l’Accueil** (*Tout le Missel*, *Bréviaire*, *La Prière*, *Recueil (239)*, *Chants*, *Sainte Bible*, *Catéchisme*, *Somme*, *Imitation*) et suppression de la page intermédiaire *Bibliothèque*.

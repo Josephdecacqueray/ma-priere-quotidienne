@@ -31,7 +31,7 @@
           "timeCue": "3 min",
           "title": "Colloque intérieur : pardon, demande et gratitude",
           "guidance": "Répondre à Dieu avec ses propres mots : Lui demander humblement pardon pour une faute ou un manque de charité (un bref Acte de contrition), Le remercier d’un bienfait concret, Lui confier une personne ou une épreuve du jour, et Lui demander la grâce dont vous avez le plus besoin aujourd’hui (patience, paix, courage, justesse).",
-          "tip": "Appuyer le cœur sur l’ordre ARDOR (Adoration, Repentir, Demande, Offrande, Remerciement). S’il ne vient pas de mots, rester simplement sous son regard : le désir humble est déjà une vraie prière."
+          "tip": "Appuyer le cœur sur l’ordre ARDOR (Adorer, Remercier, Demander pardon & grâces, Offrir, Résolution). S’il ne vient pas de mots, rester simplement sous son regard : le désir humble est déjà une vraie prière."
         },
         {
           "timeCue": "1 à 2 min",
@@ -228,8 +228,8 @@
       "categoryLabel": "Par forme & méthode",
       "durationBadge": "15 à 25 min",
       "title": "La prière complète selon la méthode ARDOR",
-      "subtitle": "Adoration, Repentir (pardon), Demande, Offrande, Remerciement — enrichie de l’écoute de la Parole et d’une résolution concrète.",
-      "purpose": "Offrir une trame complète, équilibrée et profondément catholique qui réunit tous les mouvements essentiels de la prière chrétienne : s’abaisser devant la grandeur de Dieu (Adoration), demander humblement pardon (Repentir), écouter le Seigneur avant de parler (Parole), présenter nos besoins et nos proches (Demande & intercession), remettre toute notre vie (Offrande), et rendre grâce concrètement (Remerciement). Ce sigle traditionnel « ARDOR » aide l’âme à ne jamais réduire la prière à une simple liste de requêtes : elle en fait une rencontre filiale achevée, accordée à l’ordre du Notre Père (CEC §§ 2626–2643, 2759–2854 ; saint Thomas, ST IIa-IIae, q. 83, a. 9 & 17).",
+      "subtitle": "Adorer, Remercier, Demander (pardon et grâces), Offrir, Résolution — enrichie de l’écoute de la Parole.",
+      "purpose": "Offrir une trame complète, équilibrée et profondément catholique qui réunit tous les mouvements essentiels de la prière chrétienne : Adorer la grandeur de Dieu (A), Remercier concrètement pour ses bienfaits (R), Demander humblement pardon et les grâces nécessaires (D), Offrir toute sa vie (O) et prendre une Résolution concrète (R). Ce sigle traditionnel « ARDOR » aide l’âme à ne jamais réduire la prière à une simple liste de requêtes : elle en fait une rencontre filiale achevée, accordée à l’ordre du Notre Père (CEC §§ 2626–2643, 2759–2854 ; saint Thomas, ST IIa-IIae, q. 83, a. 9 & 17).",
       "dispositions": [
         "S’arrêter physiquement (s’asseoir droit ou s’agenouiller, couper les notifications) et garder un silence de trente secondes avant de commencer.",
         "Tracer lentement le signe de croix : « Au nom du Père, et du Fils, et du Saint-Esprit. Amen. »",
@@ -241,48 +241,42 @@
           "timeCue": "1 à 2 min",
           "title": "0. Mise en présence et invocation de l’Esprit Saint",
           "guidance": "Faire un signe de croix recueilli. Reconnaître par un acte de foi que la Très Sainte Trinité habite en votre âme par la grâce : « Seigneur, vous êtes ici présent, vous me voyez et vous m’aimez. Esprit Saint, éclairez mon esprit et ouvrez mon cœur. »",
-          "tip": "Réciter lentement les trois actes courts de foi, d’espérance et de charité, ou simplement le verset : « Ô Dieu, venez à mon aide ; Seigneur, hâtez-vous de me secourir. »"
+          "tip": "Réciter lentement les trois actes courts de foi, d’espérance et de charité, ou simplement : « Ô Dieu, venez à mon aide ; Seigneur, hâtez-vous de me secourir. »"
         },
         {
           "timeCue": "2 à 3 min",
-          "title": "1. A — Adoration : reconnaître que Dieu est Dieu",
+          "title": "1. A — Adorer : reconnaître que Dieu est Dieu",
           "guidance": "Tourner d’abord le regard vers Dieu Lui-même, avant de penser à soi. L’adorer pour sa grandeur infinie, sa sainteté, sa miséricorde et son humilité dans l’Eucharistie : « Mon Seigneur et mon Dieu, je vous adore, je crois en vous et je vous aime par-dessus toutes choses. »",
           "tip": "Appui : un verset du Gloria Patri, le psaume 103 (102) ou le silence respectueux d’une créature devant son Créateur (CEC § 2628)."
         },
         {
           "timeCue": "2 à 3 min",
-          "title": "2. R — Repentir : demander pardon avec humilité et espérance",
-          "guidance": "Sous la lumière douce de Dieu, reconnaître avec vérité ses fautes, ses oublis de la charité, ses impatiences ou ses tiédeurs. Réciter lentement le Confiteor ou l’Acte de contrition (« Mon Dieu, j’ai un très grand regret de vous avoir offensé… »), demander pardon avec confiance en sa miséricorde, et pardonner de cœur à ceux qui nous ont blessés.",
-          "tip": "La vraie demande de pardon apporte la paix, jamais l’angoisse stérile : Dieu relève toujours un cœur humble et contrit (Ps 50 ; CEC §§ 2631, 2838–2845). Si une faute grave pèse sur la conscience, prendre la résolution d’aller recevoir le sacrement de Confession."
+          "title": "2. R — Remercier (Action de grâce)",
+          "guidance": "Nommer concrètement deux ou trois bienfaits précis reçus de Dieu : la foi, la vie, le pardon toujours offert, une personne aimée, un secours discret dans une épreuve. Rendre grâce même pour les biens cachés ou ce qui nous rapproche de Lui.",
+          "tip": "Saint Thomas compte l’action de grâce parmi les quatre parties essentielles de la prière (ST IIa-IIae, q. 83, a. 17). Dire lentement le Magnificat ou un psaume de gratitude."
         },
         {
           "timeCue": "3 à 4 min",
           "title": "3. Écoute de la Parole de Dieu (Lectio brève)",
-          "guidance": "Avant de multiplier vos propres paroles, laisser Dieu parler : lire lentement l’Évangile du jour, un court psaume ou quelques lignes de l’Imitation de Jésus-Christ. Retenir une seule phrase ou un mot qui éclaire concrètement votre journée.",
+          "guidance": "Avant de multiplier vos propres paroles, laisser Dieu parler : lire lentement l’Évangile du jour, un court psaume ou quelques lignes de l’Imitation de Jésus-Christ. Retenir une seule phrase qui éclaire concrètement votre journée.",
           "tip": "Selon le CEC (§ 2653), la prière qui accompagne la lecture de l’Écriture devient un véritable dialogue entre le Père et son enfant."
         },
         {
           "timeCue": "3 à 5 min",
-          "title": "4. D — Demande et intercession",
-          "guidance": "Demander d’abord les biens du Royaume (la sainteté, la foi vive, la persévérance, la sagesse, le pardon et la grâce du devoir d’état), puis présenter vos besoins concrets (santé, travail, paix du cœur) et intercéder largement : famille, amis, personnes en souffrance, l’Église, les prêtres, les défunts et même ceux qui nous éprouvent.",
-          "tip": "Ouvrir « Mes intentions » ou la neuvaine en cours, et achever comme Jésus à Gethsémani : « Père, non pas ma volonté, mais la vôtre. » (ST IIa-IIae, q. 83, a. 5–11.)"
+          "title": "4. D — Demander (pardon et grâces)",
+          "guidance": "Demander d’abord humblement pardon pour vos fautes, oublis de la charité ou impatiences (Confiteor ou Acte de contrition), en pardonnant de cœur à ceux qui vous ont blessé. Puis demander les grâces du Royaume et vos besoins concrets, et intercéder largement : famille, amis, malades, Église, prêtres et défunts.",
+          "tip": "La vraie demande de pardon apporte la paix (Ps 50 ; CEC §§ 2631, 2838–2845). Achever comme Jésus à Gethsémani : « Père, non pas ma volonté, mais la vôtre. »"
         },
         {
           "timeCue": "2 min",
-          "title": "5. O — Offrande de soi et de la journée",
+          "title": "5. O — Offrir sa vie et sa journée",
           "guidance": "Remettre entièrement entre les mains du Seigneur ce que vous êtes et tout ce que vous vivrez aujourd’hui : joies, efforts, travaux, rencontres, contretemps et croix secrètes. Unir cette offrande au Saint Sacrifice de la Messe célébré sur toute la terre.",
           "tip": "Appui : l’Offrande du matin ou le Suscipe de saint Ignace (« Prenez, Seigneur, et recevez toute ma liberté… »)."
         },
         {
-          "timeCue": "2 à 3 min",
-          "title": "6. R — Remerciement (Action de grâce)",
-          "guidance": "Nommer concrètement deux ou trois bienfaits précis reçus de Dieu : la foi, la vie, le pardon toujours offert, une personne aimée, un secours discret dans une épreuve. Rendre grâce même pour les biens cachés ou les épreuves qui nous rapprochent de Lui.",
-          "tip": "Saint Thomas compte l’action de grâce parmi les quatre parties essentielles de la prière (ST IIa-IIae, q. 83, a. 17). Dire lentement le Magnificat ou un psaume de gratitude."
-        },
-        {
-          "timeCue": "1 à 2 min",
-          "title": "7. Résolution concrète, oraison jaculatoire et conclusion filiale",
-          "guidance": "Choisir une seule résolution modeste et réalisable pour les heures qui viennent (un geste de patience, de silence, de vérité ou de service), et emporter une courte phrase (« oraison jaculatoire ») à redire dans la journée. Conclure lentement par le Notre Père, un Je vous salue Marie (ou Salve Regina), un Gloire au Père et un signe de croix posé.",
+          "timeCue": "2 min",
+          "title": "6. R — Résolution concrète et conclusion filiale",
+          "guidance": "Choisir une seule résolution modeste et réalisable pour les heures qui viennent (un geste de patience, de silence, de vérité ou de service), et emporter une courte oraison jaculatoire. Conclure lentement par le Notre Père, un Je vous salue Marie (ou Salve Regina), un Gloire au Père et un signe de croix posé.",
           "tip": "Le fruit le plus sûr d’une prière complète se reconnaît à la charité, à l’humilité et à la paix gardées après le « Amen »."
         }
       ],
@@ -859,7 +853,7 @@
       "categoryLabel": "Moments de la journée",
       "durationBadge": "15 min",
       "title": "Prière du matin et offrande de la journée",
-      "subtitle": "Confier chaque heure au Seigneur dès le réveil, sur la trame vivante ARDOR.",
+      "subtitle": "Confier chaque heure au Seigneur dès le réveil : Adorer, Remercier, Demander, Offrir, Résolution.",
       "purpose": "Commencer la journée en tournant d’abord le cœur vers Dieu avant les écrans et les urgences. Cette trame matinale unit adoration, demande de pardon, offrande du travail et intercession afin que toute la journée devienne une prière vécue (CEC §§ 2698, 2743).",
       "dispositions": [
         "Tracer un signe de croix lent dès que vous êtes assis ou debout, en offrant le premier instant au Père.",
@@ -869,15 +863,15 @@
       "steps": [
         {
           "timeCue": "2 min",
-          "title": "A — Adoration du matin",
-          "guidance": "Saluez la Très Sainte Trinité : « Mon Dieu, je vous adore et je vous aime de tout mon cœur. Merci pour cette nuit et ce jour nouveau que vous me donnez. »",
+          "title": "A — Adorer le Seigneur dès le matin",
+          "guidance": "Saluez la Très Sainte Trinité : « Mon Dieu, je vous adore et je vous aime de tout mon cœur. »",
           "tip": "Un simple regard confiant vers la croix ou le ciel ouvre l’âme."
         },
         {
           "timeCue": "2 min",
-          "title": "R — Repentir et renouvellement",
-          "guidance": "Reconnaissez humblement les manques d’hier et demandez la grâce de repartir neuf aujourd’hui (Acte de contrition bref). Pardonnez d’avance à ceux qui pourraient vous contrarier.",
-          "tip": "Chaque matin renouvelle les miséricordes du Seigneur."
+          "title": "R — Remercier pour ce jour nouveau",
+          "guidance": "Rendez grâce pour la nuit écoulée, la vie, la foi et les personnes qui vous entourent aujourd’hui.",
+          "tip": "Commencer par la gratitude illumine toute la journée."
         },
         {
           "timeCue": "4 min",
@@ -887,20 +881,20 @@
         },
         {
           "timeCue": "3 min",
-          "title": "D — Demande pour la journée",
-          "guidance": "Demandez la patience, la justesse et la charité pour vos rendez-vous et devoirs du jour. Confiez vos proches, les malades et l’Église.",
+          "title": "D — Demander pardon et grâces pour la journée",
+          "guidance": "Demandez humblement pardon pour les manques d’hier (bref Acte de contrition), puis demandez la patience, la justesse et la charité pour vos devoirs du jour. Confiez vos proches, les malades et l’Église.",
           "tip": "Priez concrètement pour la personne que vous rencontrerez en premier."
         },
         {
           "timeCue": "2 min",
-          "title": "O — Offrande de la journée",
+          "title": "O — Offrir la journée",
           "guidance": "Offrez entièrement cette journée — joies, travaux, contretemps et croix — en union avec la Sainte Messe célébrée dans le monde entier.",
           "tip": "Vous pouvez réciter le Notre Père et la prière d’offrande du matin."
         },
         {
           "timeCue": "2 min",
-          "title": "R — Remerciement & envoi",
-          "guidance": "Remerciez Dieu pour un bienfait concret de votre vie. Dites un Je vous salue Marie pour confier votre journée à Notre-Dame.",
+          "title": "R — Résolution & envoi",
+          "guidance": "Choisissez un petit geste concret de charité ou de fidélité pour aujourd’hui. Dites un Je vous salue Marie pour confier la journée à Notre-Dame.",
           "tip": "Gardez une courte phrase (« Jésus, j’ai confiance en vous ») comme fil conducteur."
         }
       ],
@@ -927,7 +921,7 @@
       "categoryLabel": "Moments de la journée",
       "durationBadge": "15 min",
       "title": "Pause de midi et sanctification du travail",
-      "subtitle": "Reprendre souffle au milieu de la journée pour retrouver Dieu au cœur de l’action.",
+      "subtitle": "Reprendre souffle à midi : Adorer, Remercier, Demander, Offrir, Résolution.",
       "purpose": "Briser la dispersion du milieu de journée en offrant quelques minutes au Seigneur. Inspirée de l’Angélus et de la prière continuelle (CEC § 2743), cette pause recentre le cœur sur la présence divine.",
       "dispositions": [
         "Poser réellement vos outils ou votre téléphone pendant ce temps.",
@@ -936,33 +930,33 @@
       "steps": [
         {
           "timeCue": "2 min",
-          "title": "A — Adoration au cœur du jour",
+          "title": "A — Adorer au cœur du jour",
           "guidance": "Reconnaissez la présence de Dieu au milieu de votre bureau, maison ou atelier. Récitez l’Angélus ou un bref Gloria Patri.",
           "tip": "Dieu est aussi présent dans le travail simple que dans la chapelle."
         },
         {
           "timeCue": "2 min",
-          "title": "R — Repentir & ajustement",
-          "guidance": "Regardez sans dureté la matinée écoulée : une impatience, un jugement ou un oubli ? Demandez pardon simplement et repartez apaisé.",
-          "tip": "Ne ruminez pas la matinée : remettez-la à la miséricorde."
+          "title": "R — Remercier pour la matinée",
+          "guidance": "Nommez une grâce, une rencontre ou un effort réussi de la matinée et dites merci au Seigneur.",
+          "tip": "Remercier coupe immédiatement la pression et la plainte."
         },
         {
           "timeCue": "4 min",
-          "title": "D — Demande pour l’après-midi",
-          "guidance": "Demandez lumière, calme et bienveillance pour les tâches et rencontres à venir. Priez pour vos collègues et ceux qui peinent à trouver du travail.",
-          "tip": "Offrez une pensée fraternelle à une personne difficile aujourd’hui."
+          "title": "D — Demander pardon et force pour l’après-midi",
+          "guidance": "Demandez pardon sans dureté pour une impatience ou un oubli du matin, puis demandez lumière et bienveillance pour les tâches et rencontres à venir.",
+          "tip": "Priez pour vos collègues et ceux qui peinent à trouver du travail."
         },
         {
           "timeCue": "4 min",
-          "title": "O — Offrande du travail",
+          "title": "O — Offrir le travail",
           "guidance": "Remettez à Dieu ce que vous faites : « Seigneur, je veux accomplir cette tâche par amour pour Vous et pour le bien des autres. »",
           "tip": "Travailler avec soin et droiture est un culte agréable à Dieu."
         },
         {
           "timeCue": "3 min",
-          "title": "R — Remerciement & reprise sereine",
-          "guidance": "Remerciez Dieu pour les forces reçues ce matin et pour un petit fruit déjà accompli. Concluez par un Notre Père.",
-          "tip": "Reprenez votre travail sans précipitation fébrile."
+          "title": "R — Résolution & reprise sereine",
+          "guidance": "Décidez d’une attitude concrète pour l’après-midi (douceur, concentration, écoute) et reprenez calmement votre travail.",
+          "tip": "Un simple « Merci Seigneur » avant de reprendre la tâche suffit."
         }
       ],
       "distractionsAdvice": "Si une urgence mentale tourne en boucle, notez-la en deux mots sur un papier hors de votre vue puis revenez à Dieu.",
@@ -983,7 +977,7 @@
       "categoryLabel": "Moments de la journée",
       "durationBadge": "15 min",
       "title": "Prière du soir et abandon de la nuit",
-      "subtitle": "Relire la journée dans la gratitude, demander pardon et s’endormir dans la paix du Père.",
+      "subtitle": "Relire la journée en paix avant de dormir : Adorer, Remercier, Demander, Offrir, Résolution.",
       "purpose": "Clore la journée devant Dieu comme un enfant qui remet tout entre les mains de son Père (Nunc dimittis, CEC § 2729). Idéale juste avant le repos, selon la structure apaisante ARDOR.",
       "dispositions": [
         "Mettre le téléphone en mode calme et tamiser la lumière.",
@@ -992,33 +986,33 @@
       "steps": [
         {
           "timeCue": "2 min",
-          "title": "A — Adoration du soir",
-          "guidance": "Devant Dieu qui ne sommeille pas, adorez sa fidélité qui vous a gardé tout au long du jour.",
-          "tip": "Le silence du soir invite naturellement au repos en Dieu."
+          "title": "A — Adorer le Seigneur ce soir",
+          "guidance": "Tenez-vous calmement en présence de Dieu : « Seigneur, vous êtes la lumière qui ne s’éteint pas. »",
+          "tip": "Une lumière douce ou le silence aide à descendre dans le cœur."
         },
         {
           "timeCue": "3 min",
-          "title": "R — Remerciement de la journée",
-          "guidance": "Passez en revue trois grâces concrètes reçues aujourd’hui : une rencontre, une aide, un sourire, une beauté.",
-          "tip": "Commencer par la gratitude chasse la tristesse."
+          "title": "R — Remercier pour les grâces du jour",
+          "guidance": "Passez la journée en revue et remerciez Dieu pour trois cadeaux concrets (une rencontre, un sourire, une aide, un devoir accompli).",
+          "tip": "Commencer par la gratitude chasse la tristesse et la fatigue."
         },
         {
           "timeCue": "4 min",
-          "title": "R — Repentir et examen paisible",
-          "guidance": "Relisez doucement vos paroles et gestes. Demandez pardon au Seigneur (Acte de contrition ou Confiteor) et abandonnez toute rancœur.",
-          "tip": "S’il y a une faute grave, décidez d’aller vous confesser prochainement."
+          "title": "D — Demander pardon et grâces pour la nuit",
+          "guidance": "Relisez la journée sans angoisse : où ai-je manqué d’amour ou de patience ? Récitez lentement le Confiteor ou l’Acte de contrition. Puis confiez vos proches, ceux qui travaillent ou souffrent cette nuit, et demandez un repos paisible.",
+          "tip": "Pardonnez de cœur à ceux qui vous ont blessé aujourd’hui."
         },
         {
           "timeCue": "3 min",
-          "title": "D — Demande pour la nuit et demain",
-          "guidance": "Confiez à Dieu ceux que vous aimez, les malades, ceux qui veillent cette nuit et la journée de demain.",
-          "tip": "Demandez une paix humble devant ce qui reste inachevé."
+          "title": "O — Offrir la nuit et demain",
+          "guidance": "Remettez votre sommeil, vos soucis non résolus et la journée de demain entre les mains du Père.",
+          "tip": "Vous pouvez réciter le Nunc dimittis ou le Sub tuum."
         },
         {
           "timeCue": "3 min",
-          "title": "O — Offrande de la nuit",
-          "guidance": "« Entre vos mains, Seigneur, je remets mon esprit. » Concluez par un Notre Père, un Je vous salue Marie et le Nunc dimittis.",
-          "tip": "Endormez-vous sans ruminer : Dieu veille."
+          "title": "R — Résolution pour demain",
+          "guidance": "Choisissez une petite résolution paisible pour le réveil (un geste de pardon, un effort de prière ou de douceur) et endormez-vous en paix.",
+          "tip": "La confiance du soir prépare la fidélité du lendemain."
         }
       ],
       "distractionsAdvice": "Si la fatigue ramène les soucis du lendemain, répétez doucement : « Veillez sur demain, Seigneur, moi je me repose en vous. »",
@@ -1044,7 +1038,7 @@
       "categoryLabel": "Sacrements & Liturgie",
       "durationBadge": "15 min",
       "title": "Avant la Sainte Messe (préparation du cœur)",
-      "subtitle": "Entrer dans le silence et la foi vive avant le Sacrifice eucharistique.",
+      "subtitle": "Préparer son cœur à la Messe : Adorer, Remercier, Demander, Offrir, Résolution.",
       "purpose": "Ne pas arriver essoufflé devant l’autel : préparer son intelligence et son cœur à participer vraiment à la Messe et à recevoir Notre-Seigneur avec respect et amour (CEC §§ 2643, 2715).",
       "dispositions": [
         "Faire une génuflexion lente devant le tabernacle et s’asseoir ou s’agenouiller en silence.",
@@ -1053,33 +1047,33 @@
       "steps": [
         {
           "timeCue": "3 min",
-          "title": "A — Adoration de la présence réelle",
-          "guidance": "Tournez votre cœur vers le tabernacle : « Ô Jésus réellement présent, je crois que vous allez vous offrir pour nous au Père. »",
-          "tip": "Un regard silencieux vaut mieux que de longues phrases."
+          "title": "A — Adorer la présence réelle",
+          "guidance": "Saluez Jésus présent au tabernacle : « Mon Seigneur et mon Dieu, je viens adorer votre Sacrifice d’amour. »",
+          "tip": "Entrer à l’église quelques minutes en silence change toute la Messe."
+        },
+        {
+          "timeCue": "2 min",
+          "title": "R — Remercier pour le don de l’Eucharistie",
+          "guidance": "Rendez grâce au Père de vous inviter encore aujourd’hui à la table du Sacrifice et du Pain de vie.",
+          "tip": "Aller à la Messe est d’abord un immense cadeau reçu."
+        },
+        {
+          "timeCue": "4 min",
+          "title": "D — Demander pardon et présenter ses intentions",
+          "guidance": "Demandez humblement pardon pour vos péchés afin d’assister avec un cœur pur (Acte de contrition). Puis préparez vos intentions précises à déposer sur la patène avec l’hostie.",
+          "tip": "Si vous avez conscience d’un péché grave, prévoyez de vous confesser avant de communier."
         },
         {
           "timeCue": "3 min",
-          "title": "R — Repentir & purification",
-          "guidance": "Faites un humble acte de contrition pour vos péchés. Demandez à Dieu un cœur pur pour assister au Saint Sacrifice.",
-          "tip": "Si vous devez communier avec un péché mortel sur la conscience, confessez-vous d’abord."
+          "title": "O — Offrir sa vie avec le Christ",
+          "guidance": "Unissez vos joies, vos fatigues et vos croix à l’offrande du prêtre à l’autel.",
+          "tip": "La Messe associe réellement notre vie au sacrifice de la Croix."
         },
         {
           "timeCue": "3 min",
-          "title": "D — Préparer ses intentions",
-          "guidance": "Choisissez deux ou trois intentions précises à déposer sur la patène avec l’hostie : un proche, une épreuve, l’Église, les âmes du purgatoire.",
-          "tip": "Ouvrez « Mes intentions » un instant avant le début."
-        },
-        {
-          "timeCue": "3 min",
-          "title": "O — Offrande de soi avec le Christ",
-          "guidance": "Unissez votre propre vie à l’offrande de la Messe : « Seigneur, je joins à votre Sacrifice mes joies, mes fatigues et mes peines. »",
-          "tip": "La prière de saint Thomas d’Aquin avant la Messe (Tout le Missel) est un trésor."
-        },
-        {
-          "timeCue": "3 min",
-          "title": "R — Gratitude & désir",
-          "guidance": "Remerciez Dieu de vous appeler à cette Messe aujourd’hui et parcourez en silence l’Évangile du jour.",
-          "tip": "Accueillez le début de la célébration dans une paix recueillie."
+          "title": "R — Résolution d’écoute et d’attention",
+          "guidance": "Prenez la résolution concrète de suivre recueilli une partie de la Messe (ex. écouter vraiment l’Évangile ou rester attentif à la Consécration).",
+          "tip": "Restez disponible aux paroles que Dieu vous adressera."
         }
       ],
       "distractionsAdvice": "Le mouvement dans l’église peut distraire : accueillez-le comme la prière de l’Église rassemblée autour du même autel.",
@@ -1100,7 +1094,7 @@
       "categoryLabel": "Sacrements & Liturgie",
       "durationBadge": "15 min",
       "title": "Après la Messe & Action de grâces (Communion)",
-      "subtitle": "Savourer la présence de Jésus en son cœur sans repartir dans la précipitation.",
+      "subtitle": "Action de grâce après la communion : Adorer, Remercier, Demander, Offrir, Résolution.",
       "purpose": "Rester quelques minutes précieux avec le Christ réellement présent en nous après la Communion (saint Thomas d’Aquin, Anima Christi, En ego). C’est le temps le plus intime de la vie chrétienne.",
       "dispositions": [
         "Rester à sa place ou dans un coin tranquille après la bénédiction finale.",
@@ -1109,33 +1103,33 @@
       "steps": [
         {
           "timeCue": "3 min",
-          "title": "A — Adoration silencieuse",
-          "guidance": "Adorez Jésus vivant en votre âme comme un sanctuaire : « Je vous possède, mon Seigneur et mon Dieu ; ne me quittez jamais. »",
-          "tip": "Restez pauvre et silencieux devant Lui."
+          "title": "A — Adorer Jésus en soi",
+          "guidance": "Gardez les yeux fermés ou fixés sur la croix. Jésus est réellement en vous : adorez-Le en silence, cœur à cœur.",
+          "tip": "Les minutes qui suivent la communion sont les plus précieuses de la journée."
         },
         {
           "timeCue": "3 min",
-          "title": "R — Remerciement profond",
-          "guidance": "Rendez grâce pour le don inouï de son Corps et de son Sang. Récitez lentement l’Anima Christi ou l’action de grâces de saint Thomas.",
-          "tip": "Retrouvez ces prières dans « Tout le Missel »."
+          "title": "R — Remercier du fond du cœur",
+          "guidance": "Dites merci pour ce don immense, avec vos mots ou la prière Anima Christi (« Âme du Christ, sanctifiez-moi… »).",
+          "tip": "Ne vous pressez pas de quitter le banc."
+        },
+        {
+          "timeCue": "4 min",
+          "title": "D — Demander pardon et grâces en toute confiance",
+          "guidance": "Reconnaissez votre pauvreté et demandez pardon pour vos tiédeurs, puis demandez tout ce dont vous et vos proches avez besoin : le Roi est chez vous en hôte très intime.",
+          "tip": "Priez aussi pour le prêtre qui vient de célébrer."
         },
         {
           "timeCue": "3 min",
-          "title": "R — Repentir et humilité",
-          "guidance": "Reconnaissez humblement votre indignité devant une telle bonté : « Je ne suis pas digne, mais votre amour me relève. »",
-          "tip": "L’humilité ouvre grand le cœur à la grâce sacramentelle."
+          "title": "O — Offrir sa vie en mission",
+          "guidance": "Offrez-vous pour porter la paix et la charité du Christ dans votre maison et votre travail.",
+          "tip": "L’action de grâce continue dans le premier geste fraternel au sortir de l’église."
         },
         {
-          "timeCue": "3 min",
-          "title": "D — Demande avec confiance",
-          "guidance": "C’est l’instant privilégié pour tout demander : conversion, fidélité, guérison intérieure, grâces pour vos proches.",
-          "tip": "Le Roi est chez vous : demandez d’abord les biens du Ciel."
-        },
-        {
-          "timeCue": "3 min",
-          "title": "O — Offrande et mission",
-          "guidance": "« Prenez, Seigneur, toute ma liberté… » Demandez de porter la douceur et la lumière du Christ auprès de ceux que vous allez retrouver.",
-          "tip": "Choisissez une attention délicate envers un proche aujourd’hui."
+          "timeCue": "2 min",
+          "title": "R — Résolution eucharistique",
+          "guidance": "Choisissez un geste précis à vivre aujourd’hui en fidélité à Jésus reçu (patience, silence, pardon ou service).",
+          "tip": "Gardez ce rappel en mémoire jusqu’au soir."
         }
       ],
       "distractionsAdvice": "Même si vous ne ressentez rien de particulier après la Communion, la grâce opère réellement par la foi. Gardez une paix simple.",
@@ -1161,7 +1155,7 @@
       "categoryLabel": "Sacrements & Liturgie",
       "durationBadge": "15 min",
       "title": "Avant la Confession (examen et contrition)",
-      "subtitle": "Préparer une confession humble, vraie et libératrice sous le regard du Père.",
+      "subtitle": "Préparer une vraie confession : Adorer, Remercier, Demander, Offrir, Résolution.",
       "purpose": "Entrer au confessionnal non dans la crainte servile mais dans la vérité d’un enfant qui revient vers le Père miséricordieux (Lc 15 ; CEC §§ 2631, 2838–2845).",
       "dispositions": [
         "Invoquer d’abord l’Esprit Saint pour voir clair sans scrupule ni aveuglement.",
@@ -1170,33 +1164,33 @@
       "steps": [
         {
           "timeCue": "2 min",
-          "title": "A — Adoration de la miséricorde",
-          "guidance": "Contemplez Jésus sur la Croix et son Cœur ouvert. Avant de regarder vos péchés, regardez Celui qui vous pardonne.",
-          "tip": "Dieu désire encore plus vous pardonner que vous ne désirez être pardonné."
+          "title": "A — Adorer la miséricorde divine",
+          "guidance": "Placez-vous devant Jésus qui accueille avec tendresse. Demandez à l’Esprit Saint la vérité et la paix pour vous voir sans mensonge ni désespoir.",
+          "tip": "La confession est une rencontre de guérison, pas un tribunal froid."
         },
         {
-          "timeCue": "5 min",
-          "title": "R — Examen de conscience & repentir",
-          "guidance": "Parcourez honnêtement votre rapport à Dieu, aux autres et à vous-même (paroles, actes, omissions). Identifiez ce que vous devez dire clairement au prêtre.",
-          "tip": "Les fautes graves s’avouent en nature et nombre ; évitez les détours inutiles."
+          "timeCue": "2 min",
+          "title": "R — Remercier d’avance pour le pardon offert",
+          "guidance": "Rendez grâce à Dieu d’être toujours prêt à relever et à pardonner ses enfants qui reviennent vers Lui.",
+          "tip": "La joie du Père devant le fils prodigue précède notre aveu."
         },
         {
-          "timeCue": "3 min",
-          "title": "D — Demander la contrition vraie",
-          "guidance": "Demandez un regret sincère d’avoir offensé Dieu si bon, et la force de fuir l’occasion du péché.",
-          "tip": "Récitez lentement l’Acte de contrition."
+          "timeCue": "6 min",
+          "title": "D — Examen de conscience & Demander la contrition",
+          "guidance": "Examinez calmement votre amour de Dieu, votre charité envers le prochain et vos devoirs d’état. Demandez pardon du fond du cœur (Acte de contrition) et la grâce d’un aveu simple, honnête et complet.",
+          "tip": "Pour les péchés graves, notez la nature et le nombre approximatif."
         },
         {
           "timeCue": "3 min",
           "title": "O — Offrir son humilité",
-          "guidance": "Offrez à Jésus cette démarche parfois coûteuse : s’avouer pécheur est un acte d’amour et de vérité.",
-          "tip": "Décidez d’un pas concret de réparation ou de réconciliation."
+          "guidance": "Offrez au Seigneur la gêne ou l’effort que coûte l’aveu : c’est un acte d’amour et de vérité très agréable à Dieu.",
+          "tip": "Ne cachez rien : le prêtre représente la miséricorde du Christ."
         },
         {
           "timeCue": "2 min",
-          "title": "R — Remerciement d’avance",
-          "guidance": "Remerciez Dieu pour le sacrement de Pénitence, source de résurrection pour l’âme.",
-          "tip": "Avancez calmement, sans chercher de belles formules."
+          "title": "R — Résolution ferme de conversion",
+          "guidance": "Formulez une résolution concrète et réaliste pour éviter la faute la plus fréquente et fuir l’occasion prochaine.",
+          "tip": "Venez au confessionnal en paix : Dieu relève toujours."
         }
       ],
       "distractionsAdvice": "Si la honte ou le scrupule vous paralysent, dites simplement au prêtre : « Mon Père, aidez-moi à bien me confesser. »",
@@ -1222,7 +1216,7 @@
       "categoryLabel": "Sacrements & Liturgie",
       "durationBadge": "15 min",
       "title": "Après la Confession (pénitence et action de grâces)",
-      "subtitle": "Goûter la paix du pardon reçu et reprendre la route dans une joie renouvelée.",
+      "subtitle": "Recevoir la paix du pardon : Adorer, Remercier, Demander, Offrir, Résolution.",
       "purpose": "Ne pas laisser l’absolution passer sans action de grâces : accomplir aussitôt la pénitence, bénir la miséricorde divine et ancrer sa résolution de vie nouvelle.",
       "dispositions": [
         "Se mettre aussitôt à genoux ou assis au calme pour accomplir la pénitence donnée par le prêtre.",
@@ -1230,34 +1224,34 @@
       ],
       "steps": [
         {
-          "timeCue": "3 min",
-          "title": "A — Adoration du Dieu Sauveur",
-          "guidance": "Adorez le Père qui vous revêt de la robe neuve de la grâce (Lc 15, 22).",
-          "tip": "Goûtez ce silence léger après le pardon."
+          "timeCue": "2 min",
+          "title": "A — Adorer le Dieu Sauveur",
+          "guidance": "Après l’absolution, tenez-vous en silence devant le Christ : vos péchés sont vraiment effacés par sa Croix.",
+          "tip": "Rejetez tout scrupule : croire au pardon est un acte de foi."
+        },
+        {
+          "timeCue": "4 min",
+          "title": "R — Remercier avec joie",
+          "guidance": "Rendez grâce de tout cœur pour ce poids retiré et cette liberté rendue. Récitez le Magnificat ou le psaume 32 (31).",
+          "tip": "Savourez simplement la joie d’être réconcilié."
         },
         {
           "timeCue": "3 min",
-          "title": "R — Accomplir la pénitence & rester humble",
-          "guidance": "Faites attentivement la pénitence reçue. Demandez à Dieu de ne plus retourner aux mêmes fautes.",
-          "tip": "Conservez l’humilité qui nous garde vigilant."
+          "title": "D — Demander la persévérance",
+          "guidance": "Demandez au Seigneur la grâce de rester fidèle dans l’épreuve et d’accomplir avec amour la pénitence reçue.",
+          "tip": "Priez aussi pour le prêtre qui vous a donné l’absolution."
         },
         {
           "timeCue": "3 min",
-          "title": "R — Remerciement joyeux",
-          "guidance": "Rendez grâce avec tout votre cœur : récitez un psaume de joie ou le Magnificat pour la bonté infinie de Dieu.",
-          "tip": "Le ciel entier se réjouit pour un cœur relevé."
+          "title": "O — Offrir une vie nouvelle",
+          "guidance": "Offrez votre cœur purifié au Seigneur : « Seigneur, je veux désormais vivre dans votre amitié. »",
+          "tip": "Ce nouveau départ est une grâce à partager."
         },
         {
           "timeCue": "3 min",
-          "title": "D — Demande de persévérance",
-          "guidance": "Demandez au Seigneur la grâce d’éviter l’occasion prochaine du péché et priez aussi pour le prêtre qui vous a donné l’absolution.",
-          "tip": "Confiez ceux qui doutent encore de la miséricorde."
-        },
-        {
-          "timeCue": "3 min",
-          "title": "O — Offrande d’une vie nouvelle",
-          "guidance": "Renouvelez votre promesse baptismale : offrez à Dieu votre ferme propos et repartez léger.",
-          "tip": "Ne revenez plus avec angoisse sur ce qui a déjà été confessé."
+          "title": "R — Résolution concrète de vigilance",
+          "guidance": "Accomplissez votre pénitence dès que possible et retenez un seul point concret d’attention pour les jours qui viennent.",
+          "tip": "La douceur envers vous-même et envers les autres protège la grâce reçue."
         }
       ],
       "distractionsAdvice": "Si une crainte d’avoir « oublié » un détail revient, reposez-vous en paix : tout ce que vous avez voulu confesser honnêtement est pardonné.",
@@ -1278,7 +1272,7 @@
       "categoryLabel": "Situations de la vie chrétienne",
       "durationBadge": "15 min",
       "title": "Dans l’épreuve, l’angoisse ou la tristesse",
-      "subtitle": "Déposer sa peine aux pieds du Christ à Gethsémani sans porter son fardeau seul.",
+      "subtitle": "Traverser une inquiétude ou une douleur : Adorer, Remercier, Demander, Offrir, Résolution.",
       "purpose": "Lorsque la peur, l’incompréhension ou le chagrin serrent le cœur, prier dans la vérité sans feindre une fausse sérénité. Le Seigneur écoute le cri du pauvre (Ps 21, Ps 33 ; CEC § 2731).",
       "dispositions": [
         "Dire simplement au Seigneur ce qui fait mal, avec des mots vrais.",
@@ -1287,33 +1281,33 @@
       "steps": [
         {
           "timeCue": "3 min",
-          "title": "A — Adoration au cœur de la nuit",
-          "guidance": "Même sans lumière sensible, confessez que Dieu reste bon et tout-puissant : « Seigneur, je ne comprends pas, mais je vous adore. »",
-          "tip": "La foi pure brille davantage dans l’obscurité."
+          "title": "A — Adorer au cœur de la nuit",
+          "guidance": "Dites simplement : « Seigneur, je ne comprends pas, mais vous êtes mon Dieu et vous m’aimez. »",
+          "tip": "Même quand les émotions crient, la foi tient bon."
         },
         {
-          "timeCue": "3 min",
-          "title": "R — Repentir & lâcher la colère",
-          "guidance": "Remettez à Dieu l’amertume, la révolte ou la faute éventuelle mêlée à l’épreuve. Demandez la grâce de pardonner si quelqu’un vous a blessé.",
-          "tip": "Ne gardez aucun poison intérieur."
+          "timeCue": "2 min",
+          "title": "R — Remercier pour une lueur qui demeure",
+          "guidance": "Cherchez un seul point d’appui ou de bienfait qui reste présent aujourd’hui et remerciez-en le Seigneur.",
+          "tip": "La gratitude garde l’espérance vivante au milieu de la tempête."
         },
         {
           "timeCue": "4 min",
-          "title": "D — Crier son besoin au Père",
-          "guidance": "Exposez concrètement votre inquiétude à Jésus comme dans les psaumes : demandez force, lumière et consolation.",
-          "tip": "Relisez doucement le psaume 22 (« Le Seigneur est mon berger »)."
+          "title": "D — Demander pardon et secours",
+          "guidance": "Laissez tomber colère ou ressentiment en demandant pardon si l’épreuve vous a durci, puis dites franchement à Dieu votre peur ou votre fatigue et implorez son secours.",
+          "tip": "Dieu préfère une prière blessée mais vraie à un masque pieux."
         },
         {
           "timeCue": "3 min",
           "title": "O — Offrir sa croix à Gethsémani",
-          "guidance": "« Père, que votre volonté soit faite, non la mienne. » Remettez l’issue de cette épreuve à sa Providence.",
-          "tip": "Unie à la Croix, aucune souffrance n’est vaine."
+          "guidance": "Unissez ce poids à Jésus au jardin des Oliviers : « Non pas ma volonté, mais la vôtre. »",
+          "tip": "Votre souffrance offerte devient féconde pour le monde."
         },
         {
-          "timeCue": "2 min",
-          "title": "R — Remerciement d’espérance",
-          "guidance": "Remerciez Dieu pour un seul appui encore présent aujourd’hui et pour sa promesse de ne jamais vous abandonner.",
-          "tip": "Répétez paisiblement : « Jésus, j’ai confiance en vous. »"
+          "timeCue": "3 min",
+          "title": "R — Résolution de confiance",
+          "guidance": "Décidez d’un seul pas paisible pour aujourd’hui (ne pas porter demain dès maintenant, demander une aide fraternelle, garder la paix).",
+          "tip": "À chaque jour suffit sa peine : remettez ce soir à Dieu."
         }
       ],
       "distractionsAdvice": "Si les larmes ou l’angoisse empêchent de réfléchir, prononcez simplement le Nom de Jésus lentement à chaque respiration.",
@@ -1334,7 +1328,7 @@
       "categoryLabel": "Situations de la vie chrétienne",
       "durationBadge": "15 min",
       "title": "Dans la maladie, la fatigue ou la souffrance",
-      "subtitle": "S’unir à Jésus souffrant et transformer la faiblesse en offrande féconde.",
+      "subtitle": "Prier dans la maladie ou la fatigue : Adorer, Remercier, Demander, Offrir, Résolution.",
       "purpose": "Prier même lorsque le corps souffre ou manque de force. Quelques instants simples d’union à la Croix portent un immense fruit pour l’Église et les âmes (Col 1, 24).",
       "dispositions": [
         "Rester allongé ou assis confortablement : Dieu regarde le cœur, pas la posture.",
@@ -1343,33 +1337,33 @@
       "steps": [
         {
           "timeCue": "2 min",
-          "title": "A — Adoration dans la faiblesse",
-          "guidance": "Reconnaissez Jésus-Christ qui a connu lui-même la fatigue, la soif et la douleur.",
-          "tip": "Votre corps fatigué est un temple aimé de Dieu."
+          "title": "A — Adorer dans la faiblesse",
+          "guidance": "Restez simplement sous le regard du Christ malade et consolateur. Inutile de faire de grandes phrases.",
+          "tip": "Un soupir ou un signe de croix vaut déjà une belle prière."
         },
         {
-          "timeCue": "3 min",
-          "title": "R — Repentir & abandon",
-          "guidance": "Demandez pardon pour vos impatiences face à la maladie et confiez toute peur de l’avenir.",
-          "tip": "La confiance soulage déjà l’esprit."
+          "timeCue": "2 min",
+          "title": "R — Remercier pour ceux qui veillent",
+          "guidance": "Rendez grâce pour les soignants, les proches et chaque geste de délicatesse reçu aujourd’hui.",
+          "tip": "La tendresse humaine reflète celle de Dieu."
         },
         {
           "timeCue": "4 min",
-          "title": "D — Demander guérison et force",
-          "guidance": "Demandez humblement la guérison si telle est la volonté de Dieu, et surtout la patience de chaque heure. Priez aussi pour les soignants et les autres malades.",
-          "tip": "Si vous êtes gravement malade, n’hésitez pas à demander le sacrement des malades."
+          "title": "D — Demander pardon, guérison et force",
+          "guidance": "Remettez vos craintes et vos impatiences à la miséricorde de Dieu, puis demandez la guérison si elle est bonne pour vous, et toujours la force et le réconfort de l’Esprit Saint.",
+          "tip": "Si la maladie dure, demandez à un prêtre le sacrement des malades."
         },
         {
           "timeCue": "4 min",
           "title": "O — Offrir la souffrance",
-          "guidance": "« Seigneur, je vous offre cette douleur pour la conversion des pécheurs et la consolation des âmes. »",
-          "tip": "Une minute de souffrance offerte a un prix infini."
+          "guidance": "Unissez vos douleurs à la Passion de Jésus pour le salut de vos proches et des âmes.",
+          "tip": "Dans l’Église, la prière des malades est une source immense de grâce."
         },
         {
-          "timeCue": "2 min",
-          "title": "R — Remerciement & repos",
-          "guidance": "Remerciez pour ceux qui prennent soin de vous et pour le secours de Notre-Dame, Santé des malades.",
-          "tip": "Concluez par un bref Je vous salue Marie."
+          "timeCue": "3 min",
+          "title": "R — Résolution de paix et de repos",
+          "guidance": "Prenez la résolution simple d’accepter l’aide des autres et de vous reposer sans culpabilité entre les mains de Marie.",
+          "tip": "« Jésus, Marie, je vous aime, sauvez des âmes. »"
         }
       ],
       "distractionsAdvice": "Si la douleur empêche de tenir le fil, tenez simplement un crucifix ou un chapelet dans la main : c’est déjà une prière.",
@@ -1390,7 +1384,7 @@
       "categoryLabel": "Situations de la vie chrétienne",
       "durationBadge": "15 min",
       "title": "Avant une décision importante (discernement)",
-      "subtitle": "Demander la sagesse de l’Esprit Saint dans le détachement et la paix.",
+      "subtitle": "Demander la lumière avant un choix : Adorer, Remercier, Demander, Offrir, Résolution.",
       "purpose": "Ne pas décider sous le coup de la peur, de la vanité ou de l’empressement, mais chercher calmement ce qui conduit le plus à Dieu et au vrai bien (CEC §§ 2670, 2822).",
       "dispositions": [
         "Déposer un instant son propre préférence afin d’être vraiment disponible.",
@@ -1398,34 +1392,34 @@
       ],
       "steps": [
         {
-          "timeCue": "2 min",
-          "title": "A — Adoration du Dieu sage",
-          "guidance": "Reconnaissez que Dieu voit plus loin que vous et qu’Il veut votre sainteté plus que quiconque.",
-          "tip": "Invoquez le Veni Creator ou : « Venez, Esprit Saint. »"
-        },
-        {
           "timeCue": "3 min",
-          "title": "R — Repentir & purification des motifs",
-          "guidance": "Regardez si un orgueil, une peur excessive ou un intérêt égoïste fausse votre choix. Demandez un cœur droit.",
-          "tip": "L’indifférence évangélique libère l’intelligence."
-        },
-        {
-          "timeCue": "5 min",
-          "title": "D — Demande de lumière et de conseil",
-          "guidance": "Exposez clairement les options à Dieu. Demandez la prudence, la paix intérieure qui dure et la personne sage pour demander conseil si besoin.",
-          "tip": "Cherchez ce qui ressemble le plus à l’Évangile et à votre devoir d’état."
-        },
-        {
-          "timeCue": "3 min",
-          "title": "O — Offrande du choix à Dieu",
-          "guidance": "« Seigneur, je veux ce que vous voulez. Fermez ce qui ne vient pas de vous et ouvrez le juste chemin. »",
-          "tip": "Un choix posé en paix porte généralement la paix après."
+          "title": "A — Adorer le Dieu sage",
+          "guidance": "Reconnaissez que Dieu veut votre vrai bien plus que vous-même. Placez-vous libre devant sa volonté.",
+          "tip": "Demandez d’abord la grâce de vouloir ce que Dieu voudra."
         },
         {
           "timeCue": "2 min",
-          "title": "R — Remerciement confiant",
-          "guidance": "Remerciez Dieu pour sa fidélité à guider ceux qui Lui demandent la sagesse avec humilité.",
-          "tip": "Concluez par un Notre Père lent."
+          "title": "R — Remercier pour le chemin déjà parcouru",
+          "guidance": "Rendez grâce pour les repères, les conseils et les lumières déjà reçus jusqu’ici.",
+          "tip": "La mémoire des grâces passées éclaire le choix présent."
+        },
+        {
+          "timeCue": "4 min",
+          "title": "D — Demander pardon et lumière",
+          "guidance": "Demandez pardon pour vos peurs ou attachements excessifs qui brouillent la vue, puis implorez la sagesse de l’Esprit Saint (Veni Creator) et les bons conseils humains.",
+          "tip": "La vraie lumière produit paix, humilité et charité."
+        },
+        {
+          "timeCue": "3 min",
+          "title": "O — Offrir le choix à Dieu",
+          "guidance": "Remettez toutes les options entre les mains du Père, sans imposer votre scénario.",
+          "tip": "L’indifférence ignacienne libère le cœur pour entendre."
+        },
+        {
+          "timeCue": "3 min",
+          "title": "R — Résolution concrète",
+          "guidance": "Notez une seule étape concrète et vérifiable (prendre conseil auprès d’une personne sage, prier un jour encore, poser le pas clair).",
+          "tip": "Un discernement serein avance étape par étape."
         }
       ],
       "distractionsAdvice": "N’exigez pas un signe extraordinaire : Dieu guide surtout par l’Évangile, le devoir d’état, le bon conseil et la paix durable.",
@@ -1446,7 +1440,7 @@
       "categoryLabel": "Situations de la vie chrétienne",
       "durationBadge": "15 min",
       "title": "Prière en couple ou en famille",
-      "subtitle": "Se rassembler avec simplicité autour du Christ présent au milieu du foyer.",
+      "subtitle": "Prier en couple ou en famille : Adorer, Remercier, Demander, Offrir, Résolution.",
       "purpose": "Mettre en pratique la promesse de Jésus : « Là où deux ou trois sont réunis en mon Nom, je suis au milieu d’eux » (Mt 18, 20). Même simple et imparfaite, la prière commune soude un foyer.",
       "dispositions": [
         "Choisir un coin simple (une icône, un crucifix ou une bougie).",
@@ -1455,33 +1449,33 @@
       "steps": [
         {
           "timeCue": "2 min",
-          "title": "A — Adoration ensemble",
-          "guidance": "Tracez ensemble le signe de croix et remerciez Dieu de réunir votre famille ce soir ou ce matin.",
-          "tip": "Un bref chant ou un verset d’Évangile rassemble vite les cœurs."
+          "title": "A — Adorer ensemble",
+          "guidance": "Faites le signe de croix ensemble devant une icône ou une croix. Accueillez Jésus au milieu de votre foyer.",
+          "tip": "Deux ou trois réunis en son Nom attirent sa présence particulière."
         },
         {
           "timeCue": "3 min",
-          "title": "R — Pardon et réconciliation",
-          "guidance": "Demandez humblement pardon au Seigneur — et, si un mot dur a été dit, osez un simple « pardon » mutuel.",
-          "tip": "Ne laissez jamais le soleil se coucher sur la colère."
+          "title": "R — Remercier à plusieurs voix",
+          "guidance": "Chacun nomme une petite grâce ou un merci du jour. La joie partagée devient prière de louange.",
+          "tip": "Même les plus jeunes enfants comprennent et aiment ce moment."
         },
         {
           "timeCue": "4 min",
-          "title": "D — Intentions du foyer",
-          "guidance": "Chaque membre confie à voix haute une intention simple : école, travail, grands-parents, amis, malades.",
-          "tip": "Apprendre aux enfants à prier par leurs mots est un trésor."
+          "title": "D — Demander pardon et prier pour le foyer",
+          "guidance": "Demandez simplement pardon à Dieu et, si besoin, les uns aux autres. Puis confiez à haute voix vos proches, les enfants, les grands-parents, les malades et les amis.",
+          "tip": "Concluez ensemble par un Notre Père et un Je vous salue Marie."
         },
         {
           "timeCue": "3 min",
           "title": "O — Offrir sa maison au Christ",
-          "guidance": "Consacrez votre foyer à la Sainte Famille : demandez patience, joie, fidélité et protection.",
-          "tip": "Dites ensemble le Notre Père et un Je vous salue Marie."
+          "guidance": "Consacrez les travaux, les repas, les soucis et les projets de votre foyer au Cœur de Jésus et de Marie.",
+          "tip": "Bénissez brièvement la famille avant de se séparer."
         },
         {
           "timeCue": "3 min",
-          "title": "R — Remerciement partagé",
-          "guidance": "Chacun nomme une belle chose de la journée pour laquelle dire merci au Seigneur.",
-          "tip": "Finissez dans la douceur et un baiser de paix."
+          "title": "R — Résolution fraternelle",
+          "guidance": "Choisissez un petit geste commun de douceur, d’écoute ou d’entraide pour les jours à venir.",
+          "tip": "La prière de la famille fortifie son unité chaque jour."
         }
       ],
       "distractionsAdvice": "Avec de jeunes enfants, les rires et mouvements font partie de la prière familiale : ne vous crispez pas, restez bref et joyeux.",
@@ -1502,7 +1496,7 @@
       "categoryLabel": "Situations de la vie chrétienne",
       "durationBadge": "15 min",
       "title": "Prier pour nos proches et les fidèles défunts",
-      "subtitle": "Unir notre prière à la communion des saints dans la charité et l’espérance.",
+      "subtitle": "Intercéder pour les âmes du purgatoire : Adorer, Remercier, Demander, Offrir, Résolution.",
       "purpose": "Accomplir l’une des plus belles œuvres de miséricorde spirituelle : prier pour les âmes de nos proches disparus et pour les âmes les plus délaissées du purgatoire.",
       "dispositions": [
         "Évoquer avec tendresse et foi le visage des défunts pour lesquels vous priez.",
@@ -1511,33 +1505,33 @@
       "steps": [
         {
           "timeCue": "2 min",
-          "title": "A — Adoration du Dieu des vivants",
-          "guidance": "Adorez le Christ vainqueur de la mort : « Je suis la Résurrection et la Vie » (Jn 11, 25).",
-          "tip": "La mort n’a pas le dernier mot pour ceux qui meurent dans le Christ."
+          "title": "A — Adorer le Dieu des vivants",
+          "guidance": "Placez-vous devant Jésus vainqueur de la mort. En Lui, nos chers disparus demeurent vivants dans la communion des saints.",
+          "tip": "La mort sépare les regards, jamais la prière."
         },
         {
           "timeCue": "3 min",
-          "title": "R — Repentir & intercession de miséricorde",
-          "guidance": "Demandez pardon pour vos propres péchés et offrez une supplication humble pour ceux des défunts (De profundis, Ps 129).",
-          "tip": "Le De profundis est la prière traditionnelle des défunts."
+          "title": "R — Remercier pour leur vie",
+          "guidance": "Rendez grâce à Dieu pour tout le bien reçu à travers les personnes que vous confiez aujourd’hui.",
+          "tip": "L’espérance chrétienne éclaire même la tristesse du deuil."
         },
         {
           "timeCue": "4 min",
-          "title": "D — Demande pour les âmes",
-          "guidance": "Nommez vos proches défunts devant le Père : « Donnez-leur, Seigneur, le repos éternel, et que la lumière sans fin brille sur eux. »",
-          "tip": "Priez aussi pour les défunts que personne ne recommande."
+          "title": "D — Demander pardon et repos éternel",
+          "guidance": "Demandez miséricorde pour vos propres fautes et pour les âmes du purgatoire. Nommez vos défunts et récitez le De profundis (Ps 129) ou « Donnez-leur, Seigneur, le repos éternel ».",
+          "tip": "Priez aussi pour les âmes oubliées que personne ne confie."
         },
         {
           "timeCue": "3 min",
-          "title": "O — Offrande de nos sacrifices",
-          "guidance": "Offrez un effort, une privation ou une intention de Messe pour hâter leur entrée dans la joie du Ciel.",
-          "tip": "Vous pouvez noter cette intention pour la prochaine Messe."
+          "title": "O — Offrir nos sacrifices",
+          "guidance": "Offrez une petite mortification, une aumône ou votre prochaine communion pour hâter leur entrée dans la lumière.",
+          "tip": "Faire célébrer une Messe est le plus grand secours pour un défunt."
         },
         {
           "timeCue": "3 min",
-          "title": "R — Remerciement & espérance",
-          "guidance": "Rendez grâce pour tout le bien reçu à travers ceux qui vous ont précédé dans la foi.",
-          "tip": "Concluez par un Notre Père et un Je vous salue Marie."
+          "title": "R — Résolution de mémoire et de charité",
+          "guidance": "Choisissez un geste concret de fidélité (prier une dizaine de chapelet, faire dire une Messe, écrire un mot réconfortant à un proche endeuillé).",
+          "tip": "Souvenez-vous qu’au Ciel, ils prieront sans fin pour vous."
         }
       ],
       "distractionsAdvice": "Si la tristesse du deuil remonte vivement, confiez ces larmes à Notre-Dame des Douleurs : la prière ne nie pas la peine, elle l’illumine.",

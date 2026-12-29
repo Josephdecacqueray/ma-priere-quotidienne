@@ -359,9 +359,9 @@ const FR_PACK = {
         { type: 'prayer', label: 'Gloire au Père', key: 'gloire-au-pere' }
       ],
       [
-        { type: 'prayer', label: 'Acte de contrition', key: 'acte-contrition' },
-        { type: 'prayer', label: 'Miserere (Ps 50)', key: 'psaume-50-miserere' },
-        { type: 'cec', label: 'CEC (§ 2838)', para: 2838 }
+        { type: 'cec', label: 'CEC (§ 2637)', para: 2637 },
+        { type: 'imitation', label: 'Imitation (L. II, 10)', book: 2, chapter: 10 },
+        { type: 'bible', label: 'Ps 100 (99)', bookId: 'PSA', chapter: 100 }
       ],
       [
         { type: 'missal', label: 'Lectures du jour' },
@@ -369,18 +369,14 @@ const FR_PACK = {
         { type: 'cec', label: 'CEC (§ 2653)', para: 2653 }
       ],
       [
+        { type: 'prayer', label: 'Acte de contrition', key: 'acte-contrition' },
+        { type: 'prayer', label: 'Miserere (Ps 50)', key: 'psaume-50-miserere' },
         { type: 'intentions', label: 'Mes intentions' },
-        { type: 'cec', label: 'CEC (§ 2634)', para: 2634 },
-        { type: 'summa', label: 'Somme (II-II q. 83)', ref: 'II-II q. 83' }
+        { type: 'cec', label: 'CEC (§ 2634)', para: 2634 }
       ],
       [
         { type: 'prayer', label: 'Offrande du matin', key: 'offrande-matin-tradition' },
         { type: 'prayer', label: 'Suscipe (S. Ignace)', key: 'ignace-suscipe' }
-      ],
-      [
-        { type: 'cec', label: 'CEC (§ 2637)', para: 2637 },
-        { type: 'imitation', label: 'Imitation (L. II, 10)', book: 2, chapter: 10 },
-        { type: 'bible', label: 'Ps 100 (99)', bookId: 'PSA', chapter: 100 }
       ],
       [
         { type: 'prayer', label: 'Notre Père', key: 'notre-pere' },
